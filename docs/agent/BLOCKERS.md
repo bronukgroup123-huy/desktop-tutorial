@@ -103,3 +103,12 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   2. Keep only a coarse word («були знахідки цього тижня» / nothing) with a minimum threshold.
   3. Keep the count as planned.
 - Needed from the owner: pick an option. Until then B2.5 is not started (it would ship with or without the field).
+
+## BLK-017 — B3.0b automatic deletion of unfinished photo uploads (owner)
+- Status: waiting for a go-ahead (2026-11-28). ADR-002 plans a scheduled job that deletes Storage objects with no
+  pick older than 24 h (a photo uploaded, then the pick form was abandoned). It is the only ready backlog item left,
+  but it deletes users' files in production automatically, and the agent's rules forbid deleting real user data
+  without the owner.
+- Proposal if approved: first a dry-run week (the job only counts and logs object paths/sizes, deletes nothing),
+  then deletion with a hard cap per run and a 72 h (not 24 h) grace period; SQL/Deno tests; PR, no auto-merge.
+- Needed from the owner: «так» / «ні» (and whether 24 h or 72 h).

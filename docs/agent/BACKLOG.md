@@ -84,7 +84,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   migration). This is defense in depth and migration/production parity.
 - Suggested scope: migration enabling RLS on the four tables (or dropping the retired Guardian v0 ones after
   BLK-009), SQL regression «every public table has relrowsecurity».
-- Status: in review (claude/sec-008-rls-service-tables) — taken by Claude 2026-11-27 after ~48 h untouched
+- Status: done — PR #181 merged 2026-11-28 (taken by Claude 2026-11-27 after ~48 h untouched)
   (BACKLOG rule for the other agent's items); migration 20261128160000 + SQL test rls_every_public_table.sql.
 
 ### OPS-002 — production outage: every v1 request answered 503 rate_limit_unavailable (fixed)
@@ -280,16 +280,16 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 ### B3.10 — knowledge tests → certificate (owner: Claude)
 - Goal: sets `users.knowledge_certified_at` (column exists since PROD-001), unlocks the two top levels.
   Status: in progress — designed with the owner (ADR-023, 2026-11-26): #166 server, #168/#170 module 1, #169
-  «Навчання» screen merged; #171 (15 questions, 3 per topic) in review. Next: modules 2–7, one at a time, each
-  read by the owner before publishing.
+  «Навчання» screen merged; #171 (15 questions, 3 per topic) and module 2 «Ліс і гриб» #173 merged. Next:
+  modules 3–7, one at a time, only when the owner asks («Модуль 3 напишу, коли скажете»).
 ### B6.1 — copy of own data (owner: Claude)
 - Done — #154 (owner: no app button; SQL for support requests). Follow-up with B3.11/B3.8 data — in review, #164.
 ### B2.4 — «poisonous never» in the forecast (owner: Claude)
 - Done — #151 merged 2026-11-26.
 ### B9.4 / B9.5 / B9.6 — share a private pick · invites · gifts (owner: Claude)
 - Done — B9.4a #172, B9.4b #175 merged and deployed.
-- B9.5a invites server — #183 merged. B9.5b app (Play Install Referrer, invite screen) — in review
-  (claude/b9-5b-invites-app). B9.6 gifts/spores — blocked, BLK-015 (nothing to buy after the avatar constructor was removed).
+- B9.5 invites — done: B9.5a server #183, B9.5b app (invite screen, Play Install Referrer) #187 merged
+  2026-11-28. B9.6 gifts/spores — blocked, BLK-015 (nothing to buy after the avatar constructor was removed).
 ### B2.5 — forest summary sheet (owner: Claude)
 - Status: waiting for BLK-016 (keep or drop the 7-day count of verified picks — same concern as the removed heatmap).
 ### B3.5 — heatmap — REMOVED by the owner 2026-11-27 (ADR-010 §10.7)
@@ -297,10 +297,12 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 ### B8 — trips (owner: Claude)
 - Status: needs owner scope confirmation before work (largest block).
 ### B3.0b — clean up unfinished photo uploads (owner: Codex)
-- Goal: scheduled removal of Storage objects without a pick older than 24 h (ADR-002); SQL/Deno test. Status: ready.
+- Goal: scheduled removal of Storage objects without a pick older than 24 h (ADR-002); SQL/Deno test.
+  Status: waiting for the owner — BLK-017 (an automatic job deleting users' files; agent rules forbid deleting real
+  user data without the owner's go-ahead).
 ### B0.8 — integration run of real v1 handlers against a migrated DB in CI (owner: Codex)
 - Goal: catch DB/handler mismatches like OPS-002 before merge (unit tests mock the limiter RPC).
-- Status: in review (claude/b0-8-integration) — taken by Claude 2026-11-28 after ~48 h untouched. Separate workflow
+- Status: done — PR #182 merged 2026-11-28 (taken by Claude after ~48 h untouched); green on every PR since. Separate workflow
   integration.yml (not yet gating deploy); move into test.yml once stable.
 
 ### Waiting for the owner (do not start)

@@ -687,3 +687,9 @@ See docs/agent/BLOCKERS.md.
   BLK-014 (B3.12: who confirms a report — the reviewer group no longer exists), BLK-015 (B9.6: spores have nothing
   to buy since the avatar constructor was removed), BLK-016 (B2.5: the 7-day pick count repeats the heatmap concern).
   Each has options and a recommendation; BACKLOG statuses point to them. Docs only, no code.
+
+## 2026-11-28 20:35 UTC — scheduled run: backlog statuses reconciled, BLK-017 (Claude)
+- Open agent PRs: only #190 (docs). #188 merged. No free backlog item: B3.12/B9.6/B2.5 wait for BLK-014–016, quiz
+  modules wait for the owner, B3.0b deletes user files (now BLK-017 with a dry-run proposal).
+- Reconciled stale statuses in BACKLOG/BACKEND_PLAN: SEC-008 (#181), B0.8 (#182), B3.10 (#171, #173), B9.5 (#183,
+  #187) — added to PR #190 to avoid two docs PRs editing the same files. Docs only.
