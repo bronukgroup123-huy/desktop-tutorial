@@ -298,20 +298,22 @@ A little natural soil and a few pine needles only at the very base of each stem.
 ```
 
 ## 19. Маслюк жовто-бурий (*Suillus variegatus*) — `suillus_variegatus`
-Головне: приглушена гірчично-жовта до оливково-бурої (хакі) шапка, НЕ оранжева; суха, матова, зернисто-волокниста; низ оливково-бурий з жовтим; ніжка без кільця.
+Головне: холодна піщано-сірувато-бура шапка, УСЯ рівномірно вкрита дрібними білуватими волокнисто-зернистими пластівцями (без білого обідка по краю); пори дрібні, кольору кориці; ніжка вохряно-жовта, без кільця. (Звірено з фото довідника.)
 
 ```
 Photorealistic botanical illustration of TWO specimens of the Velvet Bolete (Suillus variegatus) standing side by side: a YOUNG mushroom on the LEFT and a MATURE mushroom on the RIGHT. Pure flat white background (#FFFFFF), no ground, no moss, no shadow on the background. Wide landscape canvas 2048×1024. The two mushrooms are clearly SEPARATE with a wide empty white gap between them (they do not touch or overlap); each one is whole, centered in its own half of the canvas and fills about 80% of the canvas height. Both at the same scale as in nature (the young one noticeably smaller).
 
-COLOR IS CRITICAL: muted, dusty, earthy YELLOW-BROWN — like dull mustard, khaki and olive-brown (approximately #A68A4E, #8C7A4B, #6F6038). Absolutely NO orange, NO red, NO rust, NO saturated or warm glowing tones. Low saturation overall.
+COLOR IS CRITICAL: COOL, muted, dusty sandy grey-brown — like dry sand, light tan and greyish khaki (approximately #A9906A, #9A8466, #8B7558). NO orange, NO red, NO rust, NO warm golden tones. Low saturation.
 
-View for both: from the side and slightly from below, so the underside of the cap is visible.
+CAP SURFACE IS CRITICAL: the WHOLE cap surface, evenly from the center to the edge, is densely covered with tiny pale, almost whitish-cream fibrous granules and felty flecks on the sandy grey-brown background, giving a frosted, speckled, suede-like look. NO separate white band or rim along the cap edge — the speckling is uniform over the entire cap.
 
-LEFT — young: small thick hemispherical cap with the edge rolled under, dull mustard-yellow with a greyish tint; the surface dry, matte and finely GRANULAR-FIBROUS, covered with tiny felty flakes; underneath a dull brownish-olive pore surface; short thick dull yellow stem.
+View for both: from the side and slightly from below, so a part of the underside is visible.
 
-RIGHT — mature: thick cushion-shaped cap 10 cm, broadly convex and slightly flattened on top, with a thin edge; dull mustard-yellow to khaki and olive-brown, darker olive-brown in the center; the surface DRY and MATTE (not glossy, not slimy), clearly GRANULAR-FIBROUS — covered with tiny felty flakes and fine fibrous scales, slightly rough like suede. Underneath a surface of small angular PORES (no gills) in dark olive-brown with a dull yellow tint — clearly more brown than yellow. Cylindrical stem, dull yellow at the top and greyish-brown toward the base, NO ring.
+LEFT — young: small thick hemispherical cap with a rounded edge, cool sandy grey-brown, the whole surface densely frosted with tiny whitish fibrous granules; underneath very fine cinnamon-brown pores; short thick dull yellow stem, paler toward the base.
 
-A little natural soil and a few pine needles only at the very base of each stem. Soft neutral diffused studio light (not warm, not golden), gentle natural shading, realistic textures (rough granular cap surface, fine pores), natural muted colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
+RIGHT — mature: thick broadly convex dome-shaped cap 10 cm with a rounded edge, dry and matte, cool sandy grey-brown, the whole surface densely frosted with tiny whitish fibrous granules and flecks. Underneath a surface of very fine PORES (no gills) in cinnamon to rusty brown, with only a very thin pale cream line at the very margin on the underside. Thick cylindrical smooth stem, dull ochre-yellow, paler and almost whitish at the base, NO ring.
+
+A few pine needles only at the very base of each stem. Soft neutral diffused daylight (cool, not golden), gentle natural shading, realistic textures, natural muted colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
 ```
 
 ## 20. Маслюк зернистий (*Suillus granulatus*) — `suillus_granulatus`
