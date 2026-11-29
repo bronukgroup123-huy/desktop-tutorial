@@ -208,16 +208,16 @@ A little natural soil only at the very base of each stem. Soft diffused studio l
 ```
 
 ## 14. Лисичка аметистова (*Cantharellus amethysteus*) — `cantharellus_amethysteus`
-Головне: жовта лисичка з ледь помітним бузково-фіолетовим нальотом на шапці (розмиті плями, не цятки); товсті роздвоєні складки.
+Головне: жовта лисичка з ледь помітним бузково-фіолетовим нальотом на шапці — розмиті плями, більше до країв (не цятки); товсті роздвоєні складки.
 
 ```
 Photorealistic botanical illustration of TWO specimens of the Amethyst Chanterelle (Cantharellus amethysteus) standing side by side: a YOUNG mushroom on the LEFT and a MATURE mushroom on the RIGHT. Pure flat white background (#FFFFFF), no ground, no moss, no shadow on the background. Wide landscape canvas 2048×1024. The two mushrooms are clearly SEPARATE with a wide empty white gap between them (they do not touch or overlap); each one is whole, centered in its own half of the canvas and fills about 80% of the canvas height. Both at the same scale as in nature (the young one noticeably smaller).
 
 View for both: from the side and slightly from below, so the underside of the cap is visible.
 
-LEFT — young: small convex yellow cap with a very faint lilac blush near the center, on a short thick pale-yellow stem; underneath thick forked pale-yellow RIDGES (false gills).
+LEFT — young: small convex yellow cap with a very faint lilac blush toward the edge, on a short thick pale-yellow stem; underneath thick forked pale-yellow RIDGES (false gills).
 
-RIGHT — mature: funnel-shaped cap 8 cm with a wavy edge, pale to warm yellow; on the cap surface a SUBTLE, barely noticeable lilac-violet tint — soft blurry diffuse patches that fade into the yellow, mostly toward the center, like a faint watercolor wash; NOT dots, NOT speckles, NOT spots, NOT distinct scales; the cap reads as yellow at first glance. Underneath thick, forked pale-yellow RIDGES (false gills, not true gills) running far down the stem; firm pale-yellow stem narrowing downward.
+RIGHT — mature: funnel-shaped cap 8 cm with a wavy edge, pale to warm yellow; on the cap surface a SUBTLE, barely noticeable lilac-violet tint — soft blurry diffuse patches that fade into the yellow, spread over the cap and concentrated mostly toward the OUTER EDGE and wavy margin (the center stays mostly plain yellow), like a faint watercolor wash; NOT dots, NOT speckles, NOT spots, NOT distinct scales; the cap reads as yellow at first glance. Underneath thick, forked pale-yellow RIDGES (false gills, not true gills) running far down the stem; firm pale-yellow stem narrowing downward.
 
 A little natural soil only at the very base of each stem. Soft diffused studio light from the upper left, gentle natural shading, realistic textures, natural colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
 ```
