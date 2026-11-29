@@ -317,3 +317,25 @@ illustrated mixed groves, meadows, river, reed-lined lakes, trail, flowers and m
 Directly loading the optimized PNG removes runtime SVG rasterization. The pattern keeps the same 512×512
 raster allocation (about 1 MiB raw GPU memory), opacity hierarchy, non-interactive layer, zoom cutoff and
 sage fallback. Physical-device verification remains required for the native MapLibre composition.
+
+### UI-005 palette/performance follow-up — 2026-11-29, PR #191
+
+Owner testing of merged #189 found that the backdrop and functional map still read as separate visual
+surfaces and that the Map tab lagged. PR #191 keeps the approved recognizable illustration but moves its
+palette toward the basemap's off-white land, muted forest greens and blue-grey water, with lower opacity.
+
+| Check | Result |
+|---|---|
+| `flutter analyze` | Pass, no issues |
+| `flutter test` | Pass, 452/452 |
+| Focused backdrop/basemap tests | Pass, 9/9 |
+| Bundled pattern regression | Pass: 256×256 power-of-two indexed PNG, 45,447 bytes |
+| Logical repeat | Unchanged: 256 raster px / 0.5 pixel ratio = 512 logical px |
+| Decoded texture budget | 1,048,576 → 262,144 RGBA bytes (-75%) |
+| Source asset size | 172,147 → 45,447 bytes (-73.6%) |
+| `git diff --check` | Pass |
+| Local APK build | Not run: Android SDK unavailable; GitHub Android CI required |
+
+Asset bytes are cached for style reloads, and pattern opacity is reduced from 0.84 to 0.74. Camera fitting,
+region geometry, layer ordering and the zoom cutoff are unchanged. These are measured background-specific
+cost reductions; only physical-device frame profiling can confirm their effect on total Map-tab jank.

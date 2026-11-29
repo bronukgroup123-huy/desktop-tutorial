@@ -572,6 +572,24 @@ See docs/agent/BLOCKERS.md.
   native MapLibre platform view.
 - Claude boundary: the open Claude work reviewed before editing did not touch the map backdrop files.
 
+## 2026-11-29 — UI-005: unified palette and lighter map backdrop (Codex)
+- Owner feedback after merged #189: the illustrated backdrop was readable, but its palette felt separate from
+  the functional map and the Map tab had visible lag. Branch / code commit / PR:
+  `codex/ui-005-backdrop-palette-perf` / `8cd98f7` / #191.
+- Rebalanced the approved illustration toward the basemap's off-white, muted green and blue-grey palette and
+  lowered pattern opacity from 0.84 to 0.74 so roads, region geometry and live data remain dominant.
+- Reduced the indexed PNG from 512×512 / 172,147 bytes to 256×256 / 45,447 bytes. Pixel ratio 0.5 preserves
+  the same logical 512 px repeat while decoded RGBA texture memory falls from 1 MiB to 256 KiB (-75%); cached
+  asset bytes also avoid repeated bundle reads after style reloads.
+- Preserved: camera, region size, `regionPadding`, coordinates, MapLibre layer order, zoom cutoff, offline
+  fallback, API and server behavior.
+- Checks: `flutter analyze` — no issues; backdrop tests — 9/9; full `flutter test` — 452/452;
+  `git diff --check` — pass. Local APK build unavailable because the runtime has no Android SDK; CI owns it.
+- Residual: the background-specific memory/decode reduction is deterministic, but total Map-tab jank requires
+  frame-time profiling on the owner's physical Android device after installing the #191 APK.
+- Claude boundary: #190 is documentation-only and does not touch the map implementation; PERF-001 remains
+  Claude-owned, including broader device profiling beyond this background-specific change.
+
 ## 2026-11-27 04:35 UTC — scheduled run: B9.4b share a pick — app (Claude)
 - Sync: owner merged #171 (15 questions by topic), #172 (B9.4a server), #173 (module 2 «Ліс і гриб»);
   Deploy #125–#127 green. No open agent PRs; CI nothing to fix.
