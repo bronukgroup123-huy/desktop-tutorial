@@ -474,18 +474,18 @@ The very base of each stem is cleanly visible and NOT covered by soil, so the sa
 ```
 
 ## 29. Поплавок сірий (*Amanita vaginata*) — `amanita_vaginata`
-Головне: сіра шапка, темніша в центрі, з чітко рубчастим краєм; кільця НЕМАЄ; біла мішкоподібна вольва. Схожий на смертельно отруйні мухомори! (Кольори звірено з фото довідника.)
+Головне: опукло-розпростерта шапка БЕЗ горбика; центр темний оливково-сірий, до краю світліший; широкий рубчастий край (темні риски на світлому); ніжка сірувато-бежева в білих пластівцях; кільця НЕМАЄ; біла мішкоподібна вольва. Схожий на смертельно отруйні мухомори! (Звірено з фото власника.)
 
 ```
-Photorealistic botanical illustration of TWO specimens of Grisette (Amanita vaginata) standing side by side: a YOUNG mushroom on the LEFT and a MATURE mushroom on the RIGHT. Pure flat white background (#FFFFFF), no ground, no moss, no shadow on the background. Wide landscape canvas 2048×1024. The two mushrooms are clearly SEPARATE with a wide empty white gap between them (they do not touch or overlap); each one is whole, centered in its own half of the canvas and fills about 80% of the canvas height. Both at the same scale as in nature (the young one noticeably smaller).
+Photorealistic botanical illustration of TWO specimens of the Grisette (Amanita vaginata) standing side by side: a YOUNG mushroom on the LEFT and a MATURE mushroom on the RIGHT. Pure flat white background (#FFFFFF), no ground, no moss, no shadow on the background. Wide landscape canvas 2048×1024. The two mushrooms are clearly SEPARATE with a wide empty white gap between them (they do not touch or overlap); each one is whole, centered in its own half of the canvas and fills about 80% of the canvas height. Both at the same scale as in nature (the young one noticeably smaller).
 
-COLORS — match real field photographs of this species, natural and slightly muted, do NOT oversaturate, no exaggerated gloss or water drops: cap mouse-grey to ash-grey (#8F8C88, #A9A6A0), darker grey in the center; gills and stem white; volva white.
+COLORS — match real field photographs of this species, natural and slightly muted, do NOT oversaturate, no exaggerated gloss or water drops: cap center dark olive-grey to sooty grey-brown (#4F4A40, #5E584C), lighter greyish-brown toward the edge (#8A8274); striated margin with dark grey-violet lines on a pale whitish ground (#5A5260 on #E4E0DA); gills white; stem pale greyish-beige (#CFC6B4) with whitish flakes; volva white.
 
 View for both: from the side and slightly from below, so the underside of the cap is visible.
 
-LEFT — young: young egg-shaped grey cap just emerging from a white sac-like volva.
+LEFT — young: egg-shaped to bell-shaped dark grey cap just emerging from a white sac-like volva, the edge still turned down.
 
-RIGHT — mature: cap 9 cm, fully opened and FLAT, the margin level or slightly turned upward (not drooping), with a small low knob (umbo) in the darker grey center, smooth, grey, with a strongly STRIATED (grooved, comb-like) margin; underneath free white GILLS; slender white stem, NO ring, emerging from a large white SAC-like VOLVA.
+RIGHT — mature: cap 9 cm, broadly convex to flattened with a gentle smooth dome, NO pointed knob and NO nipple in the center; dark olive-grey to sooty grey-brown in the center, gradually lighter greyish-brown toward the edge, with a few tiny white specks; a wide, strongly STRIATED (grooved, comb-like) margin of fine dark grey-violet lines on a pale whitish ground. Underneath free white GILLS. Tall cylindrical stem, pale greyish-beige, finely covered with small whitish flakes and fibrous scales (a subtle snake-skin texture), NO ring, emerging from a loose, tall, white membranous SAC-like VOLVA at the base.
 
 The very base of each stem is cleanly visible and NOT covered by soil, so the sac-like volva is clearly seen. Soft neutral diffused daylight from the upper left, gentle natural shading, realistic textures, true-to-life colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
 ```
