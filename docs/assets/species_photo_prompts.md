@@ -457,18 +457,18 @@ Each one attached at its base to a small piece of tree bark (only a small piece,
 ```
 
 ## 28. Поплавок жовто-коричневий (*Amanita fulva*) — `amanita_fulva`
-Головне: рудувато-бура до абрикосової шапка з рубчастим краєм; кільця НЕМАЄ; біла мішкоподібна вольва. Схожий на смертельно отруйні мухомори! (Кольори звірено з фото довідника.)
+Головне: доросла шапка пласка, краї загнуті ДОГОРИ (як тарілочка), у центрі темніший горбик-сосок; край рубчастий, світліший; кільця НЕМАЄ; біла мішкоподібна вольва. Схожий на смертельно отруйні мухомори! (Звірено з фото власника.)
 
 ```
-Photorealistic botanical illustration of TWO specimens of Tawny Grisette (Amanita fulva) standing side by side: a YOUNG mushroom on the LEFT and a MATURE mushroom on the RIGHT. Pure flat white background (#FFFFFF), no ground, no moss, no shadow on the background. Wide landscape canvas 2048×1024. The two mushrooms are clearly SEPARATE with a wide empty white gap between them (they do not touch or overlap); each one is whole, centered in its own half of the canvas and fills about 80% of the canvas height. Both at the same scale as in nature (the young one noticeably smaller).
+Photorealistic botanical illustration of TWO specimens of the Tawny Grisette (Amanita fulva) standing side by side: a YOUNG mushroom on the LEFT and a MATURE mushroom on the RIGHT. Pure flat white background (#FFFFFF), no ground, no moss, no shadow on the background. Wide landscape canvas 2048×1024. The two mushrooms are clearly SEPARATE with a wide empty white gap between them (they do not touch or overlap); each one is whole, centered in its own half of the canvas and fills about 80% of the canvas height. Both at the same scale as in nature (the young one noticeably smaller).
 
-COLORS — match real field photographs of this species, natural and slightly muted, do NOT oversaturate, no exaggerated gloss or water drops: cap tawny brown to light apricot-brown (#B07A4E, #C69468), darker in the center; gills white; stem cream-white with a faint pattern; volva white.
+COLORS — match real field photographs of this species, natural and slightly muted, do NOT oversaturate, no exaggerated gloss or water drops: cap center tawny orange-brown (#A8703E, #B98250) fading to pale cream at the striated margin (#E8DCC0); gills white to cream; stem pale cream-yellowish (#E6D9A8); volva white.
 
 View for both: from the side and slightly from below, so the underside of the cap is visible.
 
-LEFT — young: young egg-shaped tawny cap just emerging from a white sac-like volva.
+LEFT — young: egg-shaped to bell-shaped tawny cap just emerging from a white sac-like volva, the edge still turned down.
 
-RIGHT — mature: cap 8 cm, flat with a small bump, smooth, tawny to apricot-brown, darker in the center, with a strongly STRIATED (grooved) margin; underneath free white GILLS; slender cream-white stem with a faint fibrous pattern, NO ring, emerging from a large white SAC-like VOLVA.
+RIGHT — mature: thin cap 8 cm, fully opened, FLAT and slightly SAUCER-SHAPED — the margin TURNED UPWARD, not drooping; in the very center a distinct small pointed knob (UMBO, nipple) in darker tawny brown; the cap color tawny orange-brown in the center fading to pale cream toward the edge; a strongly STRIATED (grooved, comb-like) margin. Underneath free white to cream GILLS, clearly visible because the edge turns up. Tall, slender, smooth pale cream-yellowish stem, NO ring, emerging from a white SAC-like VOLVA at the base.
 
 The very base of each stem is cleanly visible and NOT covered by soil, so the sac-like volva is clearly seen. Soft neutral diffused daylight from the upper left, gentle natural shading, realistic textures, true-to-life colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
 ```
@@ -485,7 +485,7 @@ View for both: from the side and slightly from below, so the underside of the ca
 
 LEFT — young: young egg-shaped grey cap just emerging from a white sac-like volva.
 
-RIGHT — mature: cap 9 cm, flat with a small bump, smooth, grey with a darker center, with a strongly STRIATED (grooved) margin; underneath free white GILLS; slender white stem, NO ring, emerging from a large white SAC-like VOLVA.
+RIGHT — mature: cap 9 cm, fully opened and FLAT, the margin level or slightly turned upward (not drooping), with a small low knob (umbo) in the darker grey center, smooth, grey, with a strongly STRIATED (grooved, comb-like) margin; underneath free white GILLS; slender white stem, NO ring, emerging from a large white SAC-like VOLVA.
 
 The very base of each stem is cleanly visible and NOT covered by soil, so the sac-like volva is clearly seen. Soft neutral diffused daylight from the upper left, gentle natural shading, realistic textures, true-to-life colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
 ```
