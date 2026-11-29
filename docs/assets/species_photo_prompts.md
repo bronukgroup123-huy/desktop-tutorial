@@ -298,18 +298,18 @@ A little natural soil and a few pine needles only at the very base of each stem.
 ```
 
 ## 19. Маслюк жовто-бурий (*Suillus variegatus*) — `suillus_variegatus`
-Головне: сухувата жовто-бура шапка з дрібними лусочками; оливково-жовті пори; жовта ніжка без кільця.
+Головне: подушкоподібна суха матова шапка, поверхня зернисто-волокниста (дрібні пластівці); низ буруватий з жовтим; ніжка без кільця, донизу буріша.
 
 ```
-Photorealistic botanical illustration of TWO specimens of Velvet Bolete (Suillus variegatus) standing side by side: a YOUNG mushroom on the LEFT and a MATURE mushroom on the RIGHT. Pure flat white background (#FFFFFF), no ground, no moss, no shadow on the background. Wide landscape canvas 2048×1024. The two mushrooms are clearly SEPARATE with a wide empty white gap between them (they do not touch or overlap); each one is whole, centered in its own half of the canvas and fills about 80% of the canvas height. Both at the same scale as in nature (the young one noticeably smaller).
+Photorealistic botanical illustration of TWO specimens of the Velvet Bolete (Suillus variegatus) standing side by side: a YOUNG mushroom on the LEFT and a MATURE mushroom on the RIGHT. Pure flat white background (#FFFFFF), no ground, no moss, no shadow on the background. Wide landscape canvas 2048×1024. The two mushrooms are clearly SEPARATE with a wide empty white gap between them (they do not touch or overlap); each one is whole, centered in its own half of the canvas and fills about 80% of the canvas height. Both at the same scale as in nature (the young one noticeably smaller).
 
 View for both: from the side and slightly from below, so the underside of the cap is visible.
 
-LEFT — young: small cushion-shaped dull yellow-brown cap, on a short yellow stem.
+LEFT — young: small thick hemispherical cap with the edge rolled under, dull ochre-yellow; the surface dry, matte and finely GRANULAR-FIBROUS, covered with tiny felty flakes; underneath a brownish-yellow pore surface; short thick yellow-ochre stem.
 
-RIGHT — mature: cushion-shaped cap 10 cm, slightly fibrous-granular, dull ochre-yellow to olive-brown, only slightly sticky; underneath olive-yellow angular PORES (no gills); cylindrical yellow-ochre stem, browner toward the base, NO ring.
+RIGHT — mature: thick cushion-shaped cap 10 cm, broadly convex and slightly flattened on top, with a thin edge; dull ochre-yellow to olive-brown and rusty-brown; the surface DRY and MATTE (not glossy, not slimy), clearly GRANULAR-FIBROUS — covered with tiny felty flakes and fine fibrous scales, slightly rough like suede. Underneath a surface of small angular PORES (no gills) in olive-brown to cinnamon-brown with a yellow tint — clearly more brown than yellow. Cylindrical stem, yellow-ochre at the top and browner toward the base, NO ring.
 
-A little natural soil and a few pine needles only at the very base of each stem. Soft diffused studio light from the upper left, gentle natural shading, realistic textures, natural colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
+A little natural soil and a few pine needles only at the very base of each stem. Soft diffused studio light from the upper left, gentle natural shading, realistic textures (rough granular cap surface, fine pores), natural colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
 ```
 
 ## 20. Маслюк зернистий (*Suillus granulatus*) — `suillus_granulatus`
