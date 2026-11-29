@@ -322,20 +322,24 @@ sage fallback. Physical-device verification remains required for the native MapL
 
 Owner testing of merged #189 found that the backdrop and functional map still read as separate visual
 surfaces and that the Map tab lagged. PR #191 keeps the approved recognizable illustration but moves its
-palette toward the basemap's off-white land, muted forest greens and blue-grey water, with lower opacity.
+elements into a fixed palette derived from the basemap's off-white land, effective forest greens, blue-grey
+water and warm path accents. The owner rejected the initial muted/low-opacity revision as fogging rather than
+recoloring; the corrected asset uses full opacity and tests every actual pixel against the palette.
 
 | Check | Result |
 |---|---|
 | `flutter analyze` | Pass, no issues |
 | `flutter test` | Pass, 452/452 |
 | Focused backdrop/basemap tests | Pass, 9/9 |
-| Bundled pattern regression | Pass: 256×256 power-of-two indexed PNG, 45,447 bytes |
+| Bundled pattern regression | Pass: 256×256 power-of-two indexed PNG, 26,596 bytes |
+| Palette regression | Pass: all pixels belong to the fixed 27-color basemap set |
+| Opacity regression | Pass: 1.0; no translucent white veil |
 | Logical repeat | Unchanged: 256 raster px / 0.5 pixel ratio = 512 logical px |
 | Decoded texture budget | 1,048,576 → 262,144 RGBA bytes (-75%) |
-| Source asset size | 172,147 → 45,447 bytes (-73.6%) |
+| Source asset size | 172,147 → 26,596 bytes (-84.6%) |
 | `git diff --check` | Pass |
 | Local APK build | Not run: Android SDK unavailable; GitHub Android CI required |
 
-Asset bytes are cached for style reloads, and pattern opacity is reduced from 0.84 to 0.74. Camera fitting,
+Asset bytes are cached for style reloads, and visual hierarchy is carried by the palette rather than opacity. Camera fitting,
 region geometry, layer ordering and the zoom cutoff are unchanged. These are measured background-specific
 cost reductions; only physical-device frame profiling can confirm their effect on total Map-tab jank.
