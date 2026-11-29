@@ -84,14 +84,19 @@ void main() {
       backdrop = await buildMapBackdropPattern();
     });
     expect(backdrop.sublist(1, 4), 'PNG'.codeUnits);
-    expect(backdrop.lengthInBytes, lessThan(256 * 1024));
+    expect(backdrop.lengthInBytes, lessThan(64 * 1024));
     final raster = image.decodePng(backdrop)!;
     expect(raster.width, mapBackdropRasterSize);
     expect(raster.height, mapBackdropRasterSize);
     expect(mapBackdropRasterSize & (mapBackdropRasterSize - 1), 0,
         reason: 'MapLibre fill-pattern вимагає степінь двійки');
-    expect(mapBackdropPixelRatio, 1,
-        reason: 'декор не можна стискати у дрібний помітно повторюваний тайл');
+    expect(mapBackdropPixelRatio, 0.5);
+    expect(mapBackdropRasterSize / mapBackdropPixelRatio, 512,
+        reason: 'оптимізація не повинна зробити повтор патерна помітно дрібнішим');
+    expect(mapBackdropRasterSize * mapBackdropRasterSize * 4, lessThanOrEqualTo(256 * 1024),
+        reason: 'декоративний фон не повинен займати понад 256 KiB декодованої RGBA-памʼяті');
+    expect(mapBackdropOpacity, lessThanOrEqualTo(0.75),
+        reason: 'декор має залишатися тихішим за функціональну карту');
     final colors = <int>{};
     for (var y = 0; y < raster.height; y += 16) {
       for (var x = 0; x < raster.width; x += 16) {
@@ -120,12 +125,12 @@ void main() {
       final r = pixel.r.toInt();
       final g = pixel.g.toInt();
       final b = pixel.b.toInt();
-      if (b > r + 12 && g > r + 8) waterPixels++;
-      if (g > r + 8 && g > b + 8 && g < 155) forestPixels++;
+      if (b > r + 8 && g > r + 8 && b >= g - 15) waterPixels++;
+      if (g >= r - 5 && g > b + 15 && g < 190) forestPixels++;
       if (r > g + 18 && g > b && r > 125) warmAccentPixels++;
     }
-    expect(waterPixels, greaterThan(4000));
-    expect(forestPixels, greaterThan(4000));
+    expect(waterPixels, greaterThan(1500));
+    expect(forestPixels, greaterThan(5000));
     expect(warmAccentPixels, greaterThan(60));
   });
 

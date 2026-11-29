@@ -680,7 +680,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
         mapBackdropLayer,
         const ml.FillLayerProperties(
           fillPattern: mapBackdropPattern,
-          fillOpacity: 0.84,
+          fillOpacity: mapBackdropOpacity,
         ),
         belowLayerId: 'app_region_border',
         maxzoom: 9.5,
