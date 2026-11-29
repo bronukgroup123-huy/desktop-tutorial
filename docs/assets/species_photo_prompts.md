@@ -237,6 +237,21 @@ RIGHT — mature: thin brown funnel-shaped cap 5 cm with an open hole in the cen
 A little natural soil and a few pine needles only at the very base of each stem. Soft diffused studio light from the upper left, gentle natural shading, realistic textures, natural colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
 ```
 
+### 15а. Лисичка жовта — зовсім молода, окремо (лише `small`)
+Один гриб на картинці — замінює молодого з промта №15 (`assets/species/small/craterellus_lutescens.webp`).
+
+```
+Photorealistic botanical illustration of a single VERY YOUNG Yellow-foot Craterellus mushroom (Craterellus lutescens), just emerged, isolated on a pure flat white background (#FFFFFF), no ground, no moss, no shadow on the background. Square 1024×1024 canvas, the whole mushroom centered and filling about 80% of the canvas height.
+
+View: from the side and slightly from below, so the underside of the cap is visible.
+
+Cap: tiny, about 1.5 cm across, not yet opened into a funnel — slightly convex with the edge still curled under and only a small shallow dimple in the center; thin, fibrous, warm brown with an orange tint.
+Underside: smooth to faintly wrinkled, pale pinkish-orange, with only the first very low blunt RIDGES just starting to form (no true gills).
+Stem: thin and relatively tall compared to the cap, hollow, bright yellow-orange, smooth, slightly narrowing toward the base.
+
+A little natural soil and one or two spruce needles only at the very base of the stem. Soft diffused studio light from the upper left, gentle natural shading, realistic textures, natural colors, high detail, sharp focus. No text, no labels, no frame, no other objects.
+```
+
 ## 16. Лисичка сіра (*Craterellus cinereus*) — `craterellus_cinereus`
 Головне: темно-сіра лійка; товсті роздвоєні попелясто-сірі складки (не гладка, як у лійковика); порожниста ніжка.
 
