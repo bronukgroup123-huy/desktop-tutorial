@@ -7,7 +7,7 @@ const mapBackdropPattern = 'app_backdrop_pattern';
 const mapBackdropLayer = 'app_backdrop_image';
 const mapBackdropRasterSize = 256;
 const mapBackdropPixelRatio = 0.5;
-const mapBackdropOpacity = 0.74;
+const mapBackdropOpacity = 1.0;
 
 Future<Uint8List>? _cachedMapBackdrop;
 
