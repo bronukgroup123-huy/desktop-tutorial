@@ -75,7 +75,18 @@ void main() {
     final maskPaint = layer('app_mask')['paint'] as Map;
     expect(maskPaint['fill-color'], '#e4ead9');
     expect(maskPaint['fill-opacity'], 0.92);
-    expect(index('app_mask'), lessThan(index('app_region_border')));
+    expect(index('app_mask'), lessThan(index(regionBorderHaloLayer)));
+    expect(index(regionBorderHaloLayer), lessThan(index(regionBorderLayer)));
+  });
+
+  test('кордон області має світлий halo і товсту темно-зелену лінію', () {
+    final halo = layer(regionBorderHaloLayer)['paint'] as Map;
+    final border = layer(regionBorderLayer)['paint'] as Map;
+    expect(halo['line-color'], '#f3f1ec');
+    expect(halo['line-width'], 6);
+    expect(border['line-color'], '#14532d');
+    expect(border['line-width'], 3.25);
+    expect(halo['line-width'] as num, greaterThan(border['line-width'] as num));
   });
 
   testWidgets('лісова карта — компактний повторюваний офлайн-патерн', (tester) async {

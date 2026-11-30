@@ -288,6 +288,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
 
   ({LatLng center, double zoom})? _fit;
   Size? _fitSize;
+  double? _constraintZoom;
 
   // Ліси МАЛЮЄ офлайн карта (шар `forests` у файлі карти). Тут — лише ліси з файлу лісів
   // і їхній індекс для визначника, аналізу ділянки й уточнення.
@@ -442,6 +443,16 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
       });
     }
     return fit;
+  }
+
+  /// Після pinch-zoom розширюємо або звужуємо допустимі позиції центру.
+  /// Оновлення лише після зупинки камери не створює rebuild на кожному кадрі.
+  void _updateCameraConstraint() {
+    final zoom = _ml?.cameraPosition?.zoom;
+    if (!mounted || zoom == null || !zoom.isFinite || (_constraintZoom != null && (zoom - _constraintZoom!).abs() < 0.01)) {
+      return;
+    }
+    setState(() => _constraintZoom = zoom);
   }
 
   /// Кнопка «Вся область».
@@ -682,7 +693,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
           fillPattern: mapBackdropPattern,
           fillOpacity: mapBackdropOpacity,
         ),
-        belowLayerId: 'app_region_border',
+        belowLayerId: regionBorderHaloLayer,
         maxzoom: 9.5,
         enableInteraction: false,
       );
@@ -816,14 +827,20 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
         children: [
           LayoutBuilder(builder: (context, box) {
             final fit = _fitFor(box.biggest, bounds);
+            final constraintZoom = (_constraintZoom ?? fit.zoom).clamp(fit.zoom, 17.0).toDouble();
+            final centerBounds = containedCameraCenterBounds(bounds, box.biggest, constraintZoom);
             return ml.MapLibreMap(
               styleString: _style,
               initialCameraPosition: ml.CameraPosition(target: _mlLatLng(fit.center), zoom: fit.zoom),
               // Віддалитися далі, ніж уміщується вся область, не можна; ближче z17 — без сенсу.
               minMaxZoomPreference: ml.MinMaxZoomPreference(fit.zoom, 17),
-              // «Острів»: центр карти не виходить за межі області.
+              // MapLibre обмежує лише центр, тому використовуємо viewport-залежний
+              // bbox допустимих центрів, а не сирий bbox області.
               cameraTargetBounds: ml.CameraTargetBounds(
-                ml.LatLngBounds(southwest: _mlLatLng(bounds.southWest), northeast: _mlLatLng(bounds.northEast)),
+                ml.LatLngBounds(
+                  southwest: _mlLatLng(centerBounds.southWest),
+                  northeast: _mlLatLng(centerBounds.northEast),
+                ),
               ),
               // Без випадкового обертання й нахилу — північ завжди вгорі.
               rotateGesturesEnabled: false,
@@ -834,6 +851,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
               attributionButtonMargins: const Point(12, 8),
               onMapCreated: (c) => _ml = c,
               onStyleLoadedCallback: _onStyleLoaded,
+              onCameraIdle: _updateCameraConstraint,
               // У режимі аналізу дотик обирає центр ділянки; інакше — тук-тук, ділянка або ліс.
               onMapClick: _onMapClick,
             );

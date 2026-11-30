@@ -271,6 +271,11 @@ List<Map<String, dynamic>> basemapLayers() => [
       _label('label_city', 'place', ['==', 'class', 'city'], minzoom: 6, size: _zoomSize(6, 13, 12, 17)),
     ];
 
+/// Ідентифікатори контуру області потрібні також для правильного порядку
+/// декоративної підкладки, яку додаємо після завантаження стилю.
+const regionBorderHaloLayer = 'app_region_border_halo';
+const regionBorderLayer = 'app_region_border';
+
 /// Шари застосунку поверх карти.
 List<Map<String, dynamic>> appLayers() => [
       // Поза областю — тиха лісова підкладка; межа області — темно-зеленою лінією.
@@ -283,10 +288,18 @@ List<Map<String, dynamic>> appLayers() => [
         'paint': {'fill-color': _maskColor, 'fill-opacity': 0.92},
       },
       {
-        'id': 'app_region_border',
+        'id': regionBorderHaloLayer,
         'type': 'line',
         'source': 'app_mask',
-        'paint': {'line-color': _darkGreen, 'line-width': 2},
+        // Світла обводка відділяє кордон і від темного лісу, і від доріг.
+        'paint': {'line-color': '#f3f1ec', 'line-width': 6, 'line-opacity': 0.96},
+      },
+      {
+        'id': regionBorderLayer,
+        'type': 'line',
+        'source': 'app_mask',
+        // Темно-зелена брендова лінія лишається контрастною на світлому halo.
+        'paint': {'line-color': _darkGreen, 'line-width': 3.25},
       },
       // Ділянки аналізу — пунктирні квадрати з підписом «Ділянка N · прогноз».
       {
