@@ -9,17 +9,18 @@ import { type FeatureFlags, loadFeatureFlags } from "../_shared/forecast/flags.t
 import { fetchTerrain } from "../_shared/forecast/terrain.ts";
 import type { ForecastInput } from "../_shared/forecast/types.ts";
 import { sendPush } from "../_shared/guardian/notifications/firebase.ts";
-import { handle, serviceClient, supabaseTokenVerifier } from "../_shared/http.ts";
+import { handle, serverServiceKeys, serviceClient, supabaseTokenVerifier } from "../_shared/http.ts";
 import { handleWaveAlerts } from "../_shared/v1/wave-alerts.ts";
 
 Deno.serve(handle((req) => {
-  const db = serviceClient();
+  const serviceKeys = serverServiceKeys();
+  const db = serviceClient(serviceKeys[0]);
   let flags: Promise<FeatureFlags> | null = null;
 
   return handleWaveAlerts(req, {
     db,
     verify: supabaseTokenVerifier,
-    serviceKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+    serviceKeys,
     allowAll: Deno.env.get("WAVE_ALERTS_FOR_ALL") === "true",
     terrain: (lat, lng, sizeKm) => fetchTerrain(lat, lng, sizeKm),
     forecast: async (input) => {

@@ -7,12 +7,14 @@ export const AUTH_CLASSES = new Set([
   "mixed_handler_auth",
   "user_jwt",
   "service_role",
+  "server_secret",
   "webhook_secret",
 ]);
 
 export const JWT_BYPASS_CLASSES = new Set([
   "public",
   "mixed_handler_auth",
+  "server_secret",
   "webhook_secret",
 ]);
 
