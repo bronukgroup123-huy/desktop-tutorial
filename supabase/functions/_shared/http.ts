@@ -269,8 +269,38 @@ function env(name: string): string {
   return v;
 }
 
-export function serviceClient(): SupabaseClient {
-  return createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+/**
+ * Ключі, якими довірені серверні jobs можуть автентифікуватися в handler.
+ * Новий `default` secret має пріоритет; legacy service_role лишається на час
+ * міграції старих проєктів. Невалідний JSON не можна тихо ігнорувати.
+ */
+export function serverServiceKeys(
+  getEnv: (name: string) => string | undefined = (name) => Deno.env.get(name),
+): string[] {
+  const keys: string[] = [];
+  const encoded = getEnv("SUPABASE_SECRET_KEYS");
+  if (encoded) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(encoded);
+    } catch {
+      throw new HttpError(500, "internal_error", "Сервер неправильно налаштований");
+    }
+    const defaultKey = parsed && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>).default
+      : null;
+    if (typeof defaultKey === "string" && defaultKey.length > 0) keys.push(defaultKey);
+  }
+  const legacy = getEnv("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) keys.push(legacy);
+  if (keys.length === 0) {
+    throw new HttpError(500, "internal_error", "Сервер неправильно налаштований");
+  }
+  return [...new Set(keys)];
+}
+
+export function serviceClient(apiKey = env("SUPABASE_SERVICE_ROLE_KEY")): SupabaseClient {
+  return createClient(env("SUPABASE_URL"), apiKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

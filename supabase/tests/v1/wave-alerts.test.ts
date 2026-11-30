@@ -54,7 +54,7 @@ function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unk
       db,
       verify: () => Promise.resolve(null),
       now: () => NOW,
-      serviceKey: "svc",
+      serviceKeys: ["svc"],
       forecast: () => Promise.reject(new Error("not expected")),
       send: (token: string, msg: { title: string }) => {
         sent.push({ token, title: msg.title });
@@ -64,7 +64,7 @@ function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unk
   };
 }
 
-const post = (key = "svc") => new Request("http://localhost/v1-wave-alerts", { method: "POST", headers: { Authorization: `Bearer ${key}` } });
+const post = (key = "svc") => new Request("http://localhost/v1-wave-alerts", { method: "POST", headers: { apikey: key } });
 
 Deno.test("v1-wave-alerts: «Слідопит» — одне сповіщення на хвилю; вдруге — без дубля", async () => {
   const d = deps();
@@ -92,8 +92,19 @@ Deno.test("v1-wave-alerts: без доступу (не Pro, рейтинг < 51)
   assert(bad.db.calls.some((c) => c.key === "rpc.drop_push_device"));
 });
 
-Deno.test("v1-wave-alerts: лише з ключем service_role", async () => {
+Deno.test("v1-wave-alerts: лише з довіреним server-side API key", async () => {
   const d = deps();
   const res = await handle((r) => handleWaveAlerts(r, d.deps as never))(post("wrong"));
   assertEquals(res.status, 401);
+  const missing = await handle((r) => handleWaveAlerts(r, d.deps as never))(
+    new Request("http://localhost/v1-wave-alerts", { method: "POST" }),
+  );
+  assertEquals(missing.status, 401);
+  const bearerOnly = await handle((r) => handleWaveAlerts(r, d.deps as never))(
+    new Request("http://localhost/v1-wave-alerts", {
+      method: "POST",
+      headers: { Authorization: "Bearer svc" },
+    }),
+  );
+  assertEquals(bearerOnly.status, 401);
 });

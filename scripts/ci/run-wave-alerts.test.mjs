@@ -16,7 +16,7 @@ function jsonResponse(status, payload) {
   };
 }
 
-test("uses both Authorization and apikey for the service-role invocation", async () => {
+test("prefers the default secret key and sends it only as apikey", async () => {
   const requests = [];
   const lines = [];
   const summaries = [];
@@ -25,7 +25,10 @@ test("uses both Authorization and apikey for the service-role invocation", async
     fetchImpl: async (url, init) => {
       requests.push({ url, init });
       return requests.length === 1
-        ? jsonResponse(200, [{ name: "service_role", api_key: "service-secret" }])
+        ? jsonResponse(200, [
+          { name: "service_role", type: "legacy", api_key: "legacy-service-key" },
+          { name: "default", type: "secret", api_key: "sb_secret_wave_alerts" },
+        ])
         : jsonResponse(200, { data: { users: 2, areas: 3, sent: 1, skipped: 1 } });
     },
     write: (line) => lines.push(line),
@@ -33,14 +36,32 @@ test("uses both Authorization and apikey for the service-role invocation", async
   });
 
   assert.deepEqual(result, { users: 2, areas: 3, sent: 1, skipped: 1 });
-  assert.equal(requests[1].init.headers.Authorization, "Bearer service-secret");
-  assert.equal(requests[1].init.headers.apikey, "service-secret");
-  assert(lines.includes("::add-mask::service-secret"));
+  assert.equal(requests[1].init.headers.Authorization, undefined);
+  assert.equal(requests[1].init.headers.apikey, "sb_secret_wave_alerts");
+  assert(lines.includes("::add-mask::sb_secret_wave_alerts"));
   assert(!lines.join("\n").includes("management-token"));
   assert.deepEqual(summaries, [{
     path: "/tmp/summary",
     content: '### Сповіщення про хвилі: {"users":2,"areas":3,"sent":1,"skipped":1}\n',
   }]);
+});
+
+test("falls back to the legacy service_role key when no default secret exists", async () => {
+  const requests = [];
+  await runWaveAlerts({
+    env,
+    fetchImpl: async (url, init) => {
+      requests.push({ url, init });
+      return requests.length === 1
+        ? jsonResponse(200, [{ name: "service_role", type: "legacy", api_key: "legacy-service-key" }])
+        : jsonResponse(200, { data: { users: 0, areas: 0, sent: 0, skipped: 0 } });
+    },
+    write: () => {},
+    appendSummary: () => {},
+  });
+
+  assert.equal(requests[1].init.headers.Authorization, undefined);
+  assert.equal(requests[1].init.headers.apikey, "legacy-service-key");
 });
 
 test("missing configuration fails instead of silently skipping the schedule", async () => {
@@ -54,7 +75,7 @@ test("Management API HTTP failures identify the failed stage", async () => {
   );
 });
 
-test("missing service-role key fails before invoking the Edge Function", async () => {
+test("missing server key fails before invoking the Edge Function", async () => {
   let calls = 0;
   await assert.rejects(
     () => runWaveAlerts({
@@ -64,12 +85,12 @@ test("missing service-role key fails before invoking the Edge Function", async (
         return jsonResponse(200, [{ name: "anon", api_key: "public" }]);
       },
     }),
-    /returned 0 service_role keys/,
+    /did not return one default secret or service_role key/,
   );
   assert.equal(calls, 1);
 });
 
-test("unsafe service-role key text cannot inject a GitHub workflow command", async () => {
+test("unsafe server key text cannot inject a GitHub workflow command", async () => {
   const lines = [];
   await assert.rejects(
     () => runWaveAlerts({
@@ -77,7 +98,7 @@ test("unsafe service-role key text cannot inject a GitHub workflow command", asy
       fetchImpl: async () => jsonResponse(200, [{ name: "service_role", api_key: "safe\n::warning::injected" }]),
       write: (line) => lines.push(line),
     }),
-    /returned 0 service_role keys/,
+    /did not return one default secret or service_role key/,
   );
   assert.deepEqual(lines, []);
 });
