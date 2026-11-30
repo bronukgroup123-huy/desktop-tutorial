@@ -701,3 +701,20 @@ See docs/agent/BLOCKERS.md.
 - Owner sent 8 of the 9 (all but `flesh_brain`, the false morel cut): same processing, wired in. Rows without a
   drawn sticker: 2 of 437 (false morel stem and flesh — schema until the drawing arrives).
 - `flesh_brain` (false morel cut) arrived and is wired in: every one of the 437 rows now has a drawn sticker.
+
+## 2026-11-30 — UI-006: contained Home Region camera and clearer border (Codex)
+- Owner reported that the region could be lost by panning and that its 2 px border disappeared against the
+  topographic map. Branch / code commit / PR: `codex/ui-006-map-camera-border` / `9158f72` / #192.
+- The app uses MapLibre rather than FlutterMap. Its native `cameraTargetBounds` constrains only the camera centre,
+  so passing the raw region bbox did not constrain the visible viewport. Added a Web Mercator calculation of the
+  valid centre bbox from the server-provided region bounds, viewport size, `regionPadding` and current zoom.
+- The constraint is recalculated only on camera idle after pinch-zoom, avoiding per-frame Flutter rebuilds. Existing
+  fit zoom remains the minimum (the whole region fills the useful screen area) and z17 remains the maximum.
+- Replaced the single 2 px line with a screen-stable pale 6 px halo plus a dark-green 3.25 px inner line; the
+  illustrated backdrop is inserted below both border layers.
+- Checks: `flutter analyze` — no issues; focused camera/style tests — 17/17; full `flutter test` — 455/455;
+  `git diff --check` — clean.
+- Security/API: no Supabase, authorization, API, coordinates or stored geometry changes. Residual: native MapLibre
+  gestures and final border balance need confirmation on the owner's physical Android device.
+- Claude boundary: #190 is documentation-only and does not touch the map; broader device profiling remains
+  PERF-001 and Claude-owned.
