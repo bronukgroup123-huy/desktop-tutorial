@@ -83,6 +83,16 @@ read-sum-write sequence. SEC-007 (PR #130) adds a real two-connection regression
 `users.rating` below the committed ledger total. The trigger remains SECURITY INVOKER, has a fixed empty
 `search_path`, and is not executable by `PUBLIC`, `anon` or `authenticated`.
 
+## Production dependency audit
+
+SEC-009 (PR #201, commit `37210c3`) found that `osmtogeojson@3.0.0-beta.5` pinned
+`@xmldom/xmldom@0.8.3`, which `npm audit --omit=dev` reported as one critical parser finding plus the
+affected parent package. The npm-proposed downgrade was rejected because it uses the obsolete unscoped
+`xmldom` package. A narrow override now resolves `@xmldom/xmldom@0.9.12` for Node and current Deno 2.x.
+JSON and XML OSM conversion regression tests pass, the forest generator remains 11/11 green, and the
+production dependency audit reports zero vulnerabilities. CI now installs with lifecycle scripts disabled,
+runs the conversion compatibility tests, and blocks new production dependency advisories.
+
 ## Privacy controls observed
 
 - Public mushroom picks use server-derived display geometry while owners receive exact coordinates.
