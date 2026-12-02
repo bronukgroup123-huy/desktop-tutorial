@@ -29,6 +29,9 @@ COMMENT ON TABLE public.photo_cleanup_config IS
 ALTER TABLE public.photo_cleanup_config ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.photo_cleanup_config FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.photo_cleanup_config FROM PUBLIC, anon, authenticated;
+-- Supabase's default grants can give service_role broader table privileges;
+-- keep runtime access read-only so the Edge Function itself cannot toggle mode.
+REVOKE ALL ON TABLE public.photo_cleanup_config FROM service_role;
 GRANT SELECT ON TABLE public.photo_cleanup_config TO service_role;
 
 -- Batched existence check for Auth owners. auth.users is intentionally not
