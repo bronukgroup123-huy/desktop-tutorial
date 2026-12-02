@@ -84,7 +84,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   migration). This is defense in depth and migration/production parity.
 - Suggested scope: migration enabling RLS on the four tables (or dropping the retired Guardian v0 ones after
   BLK-009), SQL regression «every public table has relrowsecurity».
-- Status: in review (claude/sec-008-rls-service-tables) — taken by Claude 2026-11-27 after ~48 h untouched
+- Status: done — PR #181 merged 2026-11-28 (taken by Claude 2026-11-27 after ~48 h untouched)
   (BACKLOG rule for the other agent's items); migration 20261128160000 + SQL test rls_every_public_table.sql.
 
 ### OPS-002 — production outage: every v1 request answered 503 rate_limit_unavailable (fixed)
@@ -289,32 +289,52 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 ### B3.8 — confirmation of a public pick by a reply find, per ADR-019 §19.5 (owner: Claude)
 - Done — B3.8a #157, B3.8b #163 merged and deployed 2026-11-26.
 ### B3.12 — reports on picks (owner: Claude)
-- Goal: `pick_reports`, re-check, −50 on a confirmed report. Status: ready after #163 (needs owner policy on who
-  reviews reports — moderation is not defined yet; record in BLOCKERS before work if still open).
+- Goal: `pick_reports`, re-check, −50 on a confirmed report. Status: POSTPONED by the owner 2026-12-02 — no reports
+  while there is no moderation (BLK-014). Do not start.
 ### B3.10 — knowledge tests → certificate (owner: Claude)
 - Goal: sets `users.knowledge_certified_at` (column exists since PROD-001), unlocks the two top levels.
   Status: in progress — designed with the owner (ADR-023, 2026-11-26): #166 server, #168/#170 module 1, #169
-  «Навчання» screen merged; #171 (15 questions, 3 per topic) in review. Next: modules 2–7, one at a time, each
-  read by the owner before publishing.
+  «Навчання» screen merged; #171 (15 questions, 3 per topic) and module 2 «Ліс і гриб» #173 merged. Next:
+  modules 3–7, one at a time, only when the owner asks («Модуль 3 напишу, коли скажете»).
 ### B6.1 — copy of own data (owner: Claude)
 - Done — #154 (owner: no app button; SQL for support requests). Follow-up with B3.11/B3.8 data — in review, #164.
 ### B2.4 — «poisonous never» in the forecast (owner: Claude)
 - Done — #151 merged 2026-11-26.
 ### B9.4 / B9.5 / B9.6 — share a private pick · invites · gifts (owner: Claude)
 - Done — B9.4a #172, B9.4b #175 merged and deployed.
-- B9.5a invites server — #183 merged. B9.5b app (Play Install Referrer, invite screen) — in review
-  (claude/b9-5b-invites-app). B9.6 gifts/spores — needs a spending design (avatars unlock by level only; nothing to buy yet).
+- B9.5 invites — done: B9.5a server #183, B9.5b app (invite screen, Play Install Referrer) #187 merged
+  2026-11-28. B9.6 spores — owner took them 2026-12-02; logic in ADR-021 §21.6.1. Tasks, in order:
+  - B9.6a server — done #197 (merged 2026-12-02): accruals as chains of checks (PO 2026-12-02, `docs/REWARD_CHAINS.md`):
+    no triggers on business tables; cron `process_reward_claims` → `reward_claims` → steps → hold → award; rules,
+    kill switch, revoke in `reward_rules` / `revoke_reward_claim`; `GET v1-me?spores=1`.
+  - B9.6b server — done #198 (merged 2026-12-02): `shop_items` (19 items, all disabled until art), `user_items`,
+    `user_equipped`; `shop_buy` chain; `v1-shop` GET / POST buy|equip.
+  - B9.x rating points onto the same chains (`rating_events`); spores journal in the data export (B6.1). Status: ready.
+  - B9.6c app: «Спори» screen (balance, history, pending / rejected with reasons, how to earn) + shop; apply equipped
+    profile background, trophy shelf, pick marker style, share-card style. Status: ready (screens); styles — after art.
+  - B9.6d art (owner): profile backgrounds, shelves, marker icons, share-card frames, first album of 24 stickers —
+    agent prepares prompts. Status: ready (prompts).
+  - B9.6e server: album — sticker defs, packs (≥ 1 new while incomplete), `user_stickers`, trades between friends
+    (1:1 duplicates, both confirm, friend ≥ 7 days, ≤ 5/day), gifts to a friend's profile, album trophy.
+  - B9.6f app: album, packs, trades, gifts in the friend profile.
+  - Later: weekly tasks, season collection, reactions, mascot sounds.
+  Open owner questions: album size/name, keep «Pro +100/month», gift = buy or give a duplicate.
 ### B2.5 — forest summary sheet (owner: Claude)
-- Status: ready (lower priority).
+- Status: ready — owner decision 2026-12-02 (BLK-016): no community counts; forest type, age, area, source, top 1–2
+  forecast species.
 ### B3.5 — heatmap — REMOVED by the owner 2026-11-27 (ADR-010 §10.7)
 - Do not start. PR #178 (server) and #179 (map layer) were closed unmerged.
 ### B8 — trips (owner: Claude)
 - Status: needs owner scope confirmation before work (largest block).
 ### B3.0b — clean up unfinished photo uploads (owner: Codex)
-- Goal: scheduled removal of Storage objects without a pick older than 24 h (ADR-002); SQL/Deno test. Status: ready.
+- Goal: scheduled removal of Storage objects without a pick (ADR-002); SQL/Deno test. Owner started it with Codex.
+  Status: stage 1 (dry run) — #196 merged and deployed 2026-12-02: daily 03:17 UTC `v1-photo-cleanup` counts drafts
+  `<user>/<client>.*` older than 72 h not referenced by `mushroom_picks.photo_url`, stores only aggregates in
+  `photo_cleanup_runs`, deletes nothing. Not covered yet: photos of deleted picks and of deleted accounts (BLK-017).
+  Next: read the counts after a week, then deletion stage by owner decision.
 ### B0.8 — integration run of real v1 handlers against a migrated DB in CI (owner: Codex)
 - Goal: catch DB/handler mismatches like OPS-002 before merge (unit tests mock the limiter RPC).
-- Status: in review (claude/b0-8-integration) — taken by Claude 2026-11-28 after ~48 h untouched. Separate workflow
+- Status: done — PR #182 merged 2026-11-28 (taken by Claude after ~48 h untouched); green on every PR since. Separate workflow
   integration.yml (not yet gating deploy); move into test.yml once stable.
 
 ### Waiting for the owner (do not start)

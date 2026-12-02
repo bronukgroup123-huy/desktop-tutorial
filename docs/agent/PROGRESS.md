@@ -781,6 +781,36 @@ See docs/agent/BLOCKERS.md.
   migration is deployed (merge → deploy → dispatch). #190: merged main, conflict in PROGRESS resolved, B9.6a/b marked
   done, chains added to ADR-021 §21.6.1.
 
+## 2026-11-28 16:35 UTC — scheduled run: owner decisions recorded in BLOCKERS (Claude)
+- Open agent PR #188 (passport stickers by shape) — CI green, waiting for the owner.
+- Remaining Claude-zone items all need an owner decision, so this run records them instead of guessing:
+  BLK-014 (B3.12: who confirms a report — the reviewer group no longer exists), BLK-015 (B9.6: spores have nothing
+  to buy since the avatar constructor was removed), BLK-016 (B2.5: the 7-day pick count repeats the heatmap concern).
+  Each has options and a recommendation; BACKLOG statuses point to them. Docs only, no code.
+
+## 2026-11-28 20:35 UTC — scheduled run: backlog statuses reconciled, BLK-017 (Claude)
+- Open agent PRs: only #190 (docs). #188 merged. No free backlog item: B3.12/B9.6/B2.5 wait for BLK-014–016, quiz
+  modules wait for the owner, B3.0b deletes user files (now BLK-017 with a dry-run proposal).
+- Reconciled stale statuses in BACKLOG/BACKEND_PLAN: SEC-008 (#181), B0.8 (#182), B3.10 (#171, #173), B9.5 (#183,
+  #187) — added to PR #190 to avoid two docs PRs editing the same files. Docs only.
+
+## 2026-12-02 00:35 UTC — scheduled run after a worker outage (Claude)
+- The session worker kept restarting from 2026-11-29 08:35 to 2026-12-02 00:35 UTC: 16 scheduled runs queued and
+  none executed; processed now as one run (no catch-up burst), like BLK-012.
+- Codex merged #191–#193 meanwhile. #190 (this branch) conflicted only in PROGRESS.md — merged main, kept all
+  entries. No free backlog item: B3.12/B9.6/B2.5/B3.0b wait for BLK-014–017. Docs only.
+
+## 2026-12-02 — owner decisions on BLOCKERS (Claude)
+- BLK-014: no reports on picks while there is no moderation — B3.12 postponed. BLK-016: drop the 7-day pick count —
+  B2.5 ready without community data. BLK-015: owner wants more spore ideas (proposal in chat). BLK-017: owner asked
+  for details (explained in chat). Recorded in BLOCKERS, BACKLOG, BACKEND_PLAN (PR #190).
+
+## 2026-12-02 — owner: spores taken, auto-deletion started with Codex (Claude)
+- Spores: logic written as ADR-021 §21.6.1 (shop items and prices, season sticker album with guaranteed progress and
+  1:1 duplicate trades between friends, accruals from existing events) and split into B9.6a–f in BACKLOG.
+- B3.0b: Codex #196 merged/deployed — daily dry run of drafts > 72 h, aggregates only, no deletion. Deleted-pick and
+  deleted-account photos not covered yet — noted in BLK-017 and BACKLOG. Docs only (PR #190).
+
 ## 2026-12-02 13:00 UTC — OPS-003 closed: Production Smoke Test green (Claude)
 - After #199 deploy (86 migrations): Auth admin list users → 200, sign-in OK, v1-me 200; next failure v1-guardian →
   409 profile_required — the smoke user predates nicknames. Smoke workflow now sets a handle once if missing (as the
