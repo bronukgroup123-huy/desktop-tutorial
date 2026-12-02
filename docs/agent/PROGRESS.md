@@ -728,6 +728,42 @@ See docs/agent/BLOCKERS.md.
 - Branch claude/b2-5-forest-summary. Checks: flutter analyze clean; flutter test 459 passed (new
   forest_summary_test.dart). Plan/backlog status for B2.5 is in PR #190 (avoids two PRs editing the same lines).
 
+## 2026-12-02 — B9.6a: «спори» — ланцюжки нарахувань (Claude)
+- Owner: «Спори беремо… довести логіку і зробити задачі», «Тоді починай задачі b9», then (after review of the first
+  version) «мінімізувати ризики… чіткі ланцюжки, де кінець — зарахування» and «переробляй #197 на ланцюжки з цими
+  порогами». Branch claude/b9-6a-spores-ledger, PR #197 (reworked before merge; nothing was deployed).
+- First version awarded from triggers on hikes/user_trophies/rating_events in the same transaction (a failure could
+  block closing a hike) and could be farmed (30 min at home = +15/day). Rework, migration `20261202120000_spores_ledger.sql`:
+  no triggers on business tables; cron `process_reward_claims` (every 10 min) discovers events (accounts only, only after
+  `reward_rules.starts_at`), creates `reward_claims` (one per user/kind/event) and walks `reward_chain(kind)` step by step
+  (`reward_step` → pass / wait / fail with the step as reason), hold, then `reward_award` (user-row lock, daily cap
+  re-check, ledger insert — unique). Each claim in its own subtransaction; a failing claim records `last_error` and stays.
+  `reward_rules` (amount, cap, hold, thresholds, enabled) — change without deploy; `revoke_reward_claim` — negative entry.
+- Chains (PO thresholds): safe hike +15 (home without alert/SOS, 30 min–16 h, ≥ 1 km and ≥ 10 GPS points, ≤ 7 km/h,
+  1/day, hold 2 h); checklist +3 only after that hike was awarded; trophy +5 (hold 72 h, re-check: stats metrics via
+  trophy_stats, find metrics — no find valid at earn time deleted/rejected; 2/day); referral +50 both (invitee's safe
+  hike awarded, inviter < 5, hold 24 h). Rating points stay as they are (separate task to move them onto chains).
+- API: `GET v1-me?spores=1` → balance, journal, pending (with «нарахується після HH:MM»), rejected with reason, earn list
+  from rules; guest 403. Docs: `docs/REWARD_CHAINS.md`, OpenAPI.
+- Checks: local SQL tests 31/31 files, incl. new `reward_chains.sql` (every step's rejection, full chains, hold, caps
+  incl. waiting for an earlier claim, kill switch, start date, guest, revoke, rerun idempotency, expiry, error isolation,
+  access); mutation check — disabling the speed step or the daily cap makes the test fail. Deno 590 passed; deno check
+  v1-me clean. Next: B9.6b shop on the server (spending = negative ledger entries).
+
+## 2026-12-03 — B9.6b: «Лавка» на сервері (Claude)
+- Owner: «Бери» (B9.6b after #197). Branch claude/b9-6b-shop (on top of claude/b9-6a-spores-ledger — merge #197 first).
+- Migration `20261203100000_spores_shop.sql`: `shop_items` (kind: profile_bg / trophy_shelf / pick_marker / share_card,
+  price, season months, enabled), `user_items` (bought forever), `user_equipped` (one per kind; FKs allow only own items
+  of that kind). First catalogue of 19 items at §21.6.1 prices, all `enabled = false` until art exists (B9.6d).
+  `shop_buy` — a chain like the accruals: account → on sale → in season → not owned → enough spores → one transaction
+  (user-row lock, negative ledger entry `shop` unique per item, item, equipped). `shop_equip` (null = standard),
+  `my_shop`. Ledger reason `shop` added. Album packs and gifts are B9.6e (open questions in #190).
+- Edge Function `v1-shop` (user_jwt, rate limit 30): GET groups with statuses («Вибрано», «У продажу: грудень–лютий»,
+  «Бракує 20 спор»), guest views only; POST buy/equip with 402 not_enough_spores, 409 already_owned / out_of_season /
+  not_owned, 404 item_not_found, 403 for guests without a DB call. Auth matrix, AUTH_FLOW, OpenAPI, integration smoke.
+- Checks: local SQL tests 32/32 files incl. new `spores_shop.sql`; Deno 598 passed; deno check of all functions,
+  tests and the smoke script clean; auth-matrix and Flutter/OpenAPI contract scripts valid. Next: B9.6c app screens.
+
 ## 2026-11-28 16:35 UTC — scheduled run: owner decisions recorded in BLOCKERS (Claude)
 - Open agent PR #188 (passport stickers by shape) — CI green, waiting for the owner.
 - Remaining Claude-zone items all need an owner decision, so this run records them instead of guessing:

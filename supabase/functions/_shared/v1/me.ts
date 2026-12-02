@@ -9,6 +9,7 @@
 // PATCH  { name?, handle?, avatar?, home_region_slug?, accept_terms_version?, referral_code? } → { data: profile }
 //        referral_code — код запрошення з Play Install Referrer (B9.5, ADR-021 §21.4); можна й гостю.
 //        Невдалий код не зриває онбординг: відповідь 200 з `referral: { applied: false, label }`.
+// GET ?spores=1 → баланс «спор», історія, за що нараховуються (B9.6a)
 // DELETE → { data: { deleted: true } } — видалити акаунт (вимога Google Play)
 //
 // Ім'я, нік і аватар — лише після входу через Google / Apple (ADR-021 §21.2.1): гостю 403.
@@ -37,6 +38,7 @@ import {
 } from "./profile-rules.ts";
 import { type Avatar, avatarChoices, publicAvatar, validatePresetAvatar } from "./avatars.ts";
 import { countFinds, refreshTrophies, TROPHIES } from "./trophy-catalog.ts";
+import { mySpores } from "./spores.ts";
 
 /** Поточна версія EULA / Privacy Policy. Зміна версії → користувач знову бачить крок згоди. */
 export const CURRENT_TERMS_VERSION = "2026-11";
@@ -502,6 +504,7 @@ export async function handleMe(
     const row = await loadUser(ctx.db, user.id);
     return ok(avatarChoices(row.avatar, Number(row.rating), user.isAnonymous), req);
   }
+  if (req.method === "GET" && params.has("spores")) return ok(await mySpores(ctx.db, user), req);
   if (req.method === "GET" && params.has("trophies")) {
     // Трофеї — лише в акаунті (ADR-001: у гостя немає трофеїв). Перерахунок і запис нових — тут.
     if (user.isAnonymous) {

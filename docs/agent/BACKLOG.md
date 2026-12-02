@@ -304,13 +304,14 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 - Done — B9.4a #172, B9.4b #175 merged and deployed.
 - B9.5 invites — done: B9.5a server #183, B9.5b app (invite screen, Play Install Referrer) #187 merged
   2026-11-28. B9.6 spores — owner took them 2026-12-02; logic in ADR-021 §21.6.1. Tasks, in order:
-  - B9.6a server: `spores_ledger` (unique per user+reason+ref) + balance; accruals for existing events (safe hike +15,
-    checklist +3, new trophy +5, invite +50 both via `award_due_referrals`) with daily caps; `GET v1-me?spores=1`
-    (balance, last 20, ways to earn). SQL tests: caps, no accrual for received gifts, guests none. Status: ready.
-  - B9.6b server: shop — items config (kind, price, season window), `user_items`, equipped choices; `GET v1-shop`,
-    `POST v1-shop {buy|equip}` (atomic spend, `402 not_enough_spores`). Status: after B9.6a.
-  - B9.6c app: «Спори» screen (balance, history, how to earn) + shop; apply equipped profile background, trophy
-    shelf, pick marker style, share-card style. Status: after B9.6b + art.
+  - B9.6a server — done #197 (merged 2026-12-02): accruals as chains of checks (PO 2026-12-02, `docs/REWARD_CHAINS.md`):
+    no triggers on business tables; cron `process_reward_claims` → `reward_claims` → steps → hold → award; rules,
+    kill switch, revoke in `reward_rules` / `revoke_reward_claim`; `GET v1-me?spores=1`.
+  - B9.6b server — done #198 (merged 2026-12-02): `shop_items` (19 items, all disabled until art), `user_items`,
+    `user_equipped`; `shop_buy` chain; `v1-shop` GET / POST buy|equip.
+  - B9.x rating points onto the same chains (`rating_events`); spores journal in the data export (B6.1). Status: ready.
+  - B9.6c app: «Спори» screen (balance, history, pending / rejected with reasons, how to earn) + shop; apply equipped
+    profile background, trophy shelf, pick marker style, share-card style. Status: ready (screens); styles — after art.
   - B9.6d art (owner): profile backgrounds, shelves, marker icons, share-card frames, first album of 24 stickers —
     agent prepares prompts. Status: ready (prompts).
   - B9.6e server: album — sticker defs, packs (≥ 1 new while incomplete), `user_stickers`, trades between friends
