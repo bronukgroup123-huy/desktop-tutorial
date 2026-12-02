@@ -120,3 +120,12 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   then deletion with a hard cap per run and a 72 h (not 24 h) grace period; SQL/Deno tests; PR, no auto-merge.
 - Needed from the owner: «так» / «ні» (and whether 24 h or 72 h). 2026-12-02: owner asked for details — explained in
   chat (what is left behind, the exact-GPS privacy issue of drafts, offline-retry risk, safeguards).
+- Found while explaining (2026-12-02), checked in code: three kinds of files stay in bucket `mushroom-photos` forever —
+  (1) drafts `<user_id>/<client_id>.<ext>` of abandoned pick forms: the ORIGINAL photo with EXIF (exact GPS, time,
+  phone model) — the pick flow strips EXIF only from the final copy; (2) photos of picks the user deleted:
+  `delete_pick` only sets `deleted_at`, the file `picks/<id>` stays; (3) photos of deleted accounts:
+  `delete_user_account` cascades DB rows, Storage files are not touched — Google Play's account-deletion rule
+  expects user data to be deleted. Retry risk is low: the app always re-uploads the photo when it retries a pick.
+- Proposal: one cleanup job for all three, in stages — dry run (count/log only), then drafts > 72 h, then files of
+  picks deleted > 30 days ago and of deleted accounts; hard cap per run; never touches a file referenced by a live
+  pick; SQL/Deno tests; PR without auto-merge.
