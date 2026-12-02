@@ -88,6 +88,25 @@ jobs:
 
       # Після деплою: живі v1-ендпоінти відповідають, внутрішні — лише service_role,
       # застарілі Guardian v0 (ADR-022, SEC-005) видалені.
+      # Наглядач і друзі вимагають нік (409 profile_required). Тестовому користувачу задаємо його один раз.
+      - name: Test user has a handle
+        env:
+          ANON_KEY: ${{ steps.keys.outputs.anon_key }}
+          JWT: ${{ steps.jwt.outputs.jwt }}
+          PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          URL="https://$PROJECT_ID.supabase.co/functions/v1/v1-me"
+          CODE=$(curl -s -o /tmp/me.json -w '%{http_code}' "$URL" -H "Authorization: Bearer $JWT" -H "apikey: $ANON_KEY")
+          if [ "$CODE" != "200" ]; then echo "::error::v1-me → $CODE"; exit 1; fi
+          if [ "$(jq -r '.data.handle // empty' /tmp/me.json)" != "" ]; then echo "handle already set"; exit 0; fi
+          HANDLE="смоук_тест_$(( GITHUB_RUN_ID % 100000 ))"
+          CODE=$(curl -s -o /tmp/patch.json -w '%{http_code}' -X PATCH "$URL" \
+            -H "Authorization: Bearer $JWT" -H "apikey: $ANON_KEY" -H "Content-Type: application/json" \
+            -d "$(jq -n --arg h "$HANDLE" '{handle: $h}')")
+          echo "set handle → $CODE $(jq -r '.error // empty' /tmp/patch.json)"
+          if [ "$CODE" != "200" ]; then echo "::error::could not set the test user's handle"; exit 1; fi
+
       - name: v1-me and v1-guardian answer for a signed-in user
         env:
           ANON_KEY: ${{ steps.keys.outputs.anon_key }}
@@ -101,7 +120,7 @@ jobs:
               -H "Authorization: Bearer $JWT" -H "apikey: $ANON_KEY")
             echo "$fn → $CODE"
             if [ "$CODE" != "200" ] || ! jq -e '.data' /tmp/resp.json >/dev/null; then
-              echo "Expected 200 with .data from $fn"; exit 1
+              echo "Expected 200 with .data from $fn: $(jq -r '.error // empty' /tmp/resp.json)"; exit 1
             fi
           done
 
