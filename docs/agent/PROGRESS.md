@@ -749,3 +749,17 @@ See docs/agent/BLOCKERS.md.
   incl. waiting for an earlier claim, kill switch, start date, guest, revoke, rerun idempotency, expiry, error isolation,
   access); mutation check — disabling the speed step or the daily cap makes the test fail. Deno 590 passed; deno check
   v1-me clean. Next: B9.6b shop on the server (spending = negative ledger entries).
+
+## 2026-12-03 — B9.6b: «Лавка» на сервері (Claude)
+- Owner: «Бери» (B9.6b after #197). Branch claude/b9-6b-shop (on top of claude/b9-6a-spores-ledger — merge #197 first).
+- Migration `20261203100000_spores_shop.sql`: `shop_items` (kind: profile_bg / trophy_shelf / pick_marker / share_card,
+  price, season months, enabled), `user_items` (bought forever), `user_equipped` (one per kind; FKs allow only own items
+  of that kind). First catalogue of 19 items at §21.6.1 prices, all `enabled = false` until art exists (B9.6d).
+  `shop_buy` — a chain like the accruals: account → on sale → in season → not owned → enough spores → one transaction
+  (user-row lock, negative ledger entry `shop` unique per item, item, equipped). `shop_equip` (null = standard),
+  `my_shop`. Ledger reason `shop` added. Album packs and gifts are B9.6e (open questions in #190).
+- Edge Function `v1-shop` (user_jwt, rate limit 30): GET groups with statuses («Вибрано», «У продажу: грудень–лютий»,
+  «Бракує 20 спор»), guest views only; POST buy/equip with 402 not_enough_spores, 409 already_owned / out_of_season /
+  not_owned, 404 item_not_found, 403 for guests without a DB call. Auth matrix, AUTH_FLOW, OpenAPI, integration smoke.
+- Checks: local SQL tests 32/32 files incl. new `spores_shop.sql`; Deno 598 passed; deno check of all functions,
+  tests and the smoke script clean; auth-matrix and Flutter/OpenAPI contract scripts valid. Next: B9.6c app screens.

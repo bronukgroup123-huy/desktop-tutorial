@@ -1477,6 +1477,85 @@ paths:
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
 
+  /v1-shop:
+    get:
+      operationId: getShop
+      summary: «Лавка» — що купується за «спори» (B9.6b, ADR-021 §21.6.1)
+      description: >-
+        Групи за видами (фон профілю, поличка трофеїв, значок моїх точок, листівка «Поділитися»): товари, що
+        продаються зараз, і все куплене (навіть якщо вже не продається). Гість лише переглядає (can_buy = false,
+        balance = 0, guest_label). Ціни й наявність — конфіг на сервері.
+      responses:
+        '200':
+          description: Лавка
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      balance: { type: integer }
+                      balance_label: { type: string }
+                      can_buy: { type: boolean }
+                      guest_label: { type: [string, 'null'] }
+                      note: { type: string }
+                      groups:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            kind: { type: string, enum: [profile_bg, trophy_shelf, pick_marker, share_card] }
+                            title: { type: string }
+                            hint: { type: string }
+                            equipped_id: { type: [string, 'null'] }
+                            items:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  id: { type: string }
+                                  title: { type: string }
+                                  price: { type: integer }
+                                  price_label: { type: string }
+                                  owned: { type: boolean }
+                                  equipped: { type: boolean }
+                                  available: { type: boolean }
+                                  season_label: { type: [string, 'null'] }
+                                  status_label: { type: string }
+        '401': { description: Немає токена }
+    post:
+      operationId: postShop
+      summary: Купити або вибрати товар (B9.6b)
+      description: >-
+        buy — ланцюжок у SQL: акаунт → товар продається → у сезон → ще не куплено → вистачає «спор» → списання з
+        журналу, куплене (назавжди) і вибране — однією транзакцією. equip — вибрати куплене цього виду
+        (item_id = null — стандартний вигляд). Гість — 403 без запиту до бази.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [action, item_id]
+                  properties:
+                    action: { type: string, const: buy }
+                    item_id: { type: string, pattern: '^[a-z0-9_]{2,40}$' }
+                - type: object
+                  required: [action, kind]
+                  properties:
+                    action: { type: string, const: equip }
+                    kind: { type: string, enum: [profile_bg, trophy_shelf, pick_marker, share_card] }
+                    item_id: { type: [string, 'null'], pattern: '^[a-z0-9_]{2,40}$' }
+      responses:
+        '200': { description: 'buy → { data: { ok, balance, balance_label, kind, item_id, label } }; equip → { data: { ok, kind, item_id } }' }
+        '400': { description: validation_error / invalid_json }
+        '402': { description: 'not_enough_spores — у message: скільки бракує, є й потрібно' }
+        '403': { description: registration_required }
+        '404': { description: item_not_found (немає або не продається) }
+        '409': { description: already_owned · out_of_season · not_owned }
 components:
   securitySchemes:
     apikey:

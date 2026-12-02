@@ -133,6 +133,8 @@ export const V1_RATE_LIMITS: Record<string, number> = {
   "v1-guardian": 120,
   // тести знань: огляд, початок, здача, скарга — кілька запитів на спробу
   "v1-quiz": 30,
+  // «Лавка»: перегляд, покупка, вибір
+  "v1-shop": 30,
 };
 
 /** Мінімальний тип клієнта, потрібний для rate limit (RPC + fallback upsert). */
