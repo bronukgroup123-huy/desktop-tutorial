@@ -309,7 +309,9 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
     kill switch, revoke in `reward_rules` / `revoke_reward_claim`; `GET v1-me?spores=1`.
   - B9.6b server — done #198 (merged 2026-12-02): `shop_items` (19 items, all disabled until art), `user_items`,
     `user_equipped`; `shop_buy` chain; `v1-shop` GET / POST buy|equip.
-  - B9.x rating points onto the same chains (`rating_events`); spores journal in the data export (B6.1). Status: ready.
+  - B9.x rating points onto the same chains (`rating_events`). Status: ready.
+  - B6.1 export, part 2 — in review (branch claude/b6-1-export-spores): spores, claims, shop, quiz, point shares,
+    referrals and forecast views added to `export_user_data` (format_version 2).
   - B9.6c app — screens in review (branch claude/b9-6c-shop-app): «Магазин» (PO 2026-12-02: a «Магазин» button, goods on
     shelves bought for spores) and «Спори». Still to do after art (B9.6d): pictures of goods and applying the equipped
     profile background, trophy shelf, pick marker and share-card style.

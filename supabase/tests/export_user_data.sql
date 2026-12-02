@@ -59,7 +59,7 @@ DECLARE
 BEGIN
   j := public.export_user_data(u1);
 
-  IF j->>'format_version' <> '1' OR j->'profile'->>'id' <> u1::TEXT THEN
+  IF j->>'format_version' <> '2' OR j->'profile'->>'id' <> u1::TEXT THEN
     RAISE EXCEPTION 'Test 1 failed: header/profile %', j->'profile';
   END IF;
 
@@ -141,6 +141,63 @@ BEGIN
   IF jsonb_array_length(j->'my_picks_confirmed') <> 1 OR j::TEXT LIKE '%' || u1::TEXT || '%' THEN
     RAISE EXCEPTION 'Test 14 failed: %', j->'my_picks_confirmed';
   END IF;
+END $$;
+
+-- доповнення 2 (міграція 20261203120000): тести знань, точки «поділитися», запрошення, «спори», магазин
+RESET ROLE;
+DO $$
+DECLARE
+  u1 CONSTANT UUID := 'e1000000-0000-4000-8000-0000000061e1';
+  u2 CONSTANT UUID := 'e2000000-0000-4000-8000-0000000061e2';
+  u3 CONSTANT UUID := 'e3000000-0000-4000-8000-0000000061e3';
+  j JSONB;
+BEGIN
+  INSERT INTO public.referral_codes (user_id, code) VALUES (u1, 'ABCDEFGH');
+  INSERT INTO public.referrals (invitee_id, inviter_id, rewarded_at) VALUES (u3, u1, now());
+  INSERT INTO public.point_shares (pick_id, owner_id, recipient_id) VALUES ('e1000000-0000-4000-8000-0000000061a1', u1, u2);
+  INSERT INTO public.quiz_attempts (user_id, module_id, practice, question_ids, expires_at)
+  VALUES (u1, 'app', true, ARRAY['q1'], now() + INTERVAL '1 hour');
+  INSERT INTO public.spores_ledger (user_id, delta, reason, ref) VALUES (u1, 15, 'safe_hike', 'hike-1'), (u1, 50, 'referral', u3::text);
+  INSERT INTO public.reward_claims (user_id, kind, ref, event_at, status, amount, decided_at)
+  VALUES (u1, 'referral', u3::text, now(), 'awarded', 50, now());
+  UPDATE public.shop_items SET enabled = true WHERE id = 'marker_red';
+  INSERT INTO public.user_items (user_id, item_id, price) VALUES (u1, 'marker_red', 30);
+  INSERT INTO public.user_equipped (user_id, kind, item_id) VALUES (u1, 'pick_marker', 'marker_red');
+
+  SET LOCAL ROLE service_role;
+  j := public.export_user_data(u1);
+  IF (j->>'format_version')::int <> 2 THEN RAISE EXCEPTION 'Test 15 failed: format_version %', j->'format_version'; END IF;
+  IF (j->'spores'->>'balance')::int <> 65 OR jsonb_array_length(j->'spores'->'ledger') <> 2
+     OR NOT (j->'spores'->'ledger') @> '[{"reason":"safe_hike","ref":"hike-1"}]'
+     OR NOT (j->'spores'->'ledger') @> '[{"reason":"referral","ref":null}]'
+     OR NOT (j->'spores'->'claims') @> '[{"kind":"referral","ref":null,"status":"awarded"}]' THEN
+    RAISE EXCEPTION 'Test 16 failed: spores %', j->'spores';
+  END IF;
+  IF NOT (j->'spores'->'shop_items') @> '[{"item_id":"marker_red","price":30,"equipped":true}]' THEN
+    RAISE EXCEPTION 'Test 17 failed: shop %', j->'spores'->'shop_items';
+  END IF;
+  IF j->'referral'->>'my_code' <> 'ABCDEFGH' OR NOT (j->'referral'->'invited') @> '[{"handle":"Сусід"}]'
+     OR j->'referral'->'invited_by' <> 'null'::jsonb THEN
+    RAISE EXCEPTION 'Test 18 failed: referral %', j->'referral';
+  END IF;
+  IF NOT (j->'point_shares'->'shared_by_me') @> '[{"with":"Мама_ліс"}]' OR j->'point_shares'->'shared_with_me' <> '[]'::jsonb THEN
+    RAISE EXCEPTION 'Test 19 failed: point_shares %', j->'point_shares';
+  END IF;
+  IF NOT (j->'quiz'->'attempts') @> '[{"module_id":"app","practice":true}]' OR jsonb_typeof(j->'forecast_views') <> 'array' THEN
+    RAISE EXCEPTION 'Test 20 failed: quiz/forecast_views %', j->'quiz';
+  END IF;
+  -- інші люди — лише за ніком: id запрошеного (u3) не з'являється ніде в експорті
+  IF j::TEXT LIKE '%' || u3::TEXT || '%' THEN RAISE EXCEPTION 'Test 21 failed: invitee id leaked'; END IF;
+
+  -- з іншого боку: запрошений бачить, хто запросив; одержувач — від кого точка
+  IF (public.export_user_data(u3)->'referral'->'invited_by') IS NULL
+     OR public.export_user_data(u3)->'referral'->'invited_by' = 'null'::jsonb THEN
+    RAISE EXCEPTION 'Test 22 failed: invited_by %', public.export_user_data(u3)->'referral';
+  END IF;
+  IF jsonb_array_length(public.export_user_data(u2)->'point_shares'->'shared_with_me') <> 1 THEN
+    RAISE EXCEPTION 'Test 23 failed: shared_with_me';
+  END IF;
+  RESET ROLE;
 END $$;
 
 -- клієнт напряму викликати не може (ні гість, ні акаунт)
