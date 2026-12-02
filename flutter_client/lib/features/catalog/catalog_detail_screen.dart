@@ -240,8 +240,22 @@ const _poisonous = {
   'amanita_muscaria',
   'paxillus_involutus',
 };
-const kSpeciesLargePhotos = {..._top20, ..._poisonous};
-const kSpeciesSmallPhotos = {..._top20, ..._poisonous};
+/// «Популярні» (група довідника): одна згенерована пара «молодий + дорослий» на вид, без тла
+/// (docs/assets/species_photo_prompts.md; вирізає `scripts/species_photos/cutout.py`). Додаються партіями.
+const _popular = {
+  'hydnum_rufescens',
+  'hydnum_umbilicatum',
+  'albatrellus_confluens',
+  'albatrellus_ovinus',
+  'boletus_pinophilus',
+  'boletus_reticulatus',
+  'pleurotus_dryinus',
+  'pleurotus_pulmonarius',
+  'macrolepiota_procera',
+  'macrolepiota_mastoidea',
+};
+const kSpeciesLargePhotos = {..._top20, ..._poisonous, ..._popular};
+const kSpeciesSmallPhotos = {..._top20, ..._poisonous, ..._popular};
 
 /// Шапка: значок, назва, латина й плашки; праворуч — фото дорослого гриба (Топ-20, отруйні)
 /// (анімацію з грибом-персонажем прибрано — рішення PO 2026-11-19).

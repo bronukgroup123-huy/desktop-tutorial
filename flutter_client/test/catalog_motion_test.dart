@@ -37,13 +37,17 @@ void main() {
     CatalogPhotoCache.directory = () async => null;
   });
 
-  test('Фото: Топ-20 і отруйні — дорослий і молодий; кожен файл існує', () {
+  test('Фото: Топ-20, отруйні й «Популярні» (партіями) — дорослий і молодий; кожен файл існує', () {
     final top = {for (final s in catalog.species.where((s) => s.top20)) s.id};
     final poison = {
       for (final s in catalog.species.where((s) => s.edibility == 'poisonous' || s.edibility == 'deadly_poisonous')) s.id,
     };
-    expect(kSpeciesSmallPhotos, {...top, ...poison});
-    expect(kSpeciesLargePhotos, {...top, ...poison});
+    final popular = {for (final s in catalog.species.where((s) => s.popular)) s.id};
+    for (final set in [kSpeciesSmallPhotos, kSpeciesLargePhotos]) {
+      expect(set, containsAll({...top, ...poison}), reason: 'Топ-20 і отруйні — усі');
+      expect(set.difference({...top, ...poison}).difference(popular), isEmpty, reason: 'решта — лише з «Популярних»');
+    }
+    expect(kSpeciesSmallPhotos, kSpeciesLargePhotos, reason: 'кожен вид — і молодий, і дорослий');
     for (final id in kSpeciesLargePhotos) {
       expect(File('assets/species/large/$id.webp').existsSync(), isTrue, reason: 'large $id');
     }

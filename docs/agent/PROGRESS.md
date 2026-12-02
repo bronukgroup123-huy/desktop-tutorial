@@ -834,3 +834,13 @@ See docs/agent/BLOCKERS.md.
 - Server: user-visible «Лавка» → «магазин» (owner's word): history label «Покупка в магазині», messages.
 - Checks: flutter analyze clean; flutter test 469 passed (new `shop_test.dart`, 10 tests); Deno 598 passed;
   gallery screenshots `22_shop`, `23_spores` with real fonts.
+
+## 2026-12-02 — photos of «Популярні», batch 1 (Claude)
+- Owner sent generated photos (separate young and mature images, white background) for list items 1–10 of
+  `docs/assets/species_photo_prompts.md`: hydnum_rufescens, hydnum_umbilicatum, albatrellus_confluens, albatrellus_ovinus,
+  boletus_pinophilus, boletus_reticulatus, pleurotus_dryinus, pleurotus_pulmonarius, macrolepiota_procera,
+  macrolepiota_mastoidea. Young/mature assigned by the pictures (no numbers in the message) — shown to the owner.
+- Cut out with `scripts/species_photos/cutout.py` (#solid): mature → `assets/species/large/<id>.webp` 512×512,
+  young → `small/<id>.webp` 192×192; added as `_popular` to kSpeciesLargePhotos/SmallPhotos. Also `pair.py` for
+  future single «young + mature» images. Test now: Top-20 + poisonous all present, extras only from «Популярні»,
+  small = large, every file exists. flutter analyze clean; catalog tests 17 passed. Branch claude/species-photos.
