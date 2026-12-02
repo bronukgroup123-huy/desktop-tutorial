@@ -47,6 +47,14 @@ paths:
             { data: { trophies: [{ id, title, tier, tier_label, how_label, earned, earned_at, progress_label,
             progress, soon }], earned_count, total, new_labels } }. Гість — 403 registration_required.
           schema: { type: string, example: '1' }
+        - name: spores
+          in: query
+          required: false
+          description: >-
+            «Спори» (B9.6a, ADR-021 §21.6.1): { data: { balance, balance_label, history: [{ delta, delta_label, label,
+            date_label }] (до 20 останніх), earn: [{ id, label, amount_label, limit_label }], note } }. Нараховує лише
+            сервер за події (безпечний похід, чек-лист, трофей, запрошення). Гість — 403 registration_required.
+          schema: { type: string, example: '1' }
       responses:
         '200':
           description: Профіль

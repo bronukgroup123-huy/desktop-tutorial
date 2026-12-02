@@ -727,3 +727,16 @@ See docs/agent/BLOCKERS.md.
   area (ADR-015), so the card itself shows no forecast and no server call (works offline).
 - Branch claude/b2-5-forest-summary. Checks: flutter analyze clean; flutter test 459 passed (new
   forest_summary_test.dart). Plan/backlog status for B2.5 is in PR #190 (avoids two PRs editing the same lines).
+
+## 2026-12-02 — B9.6a: «спори» — журнал і нарахування (Claude)
+- Owner: «Спори беремо… довести логіку і зробити задачі», then «Тоді починай задачі b9». Design — ADR-021 §21.6.1
+  in PR #190. Branch claude/b9-6a-spores-ledger.
+- Migration `20261202120000_spores_ledger.sql`: `users.spores` + journal `spores_ledger` (service_role only, RLS
+  forced); balance = sum of the journal, recalculated under a user-row lock (the SEC-007 pattern). One place to award —
+  `award_spores(user, reason, ref, delta)`: once per event, daily caps by Kyiv day, nothing for guests. Awards come from
+  existing events only (no new client action, nothing a client can call): safe hike «Я вдома» without alert/SOS and
+  ≥ 30 min +15 (1/day), hike started with checklist +3 (1/day), new trophy +5 (2/day), referral bonus +50 to both (the
+  same moment as +10 rating, limited by the 5-bonus rule). Spores never change rating/level and are not transferable.
+- API: `GET v1-me?spores=1` → balance, last 20 records with labels, how to earn; guest 403. OpenAPI updated.
+- Checks: local SQL tests — all files pass, incl. new `spores_ledger.sql` (caps, unsafe hikes, guest, referral,
+  repeat events, client denied); Deno 588 passed, `deno check` v1-me clean. Next: B9.6b shop on the server.
