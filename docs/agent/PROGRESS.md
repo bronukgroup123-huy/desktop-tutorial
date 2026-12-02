@@ -834,3 +834,11 @@ See docs/agent/BLOCKERS.md.
 - Server: user-visible «Лавка» → «магазин» (owner's word): history label «Покупка в магазині», messages.
 - Checks: flutter analyze clean; flutter test 469 passed (new `shop_test.dart`, 10 tests); Deno 598 passed;
   gallery screenshots `22_shop`, `23_spores` with real fonts.
+
+## 2026-12-02 — B3.0b stage 2: task for Codex (Claude)
+- Owner: «Напиши задачу для кодекс стосовно видалення». Checked in code: drafts are removed only after a successful
+  `create_pick`; `delete_pick` is a soft delete; `delete_user_account` does not touch Storage; picks cascade with the
+  account. Task `docs/tasks/CODEX_B3_0b_PHOTO_DELETION.md`: one chain of checks per file (path kind → age → no live
+  reference, re-checked right before remove → cap 500 per run), immediate cleanup on account deletion (Storage failure
+  never blocks the account deletion), per-kind aggregate report, `mode` defaults to `dry_run` — the owner switches on
+  `delete`. Tests listed, incl. a mutation check. BACKLOG B3.0b and BLK-017 point to it.

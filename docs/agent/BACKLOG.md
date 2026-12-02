@@ -332,7 +332,9 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
   Status: stage 1 (dry run) — #196 merged and deployed 2026-12-02: daily 03:17 UTC `v1-photo-cleanup` counts drafts
   `<user>/<client>.*` older than 72 h not referenced by `mushroom_picks.photo_url`, stores only aggregates in
   `photo_cleanup_runs`, deletes nothing. Not covered yet: photos of deleted picks and of deleted accounts (BLK-017).
-  Next: read the counts after a week, then deletion stage by owner decision.
+  Next: stage 2 — task for Codex `docs/tasks/CODEX_B3_0b_PHOTO_DELETION.md` (owner asked 2026-12-02): one chain
+  per file for drafts > 72 h, photos of picks deleted > 30 days, files without an owner; immediate Storage cleanup on
+  account deletion; config `mode` defaults to `dry_run`, the owner switches on `delete` after the counts.
 ### B0.8 — integration run of real v1 handlers against a migrated DB in CI (owner: Codex)
 - Goal: catch DB/handler mismatches like OPS-002 before merge (unit tests mock the limiter RPC).
 - Status: done — PR #182 merged 2026-11-28 (taken by Claude after ~48 h untouched); green on every PR since. Separate workflow
