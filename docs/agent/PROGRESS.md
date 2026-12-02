@@ -856,3 +856,6 @@ See docs/agent/BLOCKERS.md.
   tricholoma_terreum. 39 of 54 done.
 - Batch 5: items 40–49 — lepista_personata, calocybe_gambosa, tricholoma_portentosum, lepista_nuda, russula_xerampelina,
   russula_virescens, russula_cyanoxantha, russula_foetens, lactarius_vellereus, polyporus_squamosus. 49 of 54 done.
+- Batch 6: items 50–54 — laetiporus_sulphureus, lactarius_quietus, lactarius_piperatus, lactarius_subdulcis,
+  lactifluus_volemus. All 54 «Популярні» now have young + mature photos (checked against the catalogue: none missing,
+  none extra). Only 15а (a very young craterellus_lutescens for small) is still optional.

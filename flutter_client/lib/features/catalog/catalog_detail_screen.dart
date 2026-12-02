@@ -292,6 +292,11 @@ const _popular = {
   'russula_foetens',
   'lactarius_vellereus',
   'polyporus_squamosus',
+  'laetiporus_sulphureus',
+  'lactarius_quietus',
+  'lactarius_piperatus',
+  'lactarius_subdulcis',
+  'lactifluus_volemus',
 };
 const kSpeciesLargePhotos = {..._top20, ..._poisonous, ..._popular};
 const kSpeciesSmallPhotos = {..._top20, ..._poisonous, ..._popular};
