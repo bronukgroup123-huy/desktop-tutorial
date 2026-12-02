@@ -844,3 +844,7 @@ See docs/agent/BLOCKERS.md.
   young → `small/<id>.webp` 192×192; added as `_popular` to kSpeciesLargePhotos/SmallPhotos. Also `pair.py` for
   future single «young + mature» images. Test now: Top-20 + poisonous all present, extras only from «Популярні»,
   small = large, every file exists. flutter analyze clean; catalog tests 17 passed. Branch claude/species-photos.
+- Batch 2 (same branch / PR #205): list items 11–20 — tricholoma_equestre, clavulina_coralloides, cantharellus_friesii,
+  cantharellus_amethysteus, craterellus_lutescens, craterellus_cinereus, craterellus_tubaeformis, suillus_placidus,
+  suillus_variegatus, suillus_granulatus (file numbers follow the list order). Clavulina cut with pocket removal (gaps
+  between branches), the rest #solid. 20 of 54 done; 15а (very young craterellus_lutescens → small only) still to come.

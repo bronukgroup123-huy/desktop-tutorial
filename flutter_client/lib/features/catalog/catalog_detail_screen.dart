@@ -253,6 +253,16 @@ const _popular = {
   'pleurotus_pulmonarius',
   'macrolepiota_procera',
   'macrolepiota_mastoidea',
+  'tricholoma_equestre',
+  'clavulina_coralloides',
+  'cantharellus_friesii',
+  'cantharellus_amethysteus',
+  'craterellus_lutescens',
+  'craterellus_cinereus',
+  'craterellus_tubaeformis',
+  'suillus_placidus',
+  'suillus_variegatus',
+  'suillus_granulatus',
 };
 const kSpeciesLargePhotos = {..._top20, ..._poisonous, ..._popular};
 const kSpeciesSmallPhotos = {..._top20, ..._poisonous, ..._popular};
