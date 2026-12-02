@@ -834,3 +834,22 @@ See docs/agent/BLOCKERS.md.
 - Server: user-visible «Лавка» → «магазин» (owner's word): history label «Покупка в магазині», messages.
 - Checks: flutter analyze clean; flutter test 469 passed (new `shop_test.dart`, 10 tests); Deno 598 passed;
   gallery screenshots `22_shop`, `23_spores` with real fonts.
+
+## 2026-12-02 — B3.0b stage 2: guarded Storage deletion prepared (Codex)
+- Branch `codex/b3-0b-stage2-deletion` extends #196 without activating production deletion. A singleton server-only
+  config defaults to `dry_run`; the HTTP request cannot select `delete`. Thresholds are 72 h for abandoned drafts
+  and ownerless objects, 30 days for photos of soft-deleted picks, and at most 500 successful deletions per run.
+- `v1-photo-cleanup` accepts only exact `<uuid>/<uuid>.(jpg|png|webp)` and `picks/<uuid>.(jpg|png|webp)` paths,
+  classifies drafts/deleted-pick photos/orphans, never deletes a draft referenced by any pick, and rechecks for a
+  live pick reference immediately before every `Storage.remove`. A failed removal is counted and does not stop later
+  candidates. Reports/logs contain aggregate counters and bytes only—no object paths, pick ids or user ids.
+- `DELETE v1-me` collects the account's pick photo paths plus its UUID folder before `delete_user_account`, then
+  removes them in batches after the database deletion succeeds. Storage failure does not change the successful
+  account-deletion response; the nightly orphan pass is the fallback.
+- Verification: focused Deno tests 43/43; full Deno suite 606/606; full Edge Function/test type-check passed.
+  Mutation check confirmed that removing the final live-reference recheck makes the race regression test fail.
+  SQL regressions cover safe defaults, service-only access, aggregate columns and a non-deleting cron; local database
+  execution was blocked by the workspace Docker disk limit, so the migrations CI result must be recorded before the
+  PR is considered ready.
+- After merge: keep `dry_run` for one week and review the per-kind counters. Only the owner decides whether to enable
+  `delete`; this branch neither deploys nor changes the production mode (BLK-017).

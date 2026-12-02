@@ -113,17 +113,15 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   3. Keep the count as planned.
 - Needed from the owner: pick an option. Until then B2.5 is not started (it would ship with or without the field).
 
-## BLK-017 — B3.0b automatic deletion of unfinished photo uploads (owner) — STAGE 1 DONE BY CODEX
-- 2026-12-02: owner started it with Codex; #196 (dry run of drafts > 72 h, counts only) merged and deployed. Still
-  open: photos of deleted picks and deleted accounts; the deletion stage itself — by owner decision after the counts.
-- Status: waiting for a go-ahead (2026-11-28). ADR-002 plans a scheduled job that deletes Storage objects with no
-  pick older than 24 h (a photo uploaded, then the pick form was abandoned). It is the only ready backlog item left,
-  but it deletes users' files in production automatically, and the agent's rules forbid deleting real user data
-  without the owner.
-- Proposal if approved: first a dry-run week (the job only counts and logs object paths/sizes, deletes nothing),
-  then deletion with a hard cap per run and a 72 h (not 24 h) grace period; SQL/Deno tests; PR, no auto-merge.
-- Needed from the owner: «так» / «ні» (and whether 24 h or 72 h). 2026-12-02: owner asked for details — explained in
-  chat (what is left behind, the exact-GPS privacy issue of drafts, offline-retry risk, safeguards).
+## BLK-017 — B3.0b production activation of automatic photo deletion (owner) — STAGE 2 CODE AUTHORIZED
+- 2026-12-02: owner explicitly authorized stage 2 implementation with 72 h for abandoned drafts/orphans, 30 days
+  for soft-deleted picks and at most 500 successful deletions per run. The code/config/reporting work is assigned to
+  Codex in `codex/b3-0b-stage2-deletion`; PR must not be auto-merged and production `delete` must not be enabled.
+- Stage 1 #196 remains the deployed behavior: the nightly job runs in `dry_run` and stores aggregates only. Stage 2
+  keeps `dry_run` as the migration/config default and ignores any client/request attempt to select a mode.
+- Remaining owner decision after stage 2 is merged: observe the per-kind dry-run counters for one week, then either
+  keep `dry_run` or enable `delete` with the documented single SQL update. This blocker now covers activation only,
+  not implementation.
 - Found while explaining (2026-12-02), checked in code: three kinds of files stay in bucket `mushroom-photos` forever —
   (1) drafts `<user_id>/<client_id>.<ext>` of abandoned pick forms: the ORIGINAL photo with EXIF (exact GPS, time,
   phone model) — the pick flow strips EXIF only from the final copy; (2) photos of picks the user deleted:
