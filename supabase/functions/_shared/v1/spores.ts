@@ -1,26 +1,34 @@
 // ============================================================================
 // B9.6a: «спори» — екран балансу (ADR-021 §21.6, §21.6.1)
 //
-// GET v1-me?spores=1 → { data: { balance, balance_label, history: [{ delta, delta_label, label, date_label }],
-//                                 earn: [{ id, label, amount_label, limit_label }], note } }
-// Нараховує лише сервер (SQL award_spores за подіями: похід, чек-лист, трофей, запрошення).
-// Гостю — 403 registration_required: «спори» лише в акаунті.
+// GET v1-me?spores=1 → { data: {
+//   balance, balance_label,
+//   history: [{ delta, delta_label, label, date_label }],             — журнал (нараховано / скасовано)
+//   pending: [{ label, amount_label, status_label }],                 — перевіряється / нараховується
+//   rejected: [{ label, reason_label, date_label }],                  — не зараховано (14 днів)
+//   earn: [{ id, label, amount_label, limit_label }],                 — за що (з reward_rules)
+//   note } }
+// Нараховує лише сервер — ланцюжками перевірок (process_reward_claims). Гостю — 403.
 // ============================================================================
 
 import { HttpError } from "../http.ts";
 import { dateLabel } from "./picks-map.ts";
 
-/** За що нараховуються «спори» — та сама таблиця, що в SQL (spores_daily_cap, тригери). */
-export const SPORE_SOURCES = [
-  { id: "safe_hike", label: "Безпечний похід: «Я вдома» без тривоги", short: "Безпечний похід", amount: 15, limit: "раз на добу" },
-  { id: "checklist", label: "Чек-лист перед походом", short: "Чек-лист перед походом", amount: 3, limit: "раз на добу" },
-  { id: "trophy", label: "Новий трофей", short: "Новий трофей", amount: 5, limit: "до 2 на добу" },
-  { id: "referral", label: "Друг за запрошенням пройшов перший похід — обом", short: "Запрошений друг", amount: 50, limit: "до 5 запрошень" },
-] as const;
+type Params = Record<string, unknown>;
+interface Rule { kind: string; amount: number; daily_cap: number | null; hold_minutes: number; params: Params }
 
-const REASON_LABELS: Record<string, string> = Object.fromEntries(
-  SPORE_SOURCES.map((s) => [s.id, s.short]),
-);
+const KIND_LABELS: Record<string, string> = {
+  safe_hike: "Безпечний похід",
+  checklist: "Чек-лист перед походом",
+  trophy: "Новий трофей",
+  referral: "Запрошений друг",
+  revoke: "Скасовано",
+};
+
+const num = (p: Params | undefined, k: string, d: number) => {
+  const v = Number(p?.[k]);
+  return Number.isFinite(v) ? v : d;
+};
 
 /** «12 спор», «1 спора», «3 спори» — українські відмінки. */
 export function sporesWord(n: number): string {
@@ -35,14 +43,83 @@ export function sporesLabel(n: number): string {
   return `${n} ${sporesWord(n)}`;
 }
 
+/** «через 2 год», «через 3 доби», «одразу». */
+export function holdLabel(minutes: number): string {
+  if (minutes <= 0) return "одразу";
+  if (minutes < 60) return `через ${minutes} хв`;
+  if (minutes < 1440) return `через ${Math.round(minutes / 60)} год`;
+  const d = Math.round(minutes / 1440);
+  return `через ${d} ${d === 1 ? "добу" : d >= 2 && d <= 4 ? "доби" : "діб"}`;
+}
+
+function capLabel(cap: number | null): string | null {
+  if (cap === null || cap === undefined) return null;
+  return cap === 1 ? "раз на добу" : `до ${cap} на добу`;
+}
+
+function earnLabel(r: Rule): string {
+  const p = r.params;
+  switch (r.kind) {
+    case "safe_hike":
+      return `Безпечний похід: «Я вдома» без тривоги, від ${num(p, "min_minutes", 30)} хв і від ${
+        num(p, "min_walked_m", 1000) / 1000
+      } км пішки`;
+    case "checklist":
+      return "Чек-лист перед безпечним походом";
+    case "trophy":
+      return "Новий трофей";
+    case "referral":
+      return "Друг за запрошенням пройшов перший безпечний похід — обом";
+    default:
+      return KIND_LABELS[r.kind] ?? "Спори";
+  }
+}
+
+/** Чому не зараховано — за назвою кроку ланцюжка, з порогами з правил. */
+export function reasonLabel(reason: string | null, rule: Rule | undefined): string {
+  const p = rule?.params;
+  switch (reason) {
+    case "account": return "Потрібен акаунт";
+    case "hike_closed_home": return "Похід завершено не кнопкою «Я вдома» або була тривога чи SOS";
+    case "hike_duration":
+      return `Тривалість не в межах ${num(p, "min_minutes", 30)} хв – ${Math.round(num(p, "max_minutes", 960) / 60)} год`;
+    case "hike_walked": return `Пройдено менше ${num(p, "min_walked_m", 1000) / 1000} км або замало точок GPS`;
+    case "hike_speed": return "Швидкість не схожа на піший похід";
+    case "daily_cap": return "Ліміт на добу вже використано";
+    case "checklist_done": return "Чек-лист не пройдено";
+    case "safe_hike_passed": return "Похід не зараховано як безпечний";
+    case "trophy_present":
+    case "trophy_still_earned": return "Трофей більше не підтверджено";
+    case "referral_valid": return "Запрошення недійсне";
+    case "invitee_account": return "Друг ще без акаунта";
+    case "invitee_safe_hike": return "Друг ще не пройшов безпечний похід";
+    case "inviter_limit": return `Уже отримано ${num(p, "inviter_limit", 5)} бонусів за запрошення`;
+    case "expired": return "Час перевірки минув";
+    case "revoked": return "Скасовано";
+    default: return "Не зараховано";
+  }
+}
+
+/** «14:30» за Києвом. */
+function kyivTime(iso: unknown): string {
+  const d = new Date(String(iso));
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit" }).format(d);
+}
+
 interface SporesRow {
   balance?: unknown;
   history?: Array<{ delta?: unknown; reason?: unknown; created_at?: unknown }>;
+  claims?: Array<{ kind?: unknown; status?: unknown; reason?: unknown; eligible_at?: unknown; event_at?: unknown }>;
+  rules?: Rule[];
 }
 
 export function sporesView(raw: unknown): Record<string, unknown> {
   const r = (raw ?? {}) as SporesRow;
   const balance = Math.max(0, Number(r.balance ?? 0) || 0);
+  const rules = Array.isArray(r.rules) ? r.rules : [];
+  const rule = (k: unknown) => rules.find((x) => x.kind === k);
+  const claims = Array.isArray(r.claims) ? r.claims : [];
   return {
     balance,
     balance_label: sporesLabel(balance),
@@ -51,17 +128,39 @@ export function sporesView(raw: unknown): Record<string, unknown> {
       return {
         delta,
         delta_label: `${delta > 0 ? "+" : "−"}${Math.abs(delta)}`,
-        label: REASON_LABELS[String(h.reason)] ?? "Спори",
+        label: KIND_LABELS[String(h.reason)] ?? "Спори",
         date_label: dateLabel(h.created_at),
       };
     }),
-    earn: SPORE_SOURCES.map((s) => ({
-      id: s.id,
-      label: s.label,
-      amount_label: `+${s.amount}`,
-      limit_label: s.limit,
+    pending: claims.filter((c) => c.status === "pending" || c.status === "held").map((c) => {
+      const amount = rule(c.kind)?.amount;
+      const eligible = c.status === "held" && c.eligible_at ? new Date(String(c.eligible_at)) : null;
+      const sameDay = eligible && dateLabel(c.eligible_at) === dateLabel(new Date().toISOString());
+      return {
+        label: KIND_LABELS[String(c.kind)] ?? "Спори",
+        amount_label: amount ? `+${amount}` : null,
+        status_label: eligible
+          ? `Нарахується ${sameDay ? "" : `${dateLabel(c.eligible_at)} `}після ${kyivTime(c.eligible_at)}`
+          : "Перевіряється",
+      };
+    }),
+    rejected: claims.filter((c) => c.status === "rejected").map((c) => ({
+      label: KIND_LABELS[String(c.kind)] ?? "Спори",
+      reason_label: reasonLabel(c.reason ? String(c.reason) : null, rule(c.kind)),
+      date_label: dateLabel(c.event_at),
     })),
-    note: "Спори — для прикрас і подарунків. Рівня не змінюють, не купуються й не передаються.",
+    earn: rules.map((x) => ({
+      id: x.kind,
+      label: earnLabel(x),
+      amount_label: `+${x.amount}`,
+      limit_label: [
+        capLabel(x.daily_cap),
+        x.kind === "referral" ? `до ${num(x.params, "inviter_limit", 5)} запрошень` : null,
+        x.hold_minutes > 0 ? `зараховується ${holdLabel(x.hold_minutes)}` : null,
+      ].filter(Boolean).join(" · ") || null,
+    })),
+    note: "Спори — для прикрас і подарунків. Рівня не змінюють, не купуються й не передаються. " +
+      "Кожну подію сервер перевіряє, перш ніж нарахувати.",
   };
 }
 

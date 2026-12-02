@@ -728,15 +728,24 @@ See docs/agent/BLOCKERS.md.
 - Branch claude/b2-5-forest-summary. Checks: flutter analyze clean; flutter test 459 passed (new
   forest_summary_test.dart). Plan/backlog status for B2.5 is in PR #190 (avoids two PRs editing the same lines).
 
-## 2026-12-02 — B9.6a: «спори» — журнал і нарахування (Claude)
-- Owner: «Спори беремо… довести логіку і зробити задачі», then «Тоді починай задачі b9». Design — ADR-021 §21.6.1
-  in PR #190. Branch claude/b9-6a-spores-ledger.
-- Migration `20261202120000_spores_ledger.sql`: `users.spores` + journal `spores_ledger` (service_role only, RLS
-  forced); balance = sum of the journal, recalculated under a user-row lock (the SEC-007 pattern). One place to award —
-  `award_spores(user, reason, ref, delta)`: once per event, daily caps by Kyiv day, nothing for guests. Awards come from
-  existing events only (no new client action, nothing a client can call): safe hike «Я вдома» without alert/SOS and
-  ≥ 30 min +15 (1/day), hike started with checklist +3 (1/day), new trophy +5 (2/day), referral bonus +50 to both (the
-  same moment as +10 rating, limited by the 5-bonus rule). Spores never change rating/level and are not transferable.
-- API: `GET v1-me?spores=1` → balance, last 20 records with labels, how to earn; guest 403. OpenAPI updated.
-- Checks: local SQL tests — all files pass, incl. new `spores_ledger.sql` (caps, unsafe hikes, guest, referral,
-  repeat events, client denied); Deno 588 passed, `deno check` v1-me clean. Next: B9.6b shop on the server.
+## 2026-12-02 — B9.6a: «спори» — ланцюжки нарахувань (Claude)
+- Owner: «Спори беремо… довести логіку і зробити задачі», «Тоді починай задачі b9», then (after review of the first
+  version) «мінімізувати ризики… чіткі ланцюжки, де кінець — зарахування» and «переробляй #197 на ланцюжки з цими
+  порогами». Branch claude/b9-6a-spores-ledger, PR #197 (reworked before merge; nothing was deployed).
+- First version awarded from triggers on hikes/user_trophies/rating_events in the same transaction (a failure could
+  block closing a hike) and could be farmed (30 min at home = +15/day). Rework, migration `20261202120000_spores_ledger.sql`:
+  no triggers on business tables; cron `process_reward_claims` (every 10 min) discovers events (accounts only, only after
+  `reward_rules.starts_at`), creates `reward_claims` (one per user/kind/event) and walks `reward_chain(kind)` step by step
+  (`reward_step` → pass / wait / fail with the step as reason), hold, then `reward_award` (user-row lock, daily cap
+  re-check, ledger insert — unique). Each claim in its own subtransaction; a failing claim records `last_error` and stays.
+  `reward_rules` (amount, cap, hold, thresholds, enabled) — change without deploy; `revoke_reward_claim` — negative entry.
+- Chains (PO thresholds): safe hike +15 (home without alert/SOS, 30 min–16 h, ≥ 1 km and ≥ 10 GPS points, ≤ 7 km/h,
+  1/day, hold 2 h); checklist +3 only after that hike was awarded; trophy +5 (hold 72 h, re-check: stats metrics via
+  trophy_stats, find metrics — no find valid at earn time deleted/rejected; 2/day); referral +50 both (invitee's safe
+  hike awarded, inviter < 5, hold 24 h). Rating points stay as they are (separate task to move them onto chains).
+- API: `GET v1-me?spores=1` → balance, journal, pending (with «нарахується після HH:MM»), rejected with reason, earn list
+  from rules; guest 403. Docs: `docs/REWARD_CHAINS.md`, OpenAPI.
+- Checks: local SQL tests 31/31 files, incl. new `reward_chains.sql` (every step's rejection, full chains, hold, caps
+  incl. waiting for an earlier claim, kill switch, start date, guest, revoke, rerun idempotency, expiry, error isolation,
+  access); mutation check — disabling the speed step or the daily cap makes the test fail. Deno 590 passed; deno check
+  v1-me clean. Next: B9.6b shop on the server (spending = negative ledger entries).
