@@ -848,3 +848,6 @@ See docs/agent/BLOCKERS.md.
   cantharellus_amethysteus, craterellus_lutescens, craterellus_cinereus, craterellus_tubaeformis, suillus_placidus,
   suillus_variegatus, suillus_granulatus (file numbers follow the list order). Clavulina cut with pocket removal (gaps
   between branches), the rest #solid. 20 of 54 done; 15а (very young craterellus_lutescens → small only) still to come.
+- Batch 3: items 21–29 — suillus_grevillei, xerocomellus_chrysenteron, amanita_excelsa, amanita_rubescens, amanita_crocea,
+  kuehneromyces_mutabilis, armillaria_ostoyae, amanita_fulva, amanita_vaginata. Two versions of amanita_fulva were sent —
+  used the later one (upturned edge and umbo, as the owner corrected). 29 of 54 done.

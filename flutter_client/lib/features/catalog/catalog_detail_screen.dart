@@ -263,6 +263,15 @@ const _popular = {
   'suillus_placidus',
   'suillus_variegatus',
   'suillus_granulatus',
+  'suillus_grevillei',
+  'xerocomellus_chrysenteron',
+  'amanita_excelsa',
+  'amanita_rubescens',
+  'amanita_crocea',
+  'kuehneromyces_mutabilis',
+  'armillaria_ostoyae',
+  'amanita_fulva',
+  'amanita_vaginata',
 };
 const kSpeciesLargePhotos = {..._top20, ..._poisonous, ..._popular};
 const kSpeciesSmallPhotos = {..._top20, ..._poisonous, ..._popular};
