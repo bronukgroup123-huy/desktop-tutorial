@@ -23,8 +23,10 @@ jobs:
           set -euo pipefail
           RESULT=$(curl -sS --fail-with-body -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
             "https://api.supabase.com/v1/projects/$PROJECT_ID/api-keys?reveal=true")
-          ANON_KEY=$(echo "$RESULT" | jq -er '.[] | select(.name=="anon") | .api_key')
-          SERVICE_KEY=$(echo "$RESULT" | jq -er '.[] | select(.name=="service_role") | .api_key')
+          # Нові ключі (publishable / secret), якщо є; інакше — застарілі anon / service_role.
+          ANON_KEY=$(echo "$RESULT" | jq -er 'first(.[] | select(.type=="publishable") | .api_key) // first(.[] | select(.name=="anon") | .api_key)')
+          SERVICE_KEY=$(echo "$RESULT" | jq -er 'first(.[] | select(.type=="secret") | .api_key) // first(.[] | select(.name=="service_role") | .api_key)')
+          echo "Keys: $(echo "$RESULT" | jq -r '[.[] | select(.api_key != null) | (.type // "legacy") + ":" + .name] | join(", ")')"
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_KEY"
           echo "anon_key=$ANON_KEY" >> "$GITHUB_OUTPUT"
@@ -37,30 +39,30 @@ jobs:
           TEST_EMAIL: smoke-test@mushroomradar.dev
           TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
         run: |
-          set -e
-          RESPONSE=$(curl -s -X POST \
-            "https://$PROJECT_ID.supabase.co/auth/v1/admin/users" \
-            -H "Authorization: Bearer $SERVICE_KEY" \
-            -H "apikey: $SERVICE_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASSWORD\",\"email_confirm\":true}")
-          USER_ID=$(echo "$RESPONSE" | jq -r '.id // empty')
+          set -euo pipefail
+          AUTH_URL="https://$PROJECT_ID.supabase.co/auth/v1"
+          # Помилки показуємо статусом і кодом Auth — без ключів і паролів.
+          explain() { jq -r '[.code // .error_code // empty, .msg // .message // .error_description // .error // empty] | map(tostring) | join(" ")' "$1" 2>/dev/null | head -c 300; }
+          if [ -z "${TEST_PASSWORD:-}" ]; then echo "::error::SMOKE_TEST_PASSWORD secret is empty"; exit 1; fi
+          CODE=$(curl -s -o /tmp/create.json -w '%{http_code}' -X POST "$AUTH_URL/admin/users" \
+            -H "Authorization: Bearer $SERVICE_KEY" -H "apikey: $SERVICE_KEY" -H "Content-Type: application/json" \
+            -d "$(jq -n --arg e "$TEST_EMAIL" --arg p "$TEST_PASSWORD" '{email: $e, password: $p, email_confirm: true}')")
+          USER_ID=$(jq -r '.id // empty' /tmp/create.json 2>/dev/null || true)
+          echo "create user → $CODE $( [ -n "$USER_ID" ] || explain /tmp/create.json )"
           if [ -z "$USER_ID" ]; then
-            echo "User probably exists, fetching via admin list"
-            USER_ID=$(curl -s -H "Authorization: Bearer $SERVICE_KEY" \
-              -H "apikey: $SERVICE_KEY" \
-              "https://$PROJECT_ID.supabase.co/auth/v1/admin/users" \
-              | jq -r ".users[] | select(.email==\"$TEST_EMAIL\") | .id")
+            CODE=$(curl -s -o /tmp/users.json -w '%{http_code}' "$AUTH_URL/admin/users?per_page=1000" \
+              -H "Authorization: Bearer $SERVICE_KEY" -H "apikey: $SERVICE_KEY")
+            echo "list users → $CODE"
+            if [ "$CODE" != "200" ]; then echo "::error::Auth admin list users → $CODE $(explain /tmp/users.json)"; exit 1; fi
+            USER_ID=$(jq -r --arg e "$TEST_EMAIL" '(.users // [])[] | select(.email == $e) | .id' /tmp/users.json | head -1)
           fi
-          # Пароль тестового користувача тепер у секреті (раніше був у репозиторії) —
-          # синхронізуємо його для вже існуючого користувача.
-          curl -s -X PUT "https://$PROJECT_ID.supabase.co/auth/v1/admin/users/$USER_ID" \
-            -H "Authorization: Bearer $SERVICE_KEY" \
-            -H "apikey: $SERVICE_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{\"password\":\"$TEST_PASSWORD\"}" > /dev/null
+          if [ -z "$USER_ID" ]; then echo "::error::Smoke test user not found and not created"; exit 1; fi
+          CODE=$(curl -s -o /tmp/update.json -w '%{http_code}' -X PUT "$AUTH_URL/admin/users/$USER_ID" \
+            -H "Authorization: Bearer $SERVICE_KEY" -H "apikey: $SERVICE_KEY" -H "Content-Type: application/json" \
+            -d "$(jq -n --arg p "$TEST_PASSWORD" '{password: $p}')")
+          if [ "$CODE" != "200" ]; then echo "::error::Auth admin update user → $CODE $(explain /tmp/update.json)"; exit 1; fi
           echo "USER_ID=$USER_ID" >> $GITHUB_ENV
-          echo "User: $USER_ID"
+          echo "User ready"
 
       - name: Sign in and get JWT
         id: jwt
@@ -92,12 +94,13 @@ jobs:
           JWT: ${{ steps.jwt.outputs.jwt }}
           PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
         run: |
-          for fn in v1-me v1-guardian; do
-            CODE=$(curl -s -o /tmp/$fn.json -w '%{http_code}' \
+          # «Спори» й «Лавка» (B9.6a/b) — лише читання
+          for fn in v1-me v1-guardian "v1-me?spores=1" v1-shop; do
+            CODE=$(curl -s -o /tmp/resp.json -w '%{http_code}' \
               "https://$PROJECT_ID.supabase.co/functions/v1/$fn" \
               -H "Authorization: Bearer $JWT" -H "apikey: $ANON_KEY")
             echo "$fn → $CODE"
-            if [ "$CODE" != "200" ] || ! jq -e '.data' /tmp/$fn.json >/dev/null; then
+            if [ "$CODE" != "200" ] || ! jq -e '.data' /tmp/resp.json >/dev/null; then
               echo "Expected 200 with .data from $fn"; exit 1
             fi
           done
