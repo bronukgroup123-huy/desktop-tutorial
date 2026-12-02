@@ -851,3 +851,6 @@ See docs/agent/BLOCKERS.md.
 - Batch 3: items 21–29 — suillus_grevillei, xerocomellus_chrysenteron, amanita_excelsa, amanita_rubescens, amanita_crocea,
   kuehneromyces_mutabilis, armillaria_ostoyae, amanita_fulva, amanita_vaginata. Two versions of amanita_fulva were sent —
   used the later one (upturned edge and umbo, as the owner corrected). 29 of 54 done.
+- Batch 4: items 30–39 — leccinellum_pseudoscabrum, leccinum_versipelle, leccinum_variicolor, leccinum_duriusculum,
+  russula_delica, leccinum_albostipitatum, ramaria_botrytis (pocket removal), lactarius_deterrimus, lactarius_salmonicolor,
+  tricholoma_terreum. 39 of 54 done.

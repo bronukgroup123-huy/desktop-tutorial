@@ -272,6 +272,16 @@ const _popular = {
   'armillaria_ostoyae',
   'amanita_fulva',
   'amanita_vaginata',
+  'leccinellum_pseudoscabrum',
+  'leccinum_versipelle',
+  'leccinum_variicolor',
+  'leccinum_duriusculum',
+  'russula_delica',
+  'leccinum_albostipitatum',
+  'ramaria_botrytis',
+  'lactarius_deterrimus',
+  'lactarius_salmonicolor',
+  'tricholoma_terreum',
 };
 const kSpeciesLargePhotos = {..._top20, ..._poisonous, ..._popular};
 const kSpeciesSmallPhotos = {..._top20, ..._poisonous, ..._popular};
