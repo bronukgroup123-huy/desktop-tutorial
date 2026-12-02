@@ -60,6 +60,9 @@ verify_jwt = false
 [functions.v1-app-config]
 verify_jwt = false
 
+[functions.v1-photo-cleanup]
+verify_jwt = false
+
 [functions.v1-regions]
 verify_jwt = false
 
