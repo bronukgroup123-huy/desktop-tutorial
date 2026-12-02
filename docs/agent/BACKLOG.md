@@ -303,7 +303,21 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 ### B9.4 / B9.5 / B9.6 — share a private pick · invites · gifts (owner: Claude)
 - Done — B9.4a #172, B9.4b #175 merged and deployed.
 - B9.5 invites — done: B9.5a server #183, B9.5b app (invite screen, Play Install Referrer) #187 merged
-  2026-11-28. B9.6 gifts/spores — blocked, BLK-015 (nothing to buy after the avatar constructor was removed).
+  2026-11-28. B9.6 spores — owner took them 2026-12-02; logic in ADR-021 §21.6.1. Tasks, in order:
+  - B9.6a server: `spores_ledger` (unique per user+reason+ref) + balance; accruals for existing events (safe hike +15,
+    checklist +3, new trophy +5, invite +50 both via `award_due_referrals`) with daily caps; `GET v1-me?spores=1`
+    (balance, last 20, ways to earn). SQL tests: caps, no accrual for received gifts, guests none. Status: ready.
+  - B9.6b server: shop — items config (kind, price, season window), `user_items`, equipped choices; `GET v1-shop`,
+    `POST v1-shop {buy|equip}` (atomic spend, `402 not_enough_spores`). Status: after B9.6a.
+  - B9.6c app: «Спори» screen (balance, history, how to earn) + shop; apply equipped profile background, trophy
+    shelf, pick marker style, share-card style. Status: after B9.6b + art.
+  - B9.6d art (owner): profile backgrounds, shelves, marker icons, share-card frames, first album of 24 stickers —
+    agent prepares prompts. Status: ready (prompts).
+  - B9.6e server: album — sticker defs, packs (≥ 1 new while incomplete), `user_stickers`, trades between friends
+    (1:1 duplicates, both confirm, friend ≥ 7 days, ≤ 5/day), gifts to a friend's profile, album trophy.
+  - B9.6f app: album, packs, trades, gifts in the friend profile.
+  - Later: weekly tasks, season collection, reactions, mascot sounds.
+  Open owner questions: album size/name, keep «Pro +100/month», gift = buy or give a duplicate.
 ### B2.5 — forest summary sheet (owner: Claude)
 - Status: ready — owner decision 2026-12-02 (BLK-016): no community counts; forest type, age, area, source, top 1–2
   forecast species.
@@ -312,9 +326,11 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 ### B8 — trips (owner: Claude)
 - Status: needs owner scope confirmation before work (largest block).
 ### B3.0b — clean up unfinished photo uploads (owner: Codex)
-- Goal: scheduled removal of Storage objects without a pick older than 24 h (ADR-002); SQL/Deno test.
-  Status: waiting for the owner — BLK-017 (an automatic job deleting users' files; agent rules forbid deleting real
-  user data without the owner's go-ahead).
+- Goal: scheduled removal of Storage objects without a pick (ADR-002); SQL/Deno test. Owner started it with Codex.
+  Status: stage 1 (dry run) — #196 merged and deployed 2026-12-02: daily 03:17 UTC `v1-photo-cleanup` counts drafts
+  `<user>/<client>.*` older than 72 h not referenced by `mushroom_picks.photo_url`, stores only aggregates in
+  `photo_cleanup_runs`, deletes nothing. Not covered yet: photos of deleted picks and of deleted accounts (BLK-017).
+  Next: read the counts after a week, then deletion stage by owner decision.
 ### B0.8 — integration run of real v1 handlers against a migrated DB in CI (owner: Codex)
 - Goal: catch DB/handler mismatches like OPS-002 before merge (unit tests mock the limiter RPC).
 - Status: done — PR #182 merged 2026-11-28 (taken by Claude after ~48 h untouched); green on every PR since. Separate workflow

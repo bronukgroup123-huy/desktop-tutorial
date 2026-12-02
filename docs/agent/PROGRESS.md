@@ -751,3 +751,9 @@ See docs/agent/BLOCKERS.md.
 - BLK-014: no reports on picks while there is no moderation — B3.12 postponed. BLK-016: drop the 7-day pick count —
   B2.5 ready without community data. BLK-015: owner wants more spore ideas (proposal in chat). BLK-017: owner asked
   for details (explained in chat). Recorded in BLOCKERS, BACKLOG, BACKEND_PLAN (PR #190).
+
+## 2026-12-02 — owner: spores taken, auto-deletion started with Codex (Claude)
+- Spores: logic written as ADR-021 §21.6.1 (shop items and prices, season sticker album with guaranteed progress and
+  1:1 duplicate trades between friends, accruals from existing events) and split into B9.6a–f in BACKLOG.
+- B3.0b: Codex #196 merged/deployed — daily dry run of drafts > 72 h, aggregates only, no deletion. Deleted-pick and
+  deleted-account photos not covered yet — noted in BLK-017 and BACKLOG. Docs only (PR #190).

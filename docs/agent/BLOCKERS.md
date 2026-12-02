@@ -81,7 +81,9 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   3. Leave B3.12 until there is a moderator (the «Поскаржитися» on answers/messages stays as now).
 - Needed from the owner: pick an option (and N), and who moderates (only the owner for now?).
 
-## BLK-015 — B9.6 «спори»: nothing to spend them on after the avatar constructor was removed (owner)
+## BLK-015 — B9.6 «спори»: nothing to spend them on after the avatar constructor was removed (owner) — RESOLVED 2026-12-02
+- Owner 2026-12-02: «спори беремо, довести логіку й зробити задачі» — logic in ADR-021 §21.6.1, tasks B9.6a–f in
+  BACKLOG. Three small open questions there (album size, Pro +100, gift = buy or duplicate).
 - 2026-12-02: owner asked for more ideas — what else spores could buy or exchange besides gifts. Proposal sent in chat
   (profile/map cosmetics, share-card designs, collectible sticker album with trading duplicates between friends; not
   extra limits, not Pro, not money). Still open until the owner picks.
@@ -111,7 +113,9 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   3. Keep the count as planned.
 - Needed from the owner: pick an option. Until then B2.5 is not started (it would ship with or without the field).
 
-## BLK-017 — B3.0b automatic deletion of unfinished photo uploads (owner)
+## BLK-017 — B3.0b automatic deletion of unfinished photo uploads (owner) — STAGE 1 DONE BY CODEX
+- 2026-12-02: owner started it with Codex; #196 (dry run of drafts > 72 h, counts only) merged and deployed. Still
+  open: photos of deleted picks and deleted accounts; the deletion stage itself — by owner decision after the counts.
 - Status: waiting for a go-ahead (2026-11-28). ADR-002 plans a scheduled job that deletes Storage objects with no
   pick older than 24 h (a photo uploaded, then the pick form was abandoned). It is the only ready backlog item left,
   but it deletes users' files in production automatically, and the agent's rules forbid deleting real user data
