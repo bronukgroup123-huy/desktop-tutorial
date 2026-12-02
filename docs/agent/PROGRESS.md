@@ -737,3 +737,8 @@ See docs/agent/BLOCKERS.md.
   none executed; processed now as one run (no catch-up burst), like BLK-012.
 - Codex merged #191–#193 meanwhile. #190 (this branch) conflicted only in PROGRESS.md — merged main, kept all
   entries. No free backlog item: B3.12/B9.6/B2.5/B3.0b wait for BLK-014–017. Docs only.
+
+## 2026-12-02 — owner decisions on BLOCKERS (Claude)
+- BLK-014: no reports on picks while there is no moderation — B3.12 postponed. BLK-016: drop the 7-day pick count —
+  B2.5 ready without community data. BLK-015: owner wants more spore ideas (proposal in chat). BLK-017: owner asked
+  for details (explained in chat). Recorded in BLOCKERS, BACKLOG, BACKEND_PLAN (PR #190).

@@ -66,8 +66,10 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Needed from the owner: modules and question sources, pass rules, retakes, what the certificate unlocks.
 - The agent does not start B3.10 until then.
 
-## BLK-014 — B3.12 reports on picks: who confirms a report? (owner)
-- Status: blocked (2026-11-28). ADR-018 §18.4 layer 3 says «скарга → повторна перевірка; підтверджена скарга −50
+## BLK-014 — B3.12 reports on picks: who confirms a report? (owner) — RESOLVED 2026-12-02
+- Owner decision 2026-12-02: **no reports on picks for now** — there is no moderation. B3.12 is postponed until a
+  moderator exists; nothing to build. (History below.)
+- Status was: blocked (2026-11-28). ADR-018 §18.4 layer 3 says «скарга → повторна перевірка; підтверджена скарга −50
   автору», but the reviewer group that would re-check was abolished by ADR-019 §19.5. Nobody can confirm a report,
   so the −50 cannot be applied fairly, and an automatic −50 would let a few people punish anyone.
 - Options:
@@ -80,6 +82,9 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Needed from the owner: pick an option (and N), and who moderates (only the owner for now?).
 
 ## BLK-015 — B9.6 «спори»: nothing to spend them on after the avatar constructor was removed (owner)
+- 2026-12-02: owner asked for more ideas — what else spores could buy or exchange besides gifts. Proposal sent in chat
+  (profile/map cosmetics, share-card designs, collectible sticker album with trading duplicates between friends; not
+  extra limits, not Pro, not money). Still open until the owner picks.
 - Status: blocked (2026-11-28). ADR-021 §21.6 prices spores mostly in avatar details and avatar animations, but
   §21.7 (PO 2026-11-21) removed the constructor: avatars are 40 ready pictures unlocked by level only («Pro / спори —
   поки ні»). The only remaining sink is gift stickers, and their art (simple / animated / scene) does not exist yet.
@@ -93,8 +98,10 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   4. Postpone B9.6 entirely; profile keeps «Подарунки — скоро».
 - Needed from the owner: what spores buy at launch, and whether to prepare prompts for the gift sticker set.
 
-## BLK-016 — B2.5 forest summary: show the 7-day count of verified picks? (owner)
-- Status: open question (2026-11-28); the rest of B2.5 is ready. The plan row includes «кількість verified-тук-туків
+## BLK-016 — B2.5 forest summary: show the 7-day count of verified picks? (owner) — RESOLVED 2026-12-02
+- Owner decision 2026-12-02: option 1 — **drop the count**. The summary shows forest type, age, area, source and the
+  top 1–2 forecast species, no community data. B2.5 is ready.
+- Status was: open question (2026-11-28); the rest of B2.5 is ready. The plan row includes «кількість verified-тук-туків
   за 7 днів» for the tapped forest. That is the same «go here, everyone» signal the owner rejected for the heatmap
   (ADR-010 §10.7: crowds, lag, discourages people from adding points).
 - Options:
@@ -111,4 +118,5 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   without the owner.
 - Proposal if approved: first a dry-run week (the job only counts and logs object paths/sizes, deletes nothing),
   then deletion with a hard cap per run and a 72 h (not 24 h) grace period; SQL/Deno tests; PR, no auto-merge.
-- Needed from the owner: «так» / «ні» (and whether 24 h or 72 h).
+- Needed from the owner: «так» / «ні» (and whether 24 h or 72 h). 2026-12-02: owner asked for details — explained in
+  chat (what is left behind, the exact-GPS privacy issue of drafts, offline-retry risk, safeguards).
