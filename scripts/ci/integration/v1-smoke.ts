@@ -108,7 +108,17 @@ const attempt = await call("quiz practice attempt", "POST", "v1-quiz/attempts", 
 const questions = (attempt.questions ?? []) as unknown[];
 if (questions.length !== 15) failures.push(`quiz: у спробі ${questions.length} питань, очікувалось 15`);
 
+// «Спори» й «Лавка» (B9.6a/b): екран, перегляд, покупка невідомого — 404, не 5xx
+const spores = await call("me spores", "GET", "v1-me?spores=1", { token: user });
+if (spores.balance !== 0 || !Array.isArray(spores.earn)) failures.push(`spores: ${JSON.stringify(spores).slice(0, 300)}`);
+await call("shop", "GET", "v1-shop", { token: user });
+await call("shop buy unknown → 404", "POST", "v1-shop", { token: user, body: { action: "buy", item_id: "no_such_item" }, expect: [404] });
+await call("shop equip standard", "POST", "v1-shop", { token: user, body: { action: "equip", kind: "profile_bg", item_id: null } });
+
 // ─── Гість: дозволене працює, заборонене — 403, а не 5xx ─────────────────────
+await call("guest shop", "GET", "v1-shop", { token: guest });
+await call("guest shop buy → registration_required", "POST", "v1-shop", { token: guest, body: { action: "buy", item_id: "marker_red" }, expect: [403] });
+await call("guest spores → registration_required", "GET", "v1-me?spores=1", { token: guest, expect: [403] });
 await call("guest me", "GET", "v1-me", { token: guest });
 await call("guest quiz overview", "GET", "v1-quiz", { token: guest });
 await call("guest friends → registration_required", "GET", "v1-friends", { token: guest, expect: [403] });

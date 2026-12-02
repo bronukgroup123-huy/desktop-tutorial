@@ -23,6 +23,7 @@ const KIND_LABELS: Record<string, string> = {
   trophy: "Новий трофей",
   referral: "Запрошений друг",
   revoke: "Скасовано",
+  shop: "Покупка в Лавці",
 };
 
 const num = (p: Params | undefined, k: string, d: number) => {
