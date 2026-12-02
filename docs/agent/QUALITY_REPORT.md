@@ -190,6 +190,25 @@ The repository has broad unit coverage for domain calculations, API handlers, Fl
 The PR CI must rerun the full Deno, Flutter and migration gates. After merge, the next scheduled or explicitly
 owner-authorized manual run must confirm the live Edge Function returns a valid count payload.
 
+### OPS-001c gateway interception follow-up — 2026-12-02, Codex runtime
+
+Scheduled runs `46467511974` and `46774008202` still returned a bare HTTP 401 after PR #193 deployed
+successfully. The deployed handler returns the allowlisted `unauthorized` code for missing or arbitrary
+credentials, while the scheduled `sb_secret_*` request was rejected before that response shape. The runner
+now carries the masked server key only in `x-mr-server-key`; `v1-wave-alerts` verifies that header before any
+database work and rejects bearer-only and `apikey`-only requests.
+
+| Check | Result |
+|---|---|
+| Pre-fix Node regression | Expected failure, 2/9 failed because the runner still used `apikey` |
+| Pre-fix Deno regression | Expected failure, 3/4 failed because the handler still read `apikey` |
+| `node --test scripts/ci/*.test.mjs` | Pass, 35/35 |
+| Full Deno unit suite | Pass, 579/579 |
+| Full Deno type check (all deployed functions, tests and shared code) | Pass |
+| Edge auth matrix / workflow permissions guards | Pass: 15 functions, 6 JWT bypasses; 18 workflows, 4 reviewed write-scoped |
+| `git diff --check` | Pass |
+| Live successful invocation | Pending owner-approved merge/deploy; no alert dispatch was triggered from the branch |
+
 ## SEC-007 verification — 2026-11-25, Codex runtime, PR #130
 
 | Check | Result |

@@ -16,7 +16,7 @@ function jsonResponse(status, payload) {
   };
 }
 
-test("prefers the default secret key and sends it only as apikey", async () => {
+test("prefers the default secret key and sends it only to handler auth", async () => {
   const requests = [];
   const lines = [];
   const summaries = [];
@@ -37,7 +37,8 @@ test("prefers the default secret key and sends it only as apikey", async () => {
 
   assert.deepEqual(result, { users: 2, areas: 3, sent: 1, skipped: 1 });
   assert.equal(requests[1].init.headers.Authorization, undefined);
-  assert.equal(requests[1].init.headers.apikey, "sb_secret_wave_alerts");
+  assert.equal(requests[1].init.headers.apikey, undefined);
+  assert.equal(requests[1].init.headers["x-mr-server-key"], "sb_secret_wave_alerts");
   assert(lines.includes("::add-mask::sb_secret_wave_alerts"));
   assert(!lines.join("\n").includes("management-token"));
   assert.deepEqual(summaries, [{
@@ -61,7 +62,8 @@ test("falls back to the legacy service_role key when no default secret exists", 
   });
 
   assert.equal(requests[1].init.headers.Authorization, undefined);
-  assert.equal(requests[1].init.headers.apikey, "legacy-service-key");
+  assert.equal(requests[1].init.headers.apikey, undefined);
+  assert.equal(requests[1].init.headers["x-mr-server-key"], "legacy-service-key");
 });
 
 test("missing configuration fails instead of silently skipping the schedule", async () => {

@@ -6,6 +6,9 @@ const WAVE_ALERT_TIMEOUT_MS = 280_000;
 const SAFE_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const SAFE_PROJECT_REF = /^[a-z0-9]{10,40}$/;
 const SAFE_API_KEY = /^[A-Za-z0-9._-]+$/;
+// Recognized sb_secret_* values in `apikey` can be rejected by the hosted gateway
+// before a verify_jwt=false function runs. This header is verified only by our handler.
+const SERVER_KEY_HEADER = "x-mr-server-key";
 
 function required(env, name) {
   const value = env[name]?.trim();
@@ -84,8 +87,8 @@ export async function runWaveAlerts({
   }
   const keys = await readJson(keysResponse, "Supabase Management API");
   if (!Array.isArray(keys)) throw new Error("Supabase Management API returned an invalid key list");
-  const serviceKey = selectInvocationKey(keys);
-  write(`::add-mask::${serviceKey}`);
+  const serverKey = selectInvocationKey(keys);
+  write(`::add-mask::${serverKey}`);
 
   const alertResponse = await request(
     fetchImpl,
@@ -94,7 +97,7 @@ export async function runWaveAlerts({
     {
       method: "POST",
       headers: {
-        apikey: serviceKey,
+        [SERVER_KEY_HEADER]: serverKey,
         "Content-Type": "application/json",
       },
       body: "{}",

@@ -31,6 +31,8 @@ export interface WaveAlertDeps extends AnalysisDeps {
   allowAll?: boolean;
 }
 
+const SERVER_KEY_HEADER = "x-mr-server-key";
+
 function shiftDays(date: string, n: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -64,8 +66,10 @@ export function waveStartAlert(data: Record<string, unknown>, areaTitle: string,
 
 export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promise<Response> {
   if (req.method !== "POST") throw new HttpError(405, "method_not_allowed", "Лише POST");
-  const apiKey = req.headers.get("apikey") ?? "";
-  if (!apiKey || !deps.serviceKeys.includes(apiKey)) throw new HttpError(401, "unauthorized", "Лише для розкладу");
+  const serverKey = req.headers.get(SERVER_KEY_HEADER) ?? "";
+  if (!serverKey || !deps.serviceKeys.includes(serverKey)) {
+    throw new HttpError(401, "unauthorized", "Лише для розкладу");
+  }
   const now = deps.now ? deps.now() : new Date();
   const today = kyivToday(now);
 
