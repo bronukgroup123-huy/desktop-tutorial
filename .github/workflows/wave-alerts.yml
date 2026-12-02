@@ -1,5 +1,5 @@
 # Щоденні сповіщення «Почалась хвиля» (ADR-015 §15.8 п.19): викликає Edge Function
-# v1-wave-alerts з ключем service_role. Розклад — ~07:15 за Києвом (взимку UTC+2).
+# v1-wave-alerts з server key у handler-only header. Розклад — ~07:15 за Києвом (взимку UTC+2).
 # Без FIREBASE_ENABLED=true / FIREBASE_SERVICE_ACCOUNT_JSON функція аналізує, але push не надсилає.
 name: "Wave alerts"
 

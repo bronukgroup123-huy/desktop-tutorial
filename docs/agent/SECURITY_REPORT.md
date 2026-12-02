@@ -48,9 +48,10 @@ values, and blocks regression across all workflow files. No secret value was ins
 OPS-001 applies the same boundary to `wave-alerts.yml`: management credentials exist only on the invocation
 step, the fetched server key is format-validated and masked before use, and failure logs contain only the
 failing stage, HTTP status and an allowlisted snake_case error code. OPS-001b follows Supabase's current key
-contract: it prefers the project's `default` secret key, sends it only in `apikey`, and retains a temporary
-legacy `service_role` fallback. `v1-wave-alerts` bypasses the gateway JWT parser but independently requires
-an exact trusted server key before any database work; missing, malformed and bearer-only requests fail closed.
+contract: it prefers the project's `default` secret key and retains a temporary legacy `service_role`
+fallback. OPS-001c avoids the gateway's API-key interception by carrying that key only in the handler-only
+`x-mr-server-key` handler header. `v1-wave-alerts` independently requires an exact trusted server key before
+any database work; missing, malformed, bearer-only and `apikey`-only requests fail closed.
 
 ## Edge Function authentication matrix (second pass, 2026-11-22)
 
@@ -58,7 +59,7 @@ an exact trusted server key before any database work; missing, malformed and bea
 |---|---|
 | Platform JWT + user/session verification | me, v1-analysis, v1-forecast, v1-forest-zones, v1-friends, v1-guardian, v1-me, v1-picks |
 | Platform JWT + exact service-role bearer | v1-guardian-tick |
-| Handler-verified server secret (`apikey`; gateway JWT bypass) | v1-wave-alerts |
+| Handler-verified server secret (`x-mr-server-key`; gateway JWT bypass) | v1-wave-alerts |
 | Public, no bearer required | catalog, regions, v1-air-alerts, v1-app-config, v1-regions |
 | Mixed public read + handler auth for mutation | picks |
 | Webhook secret (gateway JWT bypass) | v1-telegram-webhook |
