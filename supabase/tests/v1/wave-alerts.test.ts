@@ -64,7 +64,8 @@ function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unk
   };
 }
 
-const post = (key = "svc") => new Request("http://localhost/v1-wave-alerts", { method: "POST", headers: { apikey: key } });
+const post = (key = "svc") =>
+  new Request("http://localhost/v1-wave-alerts", { method: "POST", headers: { "x-mr-server-key": key } });
 
 Deno.test("v1-wave-alerts: «Слідопит» — одне сповіщення на хвилю; вдруге — без дубля", async () => {
   const d = deps();
@@ -107,4 +108,11 @@ Deno.test("v1-wave-alerts: лише з довіреним server-side API key", 
     }),
   );
   assertEquals(bearerOnly.status, 401);
+  const apiKeyOnly = await handle((r) => handleWaveAlerts(r, d.deps as never))(
+    new Request("http://localhost/v1-wave-alerts", {
+      method: "POST",
+      headers: { apikey: "svc" },
+    }),
+  );
+  assertEquals(apiKeyOnly.status, 401);
 });
