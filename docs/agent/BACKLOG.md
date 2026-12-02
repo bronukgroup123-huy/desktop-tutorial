@@ -313,8 +313,9 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
   - B9.6c app — screens in review (branch claude/b9-6c-shop-app): «Магазин» (PO 2026-12-02: a «Магазин» button, goods on
     shelves bought for spores) and «Спори». Still to do after art (B9.6d): pictures of goods and applying the equipped
     profile background, trophy shelf, pick marker and share-card style.
-  - B9.6d art (owner): profile backgrounds, shelves, marker icons, share-card frames, first album of 24 stickers —
-    agent prepares prompts. Status: ready (prompts).
+  - B9.6d art (owner): prompts for all 19 shop items ready — `docs/assets/shop_item_prompts.md` (8 profile backgrounds,
+    3 shelves × 2 seamless textures, 5 map markers, 3 share-card frames; sizes and safe areas per place in the app).
+    Album stickers — after the open album questions. Status: waiting for owner's images.
   - B9.6e server: album — sticker defs, packs (≥ 1 new while incomplete), `user_stickers`, trades between friends
     (1:1 duplicates, both confirm, friend ≥ 7 days, ≤ 5/day), gifts to a friend's profile, album trophy.
   - B9.6f app: album, packs, trades, gifts in the friend profile.

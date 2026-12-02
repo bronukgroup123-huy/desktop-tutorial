@@ -859,3 +859,11 @@ See docs/agent/BLOCKERS.md.
 - Batch 6: items 50–54 — laetiporus_sulphureus, lactarius_quietus, lactarius_piperatus, lactarius_subdulcis,
   lactifluus_volemus. All 54 «Популярні» now have young + mature photos (checked against the catalogue: none missing,
   none extra). Only 15а (a very young craterellus_lutescens for small) is still optional.
+
+## 2026-12-02 20:35 UTC — scheduled run: B9.6d shop art prompts (Claude)
+- No red CI in agent PRs (#206 green, waiting for the owner). Next ready BACKLOG item: B9.6d prompts. File
+  `docs/assets/shop_item_prompts.md`: 19 prompts — 8 profile backgrounds (3:2, calm centre for the avatar at ~36 %
+  height, darker bottom third for the text), 3 shelves as 2 seamless textures each (dark back wall for medals, lighter
+  plank — like oak_dark/oak_plank today), 5 map markers (one teardrop form, readable at 32 pt, white background to cut
+  out), 3 share-card frames (decoration only at the edges, empty parchment centre). Each item: target file and size.
+- Rating points onto chains not started — product rule change; recorded as BLK-018 for the owner.
