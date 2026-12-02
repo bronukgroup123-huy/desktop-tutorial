@@ -1,5 +1,5 @@
 // ============================================================================
-// v1-shop — «Лавка» (ADR-021 §21.6.1; BACKEND_PLAN B9.6b)
+// v1-shop — «Магазин» (ADR-021 §21.6.1; BACKEND_PLAN B9.6b)
 //
 // GET  v1-shop
 //   → { data: { balance, balance_label, can_buy, guest_label,
@@ -60,8 +60,8 @@ const STATUS: Record<string, number> = {
 };
 
 const MESSAGES: Record<string, string> = {
-  registration_required: "Лавка — після входу через Google або Apple",
-  item_not_found: "Цього товару вже немає в Лавці",
+  registration_required: "Магазин — після входу через Google або Apple",
+  item_not_found: "Цього товару вже немає в магазині",
   already_owned: "Уже куплено — його можна вибрати",
   out_of_season: "Цей товар продається лише в сезон",
   not_owned: "Спершу купіть цей товар",

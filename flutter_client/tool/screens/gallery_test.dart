@@ -15,6 +15,7 @@ import 'package:flutter_client/data/models/analysis.dart';
 import 'package:flutter_client/data/models/avatars.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/quiz.dart';
+import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/models/trophies.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/me_repository.dart';
@@ -41,6 +42,8 @@ import 'package:flutter_client/features/safety/safety_device.dart';
 import 'package:flutter_client/features/safety/safety_guides.dart';
 import 'package:flutter_client/features/safety/safety_screen.dart';
 import 'package:flutter_client/features/safety/sos_screen.dart';
+import 'package:flutter_client/features/shop/shop_screen.dart';
+import 'package:flutter_client/features/shop/spores_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -56,6 +59,7 @@ import '../../test/friends_test.dart' show petroId;
 import '../../test/profile_test.dart' show FakeMe, avatarsJson, registered, trophiesJson;
 import '../../test/safety_content_test.dart' show FixedContent, bundled;
 import '../../test/safety_test.dart' show FakeDevice;
+import '../../test/shop_test.dart' show item, shopJson;
 import '../../test/support/memory_store.dart';
 
 const _weights = {100: 'Thin', 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold', 900: 'Black'};
@@ -200,9 +204,11 @@ void main() {
     ('19_learn', () => const LearnScreen(), () => [quizOverviewProvider.overrideWith((ref) async => QuizOverview.fromJson(_quizOverview))]),
     ('20_quiz', () => QuizScreen(module: QuizModule.fromJson(_quizOverview['modules'][0]), attempt: QuizAttempt.fromJson(_quizAttempt())), () => []),
     ('21_quiz_result', () => Scaffold(body: QuizResultView(result: QuizResult.fromJson(_quizResult()))), () => []),
+    ('22_shop', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) async => ShopOverview.fromJson(_shopFull()))]),
+    ('23_spores', () => const SporesScreen(), () => [sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores))]),
   ];
   // Довгі екрани — висока «сторінка», щоб побачити все.
-  const tall = {'04_species', '18_analysis', '21_quiz_result'};
+  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop'};
 
   for (final (name, screen, overrides) in screens) {
     testWidgets(name, (tester) async {
@@ -267,3 +273,57 @@ Map<String, dynamic> _quizResult() {
     ],
   };
 }
+
+// ─── Магазин і «Спори» (B9.6c) ───────────────────────────────────────────────
+Map<String, dynamic> _shopFull() {
+  final base = shopJson(balance: 75);
+  final groups = base['groups'] as List<Map<String, dynamic>>;
+  groups.first['items'] = [
+    ...groups.first['items'] as List<Map<String, dynamic>>,
+    item('bg_misty_morning', 'Туманний ранок', 90, status: 'Бракує 15 спор'),
+    item('bg_autumn', 'Золота осінь', 100, available: false, status: 'У продажу: вересень–листопад', season: 'вересень–листопад'),
+  ];
+  groups.insert(1, {
+    'kind': 'trophy_shelf',
+    'title': 'Поличка трофеїв',
+    'hint': 'На чому стоять ваші медальйони',
+    'items': [item('shelf_birch', 'Березова поличка', 60), item('shelf_pine', 'Соснова поличка', 60), item('shelf_stone', "Кам'яна поличка", 60)],
+  });
+  groups[2]['items'] = [
+    ...groups[2]['items'] as List,
+    item('marker_blue', 'Синій гриб', 30),
+    item('marker_porcini', 'Білий гриб', 50),
+    item('marker_chanterelle', 'Лисичка', 50),
+    item('marker_gold', 'Золотий гриб', 80, status: 'Бракує 5 спор'),
+  ];
+  groups.add({
+    'kind': 'share_card',
+    'title': 'Листівка «Поділитися»',
+    'hint': 'Оформлення прогнозу й знахідки, якими ви ділитесь',
+    'items': [item('card_forest', 'Лісова листівка', 40), item('card_autumn', 'Осіння листівка', 40)],
+  });
+  return base;
+}
+
+const Map<String, dynamic> _spores = {
+  'balance': 75,
+  'balance_label': '75 спор',
+  'history': [
+    {'delta': 15, 'delta_label': '+15', 'label': 'Безпечний похід', 'date_label': '1 груд.'},
+    {'delta': 3, 'delta_label': '+3', 'label': 'Чек-лист перед походом', 'date_label': '1 груд.'},
+    {'delta': -60, 'delta_label': '−60', 'label': 'Покупка в магазині', 'date_label': '30 лист.'},
+  ],
+  'pending': [
+    {'label': 'Новий трофей', 'amount_label': '+5', 'status_label': 'Нарахується 5 груд. після 14:30'},
+  ],
+  'rejected': [
+    {'label': 'Безпечний похід', 'reason_label': 'Пройдено менше 1 км або замало точок GPS', 'date_label': '29 лист.'},
+  ],
+  'earn': [
+    {'id': 'safe_hike', 'label': 'Безпечний похід: «Я вдома» без тривоги, від 30 хв і від 1 км пішки', 'amount_label': '+15', 'limit_label': 'раз на добу · зараховується через 2 год'},
+    {'id': 'checklist', 'label': 'Чек-лист перед безпечним походом', 'amount_label': '+3', 'limit_label': 'раз на добу'},
+    {'id': 'trophy', 'label': 'Новий трофей', 'amount_label': '+5', 'limit_label': 'до 2 на добу · зараховується через 3 доби'},
+    {'id': 'referral', 'label': 'Друг за запрошенням пройшов перший безпечний похід — обом', 'amount_label': '+50', 'limit_label': 'до 5 запрошень · зараховується через 1 добу'},
+  ],
+  'note': 'Спори — для прикрас і подарунків. Рівня не змінюють, не купуються й не передаються.',
+};
