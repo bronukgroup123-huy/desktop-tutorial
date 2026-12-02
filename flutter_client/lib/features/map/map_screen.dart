@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
+import 'package:flutter_client/features/map/forest_summary.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
@@ -530,6 +531,16 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     });
   }
 
+  /// «Прогноз для цього місця» з картки лісу: режим аналізу з центром ділянки тут.
+  void _analyzeAt(LatLng point) {
+    setState(() {
+      _analysisMode = true;
+      _forestLabel = null;
+      _analysisCenter = null;
+    });
+    _setAnalysisCenter(point);
+  }
+
   void _setAnalysisCenter(LatLng point) {
     if (!isInsideRegion(point, _g.polygons)) {
       showToast(context, 'Оберіть місце в межах своєї області');
@@ -861,7 +872,17 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
               left: 16,
               right: 80,
               top: MediaQuery.of(context).padding.top + (showError ? 136 : 76),
-              child: _ForestCard(zone: forestLabel.zone, onClose: () => setState(() => _forestLabel = null)),
+              child: ForestSummaryCard(
+                zone: forestLabel.zone,
+                species: forestSeasonSpecies(
+                  ref.watch(catalogProvider).valueOrNull?.species ?? const [],
+                  forestLabel.zone.forestType,
+                  DateTime.now().month,
+                ),
+                onClose: () => setState(() => _forestLabel = null),
+                onSpecies: (id) => context.push('/catalog/$id'),
+                onAnalyze: () => _analyzeAt(forestLabel.point),
+              ),
             ),
           _Header(title: _g.name, loading: loading, offline: offline),
           if (forests.hasError && !forests.isLoading)
@@ -1295,62 +1316,6 @@ class _AnalysisPanel extends StatelessWidget {
 final _glyphsProvider = offlineGlyphsProvider;
 
 /// Визначник лісу: тип (і вік), площа, звідки тип. Тап — закрити.
-class _ForestCard extends StatelessWidget {
-  const _ForestCard({required this.zone, required this.onClose});
-
-  final ForestZone zone;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final title = zone.standAgeYears == null ? zone.typeLabel : '${zone.typeLabel}, ~${zone.standAgeYears} р.';
-    // Джерело типу (OSM / супутник) користувачу не показуємо — рішення PO 2026-11-14.
-    final details = [if (zone.areaLabel != null) zone.areaLabel!];
-    return GestureDetector(
-      onTap: onClose,
-      child: Container(
-        key: const ValueKey('forest-label'),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: zone.typeColor, width: 2),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 6)],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.forest_rounded, size: 16, color: zone.typeColor),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    title,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600, color: AppTheme.darkGreen),
-                  ),
-                ),
-                Icon(Icons.close_rounded, size: 16, color: AppTheme.textMuted),
-              ],
-            ),
-            for (final d in details)
-              Text(
-                d,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-
-
 /// Режим «Створити маршрут на карті» (ADR-022 §22.3 п.4): підказка, кількість точок,
 /// «Скасувати останню», «Готово» — назад на вкладку «Безпека».
 class _RoutePanel extends StatelessWidget {
