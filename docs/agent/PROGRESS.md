@@ -572,6 +572,27 @@ See docs/agent/BLOCKERS.md.
   native MapLibre platform view.
 - Claude boundary: the open Claude work reviewed before editing did not touch the map backdrop files.
 
+## 2026-11-29 — UI-005: unified palette and lighter map backdrop (Codex)
+- Owner feedback after merged #189: the illustrated backdrop was readable, but its palette felt separate from
+  the functional map and the Map tab had visible lag. Branch / code commit / PR:
+  `codex/ui-005-backdrop-palette-perf` / `8cd98f7`, `d7f0cd8` / #191.
+- The first follow-up muted the whole image and lowered opacity; the owner correctly rejected it as a fogged
+  version rather than a real palette change. The correction repaints the elements into a fixed 27-color set:
+  basemap off-white land, effective MapLibre forest greens, blue-grey water and warm road/path accents. Pattern
+  opacity is 1.0, so there is no translucent white veil.
+- Reduced the indexed PNG from 512×512 / 172,147 bytes to 256×256 / 26,596 bytes. Pixel ratio 0.5 preserves
+  the same logical 512 px repeat while decoded RGBA texture memory falls from 1 MiB to 256 KiB (-75%); cached
+  asset bytes also avoid repeated bundle reads after style reloads.
+- Preserved: camera, region size, `regionPadding`, coordinates, MapLibre layer order, zoom cutoff, offline
+  fallback, API and server behavior.
+- Regression now rejects every asset color outside the approved basemap palette and rejects any opacity below
+  1.0. Checks: `flutter analyze` — no issues; backdrop tests — 9/9; full `flutter test` — 452/452;
+  `git diff --check` — pass. Local APK build unavailable because the runtime has no Android SDK; CI owns it.
+- Residual: the background-specific memory/decode reduction is deterministic, but total Map-tab jank requires
+  frame-time profiling on the owner's physical Android device after installing the #191 APK.
+- Claude boundary: #190 is documentation-only and does not touch the map implementation; PERF-001 remains
+  Claude-owned, including broader device profiling beyond this background-specific change.
+
 ## 2026-11-27 04:35 UTC — scheduled run: B9.4b share a pick — app (Claude)
 - Sync: owner merged #171 (15 questions by topic), #172 (B9.4a server), #173 (module 2 «Ліс і гриб»);
   Deploy #125–#127 green. No open agent PRs; CI nothing to fix.
@@ -681,6 +702,23 @@ See docs/agent/BLOCKERS.md.
   drawn sticker: 2 of 437 (false morel stem and flesh — schema until the drawing arrives).
 - `flesh_brain` (false morel cut) arrived and is wired in: every one of the 437 rows now has a drawn sticker.
 
+## 2026-11-30 — UI-006: contained Home Region camera and clearer border (Codex)
+- Owner reported that the region could be lost by panning and that its 2 px border disappeared against the
+  topographic map. Branch / code commit / PR: `codex/ui-006-map-camera-border` / `9158f72` / #192.
+- The app uses MapLibre rather than FlutterMap. Its native `cameraTargetBounds` constrains only the camera centre,
+  so passing the raw region bbox did not constrain the visible viewport. Added a Web Mercator calculation of the
+  valid centre bbox from the server-provided region bounds, viewport size, `regionPadding` and current zoom.
+- The constraint is recalculated only on camera idle after pinch-zoom, avoiding per-frame Flutter rebuilds. Existing
+  fit zoom remains the minimum (the whole region fills the useful screen area) and z17 remains the maximum.
+- Replaced the single 2 px line with a screen-stable pale 6 px halo plus a dark-green 3.25 px inner line; the
+  illustrated backdrop is inserted below both border layers.
+- Checks: `flutter analyze` — no issues; focused camera/style tests — 17/17; full `flutter test` — 455/455;
+  `git diff --check` — clean.
+- Security/API: no Supabase, authorization, API, coordinates or stored geometry changes. Residual: native MapLibre
+  gestures and final border balance need confirmation on the owner's physical Android device.
+- Claude boundary: #190 is documentation-only and does not touch the map; broader device profiling remains
+  PERF-001 and Claude-owned.
+
 ## 2026-11-28 16:35 UTC — scheduled run: owner decisions recorded in BLOCKERS (Claude)
 - Open agent PR #188 (passport stickers by shape) — CI green, waiting for the owner.
 - Remaining Claude-zone items all need an owner decision, so this run records them instead of guessing:
@@ -693,3 +731,9 @@ See docs/agent/BLOCKERS.md.
   modules wait for the owner, B3.0b deletes user files (now BLK-017 with a dry-run proposal).
 - Reconciled stale statuses in BACKLOG/BACKEND_PLAN: SEC-008 (#181), B0.8 (#182), B3.10 (#171, #173), B9.5 (#183,
   #187) — added to PR #190 to avoid two docs PRs editing the same files. Docs only.
+
+## 2026-12-02 00:35 UTC — scheduled run after a worker outage (Claude)
+- The session worker kept restarting from 2026-11-29 08:35 to 2026-12-02 00:35 UTC: 16 scheduled runs queued and
+  none executed; processed now as one run (no catch-up burst), like BLK-012.
+- Codex merged #191–#193 meanwhile. #190 (this branch) conflicted only in PROGRESS.md — merged main, kept all
+  entries. No free backlog item: B3.12/B9.6/B2.5/B3.0b wait for BLK-014–017. Docs only.

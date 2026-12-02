@@ -75,7 +75,18 @@ void main() {
     final maskPaint = layer('app_mask')['paint'] as Map;
     expect(maskPaint['fill-color'], '#e4ead9');
     expect(maskPaint['fill-opacity'], 0.92);
-    expect(index('app_mask'), lessThan(index('app_region_border')));
+    expect(index('app_mask'), lessThan(index(regionBorderHaloLayer)));
+    expect(index(regionBorderHaloLayer), lessThan(index(regionBorderLayer)));
+  });
+
+  test('кордон області має світлий halo і товсту темно-зелену лінію', () {
+    final halo = layer(regionBorderHaloLayer)['paint'] as Map;
+    final border = layer(regionBorderLayer)['paint'] as Map;
+    expect(halo['line-color'], '#f3f1ec');
+    expect(halo['line-width'], 6);
+    expect(border['line-color'], '#14532d');
+    expect(border['line-width'], 3.25);
+    expect(halo['line-width'] as num, greaterThan(border['line-width'] as num));
   });
 
   testWidgets('лісова карта — компактний повторюваний офлайн-патерн', (tester) async {
@@ -84,14 +95,19 @@ void main() {
       backdrop = await buildMapBackdropPattern();
     });
     expect(backdrop.sublist(1, 4), 'PNG'.codeUnits);
-    expect(backdrop.lengthInBytes, lessThan(256 * 1024));
+    expect(backdrop.lengthInBytes, lessThan(32 * 1024));
     final raster = image.decodePng(backdrop)!;
     expect(raster.width, mapBackdropRasterSize);
     expect(raster.height, mapBackdropRasterSize);
     expect(mapBackdropRasterSize & (mapBackdropRasterSize - 1), 0,
         reason: 'MapLibre fill-pattern вимагає степінь двійки');
-    expect(mapBackdropPixelRatio, 1,
-        reason: 'декор не можна стискати у дрібний помітно повторюваний тайл');
+    expect(mapBackdropPixelRatio, 0.5);
+    expect(mapBackdropRasterSize / mapBackdropPixelRatio, 512,
+        reason: 'оптимізація не повинна зробити повтор патерна помітно дрібнішим');
+    expect(mapBackdropRasterSize * mapBackdropRasterSize * 4, lessThanOrEqualTo(256 * 1024),
+        reason: 'декоративний фон не повинен займати понад 256 KiB декодованої RGBA-памʼяті');
+    expect(mapBackdropOpacity, 1,
+        reason: 'ієрархію задає спільна палітра, а не білий напівпрозорий серпанок');
     final colors = <int>{};
     for (var y = 0; y < raster.height; y += 16) {
       for (var x = 0; x < raster.width; x += 16) {
@@ -105,6 +121,20 @@ void main() {
     expect(colors.length, greaterThan(8),
         reason: 'патерн не повинен перетворитися на плаский колір');
     expect(raster.getPixel(0, 0).a, 255);
+
+    const basemapPalette = <int>{
+      0x6f9275, 0x8aa98f, 0x8cb58b, 0x9ed7a2, 0xa2d5a6, 0xa3c7df,
+      0xa88f73, 0xa9cbe0, 0xaddac8, 0xaddbd7, 0xb4dabb, 0xb6b0a8,
+      0xc3dcbb, 0xc5dce8, 0xc8d8c2, 0xc8e3ad, 0xd4dfce, 0xd6cfc4,
+      0xd9e8c5, 0xdfe7d8, 0xe2ebe3, 0xe7e3dd, 0xe9a95e, 0xeef0e2,
+      0xefc57c, 0xf3dca3, 0xf3f1ec,
+    };
+    final actualPalette = <int>{
+      for (final pixel in raster)
+        (pixel.r.toInt() << 16) | (pixel.g.toInt() << 8) | pixel.b.toInt(),
+    };
+    expect(actualPalette.difference(basemapPalette), isEmpty,
+        reason: 'фон має використовувати лише палітру функціональної карти');
   });
 
   testWidgets('декоративний фон має воду, ліс і теплі природні акценти', (tester) async {
@@ -120,12 +150,12 @@ void main() {
       final r = pixel.r.toInt();
       final g = pixel.g.toInt();
       final b = pixel.b.toInt();
-      if (b > r + 12 && g > r + 8) waterPixels++;
-      if (g > r + 8 && g > b + 8 && g < 155) forestPixels++;
+      if (b > r + 8 && g > r + 8 && b >= g - 15) waterPixels++;
+      if (g >= r - 5 && g > b + 15 && g < 190) forestPixels++;
       if (r > g + 18 && g > b && r > 125) warmAccentPixels++;
     }
-    expect(waterPixels, greaterThan(4000));
-    expect(forestPixels, greaterThan(4000));
+    expect(waterPixels, greaterThan(1500));
+    expect(forestPixels, greaterThan(5000));
     expect(warmAccentPixels, greaterThan(60));
   });
 

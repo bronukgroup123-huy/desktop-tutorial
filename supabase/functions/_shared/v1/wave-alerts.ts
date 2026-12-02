@@ -21,8 +21,8 @@ export interface WaveAlert {
 }
 
 export interface WaveAlertDeps extends AnalysisDeps {
-  /** Ключ service_role — лише з ним можна запустити розсилку. */
-  serviceKey: string;
+  /** Довірені server-side API keys — лише з ними можна запустити розсилку. */
+  serviceKeys: readonly string[];
   /** Надіслати push; `unregistered` — токен більше не дійсний. */
   send: (token: string, msg: { title: string; body: string; data: Record<string, string> }) => Promise<
     { ok: boolean; unregistered?: boolean }
@@ -64,8 +64,8 @@ export function waveStartAlert(data: Record<string, unknown>, areaTitle: string,
 
 export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promise<Response> {
   if (req.method !== "POST") throw new HttpError(405, "method_not_allowed", "Лише POST");
-  const auth = req.headers.get("Authorization") ?? "";
-  if (!deps.serviceKey || auth !== `Bearer ${deps.serviceKey}`) throw new HttpError(401, "unauthorized", "Лише для розкладу");
+  const apiKey = req.headers.get("apikey") ?? "";
+  if (!apiKey || !deps.serviceKeys.includes(apiKey)) throw new HttpError(401, "unauthorized", "Лише для розкладу");
   const now = deps.now ? deps.now() : new Date();
   const today = kyivToday(now);
 

@@ -10,6 +10,7 @@ const validMatrix = {
   mixedFn: "mixed_handler_auth",
   userFn: "user_jwt",
   serviceFn: "service_role",
+  serverSecretFn: "server_secret",
   webhookFn: "webhook_secret",
 };
 
@@ -17,6 +18,8 @@ const validConfig = parseFunctionJwtConfig(`
 [functions.publicFn]
 verify_jwt = false
 [functions.mixedFn]
+verify_jwt = false
+[functions.serverSecretFn]
 verify_jwt = false
 [functions.webhookFn]
 verify_jwt = false
@@ -29,7 +32,7 @@ test("valid matrix classifies every function and only bypasses explicit classes"
       matrix: validMatrix,
       jwtConfig: validConfig,
     }),
-    { deployed: 5, bypass: 3 },
+    { deployed: 6, bypass: 4 },
   );
 });
 

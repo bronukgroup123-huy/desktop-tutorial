@@ -39,6 +39,51 @@ void main() {
     });
   });
 
+  group('viewport-залежне обмеження камери', () {
+    test('на мінімальному масштабі область неможливо загубити перетягуванням', () {
+      final fit = fitRegion(zhytomyr, portrait);
+      final allowed = containedCameraCenterBounds(zhytomyr, portrait, fit.zoom);
+
+      // По осі, яка визначила fit, допустимий центр зводиться до однієї точки.
+      expect(allowed.southWest.longitude, closeTo(allowed.northEast.longitude, 1e-9));
+      expect(allowed.southWest.latitude, lessThanOrEqualTo(allowed.northEast.latitude));
+      expect(
+        fit.center.longitude,
+        inInclusiveRange(allowed.southWest.longitude - 1e-9, allowed.northEast.longitude + 1e-9),
+      );
+    });
+
+    test('після наближення дозволяє досліджувати область, але не виводить viewport за bbox', () {
+      final fit = fitRegion(zhytomyr, portrait);
+      final zoom = fit.zoom + 2;
+      final allowed = containedCameraCenterBounds(zhytomyr, portrait, zoom);
+
+      expect(allowed.southWest.longitude, lessThan(allowed.northEast.longitude));
+      expect(allowed.southWest.latitude, lessThan(allowed.northEast.latitude));
+
+      for (final center in [allowed.southWest, allowed.northEast]) {
+        final contentSize = Size(
+          portrait.width - regionPadding.horizontal,
+          portrait.height - regionPadding.vertical,
+        );
+        final contentCenter = screenToLatLng(
+          Offset(
+            (regionPadding.left + portrait.width - regionPadding.right) / 2,
+            (regionPadding.top + portrait.height - regionPadding.bottom) / 2,
+          ),
+          center,
+          zoom,
+          portrait,
+        );
+        final content = visibleExtent(contentCenter, zoom, contentSize);
+        expect(content.southWest.longitude, greaterThanOrEqualTo(zhytomyr.southWest.longitude - 1e-9));
+        expect(content.northEast.longitude, lessThanOrEqualTo(zhytomyr.northEast.longitude + 1e-9));
+        expect(content.southWest.latitude, greaterThanOrEqualTo(zhytomyr.southWest.latitude - 1e-9));
+        expect(content.northEast.latitude, lessThanOrEqualTo(zhytomyr.northEast.latitude + 1e-9));
+      }
+    });
+  });
+
   test('boundsOf — обрис точок', () {
     final b = boundsOf(const [LatLng(50, 28), LatLng(51, 27), LatLng(50.5, 29)]);
     expect([b.southWest, b.northEast], const [LatLng(50, 27), LatLng(51, 29)]);

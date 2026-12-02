@@ -92,7 +92,7 @@ jobs:
             AUTH_CLASS=$(jq -er --arg fn "$fn" '.functions[$fn]' \
               supabase/functions/auth-matrix.json)
             case "$AUTH_CLASS" in
-              public|mixed_handler_auth|webhook_secret)
+              public|mixed_handler_auth|server_secret|webhook_secret)
                 echo "▶ Deploying $fn ($AUTH_CLASS; handler-level verification)"
                 JWT_ARGS=(--no-verify-jwt)
                 ;;

@@ -14,6 +14,6 @@
     "v1-quiz": "user_jwt",
     "v1-regions": "public",
     "v1-telegram-webhook": "webhook_secret",
-    "v1-wave-alerts": "service_role"
+    "v1-wave-alerts": "server_secret"
   }
 }

@@ -26,6 +26,40 @@ LatLng _unmercator(double x, double y) {
   return LatLng(180 / math.pi * math.atan(0.5 * (math.exp(n) - math.exp(-n))), x * 360 - 180);
 }
 
+/// Межі, в яких може перебувати центр камери, щоб видима частина карти
+/// (без ділянок під елементами інтерфейсу [padding]) не вийшла за [bounds].
+///
+/// MapLibre `cameraTargetBounds` обмежує лише центр камери. Тому передаємо
+/// йому не сирий bbox області, а bbox допустимих центрів для поточного
+/// масштабу. Якщо область на певній осі менша за viewport, центр на цій осі
+/// фіксується посередині — область неможливо «загубити» перетягуванням.
+GeoBounds containedCameraCenterBounds(
+  GeoBounds bounds,
+  Size size,
+  double zoom, {
+  EdgeInsets padding = regionPadding,
+  double worldSize = mapLibreWorldSize,
+}) {
+  final sw = _mercator(bounds.southWest);
+  final ne = _mercator(bounds.northEast);
+  final scale = worldSize * math.pow(2, zoom);
+  final width = size.width > 0 ? size.width : 400.0;
+  final height = size.height > 0 ? size.height : 800.0;
+
+  var west = sw.x + (width / 2 - padding.left) / scale;
+  var east = ne.x - (width / 2 - padding.right) / scale;
+  var north = ne.y + (height / 2 - padding.top) / scale;
+  var south = sw.y - (height / 2 - padding.bottom) / scale;
+
+  if (west > east) west = east = (west + east) / 2;
+  if (north > south) north = south = (north + south) / 2;
+
+  return GeoBounds(
+    southWest: _unmercator(west, south),
+    northEast: _unmercator(east, north),
+  );
+}
+
 /// Камера, у яку вміщується вся область на ЦЬОМУ екрані (з полями [padding]).
 ///
 /// Масштаб `zoom` із сервера розрахований без розміру екрана і на вузькому

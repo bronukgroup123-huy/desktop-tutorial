@@ -6,6 +6,7 @@ import {
   HttpError,
   requireHomeRegion,
   requireUser,
+  serverServiceKeys,
 } from "../../functions/_shared/http.ts";
 import { verifyAs, verifyNone } from "./mock-db.ts";
 
@@ -50,6 +51,28 @@ Deno.test("http: bearerToken", () => {
   assertEquals(bearerToken(new Request("http://x", { headers: { Authorization: "Bearer abc" } })), "abc");
   assertEquals(bearerToken(new Request("http://x", { headers: { Authorization: "Basic abc" } })), null);
   assertEquals(bearerToken(new Request("http://x")), null);
+});
+
+Deno.test("http: server keys — default secret first, legacy fallback retained", () => {
+  const values: Record<string, string> = {
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_default", wave: "sb_secret_wave" }),
+    SUPABASE_SERVICE_ROLE_KEY: "legacy-service-role",
+  };
+  assertEquals(serverServiceKeys((name) => values[name]), ["sb_secret_default", "legacy-service-role"]);
+  assertEquals(serverServiceKeys((name) => name === "SUPABASE_SERVICE_ROLE_KEY" ? "legacy-only" : undefined), ["legacy-only"]);
+});
+
+Deno.test("http: malformed or missing server key configuration fails closed", () => {
+  for (const values of [
+    { SUPABASE_SECRET_KEYS: "not-json" },
+    {},
+  ]) {
+    const err = assertThrows(
+      () => serverServiceKeys((name) => (values as Record<string, string>)[name]),
+      HttpError,
+    );
+    assertEquals([err.status, err.code], [500, "internal_error"]);
+  }
 });
 
 Deno.test("http: requireUser без токена → 401", async () => {

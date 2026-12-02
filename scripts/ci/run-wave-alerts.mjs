@@ -49,6 +49,19 @@ function validateResult(payload) {
   return data;
 }
 
+function selectInvocationKey(keys) {
+  const valid = (item) => typeof item?.api_key === "string" && SAFE_API_KEY.test(item.api_key);
+  const defaultSecrets = keys.filter((item) => item?.type === "secret" && item?.name === "default" && valid(item));
+  if (defaultSecrets.length === 1) return defaultSecrets[0].api_key;
+  if (defaultSecrets.length > 1) {
+    throw new Error("Supabase Management API returned multiple default secret keys");
+  }
+
+  const legacyServiceKeys = keys.filter((item) => item?.name === "service_role" && valid(item));
+  if (legacyServiceKeys.length === 1) return legacyServiceKeys[0].api_key;
+  throw new Error("Supabase Management API did not return one default secret or service_role key");
+}
+
 export async function runWaveAlerts({
   env = process.env,
   fetchImpl = globalThis.fetch,
@@ -71,13 +84,7 @@ export async function runWaveAlerts({
   }
   const keys = await readJson(keysResponse, "Supabase Management API");
   if (!Array.isArray(keys)) throw new Error("Supabase Management API returned an invalid key list");
-  const serviceKeys = keys
-    .filter((item) => item?.name === "service_role" && typeof item.api_key === "string" && SAFE_API_KEY.test(item.api_key))
-    .map((item) => item.api_key);
-  if (serviceKeys.length !== 1) {
-    throw new Error(`Supabase Management API returned ${serviceKeys.length} service_role keys; expected exactly one`);
-  }
-  const serviceKey = serviceKeys[0];
+  const serviceKey = selectInvocationKey(keys);
   write(`::add-mask::${serviceKey}`);
 
   const alertResponse = await request(
@@ -87,7 +94,6 @@ export async function runWaveAlerts({
     {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${serviceKey}`,
         apikey: serviceKey,
         "Content-Type": "application/json",
       },
