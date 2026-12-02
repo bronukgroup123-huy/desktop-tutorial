@@ -329,8 +329,8 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 - Status: needs owner scope confirmation before work (largest block).
 ### B3.0b — clean up unfinished photo uploads (owner: Codex)
 - Goal: scheduled removal of Storage objects without a pick (ADR-002); SQL/Deno test. Owner started it with Codex.
-  Status: stage 1 (dry run) — #196 merged and deployed 2026-12-02. Stage 2 implementation is in
-  `codex/b3-0b-stage2-deletion`: server-only `dry_run|delete` config (default remains `dry_run`), per-object safety
+  Status: stage 1 (dry run) — #196 merged and deployed 2026-12-02. Stage 2 implementation is in PR #204
+  (`codex/b3-0b-stage2-deletion`): server-only `dry_run|delete` config (default remains `dry_run`), per-object safety
   chain, 72 h abandoned-draft/orphan grace, 30 d deleted-pick grace, live-reference recheck immediately before
   removal and a hard maximum of 500 successful deletions per run. Account deletion also removes its collected
   `mushroom-photos` objects best-effort after the database deletion succeeds. Reports contain only aggregate counters.

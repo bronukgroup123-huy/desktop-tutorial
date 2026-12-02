@@ -376,7 +376,8 @@ database deletion succeeds.
 | Full Deno test suite | Pass, 606/606 |
 | Full Edge Function + test type-check | Pass |
 | Mutation: remove final live-reference recheck | Expected fail in race regression; guard restored |
-| SQL regression files | Added; local execution blocked by Docker disk limit, migrations CI required |
+| Fresh DB + all SQL/RLS regressions | Pass in PR #204 CI; runtime config access verified SELECT-only |
+| Real v1 handlers against migrated DB | Pass in PR #204 CI |
 | `git diff --check` | Pass |
 
 No production deployment or Storage deletion was performed. Post-merge operation remains one week of `dry_run`

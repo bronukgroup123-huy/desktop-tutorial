@@ -835,8 +835,9 @@ See docs/agent/BLOCKERS.md.
 - Checks: flutter analyze clean; flutter test 469 passed (new `shop_test.dart`, 10 tests); Deno 598 passed;
   gallery screenshots `22_shop`, `23_spores` with real fonts.
 
-## 2026-12-02 — B3.0b stage 2: guarded Storage deletion prepared (Codex)
-- Branch `codex/b3-0b-stage2-deletion` extends #196 without activating production deletion. A singleton server-only
+## 2026-12-02 — B3.0b stage 2: guarded Storage deletion prepared, PR #204 (Codex)
+- Branch `codex/b3-0b-stage2-deletion` (implementation commits `1275a0a`, `bc5d647`) extends #196 without activating
+  production deletion. A singleton server-only
   config defaults to `dry_run`; the HTTP request cannot select `delete`. Thresholds are 72 h for abandoned drafts
   and ownerless objects, 30 days for photos of soft-deleted picks, and at most 500 successful deletions per run.
 - `v1-photo-cleanup` accepts only exact `<uuid>/<uuid>.(jpg|png|webp)` and `picks/<uuid>.(jpg|png|webp)` paths,
@@ -848,8 +849,10 @@ See docs/agent/BLOCKERS.md.
   account-deletion response; the nightly orphan pass is the fallback.
 - Verification: focused Deno tests 43/43; full Deno suite 606/606; full Edge Function/test type-check passed.
   Mutation check confirmed that removing the final live-reference recheck makes the race regression test fail.
-  SQL regressions cover safe defaults, service-only access, aggregate columns and a non-deleting cron; local database
-  execution was blocked by the workspace Docker disk limit, so the migrations CI result must be recorded before the
-  PR is considered ready.
+  SQL regressions cover safe defaults, service-only access, aggregate columns and a non-deleting cron. The first CI
+  run correctly caught an implicit Supabase UPDATE grant on the config table; `bc5d647` explicitly revokes it and
+  grants the runtime only SELECT. Re-run: fresh database, all SQL/RLS tests and rating-ledger concurrency passed;
+  Integration against real migrated v1 handlers passed. Local database execution remained blocked only by the
+  workspace Docker disk limit.
 - After merge: keep `dry_run` for one week and review the per-kind counters. Only the owner decides whether to enable
   `delete`; this branch neither deploys nor changes the production mode (BLK-017).

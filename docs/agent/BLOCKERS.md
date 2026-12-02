@@ -116,7 +116,8 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 ## BLK-017 — B3.0b production activation of automatic photo deletion (owner) — STAGE 2 CODE AUTHORIZED
 - 2026-12-02: owner explicitly authorized stage 2 implementation with 72 h for abandoned drafts/orphans, 30 days
   for soft-deleted picks and at most 500 successful deletions per run. The code/config/reporting work is assigned to
-  Codex in `codex/b3-0b-stage2-deletion`; PR must not be auto-merged and production `delete` must not be enabled.
+  Codex in PR #204 (`codex/b3-0b-stage2-deletion`); it must not be auto-merged and production `delete` must not be
+  enabled.
 - Stage 1 #196 remains the deployed behavior: the nightly job runs in `dry_run` and stores aggregates only. Stage 2
   keeps `dry_run` as the migration/config default and ignores any client/request attempt to select a mode.
 - Remaining owner decision after stage 2 is merged: observe the per-kind dry-run counters for one week, then either
