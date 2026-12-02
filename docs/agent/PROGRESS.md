@@ -718,3 +718,12 @@ See docs/agent/BLOCKERS.md.
   gestures and final border balance need confirmation on the owner's physical Android device.
 - Claude boundary: #190 is documentation-only and does not touch the map; broader device profiling remains
   PERF-001 and Claude-owned.
+
+## 2026-12-02 08:35 UTC — scheduled run: B2.5 forest summary (Claude)
+- Owner decision BLK-016 (no community counts) made B2.5 ready. The map's forest card already showed type, age and
+  area (source hidden by PO 2026-11-14). Added «Зараз у сезоні в такому лісі»: up to 3 edible species from the
+  bundled catalogue whose trees match the forest and whose season includes this month (never poisonous, B2.4); tap —
+  catalogue page. «Прогноз для цього місця» opens area analysis centred there — a forecast is only for an analysis
+  area (ADR-015), so the card itself shows no forecast and no server call (works offline).
+- Branch claude/b2-5-forest-summary. Checks: flutter analyze clean; flutter test 459 passed (new
+  forest_summary_test.dart). Plan/backlog status for B2.5 is in PR #190 (avoids two PRs editing the same lines).
