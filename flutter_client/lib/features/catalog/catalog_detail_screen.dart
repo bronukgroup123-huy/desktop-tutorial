@@ -240,8 +240,66 @@ const _poisonous = {
   'amanita_muscaria',
   'paxillus_involutus',
 };
-const kSpeciesLargePhotos = {..._top20, ..._poisonous};
-const kSpeciesSmallPhotos = {..._top20, ..._poisonous};
+/// «Популярні» (група довідника): одна згенерована пара «молодий + дорослий» на вид, без тла
+/// (docs/assets/species_photo_prompts.md; вирізає `scripts/species_photos/cutout.py`). Додаються партіями.
+const _popular = {
+  'hydnum_rufescens',
+  'hydnum_umbilicatum',
+  'albatrellus_confluens',
+  'albatrellus_ovinus',
+  'boletus_pinophilus',
+  'boletus_reticulatus',
+  'pleurotus_dryinus',
+  'pleurotus_pulmonarius',
+  'macrolepiota_procera',
+  'macrolepiota_mastoidea',
+  'tricholoma_equestre',
+  'clavulina_coralloides',
+  'cantharellus_friesii',
+  'cantharellus_amethysteus',
+  'craterellus_lutescens',
+  'craterellus_cinereus',
+  'craterellus_tubaeformis',
+  'suillus_placidus',
+  'suillus_variegatus',
+  'suillus_granulatus',
+  'suillus_grevillei',
+  'xerocomellus_chrysenteron',
+  'amanita_excelsa',
+  'amanita_rubescens',
+  'amanita_crocea',
+  'kuehneromyces_mutabilis',
+  'armillaria_ostoyae',
+  'amanita_fulva',
+  'amanita_vaginata',
+  'leccinellum_pseudoscabrum',
+  'leccinum_versipelle',
+  'leccinum_variicolor',
+  'leccinum_duriusculum',
+  'russula_delica',
+  'leccinum_albostipitatum',
+  'ramaria_botrytis',
+  'lactarius_deterrimus',
+  'lactarius_salmonicolor',
+  'tricholoma_terreum',
+  'lepista_personata',
+  'calocybe_gambosa',
+  'tricholoma_portentosum',
+  'lepista_nuda',
+  'russula_xerampelina',
+  'russula_virescens',
+  'russula_cyanoxantha',
+  'russula_foetens',
+  'lactarius_vellereus',
+  'polyporus_squamosus',
+  'laetiporus_sulphureus',
+  'lactarius_quietus',
+  'lactarius_piperatus',
+  'lactarius_subdulcis',
+  'lactifluus_volemus',
+};
+const kSpeciesLargePhotos = {..._top20, ..._poisonous, ..._popular};
+const kSpeciesSmallPhotos = {..._top20, ..._poisonous, ..._popular};
 
 /// Шапка: значок, назва, латина й плашки; праворуч — фото дорослого гриба (Топ-20, отруйні)
 /// (анімацію з грибом-персонажем прибрано — рішення PO 2026-11-19).
