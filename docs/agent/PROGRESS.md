@@ -764,6 +764,23 @@ See docs/agent/BLOCKERS.md.
 - Checks: local SQL tests 32/32 files incl. new `spores_shop.sql`; Deno 598 passed; deno check of all functions,
   tests and the smoke script clean; auth-matrix and Flutter/OpenAPI contract scripts valid. Next: B9.6c app screens.
 
+## 2026-12-02 12:50 UTC — post-deploy check of #197/#198; OPS-003 Production Smoke Test (Claude)
+- Owner: «Перевіряй» after merging #197 and #198 (scheduled run 12:34 folded into this cycle). Deploy of 7f43443:
+  tests, migrations (85 applied, incl. 20261202120000 and 20261203100000, no pending), all 17 functions incl. new
+  `v1-shop` deployed; Integration (real v1 handlers) and Security green.
+- Production Smoke Test (workflow_dispatch, last green 2026-10-11) failed before checking any function: «Ensure test
+  user exists» — `jq: Cannot iterate over null`. Diagnostic run on branch claude/smoke-test-keys: keys fine
+  (publishable/secret present; create → 422 already registered), but Auth admin list users → 500 «Database error finding
+  users». Cause: migration 20260912000013 inserted the demo user into auth.users with only `id`, so text columns GoTrue
+  scans as strings are NULL.
+- Fix (PR): migration `20261203110000_auth_users_null_strings.sql` — NULL → '' only in those Auth text columns (what
+  Auth itself writes); nothing deleted (demo user and Guardian v0 data stay — BLK-009). Regression test
+  `auth_users_null_strings.sql` (fails when a NULL is put back). Smoke workflow: new keys first (legacy fallback), Auth
+  errors shown as status + code without secrets, and read checks of `v1-me?spores=1` and `v1-shop`.
+- Checks: local SQL tests 33/33 files; workflow-permissions guard valid. Production smoke can be re-run only after this
+  migration is deployed (merge → deploy → dispatch). #190: merged main, conflict in PROGRESS resolved, B9.6a/b marked
+  done, chains added to ADR-021 §21.6.1.
+
 ## 2026-11-28 16:35 UTC — scheduled run: owner decisions recorded in BLOCKERS (Claude)
 - Open agent PR #188 (passport stickers by shape) — CI green, waiting for the owner.
 - Remaining Claude-zone items all need an owner decision, so this run records them instead of guessing:
