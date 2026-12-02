@@ -780,3 +780,11 @@ See docs/agent/BLOCKERS.md.
 - Checks: local SQL tests 33/33 files; workflow-permissions guard valid. Production smoke can be re-run only after this
   migration is deployed (merge → deploy → dispatch). #190: merged main, conflict in PROGRESS resolved, B9.6a/b marked
   done, chains added to ADR-021 §21.6.1.
+
+## 2026-12-02 13:00 UTC — OPS-003 closed: Production Smoke Test green (Claude)
+- After #199 deploy (86 migrations): Auth admin list users → 200, sign-in OK, v1-me 200; next failure v1-guardian →
+  409 profile_required — the smoke user predates nicknames. Smoke workflow now sets a handle once if missing (as the
+  integration test does) and prints the error code on failure.
+- Run from branch claude/smoke-test-handle (run 46885189614) — all green on production: v1-me, v1-guardian,
+  v1-me?spores=1, v1-shop → 200; public safety config 200; protected endpoints, webhook and internal tick → 401 without
+  valid credentials; retired functions → 404.
