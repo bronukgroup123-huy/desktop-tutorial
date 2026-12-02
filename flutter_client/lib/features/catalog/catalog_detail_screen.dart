@@ -282,6 +282,16 @@ const _popular = {
   'lactarius_deterrimus',
   'lactarius_salmonicolor',
   'tricholoma_terreum',
+  'lepista_personata',
+  'calocybe_gambosa',
+  'tricholoma_portentosum',
+  'lepista_nuda',
+  'russula_xerampelina',
+  'russula_virescens',
+  'russula_cyanoxantha',
+  'russula_foetens',
+  'lactarius_vellereus',
+  'polyporus_squamosus',
 };
 const kSpeciesLargePhotos = {..._top20, ..._poisonous, ..._popular};
 const kSpeciesSmallPhotos = {..._top20, ..._poisonous, ..._popular};

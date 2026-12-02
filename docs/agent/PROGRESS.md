@@ -854,3 +854,5 @@ See docs/agent/BLOCKERS.md.
 - Batch 4: items 30–39 — leccinellum_pseudoscabrum, leccinum_versipelle, leccinum_variicolor, leccinum_duriusculum,
   russula_delica, leccinum_albostipitatum, ramaria_botrytis (pocket removal), lactarius_deterrimus, lactarius_salmonicolor,
   tricholoma_terreum. 39 of 54 done.
+- Batch 5: items 40–49 — lepista_personata, calocybe_gambosa, tricholoma_portentosum, lepista_nuda, russula_xerampelina,
+  russula_virescens, russula_cyanoxantha, russula_foetens, lactarius_vellereus, polyporus_squamosus. 49 of 54 done.
