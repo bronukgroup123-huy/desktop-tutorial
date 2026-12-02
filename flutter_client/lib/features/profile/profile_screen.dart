@@ -16,6 +16,7 @@ import 'package:flutter_client/features/picks/shared_picks_screen.dart';
 import 'package:flutter_client/features/profile/settings_screen.dart';
 import 'package:flutter_client/features/profile/trophies_view.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
+import 'package:flutter_client/features/shop/shop_screen.dart';
 import 'package:flutter_client/core/ui.dart';
 
 /// Вкладка «Профіль» (ADR-021 §21.2.1; вигляд — PO 2026-11-21): шапка в стилі аватарів
@@ -55,6 +56,8 @@ class ProfileScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             const _TrophiesCard(),
             const SizedBox(height: 12),
+            const ShopTile(),
+            const SizedBox(height: 8),
             const _GiftsCard(),
             const SectionTitle('Друзі'),
             const _FriendsTile(),
@@ -68,6 +71,7 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ],
           const SectionTitle('Ще'),
+          if (guest) ...[const ShopTile(), const SizedBox(height: 8)],
           AppTile(
             key: const ValueKey('profile-learn'),
             leading: const BrandIcon('learn'),

@@ -1,4 +1,4 @@
-// B9.6b: «Лавка» — v1-shop (ADR-021 §21.6.1). Покупка — ланцюжок у SQL (shop_buy), тут — валідація й тексти.
+// B9.6b: «Магазин» — v1-shop (ADR-021 §21.6.1). Покупка — ланцюжок у SQL (shop_buy), тут — валідація й тексти.
 import { assert, assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
 import { handle } from "../../functions/_shared/http.ts";
 import { handleShop, seasonLabel, shopView } from "../../functions/_shared/v1/shop.ts";

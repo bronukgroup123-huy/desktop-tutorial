@@ -310,8 +310,9 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
   - B9.6b server — done #198 (merged 2026-12-02): `shop_items` (19 items, all disabled until art), `user_items`,
     `user_equipped`; `shop_buy` chain; `v1-shop` GET / POST buy|equip.
   - B9.x rating points onto the same chains (`rating_events`); spores journal in the data export (B6.1). Status: ready.
-  - B9.6c app: «Спори» screen (balance, history, pending / rejected with reasons, how to earn) + shop; apply equipped
-    profile background, trophy shelf, pick marker style, share-card style. Status: ready (screens); styles — after art.
+  - B9.6c app — screens in review (branch claude/b9-6c-shop-app): «Магазин» (PO 2026-12-02: a «Магазин» button, goods on
+    shelves bought for spores) and «Спори». Still to do after art (B9.6d): pictures of goods and applying the equipped
+    profile background, trophy shelf, pick marker and share-card style.
   - B9.6d art (owner): profile backgrounds, shelves, marker icons, share-card frames, first album of 24 stickers —
     agent prepares prompts. Status: ready (prompts).
   - B9.6e server: album — sticker defs, packs (≥ 1 new while incomplete), `user_stickers`, trades between friends
@@ -320,8 +321,8 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
   - Later: weekly tasks, season collection, reactions, mascot sounds.
   Open owner questions: album size/name, keep «Pro +100/month», gift = buy or give a duplicate.
 ### B2.5 — forest summary sheet (owner: Claude)
-- Status: ready — owner decision 2026-12-02 (BLK-016): no community counts; forest type, age, area, source, top 1–2
-  forecast species.
+- Done — #195 merged 2026-12-02 (BLK-016: no community counts): type, age, area, «Зараз у сезоні в такому лісі»
+  (edible species of this month for the forest), «Прогноз для цього місця».
 ### B3.5 — heatmap — REMOVED by the owner 2026-11-27 (ADR-010 §10.7)
 - Do not start. PR #178 (server) and #179 (map layer) were closed unmerged.
 ### B8 — trips (owner: Claude)

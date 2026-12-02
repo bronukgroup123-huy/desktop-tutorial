@@ -818,3 +818,19 @@ See docs/agent/BLOCKERS.md.
 - Run from branch claude/smoke-test-handle (run 46885189614) — all green on production: v1-me, v1-guardian,
   v1-me?spores=1, v1-shop → 200; public safety config 200; protected endpoints, webhook and internal tick → 401 without
   valid credentials; retired functions → 404.
+
+## 2026-12-02 — B9.6c: «Магазин» і «Спори» в застосунку (Claude)
+- Owner: «починай з B9.6c, … в формі магазину, натискаєш на кнопку "магазин" і товари, які лежать на полицях, які
+  можна купити за спори». Branch claude/b9-6c-shop-app.
+- Profile: tile «Магазин» (new brand icon `shop.svg`) after the trophy showcase; for guests — in «Ще».
+- `ShopScreen`: purse (balance, «Як заробити» → «Спори»), one oak cabinet per kind (same oak as the trophy
+  showcase: `TrophyShowcase` + `OakShelfPlank`), goods standing in rows on shelves with paper price tags in spores
+  («Вибрано» / «Ваше» for owned), out-of-season goods dimmed with a lock. Tap → sheet: buy («Купити за 60 спор»),
+  select, back to standard, or the server's reason («Бракує 20 спор» + «Як заробити спори»); server errors (402 etc.)
+  shown in the sheet. Guests look only. Nothing on sale yet (all items disabled until art) → an empty cabinet with
+  «Полиці поки порожні…». Each good is its own screen-reader node with title, status and price.
+- `SporesScreen`: purse, «Нараховується» (after checks and hold), «Як заробити» (from server rules), history,
+  «Не зараховано» with the reason. Goods are drawn as kind icons until pictures exist (B9.6d).
+- Server: user-visible «Лавка» → «магазин» (owner's word): history label «Покупка в магазині», messages.
+- Checks: flutter analyze clean; flutter test 469 passed (new `shop_test.dart`, 10 tests); Deno 598 passed;
+  gallery screenshots `22_shop`, `23_spores` with real fonts.

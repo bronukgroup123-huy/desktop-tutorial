@@ -21,6 +21,7 @@ import 'models/me.dart';
 import 'models/pick.dart';
 import 'models/region.dart';
 import 'models/quiz.dart';
+import 'models/shop.dart';
 import 'models/trophies.dart';
 import 'repositories/analysis_repository.dart';
 import 'repositories/auth_repository.dart';
@@ -34,6 +35,7 @@ export 'repositories/forest_zones_repository.dart' show ForestLoad;
 import 'repositories/me_repository.dart';
 import 'repositories/picks_repository.dart';
 import 'repositories/quiz_repository.dart';
+import 'repositories/shop_repository.dart';
 import 'repositories/regions_repository.dart';
 
 // ─── Інфраструктура ─────────────────────────────────────────────────────────
@@ -155,6 +157,11 @@ final guardianProvider = FutureProvider.autoDispose<GuardianOverview?>((ref) asy
 /// Тести знань (ADR-023).
 final quizRepositoryProvider = Provider((ref) => QuizRepository(ref.watch(apiClientProvider)));
 final quizOverviewProvider = FutureProvider.autoDispose<QuizOverview>((ref) => ref.watch(quizRepositoryProvider).overview());
+
+/// Магазин за «спори» і екран «Спори» (B9.6c).
+final shopRepositoryProvider = Provider((ref) => ShopRepository(ref.watch(apiClientProvider)));
+final shopProvider = FutureProvider.autoDispose<ShopOverview>((ref) => ref.watch(shopRepositoryProvider).shop());
+final sporesProvider = FutureProvider.autoDispose<SporesOverview>((ref) => ref.watch(shopRepositoryProvider).spores());
 
 final analysisRepositoryProvider = Provider(
   (ref) => AnalysisRepository(ref.watch(apiClientProvider), ref.watch(localStoreProvider)),
