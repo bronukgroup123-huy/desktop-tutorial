@@ -810,3 +810,11 @@ See docs/agent/BLOCKERS.md.
   1:1 duplicate trades between friends, accruals from existing events) and split into B9.6a–f in BACKLOG.
 - B3.0b: Codex #196 merged/deployed — daily dry run of drafts > 72 h, aggregates only, no deletion. Deleted-pick and
   deleted-account photos not covered yet — noted in BLK-017 and BACKLOG. Docs only (PR #190).
+
+## 2026-12-02 13:00 UTC — OPS-003 closed: Production Smoke Test green (Claude)
+- After #199 deploy (86 migrations): Auth admin list users → 200, sign-in OK, v1-me 200; next failure v1-guardian →
+  409 profile_required — the smoke user predates nicknames. Smoke workflow now sets a handle once if missing (as the
+  integration test does) and prints the error code on failure.
+- Run from branch claude/smoke-test-handle (run 46885189614) — all green on production: v1-me, v1-guardian,
+  v1-me?spores=1, v1-shop → 200; public safety config 200; protected endpoints, webhook and internal tick → 401 without
+  valid credentials; retired functions → 404.
