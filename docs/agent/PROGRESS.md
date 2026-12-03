@@ -891,3 +891,12 @@ See docs/agent/BLOCKERS.md.
   referral claim / ledger entry) is never exported.
 - Test `export_user_data.sql` extended (tests 15–23, incl. «invitee id never appears in the export»). Local SQL tests
   33/33 files. Branch claude/b6-1-export-spores.
+
+## 2026-12-03 20:34 UTC — scheduled run: DOC-003 API.md endpoint table (Claude)
+- Red CI in agent PRs: #209 and #210 fail only on main's known problems (duplicate migration version, offline_test
+  clock), fixed by #208 (green, waiting for the owner). #207, #208 green. Main unchanged since the last run.
+- No ready product task, so another docs gap: the v1 table in docs/API.md missed 18 endpoint rows added since
+  2026-11-25 (friends, invite, quiz, shop, guardian, spores, trophies, pick shares/edit, analysis feedback/push/areas).
+  Rows written from openapi/v1.yaml and checked against the handlers for guest/handle rules (friends: account with
+  a handle; shop: guests may look, buying needs an account; quiz: guests train without points). Only things already
+  on main are described (trophy `group` and friend's equipped items come with #209). Branch claude/doc-003-api-table.
