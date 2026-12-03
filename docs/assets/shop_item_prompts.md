@@ -15,7 +15,7 @@
 | Вид | Скільки | Файл у застосунку | Розмір | Тло |
 |---|---|---|---|---|
 | Фон профілю | 8 | `assets/shop/profile_bg/<id>.webp` | 1536×1024 (3:2) | на весь кадр |
-| Поличка трофеїв | 3 × 2 текстури | `assets/shop/trophy_shelf/<id>_back.webp`, `<id>_plank.webp` | 1024×1024, безшовна | на весь кадр |
+| Поличка трофеїв | 3 (+ темний дуб) | `assets/shop/trophy_shelf/<id>.webp` (ріжу на рамку й секцію) | 1536×1024 | шафа на весь кадр |
 | Значок моїх точок | 5 | `assets/shop/pick_marker/<id>.webp` | 512×512 → 128×128 | біле (приберу) |
 | Листівка «Поділитися» | 3 | `assets/shop/share_card/<id>.webp` | 1024×1408 (портрет) | на весь кадр |
 
@@ -76,58 +76,44 @@ An early spring forest: fresh light-green young leaves, white wood anemones and 
 
 ---
 
-## Полички трофеїв (дві текстури на поличку)
+## Полички трофеїв — готова шафа з рамкою й полицями
 
-Як стоїть у застосунку: медальйони трофеїв стоять на полиці. Зараз — темний морений дуб (`assets/textures/oak_dark.webp`
-— задня стінка, `oak_plank.webp` — полиця й рамка). Нова поличка = **дві текстури**:
-- `<id>_back` — задня стінка шафи, **темніша**, щоб на ній читалися золоті й срібні медальйони;
-- `<id>_plank` — дошка полиці й рамки, **світліша**.
+Рішення PO 2026-12-03: плоска текстура не дає відчуття вітрини, рамку й полиці малює генератор. Щоб медальйони
+стали **точно на полиці** (кількість рядів трофеїв залежить від ширини телефона), шафу ріжу на частини:
+- **рамка** — кути й краї (дев'ять частин: кути не тягнуться, краї повторюються) — шафа будь-якої висоти;
+- **одна секція** — задня стінка з полицею внизу, з середини шафи; застосунок повторює її для кожного ряду трофеїв.
 
-Обидві — **безшовні (tileable)**, рівне фронтальне світло, без предметів, без тіней від предметів, без перспективи.
+Тому в промті строгі умови: вигляд **строго спереду**, симетрично, **рамка однакової товщини з усіх боків**,
+**рівно три однакові секції**, порожні, без скла й відблисків, без предметів. Розмір 1536×1024.
+Файл у застосунку: `assets/shop/trophy_shelf/<id>.webp` (розріжу сам).
 
-**Генератор має дати саме плоску текстуру — це правильно** (PO 2026-12-03: «текстурний фон без полички»).
-Відчуття вітрини дає застосунок, як і з нинішнім дубом: рамка з тієї ж деревини (темніша, з фаскою), задня стінка —
-ця текстура, полиці — дошка з освітленою верхньою гранню й темнішою передньою, тінь під кожною полицею, внутрішня
-тінь від рамки, медальйони стоять на полицях. Готову «шафу з полицями» з генератора не беремо: кількість рядів
-трофеїв залежить від ширини телефона, і медальйони не стануть на намальовані полиці. Надішліть обидві текстури —
-я зберу з них вітрину й покажу знімок до того, як вмикати товар.
+Якщо генератор робить секції різної висоти або ставить щось на полиці — допишіть у кінці:
+`All three bays are exactly the same height. The shelves are completely empty.`
 
-Спільний кінець:
+Спільний кінець для всіх поличок:
 ```
-Seamless tileable texture, 1024×1024, flat orthographic front view, even soft lighting, no perspective, no objects, no shadows cast by objects, no text. Photorealistic material with natural fine detail.
+Strictly frontal orthographic view of an EMPTY wall-mounted trophy display cabinet, perfectly symmetrical, filling the whole 1536×1024 canvas edge to edge (no wall or background around it). A thick frame of equal width on all four sides (about 7% of the canvas height), with a slight bevel and carved edge. Inside: exactly THREE identical horizontal bays of equal height, separated by two shelves, plus the bottom of the frame acting as the third shelf. Each shelf is a thick board: a lighter top surface catching soft light from above and a darker front edge, with a soft shadow falling on the back wall just below it. The back wall is darker than the shelves so that gold and silver medals will stand out. No glass, no reflections, no objects on the shelves, no medals, no text, no logos. Photorealistic, natural material, soft warm light from the top.
 ```
 
 ### `shelf_birch` — Березова поличка (60 спор)
-- `shelf_birch_back`:
-  ```
-  Dark smoked birch wood boards, vertical planks with subtle birch grain and small dark knots, deep warm brown tone (dark enough for gold medals to stand out).
-  ```
-- `shelf_birch_plank`:
-  ```
-  Light birch wood plank surface, pale creamy-white wood with fine straight grain and a few tiny dark birch-bark flecks, horizontal grain.
-  ```
+```
+Back wall: dark smoked birch planks, vertical, deep warm brown with faint birch-bark marks. Frame: birch logs with natural white-and-black birch bark, rounded, clearly framing the cabinet. Shelves: thick pale birch wood boards with a creamy top surface and a contrasting darker honey-brown front edge, so the shelves are clearly visible against the back wall.
+```
 
 ### `shelf_pine` — Соснова поличка (60 спор)
-- `shelf_pine_back`:
-  ```
-  Dark aged pine wood boards, vertical planks with bold resinous pine grain and dark knots, deep amber-brown tone (dark enough for gold medals to stand out).
-  ```
-- `shelf_pine_plank`:
-  ```
-  Warm honey-coloured pine wood plank surface, clear orange-yellow pine grain with a couple of small knots, horizontal grain.
-  ```
+```
+Back wall: dark aged pine planks, vertical, deep amber-brown with resinous grain and knots. Frame: warm honey-coloured pine with visible knots and a carved bevel. Shelves: thick honey-coloured pine boards with a bright golden top surface and a slightly darker front edge.
+```
 
 ### `shelf_stone` — Кам'яна поличка (60 спор)
-- `shelf_stone_back`:
-  ```
-  Dark grey natural stone wall of fitted flat slabs, slight moss in the joints, cool dark slate tone (dark enough for gold medals to stand out).
-  ```
-- `shelf_stone_plank`:
-  ```
-  Light grey smooth limestone slab surface with subtle natural veining and tiny fossil specks, horizontal orientation.
-  ```
+```
+Back wall: dark grey fitted slate slabs with a little moss in the joints. Frame: light grey carved limestone blocks with subtle moss in the corners. Shelves: thick light limestone slabs with a pale top surface and a slightly darker front edge.
+```
 
----
+### `shelf_oak` — Темний дуб (можливо, нова стандартна вітрина)
+```
+Back wall: very dark smoked oak planks, vertical, rich chocolate-brown with fine oak rays. Frame: dark oak with a warm brass-coloured thin inlay line along the inner edge and a carved bevel. Shelves: thick medium-brown oak boards with a warm lit top surface and a darker front edge.
+```
 
 ## Значки моїх точок (на карті)
 
