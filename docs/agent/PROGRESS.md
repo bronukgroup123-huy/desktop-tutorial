@@ -874,3 +874,9 @@ See docs/agent/BLOCKERS.md.
   the owner's request), B3.0b stage 2 is Codex's (#204 open).
 - Reconciled stale statuses with GitHub (in PR #207 to avoid a second docs PR): UI-006 #192 merged, B6.1 follow-up #164
   merged and part 2 in #206, B9.6c #202 merged, rating chains → BLK-018.
+
+## 2026-12-03 04:35 UTC — scheduled run: nothing ready (Claude)
+- #206 merged; #207 green. Owner sent shelf textures (birch, pine) at 04:30: showcase built from them on branch
+  claude/shelf-textures (ShelfStyle — oak stays default; screenshots 24–26 sent), waiting for the owner's choice
+  (glass glare, thicker shelf, side posts, darker birch frame, default wood) before a PR. No other BACKLOG item is
+  ready without the owner (see 00:35 run).
