@@ -867,3 +867,10 @@ See docs/agent/BLOCKERS.md.
   plank — like oak_dark/oak_plank today), 5 map markers (one teardrop form, readable at 32 pt, white background to cut
   out), 3 share-card frames (decoration only at the edges, empty parchment centre). Each item: target file and size.
 - Rating points onto chains not started — product rule change; recorded as BLK-018 for the owner.
+
+## 2026-12-03 00:35 UTC — scheduled run: no ready task; BACKLOG statuses reconciled (Claude)
+- Agent PRs #206, #207 green, waiting for the owner. No BACKLOG item is ready without the owner: album/gifts (B9.6e/f —
+  open questions), shop art and styles (B9.6d/c — images), rating chains (BLK-018), quiz modules 3–7 and B8 trips (on
+  the owner's request), B3.0b stage 2 is Codex's (#204 open).
+- Reconciled stale statuses with GitHub (in PR #207 to avoid a second docs PR): UI-006 #192 merged, B6.1 follow-up #164
+  merged and part 2 in #206, B9.6c #202 merged, rating chains → BLK-018.

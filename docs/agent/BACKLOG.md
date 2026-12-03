@@ -215,7 +215,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Scope: MapLibre viewport-aware target bounds derived from `v1-regions/{slug}/geometry`, current viewport,
   `regionPadding` and settled zoom; existing fit zoom remains the minimum and z17 the maximum. The border uses a
   screen-stable pale 6 px halo below a dark-green 3.25 px line.
-- Status: in review — branch `codex/ui-006-map-camera-border`, code commit `9158f72`, PR #192 (2026-11-30).
+- Status: done — PR #192 merged (branch `codex/ui-006-map-camera-border`).
 - Verified: `flutter analyze` clean; focused camera/style tests 17/17; full `flutter test` 455/455;
   `git diff --check` clean.
 - Residual: confirm the native MapLibre gesture constraint and border balance on the physical Android device.
@@ -297,7 +297,7 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
   «Навчання» screen merged; #171 (15 questions, 3 per topic) and module 2 «Ліс і гриб» #173 merged. Next:
   modules 3–7, one at a time, only when the owner asks («Модуль 3 напишу, коли скажете»).
 ### B6.1 — copy of own data (owner: Claude)
-- Done — #154 (owner: no app button; SQL for support requests). Follow-up with B3.11/B3.8 data — in review, #164.
+- Done — #154 (owner: no app button; SQL for support requests). Follow-up with B3.11/B3.8 data — #164 merged; part 2 (spores, shop, quiz, referrals, shares, forecast views) — #206.
 ### B2.4 — «poisonous never» in the forecast (owner: Claude)
 - Done — #151 merged 2026-11-26.
 ### B9.4 / B9.5 / B9.6 — share a private pick · invites · gifts (owner: Claude)
@@ -309,8 +309,9 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
     kill switch, revoke in `reward_rules` / `revoke_reward_claim`; `GET v1-me?spores=1`.
   - B9.6b server — done #198 (merged 2026-12-02): `shop_items` (19 items, all disabled until art), `user_items`,
     `user_equipped`; `shop_buy` chain; `v1-shop` GET / POST buy|equip.
-  - B9.x rating points onto the same chains (`rating_events`); spores journal in the data export (B6.1). Status: ready.
-  - B9.6c app — screens in review (branch claude/b9-6c-shop-app): «Магазин» (PO 2026-12-02: a «Магазин» button, goods on
+  - B9.x rating points onto the same chains (`rating_events`) — waits for the owner (BLK-018). Spores in the data
+    export (B6.1 part 2) — #206.
+  - B9.6c app — screens done, #202 merged: «Магазин» (PO 2026-12-02: a «Магазин» button, goods on
     shelves bought for spores) and «Спори». Still to do after art (B9.6d): pictures of goods and applying the equipped
     profile background, trophy shelf, pick marker and share-card style.
   - B9.6d art (owner): prompts for all 19 shop items ready — `docs/assets/shop_item_prompts.md` (8 profile backgrounds,
