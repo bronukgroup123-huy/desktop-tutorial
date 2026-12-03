@@ -83,6 +83,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Два PR можуть узяти той самий номер міграції (так сталося з #204 і #206 3.12) — supabase db push тоді падає.
+      - name: Migration versions are unique
+        run: |
+          dup=$(ls supabase/migrations | sed 's/_.*//' | sort | uniq -d)
+          if [ -n "$dup" ]; then echo "::error::Duplicate migration versions: $dup"; exit 1; fi
+          echo "Migration versions unique: $(ls supabase/migrations | wc -l) files"
+
       - name: Edge Function authentication matrix
         run: |
           node --test scripts/ci/check-edge-auth-matrix.test.mjs
