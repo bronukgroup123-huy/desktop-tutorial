@@ -102,7 +102,7 @@ class FriendsOverview {
 /// Публічний профіль (§21.2; PO 2026-11-21): аватар із ніком, ім'ям і рівнем, трофеї й
 /// подарунки — більше нічого (бали, прогрес і друзі — лише власнику).
 class FriendProfile {
-  const FriendProfile({required this.card, required this.isMe, this.trophies = const []});
+  const FriendProfile({required this.card, required this.isMe, this.trophies = const [], this.equipped = const {}});
 
   factory FriendProfile.fromJson(Map<String, dynamic> json) => FriendProfile(
         card: FriendCard.fromJson(json),
@@ -111,6 +111,7 @@ class FriendProfile {
           for (final t in (opt<List<dynamic>>(json, 'trophies') ?? const []).cast<Map<String, dynamic>>())
             (id: t['id'] as String, title: t['title'] as String? ?? ''),
         ],
+        equipped: equippedFrom(json),
       );
 
   final FriendCard card;
@@ -118,6 +119,16 @@ class FriendProfile {
 
   /// Отримані трофеї (id картинки, назва) — найновіші перші.
   final List<({String id, String title})> trophies;
+
+  /// Вибране в магазині: `profile_bg`, `trophy_shelf` → id товару (B9.6).
+  final Map<String, String> equipped;
+}
+
+/// `equipped: { kind: item_id }` із сервера (невідоме й порожнє — пропускаємо).
+Map<String, String> equippedFrom(Map<String, dynamic> json) {
+  final raw = json['equipped'];
+  if (raw is! Map) return const {};
+  return {for (final e in raw.entries) if (e.key is String && e.value is String) e.key as String: e.value as String};
 }
 
 /// `GET /v1-friends/invite` (B9.5, ADR-021 §21.4): мій код запрошення й посилання в Google Play.

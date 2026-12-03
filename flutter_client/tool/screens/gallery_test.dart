@@ -212,13 +212,24 @@ void main() {
     ('27_cabinet_three', () => _cabinetPage(_cabinetShelves()), () => []),
     ('28_cabinet_one', () => _cabinetPage([(label: 'Найближчі', items: _cabinetShelves().expand((x) => x.items).where((t) => t.earned || t.progressLabel != null).toList())]), () => []),
     ('29_cabinet_night', () => _cabinetPage(_cabinetShelves(), lit: true), () => []),
+    // Профіль: стандартний (береза, фон рівня) і з магазину (фон «Нічні світлячки», темний дуб)
+    ('32_profile_default', () => const ProfileScreen(), () => [
+          ...profile(),
+          trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
+        ]),
+    ('33_profile_shop', () => const ProfileScreen(), () => [
+          meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies', 'trophy_shelf': 'shelf_oak'}}))),
+          trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
+          avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
+        ]),
+    ('34_shop_art', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) async => ShopOverview.fromJson(_shopArt()))]),
     for (final id in ['shelf_pine', 'shelf_oak', 'shelf_stone']) ...[
       ('30_$id', () => _cabinetPage(_cabinetShelves(), id: id), () => []),
       ('31_${id}_night', () => _cabinetPage(_cabinetShelves(), id: id, lit: true), () => []),
     ],
   ];
   // Довгі екрани — висока «сторінка», щоб побачити все.
-  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop'};
+  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop', '32_profile_default', '33_profile_shop', '34_shop_art'};
 
   for (final (name, screen, overrides) in screens) {
     testWidgets(name, (tester) async {
@@ -400,3 +411,41 @@ Widget _cabinetPage(List<CabinetShelf> shelves, {bool lit = false, String id = '
         ],
       ),
     );
+
+Map<String, dynamic> _trophiesFull() => {
+      'trophies': [
+        for (final t in _trophyDemo)
+          {
+            'id': t.$1, 'title': t.$2, 'group': t.$3, 'tier': 'bronze', 'tier_label': 'Бронза', 'how_label': '',
+            'earned': t.$4, 'earned_at': t.$4 ? '2026-09-10T08:00:00Z' : null, 'progress_label': t.$5,
+            'progress': 0.3, 'soon': false,
+          },
+      ],
+      'earned_count': 5,
+      'total': 24,
+      'new_labels': [],
+    };
+
+Map<String, dynamic> _shopArt() => shopJson(balance: 140, groups: [
+      {
+        'kind': 'profile_bg',
+        'title': 'Фон профілю',
+        'hint': 'Шапка вашого профілю. Рамка рівня лишається за рівень',
+        'items': [
+          item('bg_birch_grove', 'Березовий гай', 60, owned: true, equipped: true, available: false, status: 'Вибрано'),
+          item('bg_pine_forest', 'Сосновий бір', 60),
+          item('bg_misty_morning', 'Туманний ранок', 90),
+          item('bg_mushroom_meadow', 'Грибна галявина', 120),
+          item('bg_fireflies', 'Нічні світлячки', 150, status: 'Бракує 10 спор'),
+          item('bg_autumn', 'Золота осінь', 100, available: false, status: 'У продажу: вересень–листопад', season: 'вересень–листопад'),
+          item('bg_winter', 'Зимовий ліс', 100),
+          item('bg_spring', 'Весняні зморшки', 100, available: false, status: 'У продажу: березень–травень', season: 'березень–травень'),
+        ],
+      },
+      {
+        'kind': 'trophy_shelf',
+        'title': 'Поличка трофеїв',
+        'hint': 'На чому стоять ваші медальйони',
+        'items': [item('shelf_oak', 'Темний дуб', 60), item('shelf_pine', 'Соснова поличка', 60), item('shelf_stone', "Кам'яна поличка", 60)],
+      },
+    ]);

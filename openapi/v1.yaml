@@ -1691,6 +1691,10 @@ components:
             - type: 'null'
         created_at: { type: string, format: date-time }
         is_guest: { type: boolean, description: Анонімний вхід (ADR-001) }
+        equipped:
+          type: object
+          description: 'Вибране в магазині (B9.6): { profile_bg?, trophy_shelf?, pick_marker?, share_card? } → id товару; гостю — {}'
+          additionalProperties: { type: string }
         onboarding:
           type: object
           required: [region_done, terms_done, terms_version, next_step, next_step_label]

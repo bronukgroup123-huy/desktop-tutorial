@@ -75,10 +75,13 @@ HeroPalette heroPalette(String? levelId) => switch (levelId) {
 /// пливуть угору й мерехтять (PO 2026-11-21). Анімований лише шар спор — окремим
 /// `RepaintBoundary`, решта малюється раз; у вимкнених анімаціях системи — нерухомо.
 class ProfileHeroBackground extends StatefulWidget {
-  const ProfileHeroBackground({super.key, required this.child, this.levelId, this.glowCenterY = 0.36});
+  const ProfileHeroBackground({super.key, required this.child, this.levelId, this.glowCenterY = 0.36, this.image});
 
   final Widget child;
   final String? levelId;
+
+  /// Фон із магазину (B9.6, `assets/shop/profile_bg/<id>.webp`); null — стандартний фон рівня.
+  final String? image;
 
   /// Де світіння по вертикалі (0 — верх, 1 — низ), щоб воно стояло за аватаром.
   final double glowCenterY;
@@ -109,6 +112,39 @@ class _ProfileHeroBackgroundState extends State<ProfileHeroBackground> with Sing
   @override
   Widget build(BuildContext context) {
     final p = heroPalette(widget.levelId);
+    final image = widget.image;
+    if (image != null) {
+      // Фон-картина: знизу темніше — там ім'я й рівень; світіння за аватаром і спори — як завжди.
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: p.bottom,
+            image: DecorationImage(image: AssetImage(image), fit: BoxFit.cover),
+          ),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x14000000), Color(0x33000000), Color(0xB3000000)],
+                stops: [0, 0.45, 1],
+              ),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: IgnorePointer(child: CustomPaint(painter: _SporesPainter(_spores, p.spore))),
+                  ),
+                ),
+                widget.child,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(26),
       child: DecoratedBox(

@@ -110,3 +110,21 @@ Deno.test("Невідомий шлях — 404; збій бази — 500", asyn
   assertEquals((await run(mockDb({ ...RL_OK }), "GET", undefined, false, "v1-shop/other")).status, 404);
   assertEquals((await run(mockDb({ ...RL_OK, "rpc.my_shop": { data: null, error: { message: "boom" } } }), "GET")).status, 500);
 });
+
+Deno.test("loadEquipped: вид → товар; невідомі види й зламані рядки — пропускаємо; збій бази — порожньо", async () => {
+  const { loadEquipped } = await import("../../functions/_shared/v1/shop.ts");
+  const db = mockDb({
+    "user_equipped.select": {
+      data: [
+        { kind: "profile_bg", item_id: "bg_winter" },
+        { kind: "trophy_shelf", item_id: "shelf_oak" },
+        { kind: "hat", item_id: "x" },
+        { kind: "share_card", item_id: null },
+      ],
+      error: null,
+    },
+  });
+  assertEquals(await loadEquipped(db, "u1"), { profile_bg: "bg_winter", trophy_shelf: "shelf_oak" });
+  assertEquals(await loadEquipped(db, "u1", ["profile_bg"]), { profile_bg: "bg_winter" });
+  assertEquals(await loadEquipped(mockDb({ "user_equipped.select": { data: null, error: { message: "boom" } } }), "u1"), {});
+});

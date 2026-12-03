@@ -1,7 +1,34 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/core/toast.dart';
+import 'package:flutter_client/data/models/trophies.dart';
+import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/profile/trophies_view.dart';
+
+/// Стандартна шафа трофеїв для всіх (PO 2026-12-03) — березова; інші — товари магазину.
+const kDefaultCabinet = 'shelf_birch';
+
+/// Фони профілю, для яких у застосунку є картинка (`assets/shop/profile_bg/<id>.webp`).
+const kProfileBgArt = {
+  'bg_birch_grove',
+  'bg_pine_forest',
+  'bg_misty_morning',
+  'bg_mushroom_meadow',
+  'bg_fireflies',
+  'bg_autumn',
+  'bg_winter',
+  'bg_spring',
+};
+
+/// Картинка фону профілю для вибраного товару (невідомий застосунку — стандартний фон рівня).
+String? profileBgAsset(String? id) => id != null && kProfileBgArt.contains(id) ? 'assets/shop/profile_bg/$id.webp' : null;
+
+/// Шафа для вибраного товару (невідома застосунку — стандартна березова).
+CabinetStyle cabinetFor(String? id) => CabinetStyle.shop(id != null && CabinetStyle.shopIds.contains(id) ? id : kDefaultCabinet);
 
 /// Шафа-вітрина трофеїв із готової картинки (PO 2026-12-03): генератор малює шафу з рамкою й трьома однаковими
 /// секціями (`docs/assets/shop_item_prompts.md`), а тут її складено з двох частин, щоб медальйони стояли точно
@@ -62,7 +89,8 @@ typedef CabinetShelf = ({String label, List<TrophyShelfItem> items});
 /// Шафа з трофеями. [lit] — нічна підсвітка (темна тема, UI-007): світлодіодна смуга під верхом кожної секції,
 /// світло по задній стінці, сяйво отриманих медальйонів, відблиск скла.
 class TrophyCabinet extends StatelessWidget {
-  const TrophyCabinet({super.key, required this.style, required this.header, required this.shelves, this.lit = false, this.rowHeight = 150});
+  const TrophyCabinet(
+      {super.key, required this.style, required this.header, required this.shelves, this.lit = false, this.rowHeight = 150});
 
   final CabinetStyle style;
   final Widget header;
@@ -154,6 +182,11 @@ class _Bay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Висота секції росте з розміром шрифту: підпис (до 2 рядків) і прогрес не налазять на медальйон.
+    final scaler = MediaQuery.textScalerOf(context);
+    final hasProgress = shelf.items.any((t) => !t.earned && t.progressLabel != null);
+    final textBottom = 8 + scaler.scale(11) * 1.15 * 2 + (hasProgress ? scaler.scale(11) * 1.3 : 0) + 4;
+    final height = math.max(this.height, (textBottom + _badge + 4) / style.shelfTop);
     final shelfY = style.shelfTop * height;
     return SizedBox(
       height: height,
@@ -233,7 +266,8 @@ class _Bay extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               itemCount: shelf.items.length,
               separatorBuilder: (_, __) => const SizedBox(width: 6),
-              itemBuilder: (_, i) => _Medal(item: shelf.items[i], shelfY: shelfY, height: height, lit: lit),
+              itemBuilder: (_, i) =>
+                  Align(alignment: Alignment.topCenter, child: _Medal(item: shelf.items[i], shelfY: shelfY, height: height, lit: lit)),
             ),
           ),
           // табличка на передній грані полиці
@@ -262,44 +296,57 @@ class _Medal extends StatelessWidget {
     final t = item;
     final ink = AppTheme.backgroundColor.withValues(alpha: t.earned ? 0.96 : (lit ? 0.5 : 0.72));
     const shadow = [Shadow(color: Color(0xCC1A0E05), blurRadius: 4, offset: Offset(0, 1))];
-    return InkWell(
-      key: ValueKey('trophy-${t.id}'),
-      onTap: t.onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: SizedBox(
-        width: 78,
-        height: height,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 8,
-              child: Column(
-                children: [
-                  Text(t.title,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, height: 1.15, fontWeight: t.earned ? FontWeight.w700 : FontWeight.w500, color: ink, shadows: shadow)),
-                  if (!t.earned && t.progressLabel != null)
-                    Text(t.progressLabel!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFFFD98A), shadows: shadow)),
-                ],
+    return Semantics(
+      container: true,
+      button: t.onTap != null,
+      label: [t.title, if (t.earned) 'отримано' else if (t.progressLabel != null) t.progressLabel! else 'ще не отримано'].join(', '),
+      excludeSemantics: true,
+      child: InkWell(
+        key: ValueKey('trophy-${t.id}'),
+        onTap: t.onTap,
+        borderRadius: BorderRadius.circular(12),
+        // зона натискання — підпис і медальйон, без полиці під ним (світла дошка — не тло для підпису)
+        child: SizedBox(
+          width: 78,
+          height: shelfY + 4,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 8,
+                child: Column(
+                  children: [
+                    Text(t.title,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 11,
+                            height: 1.15,
+                            fontWeight: t.earned ? FontWeight.w700 : FontWeight.w500,
+                            color: ink,
+                            shadows: shadow)),
+                    if (!t.earned && t.progressLabel != null)
+                      Text(t.progressLabel!,
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFFFD98A), shadows: shadow)),
+                  ],
+                ),
               ),
-            ),
-            Positioned(
-              left: (78 - _Bay._badge) / 2,
-              top: shelfY - _Bay._badge + 4,
-              child: DecoratedBox(
-                decoration: t.earned
-                    ? BoxDecoration(shape: BoxShape.circle, boxShadow: [
-                        BoxShadow(color: const Color(0xFFF9C66B).withValues(alpha: lit ? 0.75 : 0.45), blurRadius: lit ? 22 : 14),
-                      ])
-                    : const BoxDecoration(),
-                child: Opacity(opacity: !t.earned && lit ? 0.6 : 1, child: TrophyBadge(id: t.id, earned: t.earned, size: _Bay._badge)),
+              Positioned(
+                left: (78 - _Bay._badge) / 2,
+                top: shelfY - _Bay._badge + 4,
+                child: DecoratedBox(
+                  decoration: t.earned
+                      ? BoxDecoration(shape: BoxShape.circle, boxShadow: [
+                          BoxShadow(color: const Color(0xFFF9C66B).withValues(alpha: lit ? 0.75 : 0.45), blurRadius: lit ? 22 : 14),
+                        ])
+                      : const BoxDecoration(),
+                  child: Opacity(opacity: !t.earned && lit ? 0.6 : 1, child: TrophyBadge(id: t.id, earned: t.earned, size: _Bay._badge)),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -323,4 +370,101 @@ class _Plaque extends StatelessWidget {
         ),
         child: Text(label, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF3E2A10), letterSpacing: 0.3)),
       );
+}
+
+const _shelves = [
+  ('ЗНАХІДКИ Й КОЛЕКЦІЇ', {'finds', 'species'}),
+  ('ПОХОДИ Й ДРУЗІ', {'hikes', 'friends'}),
+  ('ЗНАННЯ Й СЕЗОНИ', {'knowledge', 'seasons'}),
+];
+
+/// Трофеї розкладені по трьох полицях за темою (порядок усередині — як із сервера: отримані, найближчі).
+List<CabinetShelf> shelvesFor(List<Trophy> trophies, void Function(Trophy) onTap) {
+  TrophyShelfItem item(Trophy t) => (id: t.id, title: t.title, earned: t.earned, progressLabel: t.progressLabel, onTap: () => onTap(t));
+  // Старий сервер без полиці — усе на одній.
+  if (trophies.every((t) => t.group.isEmpty)) {
+    return [
+      (label: 'ТРОФЕЇ', items: [for (final t in trophies) item(t)])
+    ];
+  }
+  final shelves = [
+    for (final (label, groups) in _shelves)
+      (
+        label: label,
+        items: [
+          for (final t in trophies)
+            if (groups.contains(t.group)) item(t)
+        ]
+      ),
+  ];
+  final rest = [
+    for (final t in trophies)
+      if (!_shelves.any((s) => s.$2.contains(t.group))) item(t)
+  ];
+  if (rest.isNotEmpty) shelves.last.items.addAll(rest);
+  return [
+    for (final s in shelves)
+      if (s.items.isNotEmpty) s
+  ];
+}
+
+const _ink = AppTheme.backgroundColor;
+const _gold = Color(0xFFF9C66B);
+
+/// Шапка шафи: «Трофеї» і лічильник.
+class CabinetHeader extends StatelessWidget {
+  const CabinetHeader({super.key, required this.title, this.count, this.message});
+
+  final String title;
+  final String? count;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.emoji_events_rounded, size: 20, color: _gold),
+              const SizedBox(width: 6),
+              Flexible(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: _ink))),
+              const Spacer(),
+              if (count != null)
+                Text(count!,
+                    key: const ValueKey('profile-trophies-count'),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _gold)),
+            ],
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 8),
+            Text(message!, style: TextStyle(fontSize: 13, color: _ink.withValues(alpha: 0.8))),
+          ],
+        ],
+      );
+}
+
+/// Шафа трофеїв у своєму профілі: три полиці за темою; деревина — вибрана в магазині (типово береза).
+class ProfileTrophyCabinet extends ConsumerWidget {
+  const ProfileTrophyCabinet({super.key, this.shelfId});
+
+  final String? shelfId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(trophiesProvider);
+    ref.listen(trophiesProvider, (prev, next) {
+      final labels = next.valueOrNull?.newLabels ?? const [];
+      if (labels.isNotEmpty && prev?.valueOrNull?.newLabels != labels) showToast(context, labels.join('\n'));
+    });
+    final data = async.valueOrNull;
+    return TrophyCabinet(
+      style: cabinetFor(shelfId),
+      header: CabinetHeader(
+        title: 'Трофеї',
+        count: data == null ? null : '${data.earnedCount} з ${data.total}',
+        message: data != null ? null : (async.isLoading ? 'Завантажуємо трофеї…' : 'Трофеї покажемо, щойно з\'явиться інтернет'),
+      ),
+      shelves: data == null ? const [] : shelvesFor(data.trophies, (t) => showTrophySheet(context, t)),
+    );
+  }
 }

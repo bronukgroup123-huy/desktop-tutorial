@@ -891,3 +891,17 @@ See docs/agent/BLOCKERS.md.
   referral claim / ledger entry) is never exported.
 - Test `export_user_data.sql` extended (tests 15–23, incl. «invitee id never appears in the export»). Local SQL tests
   33/33 files. Branch claude/b6-1-export-spores.
+
+## 2026-12-03 — B9.6d: shop art — cabinets and profile backgrounds (Claude)
+- Owner decision: birch cabinet is the free default trophy showcase for everyone; pine, dark oak and stone cabinets and
+  all 8 profile backgrounds are sold for spores; free backgrounds stay the current level-based ones.
+- Cabinets come from ready pictures (`scripts/shop/cut_cabinet.py` → frame/bay/wall/thumb webp); the frame is drawn in
+  nine parts, a bay repeats per shelf; three shelves in the profile (finds & collections / hikes & friends / knowledge &
+  seasons); night lighting ready for the future dark theme (UI-007). Medals got one semantic label each.
+- Server: migration `20261203130000_shop_art_launch.sql` (removes unowned shelf_birch from sale, adds shelf_oak «Темний
+  дуб» 60, enables pine/oak/stone + 8 bg_*); `loadEquipped` in shop.ts; `v1-me` returns `equipped` (guest — none,
+  no query), friend profile returns its `profile_bg`/`trophy_shelf`; trophies carry `group`.
+- App: profile hero uses the equipped background, cabinet = equipped shelf or birch; friend profile the same; shop goods
+  show artwork; after buy/equip the profile refreshes.
+- Checks: local SQL tests 36/36 files; deno 609 passed; flutter analyze clean; flutter test 471 passed, 1 failed —
+  offline_test (clock bug on main, fixed by PR #208). Branch claude/shelf-textures.

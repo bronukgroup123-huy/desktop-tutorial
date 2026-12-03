@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -279,6 +280,8 @@ class _ShopItemSheetState extends ConsumerState<ShopItemSheet> {
       final message = await action();
       ref.invalidate(shopProvider);
       ref.invalidate(sporesProvider);
+      // вибране одразу видно в профілі (фон, шафа трофеїв)
+      unawaited(ref.read(meProvider.notifier).refresh());
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();
