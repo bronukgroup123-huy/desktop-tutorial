@@ -221,6 +221,16 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Residual: confirm the native MapLibre gesture constraint and border balance on the physical Android device.
   Broader frame-time profiling remains PERF-001 and Claude-owned.
 
+### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
+- Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,
+  text, buttons, map basemap, profile header, shop, catalogue, safety screens), with the same AA contrast test as today.
+- Signature piece: the trophy showcase at night, like a lit school display case in a dark corridor — warm LED strip
+  under the top of each bay casting light down the back wall, light gliding over earned medals, locked ones in half
+  shadow, a faint diagonal glass reflection, lights fade on in ~1 s when the profile opens. Drawn by the app over the
+  same shelf images (works for every shop shelf), no extra art.
+- Prerequisite: shelves cut into frame + bays (in progress, branch claude/shelf-textures). Status: future — start when
+  the owner asks.
+
 ### PERF-001 — measured hotspots (owner: Claude)
 - Goal: measure rebuilds/frame time on map, forecast, catalog lists, profile animation; optimize only proven
   hotspots. Device measurements need the owner (BLK-010).
