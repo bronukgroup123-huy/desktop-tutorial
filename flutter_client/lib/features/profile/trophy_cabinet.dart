@@ -19,14 +19,28 @@ class CabinetStyle {
     this.frameScale = 2,
   });
 
-  /// Товар магазину «Поличка трофеїв» → `assets/shop/trophy_shelf/<id>_frame|_bay|_wall.webp`.
-  const CabinetStyle.shop(String id)
-      : frame = 'assets/shop/trophy_shelf/${id}_frame.webp',
-        bay = 'assets/shop/trophy_shelf/${id}_bay.webp',
-        wall = 'assets/shop/trophy_shelf/${id}_wall.webp',
-        shelfTop = 0.77,
-        frameSlice = const Rect.fromLTRB(34, 39, 733, 479),
-        frameScale = 2;
+  /// Товар магазину «Поличка трофеїв» → `assets/shop/trophy_shelf/<id>_frame|_bay|_wall.webp`
+  /// (нарізає `scripts/shop/cut_cabinet.py`, він же друкує параметри нижче).
+  factory CabinetStyle.shop(String id) {
+    final p = _shopParams[id] ?? _shopParams['shelf_birch']!;
+    return CabinetStyle(
+      frame: 'assets/shop/trophy_shelf/${id}_frame.webp',
+      bay: 'assets/shop/trophy_shelf/${id}_bay.webp',
+      wall: 'assets/shop/trophy_shelf/${id}_wall.webp',
+      shelfTop: p.shelfTop,
+      frameSlice: p.frameSlice,
+    );
+  }
+
+  static const _shopParams = <String, ({double shelfTop, Rect frameSlice})>{
+    'shelf_birch': (shelfTop: 0.77, frameSlice: Rect.fromLTRB(34, 39, 733, 479)),
+    'shelf_pine': (shelfTop: 0.74, frameSlice: Rect.fromLTRB(44, 41, 720, 480)),
+    'shelf_oak': (shelfTop: 0.75, frameSlice: Rect.fromLTRB(48, 38, 718, 479)),
+    'shelf_stone': (shelfTop: 0.75, frameSlice: Rect.fromLTRB(48, 40, 719, 480)),
+  };
+
+  /// Які шафи є в застосунку.
+  static Iterable<String> get shopIds => _shopParams.keys;
 
   final String frame;
   final String bay;

@@ -332,14 +332,9 @@ class HeroProgress extends StatelessWidget {
 // ─── Решта вкладки: пергамент, медальйони, вітрина ──────────────────────────
 
 /// Деревина вітрини трофеїв: задня стінка (темна, щоб читались медальйони) і дошка (світліша — полиці й
-/// рамка). За замовчуванням — морений дуб; інші — товари магазину «Поличка трофеїв» (B9.6, `shelf_<id>`).
+/// рамка). Морений дуб — стандартна вітрина; товари магазину — готові шафи (`trophy_cabinet.dart`).
 class ShelfStyle {
   const ShelfStyle({required this.back, required this.plank});
-
-  /// Товар магазину → текстури `assets/shop/trophy_shelf/<id>_back|_plank.webp`.
-  const ShelfStyle.shop(String id)
-      : back = 'assets/shop/trophy_shelf/${id}_back.webp',
-        plank = 'assets/shop/trophy_shelf/${id}_plank.webp';
 
   final String back;
   final String plank;

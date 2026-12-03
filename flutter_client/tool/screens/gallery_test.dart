@@ -32,7 +32,6 @@ import 'package:flutter_client/features/learn/quiz_screen.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/licenses_screen.dart';
-import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/profile_screen.dart';
 import 'package:flutter_client/features/profile/trophies_view.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
@@ -209,17 +208,14 @@ void main() {
     ('21_quiz_result', () => Scaffold(body: QuizResultView(result: QuizResult.fromJson(_quizResult()))), () => []),
     ('22_shop', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) async => ShopOverview.fromJson(_shopFull()))]),
     ('23_spores', () => const SporesScreen(), () => [sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores))]),
-    // B9.6: полички трофеїв — однакова вітрина, різна деревина
-    for (final (n, style) in [
-      ('24_shelf_oak', ShelfStyle.oak),
-      ('25_shelf_birch', const ShelfStyle.shop('shelf_birch')),
-      ('26_shelf_pine', const ShelfStyle.shop('shelf_pine')),
-    ])
-      (n, () => Scaffold(body: ListView(padding: const EdgeInsets.all(16), children: [TrophyShowcase(style: style, child: const TrophiesSection(onDark: true))])), profile),
     // Шафа з готової картинки: три полиці за темами, одна полиця (компактно), нічна підсвітка
     ('27_cabinet_three', () => _cabinetPage(_cabinetShelves()), () => []),
     ('28_cabinet_one', () => _cabinetPage([(label: 'Найближчі', items: _cabinetShelves().expand((x) => x.items).where((t) => t.earned || t.progressLabel != null).toList())]), () => []),
     ('29_cabinet_night', () => _cabinetPage(_cabinetShelves(), lit: true), () => []),
+    for (final id in ['shelf_pine', 'shelf_oak', 'shelf_stone']) ...[
+      ('30_$id', () => _cabinetPage(_cabinetShelves(), id: id), () => []),
+      ('31_${id}_night', () => _cabinetPage(_cabinetShelves(), id: id, lit: true), () => []),
+    ],
   ];
   // Довгі екрани — висока «сторінка», щоб побачити все.
   const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop'};
@@ -382,13 +378,13 @@ List<CabinetShelf> _cabinetShelves() {
   ];
 }
 
-Widget _cabinetPage(List<CabinetShelf> shelves, {bool lit = false}) => Scaffold(
+Widget _cabinetPage(List<CabinetShelf> shelves, {bool lit = false, String id = 'shelf_birch'}) => Scaffold(
       backgroundColor: lit ? const Color(0xFF0E120F) : AppTheme.backgroundColor,
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           TrophyCabinet(
-            style: const CabinetStyle.shop('shelf_birch'),
+            style: CabinetStyle.shop(id),
             lit: lit,
             shelves: shelves,
             header: const Row(
