@@ -362,3 +362,23 @@ recoloring; the corrected asset uses full opacity and tests every actual pixel a
 Asset bytes are cached for style reloads, and visual hierarchy is carried by the palette rather than opacity. Camera fitting,
 region geometry, layer ordering and the zoom cutoff are unchanged. These are measured background-specific
 cost reductions; only physical-device frame profiling can confirm their effect on total Map-tab jank.
+
+### B3.0b guarded photo deletion — 2026-12-02
+
+Stage 2 adds deletion capability behind a service-only configuration that remains `dry_run` by default. The cleanup
+chain uses exact allowlisted object paths, age/reference/owner checks, an immediate live-reference recheck, a hard
+500-success cap and aggregate-only reporting. Account deletion performs best-effort photo removal only after its
+database deletion succeeds.
+
+| Check | Result |
+|---|---|
+| Focused cleanup + account-deletion Deno tests | Pass, 43/43 |
+| Full Deno test suite | Pass, 606/606 |
+| Full Edge Function + test type-check | Pass |
+| Mutation: remove final live-reference recheck | Expected fail in race regression; guard restored |
+| Fresh DB + all SQL/RLS regressions | Pass in PR #204 CI; runtime config access verified SELECT-only |
+| Real v1 handlers against migrated DB | Pass in PR #204 CI |
+| `git diff --check` | Pass |
+
+No production deployment or Storage deletion was performed. Post-merge operation remains one week of `dry_run`
+observation before a separate owner decision about enabling `delete`.
