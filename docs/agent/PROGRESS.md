@@ -859,3 +859,13 @@ See docs/agent/BLOCKERS.md.
 - Batch 6: items 50–54 — laetiporus_sulphureus, lactarius_quietus, lactarius_piperatus, lactarius_subdulcis,
   lactifluus_volemus. All 54 «Популярні» now have young + mature photos (checked against the catalogue: none missing,
   none extra). Only 15а (a very young craterellus_lutescens for small) is still optional.
+
+## 2026-12-02 16:35 UTC — scheduled run: B6.1 export, part 2 (Claude)
+- No red CI in agent PRs (#202, #205 merged; #204 is Codex's). Task from BACKLOG (B9.x line): the support data export
+  `export_user_data` missed everything added after 26.11. Migration `20261203120000_export_user_data_spores.sql`
+  (format_version 2) adds: forecast views of own areas (with the area centre — found while checking), knowledge tests
+  (results, attempts, question reports), point shares (by me / with me, by nickname), referrals (my code, invited by,
+  invited — by nickname), spores (balance, ledger, chain claims) and bought shop items. The invitee's id (ref of a
+  referral claim / ledger entry) is never exported.
+- Test `export_user_data.sql` extended (tests 15–23, incl. «invitee id never appears in the export»). Local SQL tests
+  33/33 files. Branch claude/b6-1-export-spores.
