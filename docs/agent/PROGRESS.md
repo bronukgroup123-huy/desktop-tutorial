@@ -856,3 +856,28 @@ See docs/agent/BLOCKERS.md.
   workspace Docker disk limit.
 - After merge: keep `dry_run` for one week and review the per-kind counters. Only the owner decides whether to enable
   `delete`; this branch neither deploys nor changes the production mode (BLK-017).
+
+## 2026-12-02 — photos of «Популярні», batch 1 (Claude)
+- Owner sent generated photos (separate young and mature images, white background) for list items 1–10 of
+  `docs/assets/species_photo_prompts.md`: hydnum_rufescens, hydnum_umbilicatum, albatrellus_confluens, albatrellus_ovinus,
+  boletus_pinophilus, boletus_reticulatus, pleurotus_dryinus, pleurotus_pulmonarius, macrolepiota_procera,
+  macrolepiota_mastoidea. Young/mature assigned by the pictures (no numbers in the message) — shown to the owner.
+- Cut out with `scripts/species_photos/cutout.py` (#solid): mature → `assets/species/large/<id>.webp` 512×512,
+  young → `small/<id>.webp` 192×192; added as `_popular` to kSpeciesLargePhotos/SmallPhotos. Also `pair.py` for
+  future single «young + mature» images. Test now: Top-20 + poisonous all present, extras only from «Популярні»,
+  small = large, every file exists. flutter analyze clean; catalog tests 17 passed. Branch claude/species-photos.
+- Batch 2 (same branch / PR #205): list items 11–20 — tricholoma_equestre, clavulina_coralloides, cantharellus_friesii,
+  cantharellus_amethysteus, craterellus_lutescens, craterellus_cinereus, craterellus_tubaeformis, suillus_placidus,
+  suillus_variegatus, suillus_granulatus (file numbers follow the list order). Clavulina cut with pocket removal (gaps
+  between branches), the rest #solid. 20 of 54 done; 15а (very young craterellus_lutescens → small only) still to come.
+- Batch 3: items 21–29 — suillus_grevillei, xerocomellus_chrysenteron, amanita_excelsa, amanita_rubescens, amanita_crocea,
+  kuehneromyces_mutabilis, armillaria_ostoyae, amanita_fulva, amanita_vaginata. Two versions of amanita_fulva were sent —
+  used the later one (upturned edge and umbo, as the owner corrected). 29 of 54 done.
+- Batch 4: items 30–39 — leccinellum_pseudoscabrum, leccinum_versipelle, leccinum_variicolor, leccinum_duriusculum,
+  russula_delica, leccinum_albostipitatum, ramaria_botrytis (pocket removal), lactarius_deterrimus, lactarius_salmonicolor,
+  tricholoma_terreum. 39 of 54 done.
+- Batch 5: items 40–49 — lepista_personata, calocybe_gambosa, tricholoma_portentosum, lepista_nuda, russula_xerampelina,
+  russula_virescens, russula_cyanoxantha, russula_foetens, lactarius_vellereus, polyporus_squamosus. 49 of 54 done.
+- Batch 6: items 50–54 — laetiporus_sulphureus, lactarius_quietus, lactarius_piperatus, lactarius_subdulcis,
+  lactifluus_volemus. All 54 «Популярні» now have young + mature photos (checked against the catalogue: none missing,
+  none extra). Only 15а (a very young craterellus_lutescens for small) is still optional.
