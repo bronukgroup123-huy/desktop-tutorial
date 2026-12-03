@@ -891,3 +891,11 @@ See docs/agent/BLOCKERS.md.
   referral claim / ledger entry) is never exported.
 - Test `export_user_data.sql` extended (tests 15–23, incl. «invitee id never appears in the export»). Local SQL tests
   33/33 files. Branch claude/b6-1-export-spores.
+
+## 2026-12-03 16:35 UTC — scheduled run: DOC-002 DB schema docs (Claude)
+- Red CI in agent PRs: #209 fails only on main's two known problems (duplicate migration version 20261203120000 →
+  `schema_migrations_pkey`, and offline_test clock) — both fixed by #208 (green, waiting for the owner). #207 green.
+- No ready product task in BACKLOG (the rest waits for owner art or decisions), so took a docs gap: docs/DB_SCHEMA.md
+  missed 17 tables and 8 `users` columns added since 2026-11-25. Generated a new section from a fresh local DB
+  (88 migrations) with `scripts/dev/local-db/describe_tables.py` (groups added), overview now 61 tables, users
+  columns described from their migrations. All 17 new tables have RLS on. Branch claude/doc-002-db-schema.
