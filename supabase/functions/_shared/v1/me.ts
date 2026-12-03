@@ -182,12 +182,103 @@ export interface MeDb {
   rpc(fn: string, params: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
 }
 
+export interface MeStorageEntry {
+  id?: string | null;
+  name: string;
+}
+
+export interface MePhotoStorage {
+  list(
+    prefix: string,
+    options: {
+      limit: number;
+      offset: number;
+      sortBy: { column: "name"; order: "asc" };
+    },
+  ): PromiseLike<{ data: MeStorageEntry[] | null; error: unknown }>;
+  remove(paths: string[]): PromiseLike<{ error: unknown }>;
+}
+
 export interface MeContext {
   db: MeDb;
   user: AuthUser;
   now: Date;
   /** feature region_change_once з entitlements (B6.3). */
   hasProRegionChange: boolean;
+}
+
+const ACCOUNT_PHOTO_PAGE_SIZE = 100;
+const ACCOUNT_PHOTO_REMOVE_BATCH = 100;
+const MAX_ACCOUNT_FOLDER_FILES = 50_000;
+
+/**
+ * Зібрати шляхи до каскадного видалення рядків: після RPC зв'язок pick → photo_url
+ * зникне. Будь-яка помилка збору не блокує право людини видалити акаунт — нічний
+ * B3.0b побачить залишки як orphan.
+ */
+async function collectAccountPhotoPaths(
+  db: MeDb,
+  storage: MePhotoStorage | undefined,
+  userId: string,
+): Promise<Set<string>> {
+  const paths = new Set<string>();
+  try {
+    const { data, error } = await db
+      .from("mushroom_picks")
+      .select("photo_url")
+      .eq("user_id", userId);
+    if (!error) {
+      for (const row of (data ?? []) as Array<{ photo_url?: unknown }>) {
+        if (typeof row.photo_url === "string" && row.photo_url) paths.add(row.photo_url);
+      }
+    }
+  } catch {
+    // Best effort: видалення акаунта важливіше; orphan прибере нічний прогін.
+  }
+
+  if (!storage) return paths;
+  try {
+    for (let offset = 0; offset < MAX_ACCOUNT_FOLDER_FILES; offset += ACCOUNT_PHOTO_PAGE_SIZE) {
+      const { data, error } = await storage.list(userId, {
+        limit: ACCOUNT_PHOTO_PAGE_SIZE,
+        offset,
+        sortBy: { column: "name", order: "asc" },
+      });
+      if (error || !data) break;
+      for (const entry of data) {
+        if (entry.id != null && entry.name) paths.add(`${userId}/${entry.name}`);
+      }
+      if (data.length < ACCOUNT_PHOTO_PAGE_SIZE) break;
+    }
+  } catch {
+    // Не блокуємо account deletion; B3.0b повторить очищення після каскаду.
+  }
+  return paths;
+}
+
+async function removeAccountPhotos(
+  storage: MePhotoStorage | undefined,
+  paths: Set<string>,
+): Promise<void> {
+  if (!storage || paths.size === 0) return;
+  const all = [...paths];
+  let removed = 0;
+  let failedBatches = 0;
+  for (let offset = 0; offset < all.length; offset += ACCOUNT_PHOTO_REMOVE_BATCH) {
+    const batch = all.slice(offset, offset + ACCOUNT_PHOTO_REMOVE_BATCH);
+    try {
+      const { error } = await storage.remove(batch);
+      if (error) failedBatches++;
+      else removed += batch.length;
+    } catch {
+      failedBatches++;
+    }
+  }
+  console.info("[v1-me] account photo cleanup aggregate", {
+    collected_objects: all.length,
+    removed_objects: removed,
+    failed_batches: failedBatches,
+  });
 }
 
 function dbFail(what: string, error: unknown): never {
@@ -478,7 +569,12 @@ export async function checkHandle(ctx: MeContext, raw: string): Promise<{ handle
 
 export async function handleMe(
   req: Request,
-  deps: { db: MeDb; verify: TokenVerifier; now?: () => Date },
+  deps: {
+    db: MeDb;
+    verify: TokenVerifier;
+    now?: () => Date;
+    photoStorage?: MePhotoStorage;
+  },
 ): Promise<Response> {
   assertMethod(req, ["GET", "PATCH", "DELETE"]);
   // deno-lint-ignore no-explicit-any
@@ -492,9 +588,14 @@ export async function handleMe(
   };
 
   if (req.method === "DELETE") {
+    // Спочатку зберігаємо шляхи: RPC каскадно прибере точки й зв'язок з photo_url.
+    const photoPaths = await collectAccountPhotoPaths(deps.db, deps.photoStorage, user.id);
     // Видалити акаунт: auth.users → каскадом профіль, точки, ділянки, згоди (вимога Google Play).
     const { error } = await deps.db.rpc("delete_user_account", { p_user_id: user.id });
     if (error) dbFail("delete_user_account", error);
+    // Storage — best effort після головної незворотної дії. Помилка не змінює 200;
+    // залишок класифікує нічний cleanup як orphan.
+    await removeAccountPhotos(deps.photoStorage, photoPaths);
     return ok({ deleted: true }, req);
   }
   const params = new URL(req.url).searchParams;

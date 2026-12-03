@@ -1,16 +1,18 @@
 // ============================================================================
-// Edge Function: v1-photo-cleanup — B3.0b, безпечний перший етап.
+// Edge Function: v1-photo-cleanup — B3.0b, контрольоване очищення фото.
 //
 // Щоденний cron викликає handler-only server secret у `x-mr-server-key`.
-// Функція працює ВИКЛЮЧНО як dry-run: сканує чернетки старші за 72 години,
-// звіряє їх з mushroom_picks і записує лише агрегати. Нічого не видаляє.
+// Режим/пороги читаються з `photo_cleanup_config`; HTTP body не може увімкнути
+// видалення. За замовчуванням і після міграції mode = dry_run.
 // ============================================================================
 
 import { handle, serverServiceKeys, serviceClient } from "../_shared/http.ts";
 import { PICKS_BUCKET } from "../_shared/picks/image.ts";
 import {
   handlePhotoCleanup,
+  type PhotoCleanupConfig,
   type PhotoCleanupSummary,
+  type PickPhotoRow,
   type StorageListEntry,
 } from "../_shared/v1/photo-cleanup.ts";
 
@@ -21,21 +23,55 @@ Deno.serve(handle((req) => {
 
   return handlePhotoCleanup(req, {
     serviceKeys,
+    loadConfig: async () => {
+      const { data, error } = await db
+        .from("photo_cleanup_config")
+        .select("mode, draft_grace_hours, deleted_pick_grace_days, max_deletions_per_run")
+        .eq("singleton", true)
+        .single();
+      return { data: data as PhotoCleanupConfig | null, error };
+    },
     list: async (prefix, options) => {
       const { data, error } = await bucket.list(prefix, options);
       return { data: data as StorageListEntry[] | null, error };
     },
-    findReferenced: async (paths) => {
+    findByPhotoPaths: async (paths) => {
       const { data, error } = await db
         .from("mushroom_picks")
-        .select("photo_url")
+        .select("id, photo_url, deleted_at")
         .in("photo_url", paths);
+      return { data: data as PickPhotoRow[] | null, error };
+    },
+    findByPickIds: async (ids) => {
+      const { data, error } = await db
+        .from("mushroom_picks")
+        .select("id, photo_url, deleted_at")
+        .in("id", ids);
+      return { data: data as PickPhotoRow[] | null, error };
+    },
+    findExistingUsers: async (ids) => {
+      const { data, error } = await db.rpc("photo_cleanup_existing_users", {
+        p_user_ids: ids,
+      });
       return {
-        data: data?.map((row) =>
-          row.photo_url
-        ).filter((path): path is string => typeof path === "string") ?? null,
+        data: (data as Array<{ user_id?: unknown }> | null)?.flatMap((row) =>
+          typeof row.user_id === "string" ? [row.user_id] : []
+        ) ?? null,
         error,
       };
+    },
+    hasLiveReference: async (path) => {
+      const { data, error } = await db
+        .from("mushroom_picks")
+        .select("id")
+        .eq("photo_url", path)
+        .is("deleted_at", null)
+        .limit(1);
+      return { data: error ? null : (data?.length ?? 0) > 0, error };
+    },
+    remove: async (paths) => {
+      const { error } = await bucket.remove(paths);
+      return { error };
     },
     record: async (summary: PhotoCleanupSummary) => {
       const { error } = await db.from("photo_cleanup_runs").insert(summary);

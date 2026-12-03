@@ -8,6 +8,24 @@
 // ============================================================================
 
 import { handle, serviceClient, supabaseTokenVerifier } from "../_shared/http.ts";
-import { handleMe } from "../_shared/v1/me.ts";
+import { PICKS_BUCKET } from "../_shared/picks/image.ts";
+import { handleMe, type MeStorageEntry } from "../_shared/v1/me.ts";
 
-Deno.serve(handle((req) => handleMe(req, { db: serviceClient(), verify: supabaseTokenVerifier })));
+Deno.serve(handle((req) => {
+  const db = serviceClient();
+  const bucket = db.storage.from(PICKS_BUCKET);
+  return handleMe(req, {
+    db,
+    verify: supabaseTokenVerifier,
+    photoStorage: {
+      list: async (prefix, options) => {
+        const { data, error } = await bucket.list(prefix, options);
+        return { data: data as MeStorageEntry[] | null, error };
+      },
+      remove: async (paths) => {
+        const { error } = await bucket.remove(paths);
+        return { error };
+      },
+    },
+  });
+}));

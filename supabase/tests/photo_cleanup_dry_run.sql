@@ -23,13 +23,12 @@ BEGIN
     RAISE EXCEPTION 'FAIL service_role не може записати dry-run';
   END IF;
 
-  SELECT command INTO command_text FROM cron.job WHERE jobname = 'photo-cleanup-dry-run';
+  SELECT command INTO command_text FROM cron.job WHERE jobname = 'photo-cleanup';
   IF command_text IS NULL THEN
-    RAISE EXCEPTION 'FAIL cron photo-cleanup-dry-run не створено';
+    RAISE EXCEPTION 'FAIL cron photo-cleanup не створено';
   END IF;
-  IF position('x-mr-server-key' IN command_text) = 0
-     OR position('"mode":"dry_run"' IN command_text) = 0 THEN
-    RAISE EXCEPTION 'FAIL cron не передає handler-only ключ або dry_run';
+  IF position('x-mr-server-key' IN command_text) = 0 THEN
+    RAISE EXCEPTION 'FAIL cron не передає handler-only ключ';
   END IF;
   IF command_text ~* '(DELETE[[:space:]]+FROM|storage[.]objects|/remove)' THEN
     RAISE EXCEPTION 'FAIL dry-run cron містить операцію видалення';
