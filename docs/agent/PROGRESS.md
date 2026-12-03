@@ -891,3 +891,9 @@ See docs/agent/BLOCKERS.md.
   referral claim / ledger entry) is never exported.
 - Test `export_user_data.sql` extended (tests 15–23, incl. «invitee id never appears in the export»). Local SQL tests
   33/33 files. Branch claude/b6-1-export-spores.
+
+## 2026-12-03 12:30 UTC — QA: Flutter test started failing on main (Claude)
+- `offline_test.dart` «Кордон області: без інтернету — збережена копія» fails on clean main since 2026-12-03 ~12:00 UTC.
+  Cause: RegionsRepository saved the cache with the real clock (`LocalStore.write` default `DateTime.now()`) but
+  checked staleness with the injected clock; the test's «+30 days from 10.11» = 10.12 is now < 7 days (refreshAfter)
+  after the real save time. Fix: `savedAt: _now()`. Flutter tests 469 passed. Branch claude/fix-geometry-clock.
