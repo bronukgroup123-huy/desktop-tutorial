@@ -32,7 +32,9 @@ import 'package:flutter_client/features/learn/quiz_screen.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/licenses_screen.dart';
+import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/profile_screen.dart';
+import 'package:flutter_client/features/profile/trophies_view.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/profile/settings_screen.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
@@ -206,6 +208,13 @@ void main() {
     ('21_quiz_result', () => Scaffold(body: QuizResultView(result: QuizResult.fromJson(_quizResult()))), () => []),
     ('22_shop', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) async => ShopOverview.fromJson(_shopFull()))]),
     ('23_spores', () => const SporesScreen(), () => [sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores))]),
+    // B9.6: полички трофеїв — однакова вітрина, різна деревина
+    for (final (n, style) in [
+      ('24_shelf_oak', ShelfStyle.oak),
+      ('25_shelf_birch', const ShelfStyle.shop('shelf_birch')),
+      ('26_shelf_pine', const ShelfStyle.shop('shelf_pine')),
+    ])
+      (n, () => Scaffold(body: ListView(padding: const EdgeInsets.all(16), children: [TrophyShowcase(style: style, child: const TrophiesSection(onDark: true))])), profile),
   ];
   // Довгі екрани — висока «сторінка», щоб побачити все.
   const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop'};
