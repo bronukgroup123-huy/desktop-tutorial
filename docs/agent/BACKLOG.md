@@ -149,6 +149,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   licenses. Found: friend profile trophies title and shelf at text ×2. Status: done — PR #137 (merged 2026-11-25).
 - Part 4 (UI-001d): hike — compass along the route, return by own track and direct, Safety tab with an active
   hike (existing FakeHikeDevice). Found: hike card buttons at text ×2. Status: done — PR #139.
+- Part 5 (UI-001e, 2026-12-04): screens added after part 4 — «Магазин» (shelves with art), «Спори», «Запрошення»,
+  «Навчання», «Точки від друзів». Found: shop purse row overflowed by 81 px at text ×2 («Як заробити» did not
+  wrap). Status: in_review — branch `claude/ui-001e-economy-stress` (on #209).
 - Not covered by stress tests yet: map (MapLibre platform view), capture/recognition flow (camera) — need
   fakes the project does not have.
 

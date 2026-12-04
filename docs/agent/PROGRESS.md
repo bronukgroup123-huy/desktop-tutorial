@@ -925,3 +925,13 @@ See docs/agent/BLOCKERS.md.
   35/35 files; flutter analyze clean; flutter test 472 passed (offline_test fixed). Corrected the earlier SQL count
   (it is 35 test files, not 36 — the counter included the «migrations applied» line).
 - No new PR this run (runbook: not while ours are red).
+
+## 2026-12-04 04:34 UTC — scheduled run: UI-001e stress tests for the shop & co (Claude)
+- Open agent PRs #207–#211 all green (after last run's merge of #208 into #209–#211); no review comments.
+- No ready product task, so extended UI-001 to the screens added after part 4: `test/a11y/economy_stress_test.dart`
+  — Магазин (three shelves with art, long names/statuses), Спори, Запрошення, Навчання, Точки від друзів × small
+  phone 320×568, 360×640 text ×2, landscape 640×360 text ×1.3; plus a check that all three shop shelves render.
+- Found and fixed: the shop purse row overflowed by 81 px at text ×2 — «Як заробити» is now Flexible and wraps
+  (`shop_screen.dart`). The test fails without the fix (2 failures) and passes with it.
+- Checks: flutter analyze clean; flutter test 488 passed. Branch claude/ui-001e-economy-stress, based on #209
+  (the shop with art), so the PR also shows #209/#208 until they are merged.
