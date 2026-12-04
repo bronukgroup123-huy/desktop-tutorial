@@ -902,3 +902,69 @@ See docs/agent/BLOCKERS.md.
   fdfd0fd was skipped by the failing tests, so production has only #206's 20261203120000; Codex's migration was never
   applied anywhere → renamed to 20261203121000 (content unchanged). Local SQL tests: 88 migrations, 34/34 files. CI
   guard «Migration versions are unique» added to test.yml.
+
+## 2026-12-03 — B9.6d: shop art — cabinets and profile backgrounds (Claude)
+- Owner decision: birch cabinet is the free default trophy showcase for everyone; pine, dark oak and stone cabinets and
+  all 8 profile backgrounds are sold for spores; free backgrounds stay the current level-based ones.
+- Cabinets come from ready pictures (`scripts/shop/cut_cabinet.py` → frame/bay/wall/thumb webp); the frame is drawn in
+  nine parts, a bay repeats per shelf; three shelves in the profile (finds & collections / hikes & friends / knowledge &
+  seasons); night lighting ready for the future dark theme (UI-007). Medals got one semantic label each.
+- Server: migration `20261203130000_shop_art_launch.sql` (removes unowned shelf_birch from sale, adds shelf_oak «Темний
+  дуб» 60, enables pine/oak/stone + 8 bg_*); `loadEquipped` in shop.ts; `v1-me` returns `equipped` (guest — none,
+  no query), friend profile returns its `profile_bg`/`trophy_shelf`; trophies carry `group`.
+- App: profile hero uses the equipped background, cabinet = equipped shelf or birch; friend profile the same; shop goods
+  show artwork; after buy/equip the profile refreshes.
+- Checks: local SQL tests 35/35 files; deno 609 passed; flutter analyze clean; flutter test 471 passed, 1 failed —
+  offline_test (clock bug on main, fixed by PR #208). Branch claude/shelf-textures.
+
+## 2026-12-04 00:34 UTC — scheduled run: red CI in #209–#211 (Claude)
+- Runbook step 4: our PRs #209, #210, #211 were red only because they inherit main's two known problems. Merged
+  #208's branch (`claude/fix-geometry-clock`) into each of them, so they are green on their own and merge cleanly
+  whichever order the owner chooses (#208's diff disappears from them once #208 is merged).
+- Checks on claude/shelf-textures after the merge: no duplicate migration versions; local DB 89 migrations, SQL tests
+  35/35 files; flutter analyze clean; flutter test 472 passed (offline_test fixed). Corrected the earlier SQL count
+  (it is 35 test files, not 36 — the counter included the «migrations applied» line).
+- No new PR this run (runbook: not while ours are red).
+
+## 2026-12-04 04:34 UTC — scheduled run: UI-001e stress tests for the shop & co (Claude)
+- Open agent PRs #207–#211 all green (after last run's merge of #208 into #209–#211); no review comments.
+- No ready product task, so extended UI-001 to the screens added after part 4: `test/a11y/economy_stress_test.dart`
+  — Магазин (three shelves with art, long names/statuses), Спори, Запрошення, Навчання, Точки від друзів × small
+  phone 320×568, 360×640 text ×2, landscape 640×360 text ×1.3; plus a check that all three shop shelves render.
+- Found and fixed: the shop purse row overflowed by 81 px at text ×2 — «Як заробити» is now Flexible and wraps
+  (`shop_screen.dart`). The test fails without the fix (2 failures) and passes with it.
+- Checks: flutter analyze clean; flutter test 488 passed. Branch claude/ui-001e-economy-stress, based on #209
+  (the shop with art), so the PR also shows #209/#208 until they are merged.
+
+## 2026-12-04 08:34 UTC — scheduled run: UI-001f, rest of the screens into #212 (Claude)
+- Open agent PRs #207–#212 green; main unchanged; no comments. To avoid one more PR (6 open), extended #212 in the
+  same area instead of opening a new one.
+- Added to `test/a11y/economy_stress_test.dart`: quiz in progress (QuizScreen), «Ім'я й нік» with a locked handle,
+  the hike I guard with SOS (WatchedHikeScreen), plus a check that these three render content (first question,
+  lock date, coordinates for 112), so the stress test cannot pass on an empty/error state. No overflows found.
+- With this, every Flutter screen has a stress test except the map and the camera (platform views).
+- Checks: flutter analyze clean; flutter test 498 passed. Branch claude/ui-001e-economy-stress (PR #212).
+
+## 2026-12-04 12:34 UTC — scheduled run: time-bomb audit (Claude)
+- Open agent PRs #207–#212 green; main unchanged; no comments.
+- Audit for tests that break on a date (like the offline_test bomb fixed in #208): Deno suite under libfaketime at
+  2026-12-22, 2027-01-15 and 2027-06-15 → 609 passed each (real clock: 609). Flutter cannot run under faketime
+  (flutter_tester hangs — tried a wrapper only around flutter_tester, restored afterwards), so its 14 files with
+  `DateTime.now()` were reviewed by hand together with their tests (catalog season, quiz retry time, weather hazards,
+  analysis auto-refresh, «now» hour): no time bombs found.
+- Suggested QA-004 for Codex (CI zone): shifted-clock Deno runs as a non-blocking CI step. No code change this run;
+  recorded on the #212 branch to avoid a new PR.
+
+## 2026-12-04 16:34 UTC — scheduled run: #208 merged; wave alerts job found failing (Claude)
+- Owner merged #208 (c92f467): main green, «Deploy to Supabase» succeeded (deployed Codex's B3.0b stage 2 —
+  default mode stays `dry_run` per BLK-017). Merged main into the #212 branch (clean). Open agent PRs #207, #209–#212
+  green; no comments.
+- Found: the scheduled «Wave alerts» workflow fails every day (2026-11-26 … 2026-12-04); after OPS-001c the error is
+  `v1-wave-alerts returned HTTP 401 (unauthorized)` — the function does not accept the key the runner sends. Codex
+  zone and needs a production key check, so recorded as BLK-019 / OPS-003 with the evidence and the likely cause
+  instead of guessing a fix. My shop commits only touched rate limits in `http.ts` (checked) — unrelated.
+
+## 2026-12-04 20:34 UTC — scheduled run: #207 conflict with main resolved (Claude)
+- All open agent PRs green; main unchanged since #208; no comments. Test-merged every PR branch with main: #207
+  conflicted (BACKLOG/PROGRESS after #208) → merged main into `claude/b9-6d-shop-prompts`, kept #207's newer BACKLOG
+  lines, PROGRESS from both sides. #209, #210, #211, #212 merge cleanly. Wave alerts still failing (BLK-019, Codex).

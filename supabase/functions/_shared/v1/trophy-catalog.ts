@@ -120,6 +120,8 @@ export interface TrophyView {
   title: string;
   tier: TrophyTier;
   tier_label: string;
+  /** Полиця вітрини: finds | species | hikes | friends | knowledge | seasons. */
+  group: TrophyGroup;
   how_label: string;
   earned: boolean;
   earned_at: string | null;
@@ -231,6 +233,7 @@ export function trophyViews(stats: TrophyStats, earned: Map<string, string>): Tr
       title: t.title,
       tier: t.tier,
       tier_label: TIER_LABEL[t.tier],
+      group: t.group,
       how_label: t.how,
       earned: at !== null,
       earned_at: at,
