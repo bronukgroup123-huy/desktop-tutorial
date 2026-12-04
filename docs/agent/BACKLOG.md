@@ -152,6 +152,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Part 5 (UI-001e, 2026-12-04): screens added after part 4 — «Магазин» (shelves with art), «Спори», «Запрошення»,
   «Навчання», «Точки від друзів». Found: shop purse row overflowed by 81 px at text ×2 («Як заробити» did not
   wrap). Status: in_review — branch `claude/ui-001e-economy-stress` (on #209).
+- Part 6 (UI-001f, same branch/PR #212): quiz in progress (single/multi/order questions), «Ім'я й нік» with a locked
+  handle, the hike I guard (SOS, coordinates for 112). No overflows found. All Flutter screens now have stress tests
+  except the map and camera (platform views).
 - Not covered by stress tests yet: map (MapLibre platform view), capture/recognition flow (camera) — need
   fakes the project does not have.
 

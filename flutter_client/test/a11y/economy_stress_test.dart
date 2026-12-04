@@ -1,17 +1,25 @@
 // UI-001e: екрани, додані після UI-001d — «Магазин» (полиці з картинками товарів), «Спори», «Запрошення»,
-// «Навчання», «Точки від друзів». Ті самі умови, що layout_stress_test.dart: малий екран, шрифт ×2,
+// «Навчання», «Точки від друзів»; UI-001f: тест під час проходження (питання на один, кілька варіантів і порядок),
+// «Ім'я й нік», похід, за яким я Наглядач (SOS, координати для 112). Ті самі умови, що layout_stress_test.dart: малий екран, шрифт ×2,
 // альбомна орієнтація. Падає на переповненні в коді lib/.
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/data/models/me.dart';
+import 'package:flutter_client/data/models/quiz.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/friends_repository.dart';
+import 'package:flutter_client/data/repositories/me_repository.dart';
 import 'package:flutter_client/data/repositories/picks_repository.dart';
 import 'package:flutter_client/data/repositories/quiz_repository.dart';
 import 'package:flutter_client/data/repositories/shop_repository.dart';
 import 'package:flutter_client/features/friends/invite_screen.dart';
 import 'package:flutter_client/features/learn/learn_screen.dart';
+import 'package:flutter_client/features/learn/quiz_screen.dart';
 import 'package:flutter_client/features/picks/shared_picks_screen.dart';
+import 'package:flutter_client/features/profile/profile_setup_screen.dart';
+import 'package:flutter_client/features/safety/guardian/guardian_card.dart';
+import 'package:flutter_client/features/safety/guardian/watched_hikes.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
 import 'package:flutter_client/features/shop/spores_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,8 +27,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../data/fake_adapter.dart';
+import '../guardian_test.dart' show hikeId, watched;
 import '../invite_test.dart' show inviteJson;
-import '../learn_test.dart' show overview;
+import '../learn_test.dart' show attempt, mod, overview;
 import '../profile_test.dart' show FakeMe, registered;
 import '../shop_test.dart' show item, shopJson;
 import 'layout_stress_test.dart' show stressCases;
@@ -146,12 +155,53 @@ void main() {
     return [picksRepositoryProvider.overrideWithValue(PicksRepository(api, uploads: Dio()))];
   }
 
+  List<Override> quiz() {
+    final (api, _) = makeClient((r) => const FakeResponse(200, {'data': {'reported': true}}));
+    return [quizRepositoryProvider.overrideWithValue(QuizRepository(api))];
+  }
+
+  List<Override> identity() {
+    final (api, _) = makeClient((r) => const FakeResponse(200, {
+          'data': {'handle': 'грибник', 'available': true, 'reason': null},
+        }));
+    return [
+      meProvider.overrideWith(() => FakeMe(Me.fromJson(registered(handleAllowed: false)))),
+      meRepositoryProvider.overrideWithValue(MeRepository(api)),
+    ];
+  }
+
+  final sos = HikeDetail.fromJson({
+    ...watched(),
+    'route': [
+      {'lat': 50.4, 'lng': 28.6, 'label': 'Машина біля лісництва'}
+    ],
+    'track': [],
+    'rescue': {
+      'coords_label': '50.41234, 28.61234',
+      'at_label': 'Останнє місце о 11:55',
+      'sms_text': 'Потрібна допомога: грибник у лісі, координати 50.41234, 28.61234',
+    },
+  });
+  List<Override> watchedHike() => [
+        meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
+        watchedHikesProvider.overrideWith((ref) => Stream.value([sos])),
+      ];
+
   final screens = <(String, Widget Function(), List<Override> Function())>[
     ('Магазин', () => const ShopScreen(), shop),
     ('Спори', () => const SporesScreen(), shop),
     ('Запрошення', () => const InviteScreen(), invite),
     ('Навчання', () => const LearnScreen(), learn),
     ('Точки від друзів', () => const SharedPicksScreen(), shared),
+    (
+      'Тест знань',
+      () => QuizScreen(
+          module: QuizModule.fromJson(mod('app', 1, 'open', next: 'Наступна спроба на бали — завтра після 14:30')),
+          attempt: QuizAttempt.fromJson(attempt)),
+      quiz
+    ),
+    ('Ім\'я й нік (нік змінено нещодавно)', () => const EditIdentityScreen(), identity),
+    ('Похід, за яким я Наглядач (SOS)', () => const WatchedHikeScreen(hikeId: hikeId), watchedHike),
   ];
 
   for (final c in stressCases) {
@@ -182,5 +232,15 @@ void main() {
       await tester.scrollUntilVisible(shelf, 300, scrollable: find.byType(Scrollable).first);
       expect(shelf, findsOneWidget, reason: kind);
     }
+  });
+
+  testWidgets('Нові екрани UI-001f показують вміст, а не порожній стан чи помилку', (tester) async {
+    final c = stressCases[1];
+    await pumpStress(tester, screens[5].$2(), c, overrides: screens[5].$3());
+    expect(find.text('Одна відповідь?'), findsOneWidget, reason: 'перше питання тесту');
+    await pumpStress(tester, screens[6].$2(), c, overrides: screens[6].$3());
+    expect(find.text('Нік можна буде змінити з 10.12.2026'), findsOneWidget);
+    await pumpStress(tester, screens[7].$2(), c, overrides: screens[7].$3());
+    expect(find.text('50.41234, 28.61234', skipOffstage: false), findsOneWidget, reason: 'координати для 112');
   });
 }

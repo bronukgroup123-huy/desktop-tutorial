@@ -935,3 +935,12 @@ See docs/agent/BLOCKERS.md.
   (`shop_screen.dart`). The test fails without the fix (2 failures) and passes with it.
 - Checks: flutter analyze clean; flutter test 488 passed. Branch claude/ui-001e-economy-stress, based on #209
   (the shop with art), so the PR also shows #209/#208 until they are merged.
+
+## 2026-12-04 08:34 UTC — scheduled run: UI-001f, rest of the screens into #212 (Claude)
+- Open agent PRs #207–#212 green; main unchanged; no comments. To avoid one more PR (6 open), extended #212 in the
+  same area instead of opening a new one.
+- Added to `test/a11y/economy_stress_test.dart`: quiz in progress (QuizScreen), «Ім'я й нік» with a locked handle,
+  the hike I guard with SOS (WatchedHikeScreen), plus a check that these three render content (first question,
+  lock date, coordinates for 112), so the stress test cannot pass on an empty/error state. No overflows found.
+- With this, every Flutter screen has a stress test except the map and the camera (platform views).
+- Checks: flutter analyze clean; flutter test 498 passed. Branch claude/ui-001e-economy-stress (PR #212).
