@@ -914,5 +914,14 @@ See docs/agent/BLOCKERS.md.
   no query), friend profile returns its `profile_bg`/`trophy_shelf`; trophies carry `group`.
 - App: profile hero uses the equipped background, cabinet = equipped shelf or birch; friend profile the same; shop goods
   show artwork; after buy/equip the profile refreshes.
-- Checks: local SQL tests 36/36 files; deno 609 passed; flutter analyze clean; flutter test 471 passed, 1 failed —
+- Checks: local SQL tests 35/35 files; deno 609 passed; flutter analyze clean; flutter test 471 passed, 1 failed —
   offline_test (clock bug on main, fixed by PR #208). Branch claude/shelf-textures.
+
+## 2026-12-04 00:34 UTC — scheduled run: red CI in #209–#211 (Claude)
+- Runbook step 4: our PRs #209, #210, #211 were red only because they inherit main's two known problems. Merged
+  #208's branch (`claude/fix-geometry-clock`) into each of them, so they are green on their own and merge cleanly
+  whichever order the owner chooses (#208's diff disappears from them once #208 is merged).
+- Checks on claude/shelf-textures after the merge: no duplicate migration versions; local DB 89 migrations, SQL tests
+  35/35 files; flutter analyze clean; flutter test 472 passed (offline_test fixed). Corrected the earlier SQL count
+  (it is 35 test files, not 36 — the counter included the «migrations applied» line).
+- No new PR this run (runbook: not while ours are red).
