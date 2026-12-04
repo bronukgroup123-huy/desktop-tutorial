@@ -892,6 +892,17 @@ See docs/agent/BLOCKERS.md.
 - Test `export_user_data.sql` extended (tests 15–23, incl. «invitee id never appears in the export»). Local SQL tests
   33/33 files. Branch claude/b6-1-export-spores.
 
+## 2026-12-03 12:30 UTC — QA: Flutter test started failing on main (Claude)
+- `offline_test.dart` «Кордон області: без інтернету — збережена копія» fails on clean main since 2026-12-03 ~12:00 UTC.
+  Cause: RegionsRepository saved the cache with the real clock (`LocalStore.write` default `DateTime.now()`) but
+  checked staleness with the injected clock; the test's «+30 days from 10.11» = 10.12 is now < 7 days (refreshAfter)
+  after the real save time. Fix: `savedAt: _now()`. Flutter tests 469 passed. Branch claude/fix-geometry-clock.
+- Also (same PR): main has two migrations with version 20261203120000 — mine (#206, export) and Codex's (#204, photo
+  cleanup stage 2); each PR was green alone, together `supabase db push` fails (schema_migrations_pkey). Deploy of
+  fdfd0fd was skipped by the failing tests, so production has only #206's 20261203120000; Codex's migration was never
+  applied anywhere → renamed to 20261203121000 (content unchanged). Local SQL tests: 88 migrations, 34/34 files. CI
+  guard «Migration versions are unique» added to test.yml.
+
 ## 2026-12-03 20:34 UTC — scheduled run: DOC-003 API.md endpoint table (Claude)
 - Red CI in agent PRs: #209 and #210 fail only on main's known problems (duplicate migration version, offline_test
   clock), fixed by #208 (green, waiting for the owner). #207, #208 green. Main unchanged since the last run.
