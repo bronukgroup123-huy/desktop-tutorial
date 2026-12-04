@@ -902,3 +902,26 @@ See docs/agent/BLOCKERS.md.
   fdfd0fd was skipped by the failing tests, so production has only #206's 20261203120000; Codex's migration was never
   applied anywhere → renamed to 20261203121000 (content unchanged). Local SQL tests: 88 migrations, 34/34 files. CI
   guard «Migration versions are unique» added to test.yml.
+
+## 2026-12-03 — B9.6d: shop art — cabinets and profile backgrounds (Claude)
+- Owner decision: birch cabinet is the free default trophy showcase for everyone; pine, dark oak and stone cabinets and
+  all 8 profile backgrounds are sold for spores; free backgrounds stay the current level-based ones.
+- Cabinets come from ready pictures (`scripts/shop/cut_cabinet.py` → frame/bay/wall/thumb webp); the frame is drawn in
+  nine parts, a bay repeats per shelf; three shelves in the profile (finds & collections / hikes & friends / knowledge &
+  seasons); night lighting ready for the future dark theme (UI-007). Medals got one semantic label each.
+- Server: migration `20261203130000_shop_art_launch.sql` (removes unowned shelf_birch from sale, adds shelf_oak «Темний
+  дуб» 60, enables pine/oak/stone + 8 bg_*); `loadEquipped` in shop.ts; `v1-me` returns `equipped` (guest — none,
+  no query), friend profile returns its `profile_bg`/`trophy_shelf`; trophies carry `group`.
+- App: profile hero uses the equipped background, cabinet = equipped shelf or birch; friend profile the same; shop goods
+  show artwork; after buy/equip the profile refreshes.
+- Checks: local SQL tests 35/35 files; deno 609 passed; flutter analyze clean; flutter test 471 passed, 1 failed —
+  offline_test (clock bug on main, fixed by PR #208). Branch claude/shelf-textures.
+
+## 2026-12-04 00:34 UTC — scheduled run: red CI in #209–#211 (Claude)
+- Runbook step 4: our PRs #209, #210, #211 were red only because they inherit main's two known problems. Merged
+  #208's branch (`claude/fix-geometry-clock`) into each of them, so they are green on their own and merge cleanly
+  whichever order the owner chooses (#208's diff disappears from them once #208 is merged).
+- Checks on claude/shelf-textures after the merge: no duplicate migration versions; local DB 89 migrations, SQL tests
+  35/35 files; flutter analyze clean; flutter test 472 passed (offline_test fixed). Corrected the earlier SQL count
+  (it is 35 test files, not 36 — the counter included the «migrations applied» line).
+- No new PR this run (runbook: not while ours are red).

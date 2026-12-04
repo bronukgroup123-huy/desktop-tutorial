@@ -14,7 +14,7 @@ import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/learn/learn_screen.dart';
 import 'package:flutter_client/features/picks/shared_picks_screen.dart';
 import 'package:flutter_client/features/profile/settings_screen.dart';
-import 'package:flutter_client/features/profile/trophies_view.dart';
+import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
 import 'package:flutter_client/core/ui.dart';
@@ -107,6 +107,7 @@ class _Header extends ConsumerWidget {
     return ProfileHeroBackground(
       key: const ValueKey('profile-header'),
       levelId: level?.id,
+      image: profileBgAsset(me.equipped['profile_bg']),
       glowCenterY: 0.32,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
@@ -181,13 +182,13 @@ String _plural(int n, String one, String few, String many) {
 }
 
 /// Вітрина трофеїв-медальйонів (ADR-021 §21.2.2, §21.10): рахує сервер; дотик — за що й скільки.
-class _TrophiesCard extends StatelessWidget {
+class _TrophiesCard extends ConsumerWidget {
   const _TrophiesCard();
 
   @override
-  Widget build(BuildContext context) => const TrophyShowcase(
-        key: ValueKey('profile-trophies'),
-        child: TrophiesSection(onDark: true),
+  Widget build(BuildContext context, WidgetRef ref) => ProfileTrophyCabinet(
+        key: const ValueKey('profile-trophies'),
+        shelfId: ref.watch(meProvider).valueOrNull?.equipped['trophy_shelf'],
       );
 }
 

@@ -85,6 +85,22 @@ export function seasonLabel(months: unknown): string | null {
   return set.sort((a, b) => a - b).map((m) => MONTHS[m - 1]).join(", ");
 }
 
+/** Що людина вибрала в магазині: { profile_bg: id, trophy_shelf: id, … }. Збій — порожньо (профіль не ламаємо). */
+export async function loadEquipped(db: ShopDb, userId: string, kinds: readonly string[] = KINDS): Promise<Record<string, string>> {
+  try {
+    const { data, error } = await db.from("user_equipped").select("kind, item_id").eq("user_id", userId);
+    if (error || !Array.isArray(data)) return {};
+    const out: Record<string, string> = {};
+    for (const r of data as Array<{ kind?: unknown; item_id?: unknown }>) {
+      if (typeof r.kind === "string" && typeof r.item_id === "string" && kinds.includes(r.kind)) out[r.kind] = r.item_id;
+    }
+    return out;
+  } catch (e) {
+    console.error("[shop] user_equipped failed:", e);
+    return {};
+  }
+}
+
 function dbFail(what: string, error: unknown): never {
   console.error(`[v1-shop] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
