@@ -132,3 +132,17 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Proposal: one cleanup job for all three, in stages — dry run (count/log only), then drafts > 72 h, then files of
   picks deleted > 30 days ago and of deleted accounts; hard cap per run; never touches a file referenced by a live
   pick; SQL/Deno tests; PR without auto-merge.
+
+## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — OPEN 2026-12-04
+- Evidence (GitHub Actions, workflow «Wave alerts», scheduled): every run failed 2026-11-26 … 2026-12-04; the runs
+  on 2026-12-03 05:02 and 2026-12-04 05:57 UTC — after OPS-001c (#194, `x-mr-server-key`) — end with
+  `v1-wave-alerts returned HTTP 401 (unauthorized)`. The `unauthorized` code is our handler's own answer
+  (`_shared/v1/wave-alerts.ts`): the key the runner sends is not among the keys the function sees
+  (`serverServiceKeys()`: `SUPABASE_SECRET_KEYS.default`, then `SUPABASE_SERVICE_ROLE_KEY`).
+- Likely cause (not verified — needs production access, which the agent does not use): the runner picks the
+  Management API key named `default` of type `secret` first, while the function's environment either has no
+  `SUPABASE_SECRET_KEYS` or a different `default` key; the legacy `service_role` key would then match.
+- Effect: no wave push notifications are sent; nothing else is affected (main CI and deploy are green).
+- Needed: Codex (OPS zone) or the owner checks which keys the Edge Function runtime exposes and aligns the runner
+  (e.g. fall back to the legacy `service_role` key on 401) — then one manual «Run workflow». The same key check is
+  used by `v1-photo-cleanup` (its nightly dry run may be affected the same way).

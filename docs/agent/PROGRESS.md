@@ -954,3 +954,12 @@ See docs/agent/BLOCKERS.md.
   analysis auto-refresh, «now» hour): no time bombs found.
 - Suggested QA-004 for Codex (CI zone): shifted-clock Deno runs as a non-blocking CI step. No code change this run;
   recorded on the #212 branch to avoid a new PR.
+
+## 2026-12-04 16:34 UTC — scheduled run: #208 merged; wave alerts job found failing (Claude)
+- Owner merged #208 (c92f467): main green, «Deploy to Supabase» succeeded (deployed Codex's B3.0b stage 2 —
+  default mode stays `dry_run` per BLK-017). Merged main into the #212 branch (clean). Open agent PRs #207, #209–#212
+  green; no comments.
+- Found: the scheduled «Wave alerts» workflow fails every day (2026-11-26 … 2026-12-04); after OPS-001c the error is
+  `v1-wave-alerts returned HTTP 401 (unauthorized)` — the function does not accept the key the runner sends. Codex
+  zone and needs a production key check, so recorded as BLK-019 / OPS-003 with the evidence and the likely cause
+  instead of guessing a fix. My shop commits only touched rate limits in `http.ts` (checked) — unrelated.

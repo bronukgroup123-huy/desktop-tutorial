@@ -102,6 +102,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Lesson for CI (Codex zone, suggestion): a staging/local integration run of the real v1 handlers against
   a migrated DB would have caught this; unit tests mocked the limiter RPC.
 
+### OPS-003 — wave alerts job: 401 from v1-wave-alerts after OPS-001c (owner: Codex)
+- Found by Claude 2026-12-04 (scheduled run): daily «Wave alerts» fails every day; since #194 with
+  `HTTP 401 (unauthorized)` from our handler — key mismatch between the runner and the function environment.
+  Details and the likely cause: BLOCKERS BLK-019. Needs production key check; not touched by Claude.
+- Status: ready (Codex) / blocked on production access for the agent.
+
 ### QA-002 — all deployed Deno entrypoints in blocking type check
 - Status: done — PR #111 (merged 2026-11-22; full `deno check` is blocking).
 
