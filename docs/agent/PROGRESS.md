@@ -963,3 +963,8 @@ See docs/agent/BLOCKERS.md.
   `v1-wave-alerts returned HTTP 401 (unauthorized)` — the function does not accept the key the runner sends. Codex
   zone and needs a production key check, so recorded as BLK-019 / OPS-003 with the evidence and the likely cause
   instead of guessing a fix. My shop commits only touched rate limits in `http.ts` (checked) — unrelated.
+
+## 2026-12-04 20:34 UTC — scheduled run: #207 conflict with main resolved (Claude)
+- All open agent PRs green; main unchanged since #208; no comments. Test-merged every PR branch with main: #207
+  conflicted (BACKLOG/PROGRESS after #208) → merged main into `claude/b9-6d-shop-prompts`, kept #207's newer BACKLOG
+  lines, PROGRESS from both sides. #209, #210, #211, #212 merge cleanly. Wave alerts still failing (BLK-019, Codex).
