@@ -137,6 +137,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Residual: this focused guard does not prove nested anonymous object types, enum compatibility or runtime
   decoding; existing Flutter model tests and full PR CI remain required.
 
+### QA-004 — run the Deno suite on shifted clocks in CI (owner: Codex; suggestion from the 2026-12-04 audit)
+- Why: main went red on 2026-12-03 because a Flutter test compared a fixed date with the real clock (fixed in #208).
+- Audit 2026-12-04 (Claude): `faketime -f +18d|+42d|+193d deno test …` (2026-12-22, 2027-01-15, 2027-06-15) →
+  609 passed each, same as the real clock. Flutter cannot be run this way (flutter_tester hangs under libfaketime);
+  its date-dependent code was reviewed by hand: tests either derive «today» from the real clock or use past fixed
+  dates (stay past) — no time bombs found.
+- Suggested scope: a non-blocking CI step `apt-get install faketime` + the three shifted Deno runs. Status: ready (Codex).
+
 ## P1 — UI/UX, accessibility, performance
 
 ### UI-001 — accessibility and responsive baseline

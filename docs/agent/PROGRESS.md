@@ -944,3 +944,13 @@ See docs/agent/BLOCKERS.md.
   lock date, coordinates for 112), so the stress test cannot pass on an empty/error state. No overflows found.
 - With this, every Flutter screen has a stress test except the map and the camera (platform views).
 - Checks: flutter analyze clean; flutter test 498 passed. Branch claude/ui-001e-economy-stress (PR #212).
+
+## 2026-12-04 12:34 UTC — scheduled run: time-bomb audit (Claude)
+- Open agent PRs #207–#212 green; main unchanged; no comments.
+- Audit for tests that break on a date (like the offline_test bomb fixed in #208): Deno suite under libfaketime at
+  2026-12-22, 2027-01-15 and 2027-06-15 → 609 passed each (real clock: 609). Flutter cannot run under faketime
+  (flutter_tester hangs — tried a wrapper only around flutter_tester, restored afterwards), so its 14 files with
+  `DateTime.now()` were reviewed by hand together with their tests (catalog season, quiz retry time, weather hazards,
+  analysis auto-refresh, «now» hour): no time bombs found.
+- Suggested QA-004 for Codex (CI zone): shifted-clock Deno runs as a non-blocking CI step. No code change this run;
+  recorded on the #212 branch to avoid a new PR.
