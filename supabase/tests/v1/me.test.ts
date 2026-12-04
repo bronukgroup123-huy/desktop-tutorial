@@ -4,6 +4,7 @@ import {
   CURRENT_TERMS_VERSION,
   decideRegionChange,
   handleMe,
+  type MePhotoStorage,
 } from "../../functions/_shared/v1/me.ts";
 import { type Call, mockDb, req, type Results, RL_OK, verifyAs } from "./mock-db.ts";
 
@@ -31,8 +32,20 @@ function db(extra: Results = {}) {
   });
 }
 
-const run = (d: ReturnType<typeof mockDb>, r: Request, isAnonymous = false) =>
-  handle((x) => handleMe(x, { db: d, verify: verifyAs("u1", isAnonymous), now: () => NOW }))(r);
+const run = (
+  d: ReturnType<typeof mockDb>,
+  r: Request,
+  isAnonymous = false,
+  photoStorage?: MePhotoStorage,
+) =>
+  handle((x) =>
+    handleMe(x, {
+      db: d,
+      verify: verifyAs("u1", isAnonymous),
+      now: () => NOW,
+      photoStorage,
+    })
+  )(r);
 
 const find = (d: ReturnType<typeof mockDb>, key: string): Call | undefined => d.calls.find((c) => c.key === key);
 
@@ -152,9 +165,52 @@ Deno.test("decideRegionChange: правила ADR-016", () => {
   assertEquals(decideRegionChange([], NOW, false).allowed, false); // legacy-користувач без логу
 });
 
-Deno.test("v1-me DELETE: видалити акаунт → delete_user_account свого id", async () => {
-  const d = db();
-  const res = await run(d, req("DELETE", URL));
+Deno.test("v1-me DELETE: після видалення акаунта прибирає фото точок і папку користувача", async () => {
+  const d = db({
+    "mushroom_picks.select": {
+      data: [
+        { photo_url: "picks/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg" },
+        { photo_url: null },
+      ],
+      error: null,
+    },
+  });
+  const removeCalls: string[][] = [];
+  const photoStorage = {
+    list: (_prefix: string, options: { limit: number; offset: number }) =>
+      Promise.resolve({
+        data: options.offset === 0
+          ? [{ id: "object-1", name: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp" }]
+          : [],
+        error: null,
+      }),
+    remove: (paths: string[]) => {
+      assert(find(d, "rpc.delete_user_account"), "Storage remove має бути лише після успішного RPC");
+      removeCalls.push(paths);
+      return Promise.resolve({ error: null });
+    },
+  };
+  const res = await run(d, req("DELETE", URL), false, photoStorage);
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).data, { deleted: true });
+  assertEquals(find(d, "rpc.delete_user_account")?.args[0], { p_user_id: "u1" });
+  assertEquals(removeCalls, [[
+    "picks/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg",
+    "u1/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp",
+  ]]);
+});
+
+Deno.test("v1-me DELETE: збій Storage не скасовує видалення акаунта і відповідь 200", async () => {
+  const d = db({
+    "mushroom_picks.select": {
+      data: [{ photo_url: "picks/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg" }],
+      error: null,
+    },
+  });
+  const res = await run(d, req("DELETE", URL), false, {
+    list: () => Promise.resolve({ data: [], error: null }),
+    remove: () => Promise.resolve({ error: { message: "storage unavailable" } }),
+  });
   assertEquals(res.status, 200);
   assertEquals((await res.json()).data, { deleted: true });
   assertEquals(find(d, "rpc.delete_user_account")?.args[0], { p_user_id: "u1" });

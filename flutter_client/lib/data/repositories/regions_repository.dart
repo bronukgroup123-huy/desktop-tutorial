@@ -61,7 +61,8 @@ class RegionsRepository {
         '/v1-regions/${Uri.encodeComponent(slug)}/geometry',
         query: {'detail': detail.name},
       );
-      await _store.write(key, data);
+      // дата копії — з того самого годинника, що й перевірка «застаріла» (інакше тести й зсув часу ламаються)
+      await _store.write(key, data, savedAt: _now());
       await _store.deleteByPrefix('geometry_', except: key);
       return _memory[key] = RegionGeometry.fromJson(data as Map<String, dynamic>);
     } on ApiException catch (e) {

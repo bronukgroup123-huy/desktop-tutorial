@@ -2,32 +2,43 @@ import { assert, assertEquals } from "jsr:@std/assert";
 import { handle } from "../../functions/_shared/http.ts";
 import {
   handlePhotoCleanup,
+  type PhotoCleanupConfig,
   type PhotoCleanupDeps,
+  type PickPhotoRow,
   type StorageListEntry,
 } from "../../functions/_shared/v1/photo-cleanup.ts";
 
 const URL = "http://localhost/v1-photo-cleanup";
 const KEY = "server-secret";
 const USER = "11111111-1111-4111-8111-111111111111";
-const ORPHAN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg";
-const REFERENCED = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png";
-const RECENT = "cccccccc-cccc-4ccc-8ccc-cccccccccccc.webp";
-const NOW = new Date("2026-12-02T06:00:00.000Z");
+const DELETED_USER = "22222222-2222-4222-8222-222222222222";
+const NOW = new Date("2026-12-02T12:00:00.000Z");
+
+const DRAFT_71 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg";
+const DRAFT_73 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png";
+const DRAFT_LIVE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc.webp";
+const DRAFT_DELETED = "dddddddd-dddd-4ddd-8ddd-dddddddddddd.jpg";
+const PICK_LIVE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const PICK_29 = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+const PICK_31 = "12345678-1234-4234-8234-123456789012";
+const PICK_ORPHAN = "87654321-4321-4321-8321-210987654321";
+
+const hoursAgo = (hours: number) =>
+  new Date(NOW.getTime() - hours * 3_600_000).toISOString();
+const daysAgo = (days: number) => hoursAgo(days * 24);
+const draftPath = (user: string, name: string) => `${user}/${name}`;
+const pickPath = (id: string) => `picks/${id}.jpg`;
 
 const folder = (name: string): StorageListEntry => ({ id: null, name });
-const file = (
-  name: string,
-  updatedAt: string,
-  size: number,
-): StorageListEntry => ({
+const file = (name: string, ageHours: number, size = 100): StorageListEntry => ({
   id: crypto.randomUUID(),
   name,
-  created_at: updatedAt,
-  updated_at: updatedAt,
+  created_at: hoursAgo(ageHours),
+  updated_at: hoursAgo(ageHours),
   metadata: { size },
 });
 
-function request(key = KEY, body: unknown = { mode: "dry_run" }): Request {
+function request(key = KEY, body: unknown = {}): Request {
   return new Request(URL, {
     method: "POST",
     headers: { "content-type": "application/json", "x-mr-server-key": key },
@@ -35,80 +46,254 @@ function request(key = KEY, body: unknown = { mode: "dry_run" }): Request {
   });
 }
 
-function fixture(overrides: Partial<PhotoCleanupDeps> = {}) {
-  const recorded: Array<Record<string, unknown>> = [];
-  const listCalls: string[] = [];
-  const entries: Record<string, StorageListEntry[]> = {
-    "": [folder(USER), folder("picks")],
-    [USER]: [
-      file(ORPHAN, "2026-11-28T05:00:00.000Z", 140),
-      file(REFERENCED, "2026-11-28T06:00:00.000Z", 210),
-      file(RECENT, "2026-12-01T05:00:00.000Z", 300),
-      file("notes.txt", "2026-11-20T05:00:00.000Z", 20),
-    ],
+interface FixtureOptions {
+  config?: Partial<PhotoCleanupConfig>;
+  entries?: Record<string, StorageListEntry[]>;
+  pickRows?: PickPhotoRow[];
+  existingUsers?: string[];
+  liveBeforeRemove?: string[];
+  removeFailures?: string[];
+  listError?: boolean;
+}
+
+function fixture(options: FixtureOptions = {}) {
+  const config: PhotoCleanupConfig = {
+    mode: "dry_run",
+    draft_grace_hours: 72,
+    deleted_pick_grace_days: 30,
+    max_deletions_per_run: 500,
+    ...options.config,
   };
+  const entries = options.entries ?? {
+    "": [folder(USER), folder("picks")],
+    [USER]: [],
+    picks: [],
+  };
+  const pickRows = options.pickRows ?? [];
+  const existingUsers = new Set(options.existingUsers ?? [USER]);
+  const liveBeforeRemove = new Set(options.liveBeforeRemove ?? []);
+  const removeFailures = new Set(options.removeFailures ?? []);
+  const recorded: Array<Record<string, unknown>> = [];
+  const removeCalls: string[] = [];
+  const liveChecks: string[] = [];
+  const listCalls: string[] = [];
+
   const deps: PhotoCleanupDeps = {
     serviceKeys: [KEY],
     now: () => NOW,
-    list: (prefix, options) => {
+    loadConfig: () => Promise.resolve({ data: config, error: null }),
+    list: (prefix, listOptions) => {
       listCalls.push(prefix);
+      if (options.listError) {
+        return Promise.resolve({ data: null, error: { message: "storage unavailable" } });
+      }
       return Promise.resolve({
         data: (entries[prefix] ?? []).slice(
-          options.offset,
-          options.offset + options.limit,
+          listOptions.offset,
+          listOptions.offset + listOptions.limit,
         ),
         error: null,
       });
     },
-    findReferenced: (paths) =>
+    findByPhotoPaths: (paths) =>
       Promise.resolve({
-        data: paths.filter((path) => path === `${USER}/${REFERENCED}`),
+        data: pickRows.filter((row) =>
+          typeof row.photo_url === "string" && paths.includes(row.photo_url)
+        ),
         error: null,
       }),
+    findByPickIds: (ids) =>
+      Promise.resolve({
+        data: pickRows.filter((row) => ids.includes(row.id)),
+        error: null,
+      }),
+    findExistingUsers: (ids) =>
+      Promise.resolve({
+        data: ids.filter((id) => existingUsers.has(id)),
+        error: null,
+      }),
+    hasLiveReference: (path) => {
+      liveChecks.push(path);
+      return Promise.resolve({ data: liveBeforeRemove.has(path), error: null });
+    },
+    remove: (paths) => {
+      const path = paths[0];
+      removeCalls.push(path);
+      return Promise.resolve({
+        error: removeFailures.has(path) ? { message: "remove failed" } : null,
+      });
+    },
     record: (summary) => {
       recorded.push(summary as unknown as Record<string, unknown>);
       return Promise.resolve({ error: null });
     },
-    ...overrides,
   };
-  return { deps, recorded, listCalls };
+  return { deps, recorded, removeCalls, liveChecks, listCalls };
 }
 
-Deno.test("B3.0b dry-run: рахує лише старі чернетки без посилання, нічого не видаляє", async () => {
-  const f = fixture();
-  const res = await handle((req) => handlePhotoCleanup(req, f.deps))(request());
-  const json = await res.json();
-
-  assertEquals(res.status, 200);
-  assertEquals(json.data, {
-    mode: "dry_run",
-    cutoff_at: "2026-11-29T06:00:00.000Z",
-    scanned_objects: 4,
-    eligible_objects: 2,
-    referenced_objects: 1,
-    candidate_objects: 1,
-    candidate_bytes: 140,
-    deleted_objects: 0,
-    truncated: false,
-  });
-  assertEquals(f.recorded, [json.data]);
-  const serialized = JSON.stringify(json);
-  assert(!serialized.includes(ORPHAN));
-  assert(!serialized.includes(USER));
-});
-
-Deno.test("B3.0b dry-run: delete-режим відхиляється до доступу до Storage", async () => {
-  const f = fixture();
-  const res = await handle((req) => handlePhotoCleanup(req, f.deps))(
-    request(KEY, { mode: "delete" }),
+async function run(f: ReturnType<typeof fixture>, body: unknown = {}) {
+  const response = await handle((req) => handlePhotoCleanup(req, f.deps))(
+    request(KEY, body),
   );
-  assertEquals(res.status, 422);
-  assertEquals((await res.json()).error, "dry_run_only");
-  assertEquals(f.listCalls, []);
-  assertEquals(f.recorded, []);
+  return { response, json: await response.json() };
+}
+
+Deno.test("B3.0b: чужий формат шляху не стає кандидатом", async () => {
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: {
+      "": [folder(USER), folder("picks"), folder("catalog")],
+      [USER]: [
+        file("notes.txt", 500),
+        file("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpeg", 500),
+      ],
+      picks: [file(`${PICK_ORPHAN}.gif`, 500)],
+    },
+  });
+  const { response, json } = await run(f);
+  assertEquals(response.status, 200);
+  assertEquals(json.data.candidate_objects, 0);
+  assertEquals(f.removeCalls, []);
+  assert(!f.listCalls.includes("catalog"));
 });
 
-Deno.test("B3.0b dry-run: лише точний handler-only server key", async () => {
+Deno.test("B3.0b: чернетка 71 год лишається, 73 год видаляється", async () => {
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: {
+      "": [folder(USER)],
+      [USER]: [file(DRAFT_71, 71, 71), file(DRAFT_73, 73, 73)],
+    },
+  });
+  const { json } = await run(f);
+  assertEquals(f.removeCalls, [draftPath(USER, DRAFT_73)]);
+  assertEquals(json.data.candidate_drafts, 1);
+  assertEquals(json.data.deleted_drafts, 1);
+  assertEquals(json.data.deleted_bytes, 73);
+});
+
+Deno.test("B3.0b: чернетка, згадана живою або видаленою точкою, не видаляється", async () => {
+  const live = draftPath(USER, DRAFT_LIVE);
+  const deleted = draftPath(USER, DRAFT_DELETED);
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: {
+      "": [folder(USER)],
+      [USER]: [file(DRAFT_LIVE, 100), file(DRAFT_DELETED, 100)],
+    },
+    pickRows: [
+      { id: PICK_LIVE, photo_url: live, deleted_at: null },
+      { id: PICK_31, photo_url: deleted, deleted_at: daysAgo(31) },
+    ],
+  });
+  const { json } = await run(f);
+  assertEquals(json.data.referenced_objects, 2);
+  assertEquals(json.data.candidate_objects, 0);
+  assertEquals(f.removeCalls, []);
+});
+
+Deno.test("B3.0b: фото точки, видаленої 29 днів тому, лишається; 31 день — видаляється", async () => {
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: {
+      "": [folder("picks")],
+      picks: [file(`${PICK_29}.jpg`, 800, 29), file(`${PICK_31}.jpg`, 800, 31)],
+    },
+    pickRows: [
+      { id: PICK_29, photo_url: pickPath(PICK_29), deleted_at: daysAgo(29) },
+      { id: PICK_31, photo_url: pickPath(PICK_31), deleted_at: daysAgo(31) },
+    ],
+  });
+  const { json } = await run(f);
+  assertEquals(f.removeCalls, [pickPath(PICK_31)]);
+  assertEquals(json.data.candidate_pick_photos, 1);
+  assertEquals(json.data.deleted_pick_photos, 1);
+});
+
+Deno.test("B3.0b: файли без власника класифікуються як orphan", async () => {
+  const orphanDraft = draftPath(DELETED_USER, DRAFT_73);
+  const orphanPick = pickPath(PICK_ORPHAN);
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: {
+      "": [folder(DELETED_USER), folder("picks")],
+      [DELETED_USER]: [file(DRAFT_73, 100)],
+      picks: [file(`${PICK_ORPHAN}.jpg`, 100)],
+    },
+    existingUsers: [],
+  });
+  const { json } = await run(f);
+  assertEquals(f.removeCalls, [orphanDraft, orphanPick]);
+  assertEquals(json.data.candidate_orphans, 2);
+  assertEquals(json.data.deleted_orphans, 2);
+});
+
+Deno.test("B3.0b: живе посилання, що з'явилось перед remove, зупиняє видалення", async () => {
+  const path = draftPath(USER, DRAFT_73);
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: { "": [folder(USER)], [USER]: [file(DRAFT_73, 100)] },
+    liveBeforeRemove: [path],
+  });
+  const { json } = await run(f);
+  assertEquals(f.liveChecks, [path]);
+  assertEquals(f.removeCalls, []);
+  assertEquals(json.data.skipped_live_reference, 1);
+  assertEquals(json.data.deleted_objects, 0);
+});
+
+Deno.test("B3.0b: max_deletions_per_run обмежує видалення і ставить truncated", async () => {
+  const names = [DRAFT_73, DRAFT_LIVE, DRAFT_DELETED];
+  const f = fixture({
+    config: { mode: "delete", max_deletions_per_run: 2 },
+    entries: { "": [folder(USER)], [USER]: names.map((name) => file(name, 100)) },
+  });
+  const { json } = await run(f);
+  assertEquals(f.removeCalls.length, 2);
+  assertEquals(json.data.deleted_objects, 2);
+  assertEquals(json.data.truncated, true);
+});
+
+Deno.test("B3.0b: dry_run рахує види, але ніколи не викликає remove", async () => {
+  const f = fixture({
+    config: { mode: "dry_run" },
+    entries: { "": [folder(USER)], [USER]: [file(DRAFT_73, 73, 73)] },
+  });
+  const { json } = await run(f, { mode: "delete" });
+  assertEquals(json.data.mode, "dry_run");
+  assertEquals(json.data.candidate_drafts, 1);
+  assertEquals(json.data.deleted_objects, 0);
+  assertEquals(f.liveChecks, []);
+  assertEquals(f.removeCalls, []);
+});
+
+Deno.test("B3.0b: збій remove одного файлу не зупиняє наступні", async () => {
+  const first = draftPath(USER, DRAFT_73);
+  const second = draftPath(USER, DRAFT_LIVE);
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: { "": [folder(USER)], [USER]: [file(DRAFT_73, 100), file(DRAFT_LIVE, 100)] },
+    removeFailures: [first],
+  });
+  const { json } = await run(f);
+  assertEquals(f.removeCalls, [first, second]);
+  assertEquals(json.data.failed_deletions, 1);
+  assertEquals(json.data.deleted_objects, 1);
+});
+
+Deno.test("B3.0b: живе фото точки не видаляється", async () => {
+  const path = pickPath(PICK_LIVE);
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: { "": [folder("picks")], picks: [file(`${PICK_LIVE}.jpg`, 800)] },
+    pickRows: [{ id: PICK_LIVE, photo_url: path, deleted_at: null }],
+  });
+  const { json } = await run(f);
+  assertEquals(json.data.candidate_objects, 0);
+  assertEquals(f.removeCalls, []);
+});
+
+Deno.test("B3.0b: лише точний handler-only server key", async () => {
   for (
     const req of [
       new Request(URL, { method: "POST", body: "{}" }),
@@ -116,43 +301,22 @@ Deno.test("B3.0b dry-run: лише точний handler-only server key", async 
       new Request(URL, {
         method: "POST",
         headers: { authorization: `Bearer ${KEY}` },
-        body: JSON.stringify({ mode: "dry_run" }),
+        body: "{}",
       }),
-      new Request(URL, {
-        method: "POST",
-        headers: { apikey: KEY },
-        body: JSON.stringify({ mode: "dry_run" }),
-      }),
+      new Request(URL, { method: "POST", headers: { apikey: KEY }, body: "{}" }),
     ]
   ) {
     const f = fixture();
-    const res = await handle((r) => handlePhotoCleanup(r, f.deps))(req);
-    assertEquals(res.status, 401);
+    const response = await handle((r) => handlePhotoCleanup(r, f.deps))(req);
+    assertEquals(response.status, 401);
     assertEquals(f.listCalls, []);
   }
 });
 
-Deno.test("B3.0b dry-run: ліміт сканування позначає неповний результат", async () => {
-  const f = fixture({ pageSize: 2, maxScannedObjects: 2 });
-  const res = await handle((req) => handlePhotoCleanup(req, f.deps))(request());
-  const data = (await res.json()).data;
-  assertEquals(data.scanned_objects, 2);
-  assertEquals(data.candidate_objects, 1);
-  assertEquals(data.referenced_objects, 1);
-  assertEquals(data.truncated, true);
-  assertEquals(data.deleted_objects, 0);
-});
-
-Deno.test("B3.0b dry-run: збій Storage закривається 500 без фальшивого звіту", async () => {
-  const f = fixture({
-    list: () =>
-      Promise.resolve({
-        data: null,
-        error: { message: "storage unavailable" },
-      }),
-  });
-  const res = await handle((req) => handlePhotoCleanup(req, f.deps))(request());
-  assertEquals(res.status, 500);
-  assertEquals((await res.json()).error, "storage_error");
+Deno.test("B3.0b: збій Storage list закривається 500 без фальшивого звіту", async () => {
+  const f = fixture({ listError: true });
+  const { response, json } = await run(f);
+  assertEquals(response.status, 500);
+  assertEquals(json.error, "storage_error");
   assertEquals(f.recorded, []);
 });
