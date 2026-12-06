@@ -248,8 +248,8 @@ See docs/agent/BLOCKERS.md.
   passed Deno unit tests, Flutter analyze/tests, fresh migrations, real-handler integration, Gitleaks, dependency
   security and artifact round trip.
 - Safety: no production workflow dispatch, Edge Function invocation, secret inspection, deployment or data mutation
-  was performed. OPS-003/BLK-019 backlog entries are already prepared in open Claude PR #207 and are not duplicated
-  here; refresh this branch after that PR merges and mark them resolved after a successful scheduled run.
+  was performed. After Claude PR #207 merged, this branch absorbed current `main` without conflict and updated
+  OPS-003/BLK-019 to `in review`; mark them resolved only after #213 merges and a scheduled run succeeds.
 
 ## 2026-11-25 00:40 UTC — scheduled run 3: PROD-001 step 0 (Claude)
 - Outage: 15 runs queued 2026-11-22 16:34 → 2026-11-25 00:34 while the session worker restarted; processed as
