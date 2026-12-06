@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/models/shop.dart';
+import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 
 /// «Спора» — монетка магазину: золота кулька зі світлими цятками (як спори в шапці профілю).
@@ -87,7 +88,7 @@ class ShopGoods extends StatelessWidget {
     }
   }
 
-  /// Картинка товару, якщо вона вже є в застосунку (фони профілю, шафи); інакше — іконка виду.
+  /// Картинка товару, якщо вона вже є в застосунку (фони профілю, шафи; значки — окремо вище); інакше — іконка виду.
   String? get _art => switch (kind) {
         ShopKind.profileBg => profileBgAsset(itemId),
         ShopKind.trophyShelf => CabinetStyle.shopIds.contains(itemId) ? 'assets/shop/trophy_shelf/${itemId}_thumb.webp' : null,
@@ -96,6 +97,20 @@ class ShopGoods extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // значок точок — сам шпилька з прозорим тлом: стоїть на поличці без рамки
+    final marker = kind == ShopKind.pickMarker ? pickMarkerAsset(itemId) : null;
+    if (marker != null) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Image.asset(
+          marker.replaceFirst('.webp', '_thumb.webp'),
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
+        ),
+      );
+    }
     final art = _art;
     if (art != null) {
       return Container(

@@ -122,31 +122,74 @@ Future<Uint8List> mushroomMarkerPng({
     ..translate(pad, pad);
   _MushroomPainter(capColor: color).paint(canvas, Size(size, size));
   // Приватна — замок; точка, якою поділився друг (B9.4), — подарунок.
-  if (isPrivate || isShared) {
-    final r = size * 0.21;
-    final c = Offset(size + 2 - r, size + 2 - r);
-    canvas
-      ..drawCircle(c, r, Paint()..color = Colors.white)
-      ..drawCircle(
-          c,
-          r,
-          Paint()
-            ..color = color
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5);
-    final icon = isShared ? Icons.card_giftcard_rounded : Icons.lock_rounded;
-    final tp = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage, fontSize: size * 0.26, color: color),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
-  }
+  if (isPrivate || isShared) _paintBadge(canvas, size, color, isShared);
   final image = await recorder
       .endRecording()
       .toImage((logical.width * pixelRatio).ceil(), (logical.height * pixelRatio).ceil());
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   return data!.buffer.asUint8List();
+}
+
+/// Значки точок із крамниці (B9.6): картинки в застосунку (`assets/shop/pick_marker/<id>.webp`).
+const kPickMarkerIds = {'marker_red', 'marker_blue', 'marker_porcini', 'marker_chanterelle', 'marker_gold'};
+
+/// Картинка значка (128×128, вістря — внизу по центру) або null — тоді стандартний гриб.
+String? pickMarkerAsset(String? itemId) =>
+    itemId != null && kPickMarkerIds.contains(itemId) ? 'assets/shop/pick_marker/$itemId.webp' : null;
+
+/// Значок із крамниці картинкою (PNG) для карти — того ж розміру й з тим самим замком / подарунком,
+/// що й [mushroomMarkerPng], щоб приватну й поширену точку не сплутати.
+/// [bytes] — WebP/PNG значка; карта отримує PNG (WebP декодує Flutter, а не платформа).
+Future<Uint8List> shopMarkerPng({
+  required Uint8List bytes,
+  required Color color,
+  required bool isPrivate,
+  bool isShared = false,
+  double size = 36,
+  double pixelRatio = 3,
+}) async {
+  const pad = 4.0;
+  final logical = Size(size + pad * 2, size + pad * 2);
+  final codec = await ui.instantiateImageCodec(bytes);
+  final art = (await codec.getNextFrame()).image;
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..scale(pixelRatio)
+    ..translate(pad, pad);
+  canvas.drawImageRect(
+    art,
+    Rect.fromLTWH(0, 0, art.width.toDouble(), art.height.toDouble()),
+    Rect.fromLTWH(0, 0, size, size),
+    Paint()..filterQuality = FilterQuality.high,
+  );
+  if (isPrivate || isShared) _paintBadge(canvas, size, color, isShared);
+  final image = await recorder
+      .endRecording()
+      .toImage((logical.width * pixelRatio).ceil(), (logical.height * pixelRatio).ceil());
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  return data!.buffer.asUint8List();
+}
+
+/// Кружечок у правому нижньому куті: замок (приватна) або подарунок (поширена другом).
+void _paintBadge(Canvas canvas, double size, Color color, bool isShared) {
+  final r = size * 0.21;
+  final c = Offset(size + 2 - r, size + 2 - r);
+  canvas
+    ..drawCircle(c, r, Paint()..color = Colors.white)
+    ..drawCircle(
+        c,
+        r,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5);
+  final icon = isShared ? Icons.card_giftcard_rounded : Icons.lock_rounded;
+  final tp = TextPainter(
+    text: TextSpan(
+      text: String.fromCharCode(icon.codePoint),
+      style: TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage, fontSize: size * 0.26, color: color),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
 }

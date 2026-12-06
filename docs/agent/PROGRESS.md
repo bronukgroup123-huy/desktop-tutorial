@@ -925,3 +925,17 @@ See docs/agent/BLOCKERS.md.
   35/35 files; flutter analyze clean; flutter test 472 passed (offline_test fixed). Corrected the earlier SQL count
   (it is 35 test files, not 36 — the counter included the «migrations applied» line).
 - No new PR this run (runbook: not while ours are red).
+
+## 2026-12-06 — B9.6d: pick markers from the owner's art, added to PR #209 (Claude)
+- Owner sent 5 marker pictures and asked to add them to #209. Cut the white background out (flood fill from the edges,
+  inner white circle kept), saved WebP with transparency: `assets/shop/pick_marker/<id>.webp` 128×128 for the map and
+  `<id>_thumb.webp` 256×256 for the shop.
+- Server: migration `20261206100000_pick_markers.sql` enables the 5 `marker_*` items; `get_picks_map` returns
+  `marker_item` — the AUTHOR's equipped marker, only on a private point seen by the author or by a friend it was shared
+  with (B9.4); public and other people's points stay standard (status colour); a disabled item is not shown.
+  `v1-picks/map` passes it through (`mapMarkerItem`, only `marker_*` ids). OpenAPI: `MapPick.marker_item`.
+- App: the map draws the marker picture (decoded by Flutter, sent to MapLibre as PNG of the same size as the mushroom,
+  tip at the bottom) with the same lock / gift badge; unknown id → standard mushroom. Shop shows the pin itself on the
+  shelf; after buy/equip the map points reload.
+- Checks: local DB 90 migrations, SQL tests 36/36 files (new `pick_markers.sql`); deno 610 passed; flutter analyze
+  clean; flutter test 476 passed (new `pick_marker_shop_test.dart`); gallery shots 34_shop_art, 35_map_markers.
