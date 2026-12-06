@@ -139,7 +139,7 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   instead of at once, and the level would rise later. Needed from the owner: «так / ні», and if «так» — which rating
   sources get a hold and how long (spores: safe hike 2 h, trophy 72 h, referral 24 h). Until then rating stays as is.
 
-## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — OPEN 2026-12-04
+## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — FIX IN REVIEW
 - Evidence (GitHub Actions, workflow «Wave alerts», scheduled): every run failed 2026-11-26 … 2026-12-04; the runs
   on 2026-12-03 05:02 and 2026-12-04 05:57 UTC — after OPS-001c (#194, `x-mr-server-key`) — end with
   `v1-wave-alerts returned HTTP 401 (unauthorized)`. The `unauthorized` code is our handler's own answer
@@ -148,6 +148,9 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Likely cause (not verified — needs production access, which the agent does not use): the runner picks the
   Management API key named `default` of type `secret` first, while the function's environment either has no
   `SUPABASE_SECRET_KEYS` or a different `default` key; the legacy `service_role` key would then match.
+- Codex PR #213 keeps the new secret first and retries the single validated legacy key only after the handler's
+  exact `401 unauthorized`; gateway/API and non-auth failures do not retry. Blocking CI is green. The blocker closes
+  only after merge and a successful scheduled run; no production workflow was dispatched from the agent branch.
 - Effect: no wave push notifications are sent; nothing else is affected (main CI and deploy are green).
 - Needed: Codex (OPS zone) or the owner checks which keys the Edge Function runtime exposes and aligns the runner
   (e.g. fall back to the legacy `service_role` key on 401) — then one manual «Run workflow». The same key check is

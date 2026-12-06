@@ -234,6 +234,23 @@ See docs/agent/BLOCKERS.md.
   Claude retains UI/PERF/PROD/WEB/DOC work unless the owner directly reassigns it.
 - Commit / PR: `6935859` / PR #121. No auto-merge; full PR CI and post-merge scheduled verification pending.
 
+## 2026-12-06 — OPS-003: bounded legacy fallback for scheduled wave alerts (Codex)
+- Baseline: `main` at `a8b8fef`; branch `codex/ops-003-wave-alert-key-fallback`. Scheduled runs through
+  `47530223334` fail after reaching the deployed handler with `HTTP 401 (unauthorized)`: the Management API key
+  selected by the runner is not among the keys visible to `serverServiceKeys()` in the Edge Function runtime.
+- Done: the runner still tries the `default` secret first, but retains the single validated legacy `service_role`
+  key as a bounded compatibility candidate. It retries only after the handler's exact fail-closed
+  `401 { error: "unauthorized" }`; gateway/API errors, malformed responses and business failures are not retried.
+  Both candidates are masked before the first invocation and neither is sent through `Authorization` or `apikey`.
+- Regression: the new handler-rejection scenario failed against the pre-fix runner (9/10 passed, expected failure),
+  then passed after the fix. Focused runner tests pass 11/11; all Node CI regression tests pass 40/40; workflow
+  permissions guard, Node syntax and `git diff --check` pass. Deno/Flutter were not available locally; PR #213 CI
+  passed Deno unit tests, Flutter analyze/tests, fresh migrations, real-handler integration, Gitleaks, dependency
+  security and artifact round trip.
+- Safety: no production workflow dispatch, Edge Function invocation, secret inspection, deployment or data mutation
+  was performed. After Claude PR #207 merged, this branch absorbed current `main` without conflict and updated
+  OPS-003/BLK-019 to `in review`; mark them resolved only after #213 merges and a scheduled run succeeds.
+
 ## 2026-11-25 00:40 UTC — scheduled run 3: PROD-001 step 0 (Claude)
 - Outage: 15 runs queued 2026-11-22 16:34 → 2026-11-25 00:34 while the session worker restarted; processed as
   one run (BLK-012).

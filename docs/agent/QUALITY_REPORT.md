@@ -382,3 +382,25 @@ database deletion succeeds.
 
 No production deployment or Storage deletion was performed. Post-merge operation remains one week of `dry_run`
 observation before a separate owner decision about enabling `delete`.
+
+### OPS-003 wave-alert credential compatibility — 2026-12-06
+
+The scheduled runner can observe a new `default` secret in the Management API before the deployed Edge runtime
+accepts that same value through `SUPABASE_SECRET_KEYS`. The compatibility path remains fail-closed: the new secret
+is always attempted first, and exactly one validated legacy `service_role` candidate is attempted only when
+`v1-wave-alerts` itself returns its allowlisted `401 unauthorized` response.
+
+| Check | Result |
+|---|---|
+| Pre-fix regression | Expected failure: handler rejection stopped before the legacy candidate |
+| `node --test scripts/ci/run-wave-alerts.test.mjs` | Pass, 11/11 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 40/40 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| `node --check scripts/ci/run-wave-alerts.mjs` | Pass |
+| `git diff --check` | Pass |
+| Deno / Flutter locally | Not run: toolchains unavailable in this workspace |
+| PR #213 blocking CI | Pass: Deno, Flutter analyze/tests, fresh migrations, real-handler integration, Gitleaks, dependency security, artifact round trip |
+| Live scheduled invocation | Not run: production calls remain an owner/post-merge verification step |
+
+The negative regression confirms that a gateway `invalid_api_key`, non-JSON response or non-auth failure does not
+trigger credential fallback. Both candidates are masked before any invocation and never enter logs, URLs or bodies.
