@@ -146,3 +146,17 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Needed: Codex (OPS zone) or the owner checks which keys the Edge Function runtime exposes and aligns the runner
   (e.g. fall back to the legacy `service_role` key on 401) — then one manual «Run workflow». The same key check is
   used by `v1-photo-cleanup` (its nightly dry run may be affected the same way).
+
+## BLK-020 — «Supabase Preview» on main hangs «in progress» after #209 merged (owner) — OPEN 2026-12-06
+- Evidence: check «Supabase Preview» (GitHub App `supabase`, not our Actions) on main a8b8fef started 06:20:44 UTC
+  and still says «Waiting for branch action run to complete» hours later. On the previous merge (c92f467) it finished
+  in 26 s. All our checks on a8b8fef are green, and our «Deploy to Supabase» run applied
+  `20261203130000_shop_art_launch.sql` and `20261206100000_pick_markers.sql` to production at 06:23 and deployed the
+  functions.
+- Likely cause (not verified — the run is visible only in the Supabase dashboard): the Supabase GitHub integration
+  also deploys production on every push to main, in parallel with our workflow; its run got stuck.
+- Effect: a yellow mark on main only; nothing is blocked (main has no required checks). The agent cannot see, cancel
+  or restart it (GitHub refuses writes to other apps' check runs; the agent has no Supabase dashboard access).
+- Needed (owner): Supabase dashboard → project → Branches → main → open the run, cancel / retry. Recommended: keep one
+  production deployer — turn off the integration's automatic production deploy (Project Settings → Integrations →
+  GitHub), because «Deploy to Supabase» (guarded `db push`, function auth classes) already does it.
