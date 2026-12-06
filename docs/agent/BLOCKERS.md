@@ -132,3 +132,9 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Proposal: one cleanup job for all three, in stages — dry run (count/log only), then drafts > 72 h, then files of
   picks deleted > 30 days ago and of deleted accounts; hard cap per run; never touches a file referenced by a live
   pick; SQL/Deno tests; PR without auto-merge.
+
+## BLK-018 — rating points onto chains of checks (owner)
+- 2026-12-02 (scheduled run): BACKLOG line «B9.x rating points onto the same chains» is not started. It changes product
+  rules, not just code: points for a verified pick, a confirmation or a test would arrive after checks and a hold
+  instead of at once, and the level would rise later. Needed from the owner: «так / ні», and if «так» — which rating
+  sources get a hold and how long (spores: safe hike 2 h, trophy 72 h, referral 24 h). Until then rating stays as is.
