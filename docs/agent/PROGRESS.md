@@ -285,7 +285,6 @@ See docs/agent/BLOCKERS.md.
 - PR #116 (agent state after run 2) is superseded by #120 and #122 — closed without merge.
 - Residual: BACKEND_PLAN B3.7/B3.2 statuses and the pick form in the a11y stress test (follow-up).
 
-
 ## 2026-11-25 16:10 UTC — UI-001b: stress test of the main tabs (Claude)
 - Branch: claude/ui-001b-stress-tabs (from main after PROD-001)
 - Done: new `test/a11y/tabs_stress_test.dart` (Safety, Forecast area with result, Catalog with the AI banner
@@ -638,8 +637,6 @@ See docs/agent/BLOCKERS.md.
 - Checks: `deno check` of the script — clean; the workflow itself is verified only by its first CI run on the PR
   (no Docker/Supabase CLI in the agent sandbox).
 
-
-
 ## 2026-11-28 04:35 UTC — scheduled run: B9.5a invites server (Claude)
 - #181 (SEC-008) and #182 (B0.8, integration run green on its second attempt) wait for the owner.
 - Branch claude/b9-5a-invites (ADR-021 §21.4 decided; spores part waits for B9.6): migration 20261128170000 —
@@ -653,7 +650,6 @@ See docs/agent/BLOCKERS.md.
   `deno check` clean; OpenAPI contract and auth matrix pass.
 - Merge order: #181 (migration 20261128160000) before this PR (20261128170000).
 
-
 ## 2026-11-28 08:40 UTC — scheduled run: red CI in agent PRs (Claude)
 - #183: `referrals.sql` failed in CI — `service_role` may not UPDATE `auth.users` there (local DB grants it).
   The «guest signed in» step now runs after `RESET ROLE`. Reproduced locally by revoking the grant inside the
@@ -661,7 +657,6 @@ See docs/agent/BLOCKERS.md.
 - #182: workflow-permissions guard expected 17 workflows; `integration.yml` is the 18th (`contents: read` only).
   Count updated; `node --test scripts/ci/*.test.mjs` — 34 passed.
 - #181 green, unchanged.
-
 
 ## 2026-11-28 — owner request: passport sticker gaps (Claude)
 - Audit of all 437 «Швидка картка» rows: 93 had no drawn sticker. Rules fixed with existing art (bullet keys
@@ -961,6 +956,23 @@ See docs/agent/BLOCKERS.md.
   (glass glare, thicker shelf, side posts, darker birch frame, default wood) before a PR. No other BACKLOG item is
   ready without the owner (see 00:35 run).
 
+## 2026-12-03 16:35 UTC — scheduled run: DOC-002 DB schema docs (Claude)
+- Red CI in agent PRs: #209 fails only on main's two known problems (duplicate migration version 20261203120000 →
+  `schema_migrations_pkey`, and offline_test clock) — both fixed by #208 (green, waiting for the owner). #207 green.
+- No ready product task in BACKLOG (the rest waits for owner art or decisions), so took a docs gap: docs/DB_SCHEMA.md
+  missed 17 tables and 8 `users` columns added since 2026-11-25. Generated a new section from a fresh local DB
+  (88 migrations) with `scripts/dev/local-db/describe_tables.py` (groups added), overview now 61 tables, users
+  columns described from their migrations. All 17 new tables have RLS on. Branch claude/doc-002-db-schema.
+
+## 2026-12-03 20:34 UTC — scheduled run: DOC-003 API.md endpoint table (Claude)
+- Red CI in agent PRs: #209 and #210 fail only on main's known problems (duplicate migration version, offline_test
+  clock), fixed by #208 (green, waiting for the owner). #207, #208 green. Main unchanged since the last run.
+- No ready product task, so another docs gap: the v1 table in docs/API.md missed 18 endpoint rows added since
+  2026-11-25 (friends, invite, quiz, shop, guardian, spores, trophies, pick shares/edit, analysis feedback/push/areas).
+  Rows written from openapi/v1.yaml and checked against the handlers for guest/handle rules (friends: account with
+  a handle; shop: guests may look, buying needs an account; quiz: guests train without points). Only things already
+  on main are described (trophy `group` and friend's equipped items come with #209). Branch claude/doc-003-api-table.
+
 ## 2026-12-04 04:34 UTC — scheduled run: UI-001e stress tests for the shop & co (Claude)
 - Open agent PRs #207–#211 all green (after last run's merge of #208 into #209–#211); no review comments.
 - No ready product task, so extended UI-001 to the screens added after part 4: `test/a11y/economy_stress_test.dart`
@@ -1010,3 +1022,10 @@ See docs/agent/BLOCKERS.md.
 - Checks on claude/ui-001e-economy-stress after the merge: flutter analyze clean, flutter test 502 passed. #210/#211
   change docs only.
 - No new PR this run. Open agent PRs: #207, #210, #211, #212 (all green before this run).
+
+## 2026-12-06 — conflicts again after #207 merged; agent records moved into #212 (Claude)
+- Owner merged #207 (ba2db97). #210, #211, #212 conflicted again: every agent PR appends to the end of
+  `PROGRESS.md` (and #210/#211 insert DOC-002/DOC-003 at the same place in `BACKLOG.md`), so each merge breaks the
+  others. Merged main into all three (both sides kept, no force push).
+- To stop the chain: #210 and #211 now change only their docs (`DB_SCHEMA.md` + `describe_tables.py`, `API.md`);
+  their BACKLOG/PROGRESS records moved into #212. From now on agent records go into one PR at a time.

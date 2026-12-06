@@ -393,6 +393,17 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 - Residual closed by DOC-001b (PR #141): column sections for the 21 newer tables, generated from a fresh DB
   by `scripts/dev/local-db/describe_tables.py`.
 
+### DOC-002 — DB_SCHEMA: tables added after 2026-11-25 (owner: Claude)
+- Found in the scheduled run 2026-12-03 (no ready product task): 17 tables (quiz, referrals, point shares, pick
+  confirmations, spores/shop chains, photo cleanup) and 8 `users` columns were missing from docs/DB_SCHEMA.md.
+- Status: in_review — branch `claude/doc-002-db-schema`; section generated from a fresh DB (88 migrations) by
+  `describe_tables.py` (new groups added to the script).
+
+### DOC-003 — API.md endpoint table: endpoints added after 2026-11-25 (owner: Claude)
+- Found in the scheduled run 2026-12-03 20:34: `docs/API.md` table missed v1-friends (+invite, push), v1-quiz,
+  v1-shop, v1-guardian, `v1-me?spores=1|trophies=1`, pick edit/delete/shares, analysis feedback/push/areas (all were
+  already in openapi/v1.yaml). Status: in_review — branch `claude/doc-003-api-table`.
+
 ### AUT-001 — Codex scheduled workflow (codex-autonomy.yml)
 - Status: paused_owner_choice — on 2026-11-22 the owner explicitly chose interactive Codex use only, with
   no Codex API. Do not merge/activate `codex/aut-001-five-hour-cycle`; see BLK-005.
