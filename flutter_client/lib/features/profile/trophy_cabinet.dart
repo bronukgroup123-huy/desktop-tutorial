@@ -83,6 +83,22 @@ class CabinetStyle {
   final double frameScale;
 }
 
+/// Середина рамки для [DecorationImage.centerSlice]: у логічних одиницях картинки (пікселі / [CabinetStyle.frameScale]).
+Rect frameCenterSlice(CabinetStyle style) {
+  final s = style.frameSlice, k = style.frameScale;
+  return Rect.fromLTRB(s.left / k, s.top / k, s.right / k, s.bottom / k);
+}
+
+const kMedalPad = 10.0, kMedalGap = 6.0, kMinMedal = 72.0;
+
+/// Ширина місця під медальйон на полиці: стільки цілих, скільки влазить (щонайменше [kMinMedal]), щоб останній
+/// видимий не обрізався краєм шафи; решта — гортати.
+double cabinetMedalWidth(double shelfWidth) {
+  final inner = shelfWidth - kMedalPad * 2;
+  final n = math.max(1, ((inner + kMedalGap) / (kMinMedal + kMedalGap)).floor());
+  return (inner - kMedalGap * (n - 1)) / n;
+}
+
 /// Полиця шафи: табличка на передній грані й медальйони.
 typedef CabinetShelf = ({String label, List<TrophyShelfItem> items});
 
@@ -106,7 +122,9 @@ class TrophyCabinet extends StatelessWidget {
       decoration: BoxDecoration(
         image: DecorationImage(
           image: AssetImage(style.frame),
-          centerSlice: s,
+          // centerSlice — у логічних одиницях картинки (пікселі / scale): Flutter сам множить на scale.
+          // Передавали пікселі — середина «виходила» за картинку, і на Impeller (Android) рамка з'їжджала.
+          centerSlice: frameCenterSlice(style),
           scale: k,
           fit: BoxFit.fill,
           colorFilter: lit ? const ColorFilter.mode(Color(0xB3000000), BlendMode.srcATop) : null,
@@ -179,6 +197,7 @@ class _Bay extends StatelessWidget {
   final bool lit;
 
   static const _badge = 56.0;
+  static const _pad = kMedalPad, _gap = kMedalGap;
 
   @override
   Widget build(BuildContext context) {
@@ -259,16 +278,20 @@ class _Bay extends StatelessWidget {
               ),
             ),
           ],
-          // медальйони
+          // медальйони: у ширину полиці вміщається ціла кількість (жоден не обрізаний краєм шафи), решта — гортати
           Positioned.fill(
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              itemCount: shelf.items.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 6),
-              itemBuilder: (_, i) =>
-                  Align(alignment: Alignment.topCenter, child: _Medal(item: shelf.items[i], shelfY: shelfY, height: height, lit: lit)),
-            ),
+            child: LayoutBuilder(builder: (context, c) {
+              final w = cabinetMedalWidth(c.maxWidth);
+              return ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: _pad),
+                itemCount: shelf.items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: _gap),
+                itemBuilder: (_, i) => Align(
+                    alignment: Alignment.topCenter,
+                    child: _Medal(item: shelf.items[i], shelfY: shelfY, height: height, lit: lit, width: w)),
+              );
+            }),
           ),
           // табличка на передній грані полиці
           Positioned(
@@ -284,12 +307,13 @@ class _Bay extends StatelessWidget {
 }
 
 class _Medal extends StatelessWidget {
-  const _Medal({required this.item, required this.shelfY, required this.height, required this.lit});
+  const _Medal({required this.item, required this.shelfY, required this.height, required this.lit, required this.width});
 
   final TrophyShelfItem item;
   final double shelfY;
   final double height;
   final bool lit;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
@@ -307,7 +331,7 @@ class _Medal extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         // зона натискання — підпис і медальйон, без полиці під ним (світла дошка — не тло для підпису)
         child: SizedBox(
-          width: 78,
+          width: width,
           height: shelfY + 4,
           child: Stack(
             clipBehavior: Clip.none,
@@ -334,7 +358,7 @@ class _Medal extends StatelessWidget {
                 ),
               ),
               Positioned(
-                left: (78 - _Bay._badge) / 2,
+                left: (width - _Bay._badge) / 2,
                 top: shelfY - _Bay._badge + 4,
                 child: DecoratedBox(
                   decoration: t.earned

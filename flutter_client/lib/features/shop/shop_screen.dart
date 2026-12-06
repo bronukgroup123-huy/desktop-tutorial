@@ -73,7 +73,8 @@ class _ShopBody extends StatelessWidget {
             const _EmptyShop()
           else
             for (final shelf in shop.shelves) ...[
-              _ShelfCabinet(shop: shop, shelf: shelf),
+              // кожна шафа — окремий шар: прокрутка не перемальовує дерево, картинки й тіні щокадру
+              RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
               const SizedBox(height: 16),
             ],
           if (shop.note != null)
