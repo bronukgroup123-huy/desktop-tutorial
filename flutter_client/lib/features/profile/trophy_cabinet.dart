@@ -99,6 +99,16 @@ double cabinetMedalWidth(double shelfWidth) {
   return (inner - kMedalGap * (n - 1)) / n;
 }
 
+const kMinBadge = 56.0, kMaxBadge = 76.0;
+
+/// Діаметр медальйона: якнайбільший, що влазить у місце на полиці по ширині (з повітрям 4 px)
+/// і по висоті між підписом і дошкою, у межах [kMinBadge]…[kMaxBadge].
+double cabinetBadgeSize({required double slotWidth, required double shelfY, required double textBottom}) {
+  final byWidth = slotWidth - 4;
+  final byHeight = shelfY + 4 - textBottom - 2;
+  return math.min(byWidth, byHeight).clamp(kMinBadge, kMaxBadge).toDouble();
+}
+
 /// Полиця шафи: табличка на передній грані й медальйони.
 typedef CabinetShelf = ({String label, List<TrophyShelfItem> items});
 
@@ -196,7 +206,7 @@ class _Bay extends StatelessWidget {
   final double height;
   final bool lit;
 
-  static const _badge = 56.0;
+  static const _badge = kMinBadge;
   static const _pad = kMedalPad, _gap = kMedalGap;
 
   @override
@@ -282,14 +292,20 @@ class _Bay extends StatelessWidget {
           Positioned.fill(
             child: LayoutBuilder(builder: (context, c) {
               final w = cabinetMedalWidth(c.maxWidth);
-              return ListView.separated(
-                scrollDirection: Axis.horizontal,
+              final badge = cabinetBadgeSize(slotWidth: w, shelfY: shelfY, textBottom: textBottom);
+              // Обрізаємо по внутрішньому краю полиці: наступний медальйон не визирає з-за рамки.
+              return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: _pad),
-                itemCount: shelf.items.length,
-                separatorBuilder: (_, __) => const SizedBox(width: _gap),
-                itemBuilder: (_, i) => Align(
-                    alignment: Alignment.topCenter,
-                    child: _Medal(item: shelf.items[i], shelfY: shelfY, height: height, lit: lit, width: w)),
+                child: ClipRect(
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: shelf.items.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: _gap),
+                    itemBuilder: (_, i) => Align(
+                        alignment: Alignment.topCenter,
+                        child: _Medal(item: shelf.items[i], shelfY: shelfY, height: height, lit: lit, width: w, badge: badge)),
+                  ),
+                ),
               );
             }),
           ),
@@ -307,13 +323,23 @@ class _Bay extends StatelessWidget {
 }
 
 class _Medal extends StatelessWidget {
-  const _Medal({required this.item, required this.shelfY, required this.height, required this.lit, required this.width});
+  const _Medal({
+    required this.item,
+    required this.shelfY,
+    required this.height,
+    required this.lit,
+    required this.width,
+    required this.badge,
+  });
 
   final TrophyShelfItem item;
   final double shelfY;
   final double height;
   final bool lit;
   final double width;
+
+  /// Діаметр медальйона ([cabinetBadgeSize]).
+  final double badge;
 
   @override
   Widget build(BuildContext context) {
@@ -342,15 +368,12 @@ class _Medal extends StatelessWidget {
                 top: 8,
                 child: Column(
                   children: [
-                    Text(t.title,
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 11,
-                            height: 1.15,
-                            fontWeight: t.earned ? FontWeight.w700 : FontWeight.w500,
-                            color: ink,
-                            shadows: shadow)),
+                    _title(t.title, TextStyle(
+                        fontSize: 11,
+                        height: 1.15,
+                        fontWeight: t.earned ? FontWeight.w700 : FontWeight.w500,
+                        color: ink,
+                        shadows: shadow)),
                     if (!t.earned && t.progressLabel != null)
                       Text(t.progressLabel!,
                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFFFD98A), shadows: shadow)),
@@ -358,15 +381,15 @@ class _Medal extends StatelessWidget {
                 ),
               ),
               Positioned(
-                left: (width - _Bay._badge) / 2,
-                top: shelfY - _Bay._badge + 4,
+                left: (width - badge) / 2,
+                top: shelfY - badge + 4,
                 child: DecoratedBox(
                   decoration: t.earned
                       ? BoxDecoration(shape: BoxShape.circle, boxShadow: [
                           BoxShadow(color: const Color(0xFFF9C66B).withValues(alpha: lit ? 0.75 : 0.45), blurRadius: lit ? 22 : 14),
                         ])
                       : const BoxDecoration(),
-                  child: Opacity(opacity: !t.earned && lit ? 0.6 : 1, child: TrophyBadge(id: t.id, earned: t.earned, size: _Bay._badge)),
+                  child: Opacity(opacity: !t.earned && lit ? 0.6 : 1, child: TrophyBadge(id: t.id, earned: t.earned, size: badge)),
                 ),
               ),
             ],
@@ -376,6 +399,12 @@ class _Medal extends StatelessWidget {
     );
   }
 }
+
+/// Назва медальйона: до двох рядків; одне довге слово («Грибознавець») не рветься посередині,
+/// а трохи зменшується в один рядок.
+Widget _title(String title, TextStyle style) => title.trim().contains(' ')
+    ? Text(title, maxLines: 2, textAlign: TextAlign.center, style: style)
+    : FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1, softWrap: false, style: style));
 
 /// Латунна табличка з назвою полиці.
 class _Plaque extends StatelessWidget {
