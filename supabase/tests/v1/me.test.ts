@@ -51,13 +51,26 @@ const find = (d: ReturnType<typeof mockDb>, key: string): Call | undefined => d.
 
 // ─── GET ───────────────────────────────────────────────────────────────────
 
-Deno.test("v1-me GET: новий користувач → next_step = select_region", async () => {
+Deno.test("v1-me GET: новий користувач → accept_terms; область — не крок онбордингу (ADR-016 §16.4)", async () => {
   const res = await run(db(), req("GET", URL));
   assertEquals(res.status, 200);
   const { data } = await res.json();
-  assertEquals(data.onboarding.next_step, "select_region");
+  assertEquals(data.onboarding.next_step, "accept_terms");
   assertEquals(data.onboarding.region_done, false);
+  assertEquals(data.home_region, null);
+  assertEquals(data.region_change, { allowed: true, reason_label: "Оберіть область на вкладці «Карта»" });
   assertEquals(data.is_guest, false);
+});
+
+Deno.test("v1-me GET: згоди є, області немає → онбординг не тримає (профіль заповнено — done, без ніка — profile)", async () => {
+  const consents = { "user_consents.select": { data: [{ doc: "eula" }, { doc: "privacy" }], error: null } };
+  const guest = (await (await run(db(consents), req("GET", URL), true)).json()).data;
+  assertEquals([guest.onboarding.next_step, guest.onboarding.region_done], ["done", false]);
+  const account = (await (await run(db(consents), req("GET", URL))).json()).data;
+  assertEquals([account.onboarding.next_step, account.onboarding.region_done], ["done", false]);
+  const noHandle = { ...consents, "users.select": { data: { ...userRow(null), handle: null }, error: null } };
+  const fresh = (await (await run(db(noHandle), req("GET", URL))).json()).data;
+  assertEquals(fresh.onboarding.next_step, "profile");
 });
 
 Deno.test("v1-me GET: гість (ADR-001) → is_guest = true", async () => {

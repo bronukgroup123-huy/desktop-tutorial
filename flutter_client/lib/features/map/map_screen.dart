@@ -27,6 +27,7 @@ import 'package:flutter_client/features/map/basemap_style.dart';
 import 'package:flutter_client/features/map/map_backdrop.dart';
 import 'package:flutter_client/features/map/offline_glyphs.dart';
 import 'package:flutter_client/features/map/region_camera.dart';
+import 'package:flutter_client/features/map/region_picker.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart';
 import 'package:flutter_client/features/picks/pick_card_sheet.dart';
@@ -48,10 +49,12 @@ class MapScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final region = ref.watch(meProvider).valueOrNull?.homeRegion;
+    final me = ref.watch(meProvider).valueOrNull;
+    if (me == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    final region = me.homeRegion;
     if (region == null) {
-      // Роутер не пускає сюди без області; це лише захист від гонки станів.
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      // Область обирається тут, перед завантаженням офлайн карти (ADR-016 §16.4, PO 2026-12-06).
+      return const Scaffold(body: RegionPicker());
     }
     final geometry = ref.watch(regionGeometryProvider(region.slug));
     return geometry.when(
@@ -210,6 +213,8 @@ class _OfflineMapPromptState extends ConsumerState<_OfflineMapPrompt> {
                   style: AppTheme.screenTitle,
                 ),
                 const SizedBox(height: 10),
+                _ChosenRegion(name: widget.geometry.name, slug: _slug, busy: progress != null),
+                const SizedBox(height: 10),
                 Text(
                   'Карта «${widget.geometry.name}» завантажується один раз і далі працює без '
                   'інтернету — і в лісі теж. Краще через Wi-Fi.',
@@ -225,6 +230,52 @@ class _OfflineMapPromptState extends ConsumerState<_OfflineMapPrompt> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Обрана область над кнопкою «Завантажити» і «Змінити», поки сервер дозволяє (ADR-016).
+class _ChosenRegion extends ConsumerWidget {
+  const _ChosenRegion({required this.name, required this.slug, required this.busy});
+
+  final String name;
+  final String slug;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final change = ref.watch(meProvider.select((m) => m.valueOrNull?.regionChange));
+    return Container(
+      key: const ValueKey('map-chosen-region'),
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: BoxDecoration(color: AppTheme.tint, borderRadius: BorderRadius.circular(AppTheme.radiusField)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.place_rounded, color: AppTheme.darkGreen, size: 20),
+              const SizedBox(width: 6),
+              Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w700))),
+              if (change?.allowed == true)
+                TextButton(
+                  key: const ValueKey('map-change-region'),
+                  onPressed: busy
+                      ? null
+                      : () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => ChangeRegionScreen(currentSlug: slug)),
+                          ),
+                  child: const Text('Змінити'),
+                ),
+            ],
+          ),
+          if (change != null && change.reasonLabel.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 6, bottom: 4),
+              child: Text(change.reasonLabel, style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+            ),
+        ],
       ),
     );
   }

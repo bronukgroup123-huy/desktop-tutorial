@@ -56,10 +56,14 @@ Authorization: Bearer <access_token>
 
 | `next_step` | Екран | Запит |
 |---|---|---|
-| `select_region` | вибір області | `GET /regions`, далі `PATCH v1-me { home_region_slug }` |
+| `select_region` | (застаріле, сервер не надсилає з 2026-12-06) вибір області | `GET /regions`, далі `PATCH v1-me { home_region_slug }` |
 | `accept_terms` | умови й політика | `PATCH v1-me { accept_terms_version }` (поточна версія — `onboarding.terms_version`) |
 | `profile` | ім'я та нік (лише акаунт; гість цей крок пропускає) | `GET v1-me?check_handle=<нік>`, `PATCH v1-me { name, handle }` |
 | `done` | головний екран | — |
+
+Область **не** входить в онбординг (ADR-016 §16.4): її обирають на вкладці «Карта» перед завантаженням
+офлайн карти — `GET /regions`, далі `PATCH v1-me { home_region_slug }`. Поки області немає,
+`onboarding.region_done = false`, а `region_change.reason_label` = «Оберіть область на вкладці «Карта»».
 
 ```mermaid
 sequenceDiagram
@@ -69,11 +73,12 @@ sequenceDiagram
     App->>Auth: signInAnonymously / signInWithOAuth
     Auth-->>App: session (JWT)
     App->>API: GET v1-me
-    API-->>App: onboarding.next_step = select_region
-    App->>API: PATCH v1-me { home_region_slug }
+    API-->>App: onboarding.next_step = accept_terms
     App->>API: PATCH v1-me { accept_terms_version }
     App->>API: PATCH v1-me { name, handle }  (лише акаунт)
     API-->>App: onboarding.next_step = done
+    Note over App: вкладка «Карта»: вибір області
+    App->>API: PATCH v1-me { home_region_slug }
 ```
 
 Рядок у `public.users` створює тригер `handle_new_user()` під час першого входу.

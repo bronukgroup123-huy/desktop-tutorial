@@ -40,6 +40,8 @@ class ProfileSettingsScreen extends ConsumerWidget {
             leading: const BrandIcon('region'),
             title: me?.homeRegion?.name ?? 'Область не вибрано',
             subtitle: me?.regionChange.reasonLabel ?? '',
+            // Без області — на карту, там вибір (ADR-016 §16.4).
+            onTap: me != null && me.homeRegion == null ? () => context.go('/map') : null,
           ),
           if (!guest) ...[
             const SectionTitle('Акаунт'),

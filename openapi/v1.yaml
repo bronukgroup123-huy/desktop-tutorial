@@ -1702,7 +1702,12 @@ components:
             region_done: { type: boolean }
             terms_done: { type: boolean }
             terms_version: { type: string }
-            next_step: { type: string, enum: [select_region, accept_terms, profile, done] }
+            next_step:
+              type: string
+              enum: [select_region, accept_terms, profile, done]
+              description: >-
+                select_region застаріле (не надсилається з 2026-12-06): область обирається на вкладці
+                «Карта», стан — region_done (ADR-016 §16.4).
             next_step_label: { type: string }
         region_change:
           type: object
