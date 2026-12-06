@@ -1067,3 +1067,18 @@ See docs/agent/BLOCKERS.md.
   область», «дві — у Pro», one free correction within 24 h, confirm), then the usual offline-map download with
   «Змінити». Open owner question: Pro «дві області» vs ADR-016 «змінити один раз» (UI copy only so far).
 - #215 conflicted with main in `docs/API.md` (same `v1-me` row): kept #217's onboarding text and #215's `equipped`.
+
+## 2026-12-06 — owner requests: shelves for other users, +10 spores for downloads; #218 conflict (Claude)
+- #218 (merged, 4af6933): +10 spores once each for the offline map, catalog photos and the AI model download
+  (ADR-021 §21.6.2). Migration `20261206120000_download_spores.sql` (kind `download`, table `download_events`,
+  `record_download` for service_role, guest events awarded by cron after sign-in), `v1-me` PATCH `downloaded`, SnackBar
+  in the app. Another user's profile shows a shelf only when at least one trophy on it is earned (earned only).
+- #218 conflicted with main after #215/#217; merged main in (both sides kept). One CI job hit a runner port conflict —
+  re-ran, green.
+
+## 2026-12-06 16:34 UTC — scheduled run: wave alerts still 401 after #213 (Claude)
+- Main 4af6933 green, deploy success. Open agent PRs: none. No ready Claude product task in BACKLOG.
+- «Wave alerts» scheduled run 2026-12-06 14:26 UTC (27625b5, includes Codex #213) failed again with
+  `HTTP 401 (unauthorized)`. No legacy-retry line in the log → the runner had only one key, and the function
+  rejected it. #213 cannot help; it needs owner key configuration. Recorded in BLOCKERS BLK-019 and BACKLOG OPS-003.
+- Checks: docs only, no code. Branch claude/blk-019-still-401-dec06.
