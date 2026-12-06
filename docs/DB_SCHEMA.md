@@ -82,6 +82,7 @@ hardening 20260912000017).
 | `old_region_id` / `new_region_id` | INT → `regions(id)` |
 | `device_fingerprint` | TEXT |
 | `changed_at` | TIMESTAMPTZ |
+| `source` | TEXT: `onboarding` / `before_map` (зміна до першого завантаження офлайн карти, `20261206140000`, ADR-016 §16.4.5) / `onboarding_fix` / `pro` / `support` / `legacy` |
 
 ---
 
@@ -951,6 +952,7 @@ RLS: увімкнено; політик немає — доступ лише ser
 
 Ключі: `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `PRIMARY KEY (user_id, item)`.
 `item`: `basemap` | `catalog_photos` | `ai_model` — завершене завантаження для офлайну (ADR-021 §21.6.2).
+Подія `basemap` також знімає вільну зміну області: до неї `v1-me` дозволяє змінювати область без обмежень (ADR-016 §16.4.5).
 RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
 
 #### `spores_ledger`

@@ -10,7 +10,8 @@ import 'package:flutter_client/data/providers.dart';
 /// Вибір області на вкладці «Карта» (ADR-016 §16.4, PO 2026-12-06).
 ///
 /// Показується, поки області немає, а також з «Змінити» на екрані завантаження карти,
-/// якщо сервер дозволяє зміну (`region_change.allowed`). На сервер іде лише `slug`;
+/// якщо сервер дозволяє зміну (`region_change.allowed`; до першого завантаження карти — завжди,
+/// ADR-016 §16.4.5). На сервер іде лише `slug`;
 /// дозволено чи ні — вирішує сервер (`403 region_change_not_allowed` з поясненням).
 /// Після вибору карта сама переходить до «Офлайн карта → Завантажити».
 class RegionPicker extends ConsumerStatefulWidget {
@@ -41,7 +42,8 @@ class _RegionPickerState extends ConsumerState<RegionPicker> {
         title: Text('Обрати «${region.name}»?'),
         content: const Text(
           'Карта, ліси, прогноз і точки працюватимуть у межах цієї області. '
-          'Виправити вибір можна один раз протягом доби — далі лише через підтримку.',
+          'Поки офлайн карту не завантажено, область можна змінити. Після завантаження — '
+          'один раз протягом доби, далі лише через підтримку.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Назад')),
@@ -198,7 +200,8 @@ class RegionLimitCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Помилились? Протягом доби після вибору можна один раз виправити.',
+              'Помилились? Поки офлайн карту не завантажено, область можна змінити. '
+              'Після завантаження — один раз протягом доби.',
               style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
             ),
           ],

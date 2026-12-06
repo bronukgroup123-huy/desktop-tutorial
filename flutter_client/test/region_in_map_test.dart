@@ -60,7 +60,9 @@ void main() {
     // Чітко: одна область, дві — у Pro.
     expect(find.textContaining('лише одна область'), findsOneWidget);
     expect(find.textContaining('Дві області — у Pro'), findsOneWidget);
-    expect(find.textContaining('один раз виправити'), findsOneWidget);
+    // До першого завантаження карти область можна змінити; після — один раз за добу (ADR-016 §16.4.5).
+    expect(find.textContaining('Поки офлайн карту не завантажено, область можна змінити'), findsOneWidget);
+    expect(find.textContaining('один раз протягом доби'), findsOneWidget);
   });
 
   testWidgets('пошук, вибір і підтвердження → сервер отримує лише slug', (tester) async {
