@@ -9,6 +9,8 @@
 // PATCH  { name?, handle?, avatar?, home_region_slug?, accept_terms_version?, referral_code? } → { data: profile }
 //        referral_code — код запрошення з Play Install Referrer (B9.5, ADR-021 §21.4); можна й гостю.
 //        Невдалий код не зриває онбординг: відповідь 200 з `referral: { applied: false, label }`.
+// PATCH  { downloaded: "basemap" | "catalog_photos" | "ai_model" } → { data: profile + download_bonus }
+//        Завантаження для офлайну завершено: +10 спор раз за кожне (PO 2026-12-06). Гостю — після входу.
 // GET ?spores=1 → баланс «спор», історія, за що нараховуються (B9.6a)
 // DELETE → { data: { deleted: true } } — видалити акаунт (вимога Google Play)
 //
@@ -38,7 +40,7 @@ import {
 } from "./profile-rules.ts";
 import { type Avatar, avatarChoices, publicAvatar, validatePresetAvatar } from "./avatars.ts";
 import { countFinds, refreshTrophies, TROPHIES } from "./trophy-catalog.ts";
-import { mySpores } from "./spores.ts";
+import { mySpores, sporesLabel } from "./spores.ts";
 import { loadEquipped } from "./shop.ts";
 
 /** Поточна версія EULA / Privacy Policy. Зміна версії → користувач знову бачить крок згоди. */
@@ -127,7 +129,18 @@ export interface UpdateMeInput {
   accept_terms_version?: string;
   /** Код запрошення (Install Referrer) — великими літерами. */
   referral_code?: string;
+  /** Завершене завантаження для офлайну — бонус «спор» (record_download). */
+  downloaded?: DownloadItem;
 }
+
+export const DOWNLOAD_ITEMS = ["basemap", "catalog_photos", "ai_model"] as const;
+export type DownloadItem = typeof DOWNLOAD_ITEMS[number];
+
+const DOWNLOAD_LABEL: Record<DownloadItem, string> = {
+  basemap: "офлайн карту",
+  catalog_photos: "фото довідника",
+  ai_model: "ШІ-розпізнавач",
+};
 
 export function validateUpdateMe(body: unknown): UpdateMeInput {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
@@ -169,6 +182,13 @@ export function validateUpdateMe(body: unknown): UpdateMeInput {
       throw new HttpError(400, "invalid_referral_code", "Код запрошення — 6–12 латинських літер і цифр");
     }
     input.referral_code = obj.referral_code.trim().toUpperCase();
+  }
+
+  if (obj.downloaded !== undefined) {
+    if (typeof obj.downloaded !== "string" || !(DOWNLOAD_ITEMS as readonly string[]).includes(obj.downloaded)) {
+      throw new HttpError(400, "invalid_download", "Невідоме завантаження");
+    }
+    input.downloaded = obj.downloaded as DownloadItem;
   }
 
   if (Object.keys(input).length === 0) {
@@ -557,6 +577,34 @@ export async function redeemReferral(ctx: MeContext, code: string): Promise<{ ap
   };
 }
 
+/**
+ * Завантаження для офлайну завершено → бонус «спор» (record_download, PO 2026-12-06).
+ * Збій бонусу не зриває відповідь: завантаження вже на телефоні.
+ */
+export async function recordDownload(
+  ctx: MeContext,
+  item: DownloadItem,
+): Promise<{ awarded: boolean; amount: number | null; label: string | null }> {
+  const { data, error } = await ctx.db.rpc("record_download", { p_user_id: ctx.user.id, p_item: item });
+  if (error) {
+    console.error("[v1-me] record_download failed:", error);
+    return { awarded: false, amount: null, label: null };
+  }
+  const r = (data ?? {}) as Record<string, unknown>;
+  const amount = typeof r.amount === "number" ? r.amount : null;
+  if (r.awarded === true && amount !== null) {
+    return { awarded: true, amount, label: `+${sporesLabel(amount)} за ${DOWNLOAD_LABEL[item]}` };
+  }
+  if (r.guest === true) {
+    return {
+      awarded: false,
+      amount: null,
+      label: `Увійдіть через Google або Apple — і отримаєте спори за ${DOWNLOAD_LABEL[item]}`,
+    };
+  }
+  return { awarded: false, amount: null, label: null };
+}
+
 /** Чи вільний нік — для підказки під полем вводу (остаточно перевіряє унікальний індекс). */
 export async function checkHandle(ctx: MeContext, raw: string): Promise<{ handle: string; available: boolean; reason: string | null }> {
   let h: string;
@@ -634,6 +682,10 @@ export async function handleMe(
     if (input.referral_code !== undefined) {
       const referral = await redeemReferral(ctx, input.referral_code);
       return ok({ ...(await buildProfile(ctx)), referral }, req);
+    }
+    if (input.downloaded !== undefined) {
+      const download_bonus = await recordDownload(ctx, input.downloaded);
+      return ok({ ...(await buildProfile(ctx)), download_bonus }, req);
     }
   }
   return ok(await buildProfile(ctx), req);

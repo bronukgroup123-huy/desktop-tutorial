@@ -431,6 +431,34 @@ const _shelves = [
   ('ЗНАННЯ Й СЕЗОНИ', {'knowledge', 'seasons'}),
 ];
 
+/// Шафа в чужому профілі (PO 2026-12-06): ті самі тематичні полиці, але лише ті, де є хоча б один
+/// отриманий трофей, і на них — лише отримані (без замків і прогресу, PO 2026-11-21).
+/// Старий сервер без полиць — одна полиця «ОТРИМАНІ».
+List<CabinetShelf> publicShelvesFor(List<({String id, String title, String group})> earned) {
+  TrophyShelfItem item(({String id, String title, String group}) t) =>
+      (id: t.id, title: t.title, earned: true, progressLabel: null, onTap: null);
+  if (earned.isEmpty) return const [];
+  if (earned.every((t) => t.group.isEmpty)) {
+    return [(label: 'ОТРИМАНІ', items: [for (final t in earned) item(t)])];
+  }
+  final known = {for (final (_, groups) in _shelves) ...groups};
+  final shelves = [
+    for (final (i, (label, groups)) in _shelves.indexed)
+      (
+        label: label,
+        items: [
+          for (final t in earned)
+            // невідома полиця — на останню (як у власній шафі)
+            if (groups.contains(t.group) || (i == _shelves.length - 1 && !known.contains(t.group))) item(t)
+        ]
+      ),
+  ];
+  return [
+    for (final s in shelves)
+      if (s.items.isNotEmpty) s
+  ];
+}
+
 /// Трофеї розкладені по трьох полицях за темою (порядок усередині — як із сервера: отримані, найближчі).
 List<CabinetShelf> shelvesFor(List<Trophy> trophies, void Function(Trophy) onTap) {
   TrophyShelfItem item(Trophy t) => (id: t.id, title: t.title, earned: t.earned, progressLabel: t.progressLabel, onTap: () => onTap(t));

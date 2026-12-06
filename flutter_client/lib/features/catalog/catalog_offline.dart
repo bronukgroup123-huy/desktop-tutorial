@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flutter_client/data/download_bonus.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/models/catalog.dart';
 import 'package:flutter_client/data/providers.dart';
@@ -142,6 +143,8 @@ class CatalogOfflineController extends Notifier<CatalogOfflineState> {
       bytesExact: _sizes != null,
       savedBytes: savedBytes,
     );
+    // Усі фото на телефоні — +10 спор за фото довідника (раз на акаунт; і для завантажених раніше).
+    if (state.complete) unawaited(ref.read(downloadBonusProvider.notifier).report(DownloadItem.catalogPhotos));
     // Точний розмір — з manifest.json (одним малим запитом, якщо є мережа).
     if (_sizes == null && missing.isNotEmpty && !state.downloading) {
       final sizes = await CatalogPhotoCache.manifest();

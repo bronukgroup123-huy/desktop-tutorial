@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'package:flutter_client/data/download_bonus.dart';
+
 
 /// ШІ-розпізнавач (ADR-006): модель BioCLIP 2 (ONNX int8) і відбитки видів лежать у релізі «ai-model»
 /// (.github/workflows/ai-model.yml); застосунок завантажує їх на телефон — як офлайн-карту й фото
@@ -213,6 +215,8 @@ class AiModelController extends Notifier<AiModelState> {
     try {
       final local = await _local();
       state = state.copyWith(checked: true, installed: local, clearInstalled: local == null);
+      // Модель на телефоні — +10 спор за ШІ-розпізнавач (раз на акаунт; і для завантаженої раніше).
+      if (local != null) unawaited(ref.read(downloadBonusProvider.notifier).report(DownloadItem.aiModel));
       final remote = await _remote();
       if (remote != null) state = state.copyWith(remote: remote);
     } catch (_) {

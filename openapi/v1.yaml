@@ -1251,7 +1251,17 @@ paths:
                           - type: object
                             properties:
                               is_me: { type: boolean }
-                              trophies: { type: array, items: { type: object } }
+                              trophies:
+                                description: 'Лише отримані, найновіші перші; group — полиця вітрини (PO 2026-12-06)'
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    id: { type: string }
+                                    title: { type: string }
+                                    tier: { type: string, enum: [bronze, silver, gold] }
+                                    group: { type: string, enum: [finds, species, hikes, friends, knowledge, seasons] }
+                                    earned_at: { type: string, format: date-time }
                               gifts: { type: array, items: { type: object } }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -1745,6 +1755,13 @@ components:
             не зриває онбординг: відповідь 200 з `data.referral = { applied: false, label }`; вдалий —
             `{ applied: true, label }` (з акаунтом — одразу друзі; гість — після входу). +10 балів обом —
             після першого походу запрошеного, запрошувачу до 5 разів.
+        downloaded:
+          type: string
+          enum: [basemap, catalog_photos, ai_model]
+          description: |
+            Завантаження для офлайну завершено (ADR-021 §21.6.2): +10 «спор» раз за кожне. У відповіді
+            `data.download_bonus = { awarded, amount, label }`; гостю — `awarded: false` і підказка увійти
+            (нараховується після входу). Невідоме значення — 400 invalid_download.
 
     PickUploadUrlRequest:
       type: object
