@@ -1862,6 +1862,12 @@ components:
           type: [string, 'null']
           example: Від @Олена
           description: Приватна точка друга, якою він поділився з вами (B9.4, ADR-021 §21.5); інакше null
+        marker_item:
+          type: [string, 'null']
+          example: marker_porcini
+          description: >-
+            Вибраний автором значок із крамниці (B9.6, `pick_marker`) — лише на приватній точці, своїй або
+            поширеній вам; публічні й чужі точки — стандартні (null). Невідомий застосунку id — стандартний значок.
 
     PickShareRecipient:
       type: object

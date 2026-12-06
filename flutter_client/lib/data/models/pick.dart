@@ -33,6 +33,7 @@ class MapPick {
     required this.statusLabel,
     required this.markerColor,
     this.sharedFromLabel,
+    this.markerItem,
   });
 
   factory MapPick.fromJson(Map<String, dynamic> json) => MapPick(
@@ -46,6 +47,7 @@ class MapPick {
         statusLabel: req<String>(json, 'status_label'),
         markerColor: parseHexColor(req<String>(json, 'marker_color')),
         sharedFromLabel: opt<String>(json, 'shared_from_label'),
+        markerItem: opt<String>(json, 'marker_item'),
       );
 
   final String id;
@@ -60,6 +62,10 @@ class MapPick {
 
   /// «Від @Олена» — приватна точка друга, якою він поділився з вами (B9.4); місце тоді точне.
   final String? sharedFromLabel;
+
+  /// Значок автора з крамниці (B9.6) — лише на приватній точці, своїй або поширеній мені; інакше null.
+  /// Невідомий застосунку id — стандартний гриб ([pickMarkerAsset] поверне null).
+  final String? markerItem;
 
   bool get isShared => sharedFromLabel != null;
 }

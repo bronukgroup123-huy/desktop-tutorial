@@ -18,6 +18,7 @@ import 'package:flutter_client/data/models/quiz.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/models/trophies.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/data/repositories/me_repository.dart';
 import 'package:flutter_client/features/analysis/analysis_result_view.dart';
 import 'package:flutter_client/features/auth/auth_screen.dart';
@@ -247,6 +248,53 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$tag/$name.png'));
     });
   }
+
+  // Значки точок на карті (B9.6): ті самі PNG, що отримує MapLibre — стандартний гриб і значки з крамниці,
+  // приватна (замок) і поширена другом (подарунок). Сама карта в тестах не малюється — тло умовне.
+  testWidgets('35_map_markers', (tester) async {
+    tester.view.physicalSize = const Size(412, 560) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    const color = Color(0xFF8E24AA);
+    final rows = <(String, List<Uint8List>)>[];
+    await tester.runAsync(() async {
+      for (final (label, private, shared) in [('Публічна (як у всіх)', false, false), ('Моя приватна', true, false), ('Від друга', true, true)]) {
+        final pngs = <Uint8List>[await mushroomMarkerPng(color: private ? color : const Color(0xFF43A047), isPrivate: private, isShared: shared)];
+        if (private) {
+          for (final id in kPickMarkerIds) {
+            final bytes = File('assets/shop/pick_marker/$id.webp').readAsBytesSync();
+            pngs.add(await shopMarkerPng(bytes: bytes, color: color, isPrivate: private, isShared: shared));
+          }
+        }
+        rows.add((label, pngs));
+      }
+    });
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: Scaffold(
+        backgroundColor: const Color(0xFFDDE8CF),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final (label, pngs) in rows) ...[
+                Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 10, children: [for (final p in pngs) Image.memory(p, width: 44, height: 44, scale: 3)]),
+                const SizedBox(height: 18),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$tag/35_map_markers.png'));
+  });
 }
 
 // ─── Навчання (B3.10c): справжні питання модуля 1 з data/quiz/app.json ───────
@@ -447,5 +495,17 @@ Map<String, dynamic> _shopArt() => shopJson(balance: 140, groups: [
         'title': 'Поличка трофеїв',
         'hint': 'На чому стоять ваші медальйони',
         'items': [item('shelf_oak', 'Темний дуб', 60), item('shelf_pine', 'Соснова поличка', 60), item('shelf_stone', "Кам'яна поличка", 60)],
+      },
+      {
+        'kind': 'pick_marker',
+        'title': 'Значок моїх точок',
+        'hint': 'Бачите ви й друзі, з якими ви поділилися точкою. Публічні точки — стандартні',
+        'items': [
+          item('marker_porcini', 'Білий гриб', 50, owned: true, equipped: true, available: false, status: 'Вибрано'),
+          item('marker_red', 'Червоний гриб', 30),
+          item('marker_blue', 'Синій гриб', 30),
+          item('marker_chanterelle', 'Лисичка', 50),
+          item('marker_gold', 'Золотий гриб', 80),
+        ],
       },
     ]);

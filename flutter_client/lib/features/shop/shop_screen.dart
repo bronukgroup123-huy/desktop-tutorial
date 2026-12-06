@@ -284,8 +284,9 @@ class _ShopItemSheetState extends ConsumerState<ShopItemSheet> {
       final message = await action();
       ref.invalidate(shopProvider);
       ref.invalidate(sporesProvider);
-      // вибране одразу видно в профілі (фон, шафа трофеїв)
+      // вибране одразу видно в профілі (фон, шафа трофеїв) і на карті (значок точок)
       unawaited(ref.read(meProvider.notifier).refresh());
+      ref.invalidate(picksMapProvider);
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();

@@ -79,7 +79,11 @@ interface MapRow {
   name_ua: string | null;
   /** Нік автора, якщо цю приватну точку поширили мені (B9.4); інакше null. */
   shared_from?: string | null;
+  /** Вибраний автором значок (B9.6) — БД дає лише для приватної точки, своєї або поширеної мені. */
+  marker_item?: string | null;
 }
+
+const MARKER_ID_RE = /^marker_[a-z0-9_]{1,32}$/;
 
 /** Точка карти: готові підпис і колір; `is_exact` — для власних і поширених мені (B9.4) точок. */
 export function shapeMapPoint(row: MapRow): Record<string, unknown> {
@@ -97,6 +101,15 @@ export function shapeMapPoint(row: MapRow): Record<string, unknown> {
     ...pickPresentation(row.pick_type, row.verification_status),
     shared_from_label: shared ? sharedFromLabel(row.shared_from) : null,
   };
+}
+
+/** Значок автора (B9.6) — лише на приватній точці, своїй або поширеній мені; публічні й чужі — стандартні. */
+export function mapMarkerItem(row: MapRow): string | null {
+  const visible = row.is_mine === true || (row.shared_from !== undefined && row.shared_from !== null);
+  return visible && row.pick_type === "private" && typeof row.marker_item === "string" &&
+      MARKER_ID_RE.test(row.marker_item)
+    ? row.marker_item
+    : null;
 }
 
 function dbFail(what: string, error: unknown): never {
@@ -127,7 +140,7 @@ export async function handlePicksMap(
 
   const rows = Array.isArray(data) ? (data as MapRow[]) : [];
   return ok({
-    points: rows.slice(0, MAP_LIMIT).map(shapeMapPoint),
+    points: rows.slice(0, MAP_LIMIT).map((r) => ({ ...shapeMapPoint(r), marker_item: mapMarkerItem(r) })),
     truncated: rows.length > MAP_LIMIT,
   }, req);
 }

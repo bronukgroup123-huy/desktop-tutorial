@@ -61,6 +61,7 @@ flutter:
     - assets/textures/
     - assets/shop/trophy_shelf/
     - assets/shop/profile_bg/
+    - assets/shop/pick_marker/
     - assets/catalog/
     - assets/safety/
     - assets/map/glyphs/noto_sans_regular/
