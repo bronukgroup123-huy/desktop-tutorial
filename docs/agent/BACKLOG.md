@@ -106,9 +106,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Found by Claude 2026-12-04 (scheduled run): daily «Wave alerts» fails every day; since #194 with
   `HTTP 401 (unauthorized)` from our handler — key mismatch between the runner and the function environment.
   Details and the likely cause: BLOCKERS BLK-019.
-- Status: in review — Codex PR #213 adds a bounded legacy-key fallback only after the handler's exact
-  `401 unauthorized`; all blocking CI is green. Completion still requires an owner-approved merge and one
-  successful scheduled invocation.
+- Status: merged — Codex PR #213 (merged 2026-12-06) adds a bounded legacy-key fallback only after the handler's
+  exact `401 unauthorized`. Completion still requires one successful scheduled invocation (next daily run; the last
+  scheduled run before the merge, 2026-12-05 14:23 UTC, failed as before).
 
 ### QA-002 — all deployed Deno entrypoints in blocking type check
 - Status: done — PR #111 (merged 2026-11-22; full `deno check` is blocking).
@@ -167,10 +167,10 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   hike (existing FakeHikeDevice). Found: hike card buttons at text ×2. Status: done — PR #139.
 - Part 5 (UI-001e, 2026-12-04): screens added after part 4 — «Магазин» (shelves with art), «Спори», «Запрошення»,
   «Навчання», «Точки від друзів». Found: shop purse row overflowed by 81 px at text ×2 («Як заробити» did not
-  wrap). Status: in_review — branch `claude/ui-001e-economy-stress` (on #209).
+  wrap). Status: done — PR #212 (merged 2026-12-06).
 - Part 6 (UI-001f, same branch/PR #212): quiz in progress (single/multi/order questions), «Ім'я й нік» with a locked
   handle, the hike I guard (SOS, coordinates for 112). No overflows found. All Flutter screens now have stress tests
-  except the map and camera (platform views).
+  except the map and camera (platform views). Status: done — PR #212 (merged 2026-12-06).
 - Not covered by stress tests yet: map (MapLibre platform view), capture/recognition flow (camera) — need
   fakes the project does not have.
 
@@ -250,7 +250,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   under the top of each bay casting light down the back wall, light gliding over earned medals, locked ones in half
   shadow, a faint diagonal glass reflection, lights fade on in ~1 s when the profile opens. Drawn by the app over the
   same shelf images (works for every shop shelf), no extra art.
-- Prerequisite: shelves cut into frame + bays (in progress, branch claude/shelf-textures). Status: future — start when
+- Prerequisite: shelves cut into frame + bays — done (PR #209; night lighting already drawn). Status: future — start when
   the owner asks.
 
 ### PERF-001 — measured hotspots (owner: Claude)
@@ -348,7 +348,9 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
     profile background, trophy shelf, pick marker and share-card style.
   - B9.6d art (owner): prompts for all 19 shop items ready — `docs/assets/shop_item_prompts.md` (8 profile backgrounds,
     3 shelves × 2 seamless textures, 5 map markers, 3 share-card frames; sizes and safe areas per place in the app).
-    Album stickers — after the open album questions. Status: waiting for owner's images.
+    Album stickers — after the open album questions. Done 2026-12-06: 8 profile backgrounds, pine / dark oak / stone
+    cabinets (birch — free default) and 5 pick markers are on sale and applied in the app (PR #209; prompts marked in
+    #207). Status: waiting for owner's images only for the 3 share-card frames (and album stickers later).
   - B9.6e server: album — sticker defs, packs (≥ 1 new while incomplete), `user_stickers`, trades between friends
     (1:1 duplicates, both confirm, friend ≥ 7 days, ≤ 5/day), gifts to a friend's profile, album trophy.
   - B9.6f app: album, packs, trades, gifts in the friend profile.
@@ -398,13 +400,14 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 ### DOC-002 — DB_SCHEMA: tables added after 2026-11-25 (owner: Claude)
 - Found in the scheduled run 2026-12-03 (no ready product task): 17 tables (quiz, referrals, point shares, pick
   confirmations, spores/shop chains, photo cleanup) and 8 `users` columns were missing from docs/DB_SCHEMA.md.
-- Status: in_review — branch `claude/doc-002-db-schema`; section generated from a fresh DB (88 migrations) by
+- Status: done — PR #210 (merged 2026-12-06); section generated from a fresh DB (88 migrations) by
   `describe_tables.py` (new groups added to the script).
 
 ### DOC-003 — API.md endpoint table: endpoints added after 2026-11-25 (owner: Claude)
 - Found in the scheduled run 2026-12-03 20:34: `docs/API.md` table missed v1-friends (+invite, push), v1-quiz,
   v1-shop, v1-guardian, `v1-me?spores=1|trophies=1`, pick edit/delete/shares, analysis feedback/push/areas (all were
-  already in openapi/v1.yaml). Status: in_review — branch `claude/doc-003-api-table`.
+  already in openapi/v1.yaml). Status: done — PR #211 (merged 2026-12-06). Follow-up (DOC-004, 2026-12-06): map point
+  `shared_from_label` / `marker_item` and `v1-me` `equipped` described.
 
 ### AUT-001 — Codex scheduled workflow (codex-autonomy.yml)
 - Status: paused_owner_choice — on 2026-11-22 the owner explicitly chose interactive Codex use only, with

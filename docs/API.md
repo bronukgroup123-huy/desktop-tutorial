@@ -80,7 +80,7 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
 
 | Ендпоінт | Auth | Що робить |
 |---|---|---|
-| `GET /v1-me` | JWT | Профіль: ім'я, `handle` (нік), `avatar`, `level` (рівень і прогрес), `is_guest`, `onboarding.next_step` (`accept_terms` → `profile` → `done`; область — на вкладці «Карта», `onboarding.region_done`, ADR-016 §16.4; `select_region` застаріле), `region_change`, `handle_change`; `?check_handle=` — чи вільний нік; `?avatars=1` — вибір готового аватара (групи за рівнями, замки з причиною, `can_change`); `avatar` — готовий `{kind: preset, id}` (за замовчуванням `traveler_01`; конструктора немає, ADR-021 §21.7) |
+| `GET /v1-me` | JWT | Профіль: ім'я, `handle` (нік), `avatar`, `level` (рівень і прогрес), `is_guest`, `onboarding.next_step` (`accept_terms` → `profile` → `done`; область — на вкладці «Карта», `onboarding.region_done`, ADR-016 §16.4; `select_region` застаріле), `region_change`, `handle_change`; `?check_handle=` — чи вільний нік; `?avatars=1` — вибір готового аватара (групи за рівнями, замки з причиною, `can_change`); `avatar` — готовий `{kind: preset, id}` (за замовчуванням `traveler_01`; конструктора немає, ADR-021 §21.7); `equipped` — вибране з крамниці `{ вид: id }` (`profile_bg`, `trophy_shelf`, `pick_marker`, `share_card`; гостю — `{}`; профіль друга — лише фон і шафа) |
 | `PATCH /v1-me` | JWT | `{ name?, handle?, avatar? (`{kind: preset, id}` зі списку готових; невідомий `400 invalid_avatar`, не відкритий рівнем `403 avatar_locked`), home_region_slug?, accept_terms_version? }`; ім'я/нік/аватар — лише після Google / Apple (`403 registration_required`); `409 handle_taken`, `409 handle_change_too_soon`; зміна області — ADR-016 |
 | `DELETE /v1-me` | JWT | Видалити акаунт назавжди (вимога Google Play) |
 | `GET /v1-me?trophies=1` | JWT | Трофеї-медальйони: `trophies`, `earned_count`, `total`, `new_labels` |
@@ -193,13 +193,18 @@ curl -X POST "$SUPABASE_URL/functions/v1/v1-picks" \
 curl "$SUPABASE_URL/functions/v1/v1-picks/map?mine=true" \
   -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN"
 # → { "data": { "points": [ { "id", "lat", "lng", "is_exact", "is_mine", "visibility",
-#        "species_id", "name_label", "status_label", "marker_color" } ], "truncated": false } }
+#        "species_id", "name_label", "status_label", "marker_color",
+#        "shared_from_label", "marker_item" } ], "truncated": false } }
 ```
 
 - Чужі точки — лише публічні, не відхилені, у своїй області; `lat` / `lng` — **зсунуте місце**
   (`is_exact: false`). Власні — з точними координатами (`is_exact: true`).
 - `bbox` для чужих точок фільтрує за зсунутим місцем — справжнє не можна «намацати» рамкою.
 - До 500 точок; якщо їх більше — `truncated: true` (показано найновіші).
+- `shared_from_label` — «Від @нік» на приватній точці друга, якою він поділився з вами (B9.4); інакше `null`.
+- `marker_item` — значок **автора** з крамниці (`marker_*`, B9.6d) лише на приватній точці, яку бачить сам автор
+  або друг, з яким поділилися; публічні й чужі точки — `null` (стандартний гриб, колір за статусом перевірки).
+  Невідомий застосунку id — стандартний значок.
 - Картка `GET v1-picks/{id}`: `description`, `date_label`, `photo_url` (посилання на 10 хв),
   `disclaimer_label`, `actions` (поки порожній: скарги — B3.12, зміна й видалення — B3.4).
   Чужа приватна, відхилена чи видалена точка → `404 pick_not_found`.

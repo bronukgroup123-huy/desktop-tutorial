@@ -1046,3 +1046,24 @@ See docs/agent/BLOCKERS.md.
   others. Merged main into all three (both sides kept, no force push).
 - To stop the chain: #210 and #211 now change only their docs (`DB_SCHEMA.md` + `describe_tables.py`, `API.md`);
   their BACKLOG/PROGRESS records moved into #212. From now on agent records go into one PR at a time.
+
+## 2026-12-06 12:34 UTC — scheduled run: DOC-004 records reconciled after #207–#214 (Claude)
+- Since the last run the owner merged #207, #210, #211, #212 (all agent PRs) and Codex's #213 (OPS-003 wave-alert key
+  fallback) and #214 (OPS-004). Main 475c295 green, «Supabase Preview» completes again (the stuck run on a8b8fef
+  finished `success` at 10:45 UTC). Open agent PRs: none.
+- No ready product task for Claude (remaining items wait for owner art — share cards, album — or owner decisions:
+  BLK-018, B8, B3.10 modules 3–7 on request). Took a records/doc gap instead (DOC-004): BACKLOG statuses (UI-001e/f,
+  DOC-002/003, B9.6d, UI-007 prerequisite, OPS-003), BLOCKERS (BLK-019 fix merged — waits for the next scheduled run;
+  BLK-020 resolved), API.md (map point `shared_from_label` / `marker_item`, `v1-me` `equipped`).
+- Checks: docs only, no code. Branch claude/doc-004-reconcile-dec06.
+
+## 2026-12-06 — owner requests: cabinet on Android, region in the Map tab; #215 conflict (Claude)
+- #216 (merged, d63dc03): trophy cabinet frame on Android/Impeller — `centerSlice` was passed in image pixels instead
+  of logical units, so shelves spilled past the frame; medals now fill the shelf (56…76 px, whole ones only, clipped
+  to the inner edge); long single-word titles shrink instead of breaking. Shop: images decoded at display size, blur
+  shadow under the shelf replaced by a gradient, cabinet in a RepaintBoundary (not measured on a device — BLK-010).
+- #217 (merged, 16fcebc): region chosen in the Map tab (ADR-016 §16.4, PO 2026-12-06). `v1-me` no longer sends
+  `select_region`; onboarding = terms (+ profile for accounts). Map without a region shows a picker («лише одна
+  область», «дві — у Pro», one free correction within 24 h, confirm), then the usual offline-map download with
+  «Змінити». Open owner question: Pro «дві області» vs ADR-016 «змінити один раз» (UI copy only so far).
+- #215 conflicted with main in `docs/API.md` (same `v1-me` row): kept #217's onboarding text and #215's `equipped`.
