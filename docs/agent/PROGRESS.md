@@ -960,11 +960,3 @@ See docs/agent/BLOCKERS.md.
   claude/shelf-textures (ShelfStyle — oak stays default; screenshots 24–26 sent), waiting for the owner's choice
   (glass glare, thicker shelf, side posts, darker birch frame, default wood) before a PR. No other BACKLOG item is
   ready without the owner (see 00:35 run).
-
-## 2026-12-03 16:35 UTC — scheduled run: DOC-002 DB schema docs (Claude)
-- Red CI in agent PRs: #209 fails only on main's two known problems (duplicate migration version 20261203120000 →
-  `schema_migrations_pkey`, and offline_test clock) — both fixed by #208 (green, waiting for the owner). #207 green.
-- No ready product task in BACKLOG (the rest waits for owner art or decisions), so took a docs gap: docs/DB_SCHEMA.md
-  missed 17 tables and 8 `users` columns added since 2026-11-25. Generated a new section from a fresh local DB
-  (88 migrations) with `scripts/dev/local-db/describe_tables.py` (groups added), overview now 61 tables, users
-  columns described from their migrations. All 17 new tables have RLS on. Branch claude/doc-002-db-schema.
