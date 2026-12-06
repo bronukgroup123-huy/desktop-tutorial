@@ -3,17 +3,18 @@
 Схема бази даних Supabase (PostgreSQL + PostGIS). Всі таблиці — у схемі `public`,
 геометрія — `extensions.GEOMETRY(MultiPolygon, 4326)` / `GEOGRAPHY`.
 
-Джерело істини — міграції `supabase/migrations/` (65 файлів на 2026-11-25). API-контракти —
+Джерело істини — міграції `supabase/migrations/` (88 файлів на 2026-12-03). API-контракти —
 [openapi/v1.yaml](../openapi/v1.yaml) і [API.md](./API.md).
 
-> **Звірено з міграціями 2026-11-25 (DOC-001).** Огляд нижче — повний і актуальний. Детальні розділи про
-> колонки старих таблиць писалися поетапно (2026-09…11); 21 таблицю, додану пізніше, описано в кінці файла
-> ([«Таблиці 2026-11»](#таблиці-2026-11-згенеровано-з-міграцій)) — розділ згенеровано з БД. Якщо опис розходиться
+> **Звірено з міграціями 2026-11-25 (DOC-001) і 2026-12-03 (DOC-002).** Огляд нижче — повний і актуальний. Детальні
+> розділи про колонки старих таблиць писалися поетапно (2026-09…11); таблиці, додані пізніше, описано в кінці файла
+> ([«Таблиці 2026-11»](#таблиці-2026-11-згенеровано-з-міграцій) — 21 таблиця,
+> [«Таблиці 2026-11-26…12-03»](#таблиці-2026-11-2612-03-згенеровано-з-міграцій) — ще 17) — обидва розділи згенеровано з БД. Якщо опис розходиться
 > з міграцією, правда — у міграції.
 
 ---
 
-## Огляд таблиць (44)
+## Огляд таблиць (61)
 
 | Категорія | Таблиці |
 |---|---|
@@ -27,6 +28,11 @@
 | Друзі | `friendships`, `friend_request_log`, `user_reports` |
 | Наглядач (ADR-022, `v1-guardian`) | `guardian_links`, `hikes`, `hike_guardians`, `hike_points`, `guardian_telegram`, `telegram_link_codes` |
 | Ліміти запитів | `ip_rate_limit`, `notification_rate_limit` |
+| Підтвердження й поширення точок (ADR-019, B3.8, B9.4) | `pick_confirmations`, `point_shares` |
+| Запрошення (B9.5) | `referral_codes`, `referrals` |
+| Тести знань (ADR-023, B3.10) | `quiz_modules`, `quiz_questions`, `quiz_attempts`, `quiz_results`, `quiz_reports` |
+| Спори й магазин (ADR-021 §21.6, [REWARD_CHAINS.md](./REWARD_CHAINS.md)) | `reward_rules`, `reward_claims`, `spores_ledger`, `shop_items`, `user_items`, `user_equipped`; баланс — `users.spores` |
+| Очищення фото (B3.0b) | `photo_cleanup_config`, `photo_cleanup_runs` (лише агрегати, без шляхів файлів) |
 | Наглядач v0 — **застарілі** | `guardian_sessions`, `guardians`, `guardian_track`, `guardian_alerts`, `guardian_notifications`, `guardian_rescue_requests`, `guardian_push_tokens`, `user_push_tokens`, `guardian_tick_log` |
 
 Наглядача v0 (функції `guardian-*`, cron-завдання й тригер сповіщень) прибрано 2026-11-22 (SEC-005, міграція
@@ -52,6 +58,14 @@
 | `total_verified_picks` | INT NOT NULL DEFAULT 0 | верифіковані знахідки |
 | `home_region_id` | INT → `regions(id)` `ON DELETE SET NULL` | домашня область |
 | `created_at` / `updated_at` | TIMESTAMPTZ | |
+| `handle` | TEXT | нікнейм (кирилиця, 3–20 символів, CHECK `users_handle_format`) |
+| `handle_key` | TEXT | нормалізований нікнейм для унікальності; заданий тоді й лише тоді, коли є `handle` |
+| `handle_changed_at` | TIMESTAMPTZ | коли нікнейм змінено востаннє |
+| `avatar` | JSONB | наліпка-аватар `{kind, …}` (CHECK `users_avatar_shape`) |
+| `knowledge_certified_at` | TIMESTAMPTZ | сертифікат знань (ADR-023), відкриває два верхні рівні |
+| `curriculum_version` | TEXT | версія програми тестів, за якою видано сертифікат |
+| `feedback_trust` | NUMERIC(3,2) NOT NULL DEFAULT 1 | довіра до відгуків «Знайшли?» (0…1, ADR-014) |
+| `spores` | INT NOT NULL DEFAULT 0 | баланс спор (≥ 0); змінюють лише ланцюжки нарахувань і покупки |
 
 **RLS:** `users_self_read` (SELECT `auth.uid() = id`), `users_self_update`
 (UPDATE `USING (auth.uid() = id)` + `WITH CHECK (auth.uid() = id)`,
@@ -734,4 +748,294 @@ RLS: увімкнено; політики: ALL public.
 | `updated_at` | timestamp with time zone | так | `now()` |
 
 Ключі: `PRIMARY KEY (id)`; `UNIQUE (user_id, channel, window_start)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+---
+
+## Таблиці 2026-11-26…12-03 (згенеровано з міграцій)
+
+Згенеровано 2026-12-03 зі свіжої БД (`scripts/dev/local-db/run.sh --no-tests`, 88 міграцій) тим самим скриптом
+`scripts/dev/local-db/describe_tables.py` (групи додано в скрипт). Усі 17 таблиць мають увімкнений RLS.
+Що означають поля й правила доступу — у міграції таблиці, відповідному ADR і [REWARD_CHAINS.md](./REWARD_CHAINS.md).
+
+### Підтвердження й поширення точок
+
+#### `pick_confirmations`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `id` | uuid | так | `gen_random_uuid()` |
+| `pick_id` | uuid | так |  |
+| `confirmer_id` | uuid | так |  |
+| `author_id` | uuid | так |  |
+| `reply_pick_id` | uuid | так |  |
+| `counted` | boolean | так |  |
+| `reason` | text |  |  |
+| `created_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE`; `FOREIGN KEY (confirmer_id) REFERENCES users(id) ON DELETE CASCADE`; `FOREIGN KEY (pick_id) REFERENCES mushroom_picks(id) ON DELETE CASCADE`; `FOREIGN KEY (reply_pick_id) REFERENCES mushroom_picks(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`; `UNIQUE (reply_pick_id)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `point_shares`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `id` | uuid | так | `gen_random_uuid()` |
+| `pick_id` | uuid | так |  |
+| `owner_id` | uuid | так |  |
+| `recipient_id` | uuid | так |  |
+| `created_at` | timestamp with time zone | так | `now()` |
+| `revoked_at` | timestamp with time zone |  |  |
+
+Ключі: `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`; `FOREIGN KEY (pick_id) REFERENCES mushroom_picks(id) ON DELETE CASCADE`; `FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`.
+RLS: увімкнено; політики: SELECT authenticated.
+
+### Запрошення
+
+#### `referral_codes`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `user_id` | uuid | так |  |
+| `code` | text | так |  |
+| `created_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`; `PRIMARY KEY (user_id)`; `UNIQUE (code)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `referrals`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `invitee_id` | uuid | так |  |
+| `inviter_id` | uuid | так |  |
+| `created_at` | timestamp with time zone | так | `now()` |
+| `friended_at` | timestamp with time zone |  |  |
+| `rewarded_at` | timestamp with time zone |  |  |
+
+Ключі: `FOREIGN KEY (invitee_id) REFERENCES users(id) ON DELETE CASCADE`; `FOREIGN KEY (inviter_id) REFERENCES users(id) ON DELETE CASCADE`; `PRIMARY KEY (invitee_id)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+### Тести знань (ADR-023)
+
+#### `quiz_modules`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `id` | text | так |  |
+| `position` | smallint | так |  |
+| `title` | text | так |  |
+| `summary` | text | так |  |
+| `points` | smallint | так |  |
+| `questions_per_attempt` | smallint | так | `10` |
+| `pass_percent` | smallint | так | `80` |
+| `published` | boolean | так | `false` |
+
+Ключі: `PRIMARY KEY (id)`; `UNIQUE ("position")`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `quiz_questions`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `id` | text | так |  |
+| `module_id` | text | так |  |
+| `kind` | text | так |  |
+| `prompt` | text | так |  |
+| `options` | jsonb | так |  |
+| `correct` | jsonb | так |  |
+| `explanation` | text | так |  |
+| `source` | text | так |  |
+| `critical` | boolean | так | `false` |
+| `published` | boolean | так | `true` |
+| `hidden_by_reports` | boolean | так | `false` |
+| `updated_at` | timestamp with time zone | так | `now()` |
+| `topic` | text |  |  |
+
+Ключі: `FOREIGN KEY (module_id) REFERENCES quiz_modules(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `quiz_attempts`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `id` | uuid | так | `gen_random_uuid()` |
+| `user_id` | uuid | так |  |
+| `module_id` | text | так |  |
+| `practice` | boolean | так |  |
+| `question_ids` | text[] | так |  |
+| `started_at` | timestamp with time zone | так | `now()` |
+| `expires_at` | timestamp with time zone | так |  |
+| `submitted_at` | timestamp with time zone |  |  |
+| `correct` | smallint |  |  |
+| `total` | smallint |  |  |
+| `passed` | boolean |  |  |
+
+Ключі: `FOREIGN KEY (module_id) REFERENCES quiz_modules(id) ON DELETE CASCADE`; `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `quiz_results`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `user_id` | uuid | так |  |
+| `module_id` | text | так |  |
+| `passed_at` | timestamp with time zone | так | `now()` |
+| `best_percent` | smallint | так |  |
+| `points_awarded` | smallint | так |  |
+
+Ключі: `FOREIGN KEY (module_id) REFERENCES quiz_modules(id) ON DELETE CASCADE`; `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`; `PRIMARY KEY (user_id, module_id)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `quiz_reports`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `question_id` | text | так |  |
+| `user_id` | uuid | так |  |
+| `comment` | text |  |  |
+| `created_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `FOREIGN KEY (question_id) REFERENCES quiz_questions(id) ON DELETE CASCADE`; `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`; `PRIMARY KEY (question_id, user_id)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+### Спори й магазин (ADR-021 §21.6, REWARD_CHAINS.md)
+
+#### `reward_rules`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `kind` | text | так |  |
+| `enabled` | boolean | так | `true` |
+| `amount` | integer | так |  |
+| `daily_cap` | integer |  |  |
+| `hold_minutes` | integer | так | `0` |
+| `params` | jsonb | так | `'{}'::jsonb` |
+| `starts_at` | timestamp with time zone | так | `now()` |
+| `updated_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `PRIMARY KEY (kind)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `reward_claims`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `id` | bigint | так |  |
+| `user_id` | uuid | так |  |
+| `kind` | text | так |  |
+| `ref` | text | так |  |
+| `event_at` | timestamp with time zone | так |  |
+| `basis` | integer |  |  |
+| `status` | text | так | `'pending'::text` |
+| `step` | text |  |  |
+| `reason` | text |  |  |
+| `eligible_at` | timestamp with time zone |  |  |
+| `amount` | integer |  |  |
+| `errors` | integer | так | `0` |
+| `last_error` | text |  |  |
+| `created_at` | timestamp with time zone | так | `now()` |
+| `updated_at` | timestamp with time zone | так | `now()` |
+| `decided_at` | timestamp with time zone |  |  |
+
+Ключі: `FOREIGN KEY (kind) REFERENCES reward_rules(kind)`; `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`; `UNIQUE (user_id, kind, ref)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `spores_ledger`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `id` | bigint | так |  |
+| `user_id` | uuid | так |  |
+| `delta` | integer | так |  |
+| `reason` | text | так |  |
+| `ref` | text | так |  |
+| `claim_id` | bigint |  |  |
+| `created_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `FOREIGN KEY (claim_id) REFERENCES reward_claims(id) ON DELETE SET NULL`; `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `shop_items`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `id` | text | так |  |
+| `kind` | text | так |  |
+| `title` | text | так |  |
+| `price` | integer | так |  |
+| `season_months` | smallint[] |  |  |
+| `enabled` | boolean | так | `false` |
+| `position` | integer | так | `0` |
+| `created_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `PRIMARY KEY (id)`; `UNIQUE (id, kind)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `user_items`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `user_id` | uuid | так |  |
+| `item_id` | text | так |  |
+| `price` | integer | так |  |
+| `bought_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `FOREIGN KEY (item_id) REFERENCES shop_items(id)`; `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `PRIMARY KEY (user_id, item_id)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `user_equipped`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `user_id` | uuid | так |  |
+| `kind` | text | так |  |
+| `item_id` | text | так |  |
+| `updated_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `FOREIGN KEY (item_id, kind) REFERENCES shop_items(id, kind)`; `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `FOREIGN KEY (user_id, item_id) REFERENCES user_items(user_id, item_id) ON DELETE CASCADE`; `PRIMARY KEY (user_id, kind)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+### Очищення фото (B3.0b)
+
+#### `photo_cleanup_config`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `singleton` | boolean | так | `true` |
+| `mode` | text | так | `'dry_run'::text` |
+| `draft_grace_hours` | integer | так | `72` |
+| `deleted_pick_grace_days` | integer | так | `30` |
+| `max_deletions_per_run` | integer | так | `500` |
+| `updated_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `PRIMARY KEY (singleton)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `photo_cleanup_runs`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `id` | bigint | так |  |
+| `started_at` | timestamp with time zone | так | `now()` |
+| `mode` | text | так | `'dry_run'::text` |
+| `cutoff_at` | timestamp with time zone | так |  |
+| `scanned_objects` | integer | так |  |
+| `eligible_objects` | integer | так |  |
+| `referenced_objects` | integer | так |  |
+| `candidate_objects` | integer | так |  |
+| `candidate_bytes` | bigint | так |  |
+| `deleted_objects` | integer | так | `0` |
+| `truncated` | boolean | так | `false` |
+| `candidate_drafts` | integer | так | `0` |
+| `candidate_pick_photos` | integer | так | `0` |
+| `candidate_orphans` | integer | так | `0` |
+| `deleted_drafts` | integer | так | `0` |
+| `deleted_pick_photos` | integer | так | `0` |
+| `deleted_orphans` | integer | так | `0` |
+| `deleted_bytes` | bigint | так | `0` |
+| `skipped_live_reference` | integer | так | `0` |
+| `failed_deletions` | integer | так | `0` |
+
+Ключі: `PRIMARY KEY (id)`.
 RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
