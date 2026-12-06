@@ -16,6 +16,7 @@ import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/auth/auth_screen.dart';
 import 'package:flutter_client/features/auth/region_selection_screen.dart';
+import 'package:flutter_client/features/auth/terms_screen.dart';
 import 'package:flutter_client/features/catalog/catalog_detail_screen.dart';
 import 'package:flutter_client/features/forecast/forecast_screen.dart';
 import 'package:flutter_client/features/map/map_screen.dart';
@@ -41,7 +42,8 @@ const _shellPrefixes = ['/forecast', '/map', '/recognize', '/safety', '/profile'
 /// Куди вести користувача. Чиста функція — тестується без UI.
 ///
 /// Рішення про онбординг приймає сервер (`onboarding.next_step`), клієнт лише
-/// виконує його (Thin Client). Без області карта не відкривається (Правило №1).
+/// виконує його (Thin Client). Область обирається на вкладці «Карта» (ADR-016 §16.4,
+/// PO 2026-12-06): без неї карта показує вибір області, решта вкладок — підказку.
 String? resolveRedirect({
   required bool authLoading,
   required bool signedIn,
@@ -191,6 +193,11 @@ class _OnboardingStepScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final step = ref.watch(meProvider.select((m) => m.valueOrNull?.onboarding.nextStep));
-    return step == OnboardingStep.profile ? const ProfileSetupScreen() : const RegionSelectionScreen();
+    return switch (step) {
+      OnboardingStep.profile => const ProfileSetupScreen(),
+      // Старий сервер ще може прислати select_region — лишаємо колишній екран.
+      OnboardingStep.selectRegion => const RegionSelectionScreen(),
+      _ => const TermsScreen(),
+    };
   }
 }

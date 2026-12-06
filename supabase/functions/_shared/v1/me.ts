@@ -48,6 +48,8 @@ export const CONSENT_DOCS = ["eula", "privacy"] as const;
 export const ME_SLUG_REGEX = /^[a-z0-9][a-z0-9_-]{1,31}$/;
 export const ONBOARDING_FIX_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+// `select_region` більше не надсилається (PO 2026-12-06, ADR-016 §16.4): область вибирають на вкладці «Карта»
+// перед завантаженням карти, а не в онбордингу. Значення лишається в типі для старих збірок застосунку.
 export type NextStep = "select_region" | "accept_terms" | "profile" | "done";
 
 export const NEXT_STEP_LABEL: Record<NextStep, string> = {
@@ -354,16 +356,15 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
   const regionDone = homeRegion !== null;
   // Ім'я й нік — лише в акаунті (Google / Apple); гість їх не має (ADR-021 §21.2.1).
   const profileDone = ctx.user.isAnonymous || (row.handle !== null && isValidName(row.name));
-  const nextStep: NextStep = !regionDone
-    ? "select_region"
-    : !termsDone
+  // Область — не крок онбордингу (ADR-016 §16.4): без неї застосунок відкривається, а «Карта» просить її вибрати.
+  const nextStep: NextStep = !termsDone
     ? "accept_terms"
     : !profileDone
     ? "profile"
     : "done";
   const change = regionDone
     ? decideRegionChange(log, ctx.now, ctx.hasProRegionChange)
-    : { allowed: true, reason_label: "Оберіть свою область" };
+    : { allowed: true, reason_label: "Оберіть область на вкладці «Карта»" };
 
   const rating = Number(row.rating);
   // Знахідки — той самий залік, що й для трофеїв (фото на місці, одне місце за день, ≤ 5 на день).

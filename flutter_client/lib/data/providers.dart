@@ -215,6 +215,18 @@ class MeNotifier extends AsyncNotifier<Me?> {
     state = AsyncData(updated);
   }
 
+  /// Крок онбордингу «accept_terms»: лише згода, без області.
+  Future<void> acceptTerms() async {
+    final current = state.valueOrNull;
+    if (current == null) throw StateError('No profile loaded');
+    state = AsyncData(await ref.read(meRepositoryProvider).acceptTerms(current.onboarding.termsVersion));
+  }
+
+  /// Вибір області на вкладці «Карта» (перший або зміна, ADR-016 §16.4).
+  Future<void> chooseRegion(String slug) async {
+    state = AsyncData(await ref.read(meRepositoryProvider).changeRegion(slug));
+  }
+
   /// Ім'я й нік — крок онбордингу «profile» і редагування в «Профілі».
   Future<void> updateIdentity({required String name, required String handle}) async {
     state = AsyncData(await ref.read(meRepositoryProvider).updateIdentity(name: name, handle: handle));
@@ -344,6 +356,8 @@ final catalogProvider = FutureProvider<Catalog>((ref) => Catalog.load());
 /// Спільні для карти (квадрати ділянок) і вкладки «Прогноз»; без мережі — копія з телефону.
 final analysisOverviewProvider = FutureProvider<AnalysisOverview>((ref) {
   final userId = ref.watch(meProvider.select((m) => m.valueOrNull?.id));
+  // Область обирається вже в застосунку (вкладка «Карта») — після вибору ділянки перечитуються.
+  ref.watch(meProvider.select((m) => m.valueOrNull?.homeRegion?.slug));
   return ref.watch(analysisRepositoryProvider).fetchOverview(userId: userId);
 });
 
