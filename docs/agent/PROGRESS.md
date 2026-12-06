@@ -1082,3 +1082,16 @@ See docs/agent/BLOCKERS.md.
   `HTTP 401 (unauthorized)`. No legacy-retry line in the log → the runner had only one key, and the function
   rejected it. #213 cannot help; it needs owner key configuration. Recorded in BLOCKERS BLK-019 and BACKLOG OPS-003.
 - Checks: docs only, no code. Branch claude/blk-019-still-401-dec06.
+
+## 2026-12-06 — owner request: region change before the offline map is downloaded (Claude)
+- Owner screenshot: the Map tab showed «Офлайн карта · Житомирська · Зміна області доступна один раз у Pro або через
+  підтримку» and no region choice — the account had picked its region in the old onboarding more than 24 h ago.
+- Owner decision (asked in chat): until the offline map has been downloaded once, the region can be changed freely,
+  old accounts included; ADR-016 limits apply after the first download. #220: `v1-me` reads `download_events`
+  (`basemap`), logs `source = before_map`, fail closed on read error; migration `20261206140000`; picker copy;
+  ADR-016 §16.4.5. Checks run locally: Deno 622 passed, SQL 39 ✓, Flutter analyze clean + 520 passed; CI green.
+
+## 2026-12-06 20:34 UTC — scheduled run: nothing new to take (Claude)
+- Main 78a6d49 green (#219 merged). Open agent PRs: #220 (green, mergeable). No ready Claude task in BACKLOG
+  (remaining items wait for owner art or decisions; QA-004 is Codex's). BLK-019 (wave alerts 401) still waits for
+  the owner's key configuration. Records for this run added to #220 (one PR holds agent records at a time).
