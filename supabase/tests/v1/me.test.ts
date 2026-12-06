@@ -407,3 +407,13 @@ Deno.test("v1-me GET: сертифікат знань → Грибознавец
   const { data } = await res.json();
   assertEquals([res.status, data.level.id, data.level.label, data.picks], [200, "expert", "Грибознавець", null]);
 });
+
+Deno.test("v1-me GET: вибране в магазині (B9.6) — у профілі; гостю — порожньо, без запиту", async () => {
+  const d = db({ "user_equipped.select": { data: [{ kind: "profile_bg", item_id: "bg_fireflies" }], error: null } });
+  const { data } = await (await run(d, req("GET", URL))).json();
+  assertEquals(data.equipped, { profile_bg: "bg_fireflies" });
+  const g = db({ "user_equipped.select": { data: [{ kind: "profile_bg", item_id: "bg_fireflies" }], error: null } });
+  const guest = await (await run(g, req("GET", URL), true)).json();
+  assertEquals(guest.data.equipped, {});
+  assertEquals(g.calls.some((c) => c.key === "user_equipped.select"), false);
+});

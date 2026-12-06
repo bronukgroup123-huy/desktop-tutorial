@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/models/shop.dart';
+import 'package:flutter_client/features/picks/mushroom_marker.dart';
+import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 
 /// «Спора» — монетка магазину: золота кулька зі світлими цятками (як спори в шапці профілю).
 class SporeCoin extends StatelessWidget {
@@ -86,8 +88,42 @@ class ShopGoods extends StatelessWidget {
     }
   }
 
+  /// Картинка товару, якщо вона вже є в застосунку (фони профілю, шафи; значки — окремо вище); інакше — іконка виду.
+  String? get _art => switch (kind) {
+        ShopKind.profileBg => profileBgAsset(itemId),
+        ShopKind.trophyShelf => CabinetStyle.shopIds.contains(itemId) ? 'assets/shop/trophy_shelf/${itemId}_thumb.webp' : null,
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) {
+    // значок точок — сам шпилька з прозорим тлом: стоїть на поличці без рамки
+    final marker = kind == ShopKind.pickMarker ? pickMarkerAsset(itemId) : null;
+    if (marker != null) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Image.asset(
+          marker.replaceFirst('.webp', '_thumb.webp'),
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
+        ),
+      );
+    }
+    final art = _art;
+    if (art != null) {
+      return Container(
+        width: size * 1.35,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(size * 0.14),
+          image: DecorationImage(image: AssetImage(art), fit: BoxFit.cover),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 6, offset: const Offset(0, 4))],
+        ),
+      );
+    }
     final (icon, colors) = _look();
     return Container(
       width: size,

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show Point;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
@@ -653,18 +655,27 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
         };
 
   static String _iconName(MapPick p) =>
-      'pick-${p.markerColor.toARGB32()}-${p.isShared ? 2 : p.visibility == PickVisibility.private ? 1 : 0}';
+      'pick-${p.markerColor.toARGB32()}-${p.isShared ? 2 : p.visibility == PickVisibility.private ? 1 : 0}'
+      '${pickMarkerAsset(p.markerItem) == null ? '' : '-${p.markerItem}'}';
 
   Future<Map<String, dynamic>> _picksGeoJson(List<MapPick> picks) async {
     final c = _ml!;
     for (final p in picks) {
       final name = _iconName(p);
       if (_icons.add(name)) {
-        final png = await mushroomMarkerPng(
-          color: p.markerColor,
-          isPrivate: p.visibility == PickVisibility.private,
-          isShared: p.isShared,
-        );
+        final isPrivate = p.visibility == PickVisibility.private;
+        // значок автора з крамниці (B9.6) — на своїй / поширеній мені приватній точці; інакше гриб
+        final asset = pickMarkerAsset(p.markerItem);
+        Uint8List? png;
+        if (asset != null) {
+          try {
+            final bytes = (await rootBundle.load(asset)).buffer.asUint8List();
+            png = await shopMarkerPng(bytes: bytes, color: p.markerColor, isPrivate: isPrivate, isShared: p.isShared);
+          } catch (e) {
+            debugPrint('[map] shop marker $asset failed: $e');
+          }
+        }
+        png ??= await mushroomMarkerPng(color: p.markerColor, isPrivate: isPrivate, isShared: p.isShared);
         await c.addImage(name, png, false, 3);
       }
     }

@@ -39,6 +39,7 @@ import {
 import { type Avatar, avatarChoices, publicAvatar, validatePresetAvatar } from "./avatars.ts";
 import { countFinds, refreshTrophies, TROPHIES } from "./trophy-catalog.ts";
 import { mySpores } from "./spores.ts";
+import { loadEquipped } from "./shop.ts";
 
 /** Поточна версія EULA / Privacy Policy. Зміна версії → користувач знову бачить крок згоди. */
 export const CURRENT_TERMS_VERSION = "2026-11";
@@ -386,6 +387,8 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
     home_region: homeRegion,
     created_at: row.created_at,
     is_guest: ctx.user.isAnonymous,
+    // Вибране в магазині (B9.6): фон профілю, поличка трофеїв, значок точок, листівка; без вибраного — стандартне.
+    equipped: ctx.user.isAnonymous ? {} : await loadEquipped(ctx.db, ctx.user.id),
     onboarding: {
       region_done: regionDone,
       terms_done: termsDone,

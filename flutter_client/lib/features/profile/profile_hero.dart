@@ -75,10 +75,13 @@ HeroPalette heroPalette(String? levelId) => switch (levelId) {
 /// пливуть угору й мерехтять (PO 2026-11-21). Анімований лише шар спор — окремим
 /// `RepaintBoundary`, решта малюється раз; у вимкнених анімаціях системи — нерухомо.
 class ProfileHeroBackground extends StatefulWidget {
-  const ProfileHeroBackground({super.key, required this.child, this.levelId, this.glowCenterY = 0.36});
+  const ProfileHeroBackground({super.key, required this.child, this.levelId, this.glowCenterY = 0.36, this.image});
 
   final Widget child;
   final String? levelId;
+
+  /// Фон із магазину (B9.6, `assets/shop/profile_bg/<id>.webp`); null — стандартний фон рівня.
+  final String? image;
 
   /// Де світіння по вертикалі (0 — верх, 1 — низ), щоб воно стояло за аватаром.
   final double glowCenterY;
@@ -109,6 +112,39 @@ class _ProfileHeroBackgroundState extends State<ProfileHeroBackground> with Sing
   @override
   Widget build(BuildContext context) {
     final p = heroPalette(widget.levelId);
+    final image = widget.image;
+    if (image != null) {
+      // Фон-картина: знизу темніше — там ім'я й рівень; світіння за аватаром і спори — як завжди.
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: p.bottom,
+            image: DecorationImage(image: AssetImage(image), fit: BoxFit.cover),
+          ),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x14000000), Color(0x33000000), Color(0xB3000000)],
+                stops: [0, 0.45, 1],
+              ),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: IgnorePointer(child: CustomPaint(painter: _SporesPainter(_spores, p.spore))),
+                  ),
+                ),
+                widget.child,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(26),
       child: DecoratedBox(
@@ -331,23 +367,47 @@ class HeroProgress extends StatelessWidget {
 
 // ─── Решта вкладки: пергамент, медальйони, вітрина ──────────────────────────
 
-/// Вітрина трофеїв — темна дубова поличка (PO 2026-11-21): задня стінка з дошок морного дуба
-/// (текстура `assets/textures/oak_dark.webp`: кільця, пори, промені, сучки — збирає
-/// `scripts/textures/oak.py`), рамка з того ж дуба, ще темніша, з фаскою.
+/// Деревина вітрини трофеїв: задня стінка (темна, щоб читались медальйони) і дошка (світліша — полиці й
+/// рамка). Морений дуб — стандартна вітрина; товари магазину — готові шафи (`trophy_cabinet.dart`).
+class ShelfStyle {
+  const ShelfStyle({required this.back, required this.plank});
+
+  final String back;
+  final String plank;
+
+  static const oak = ShelfStyle(back: 'assets/textures/oak_dark.webp', plank: 'assets/textures/oak_plank.webp');
+}
+
+/// Яку деревину беруть полиці всередині вітрини.
+class ShelfTheme extends InheritedWidget {
+  const ShelfTheme({super.key, required this.style, required super.child});
+
+  final ShelfStyle style;
+
+  static ShelfStyle of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ShelfTheme>()?.style ?? ShelfStyle.oak;
+
+  @override
+  bool updateShouldNotify(ShelfTheme oldWidget) => oldWidget.style != style;
+}
+
+/// Вітрина трофеїв — шафа з полицями (PO 2026-11-21; деревина — [ShelfStyle], типово морений дуб): задня стінка
+/// з дошок (текстура `back`), рамка з дошки (`plank`, ще темніша, з фаскою), внутрішня тінь від рамки.
 class TrophyShowcase extends StatelessWidget {
-  const TrophyShowcase({super.key, required this.child});
+  const TrophyShowcase({super.key, required this.child, this.style = ShelfStyle.oak});
 
   final Widget child;
+  final ShelfStyle style;
 
   @override
   Widget build(BuildContext context) => Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
           color: const Color(0xFF2A190C),
-          image: const DecorationImage(
-            image: AssetImage('assets/textures/oak_plank.webp'),
+          image: DecorationImage(
+            image: AssetImage(style.plank),
             fit: BoxFit.cover,
-            colorFilter: ColorFilter.mode(Color(0x99140A03), BlendMode.darken),
+            colorFilter: const ColorFilter.mode(Color(0x99140A03), BlendMode.darken),
           ),
           boxShadow: [BoxShadow(color: const Color(0xFF1E1208).withValues(alpha: 0.45), blurRadius: 16, offset: const Offset(0, 6))],
         ),
@@ -361,16 +421,19 @@ class TrophyShowcase extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: DecoratedBox(
-              decoration: const BoxDecoration(
-                color: Color(0xFF3A2414),
-                image: DecorationImage(image: AssetImage('assets/textures/oak_dark.webp'), fit: BoxFit.cover),
+              decoration: BoxDecoration(
+                color: const Color(0xFF3A2414),
+                image: DecorationImage(image: AssetImage(style.back), fit: BoxFit.cover),
               ),
               child: DecoratedBox(
                 // тінь від рамки всередину
                 decoration: const BoxDecoration(
                   gradient: RadialGradient(radius: 1.05, colors: [Colors.transparent, Color(0x66140A03)], stops: [0.6, 1]),
                 ),
-                child: Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: child),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                  child: ShelfTheme(style: style, child: child),
+                ),
               ),
             ),
           ),
@@ -378,24 +441,25 @@ class TrophyShowcase extends StatelessWidget {
       );
 }
 
-/// Дубова полиця під медальйонами: верхня грань — світліша (на неї падає світло), передня —
-/// темніша, під полицею — тінь на задню стінку.
+/// Полиця під медальйонами (деревина — [ShelfTheme], типово дуб): верхня грань світліша (на неї падає світло),
+/// передня — темніша, під полицею — тінь на задню стінку.
 class OakShelfPlank extends StatelessWidget {
   const OakShelfPlank({super.key});
 
-  static const _wood = DecorationImage(image: AssetImage('assets/textures/oak_plank.webp'), fit: BoxFit.cover);
-
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    final plank = ShelfTheme.of(context).plank;
+    final wood = DecorationImage(image: AssetImage(plank), fit: BoxFit.cover);
+    return Column(
         children: [
           Container(
             height: 7,
-            decoration: const BoxDecoration(
-              color: Color(0xFF6E4524),
+            decoration: BoxDecoration(
+              color: const Color(0xFF6E4524),
               image: DecorationImage(
-                image: AssetImage('assets/textures/oak_plank.webp'),
+                image: AssetImage(plank),
                 fit: BoxFit.cover,
-                colorFilter: ColorFilter.mode(Color(0x40F2C48A), BlendMode.lighten),
+                colorFilter: const ColorFilter.mode(Color(0x40F2C48A), BlendMode.lighten),
               ),
             ),
           ),
@@ -407,7 +471,7 @@ class OakShelfPlank extends StatelessWidget {
             height: 10,
             decoration: BoxDecoration(
               color: const Color(0xFF3A2414),
-              image: _wood,
+              image: wood,
               boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.6), blurRadius: 9, offset: const Offset(0, 5))],
             ),
             foregroundDecoration: const BoxDecoration(
@@ -416,5 +480,5 @@ class OakShelfPlank extends StatelessWidget {
           ),
         ],
       );
+  }
 }
-
