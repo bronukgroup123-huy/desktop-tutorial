@@ -27,6 +27,7 @@ class ForecastScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final noRegion = ref.watch(meProvider.select((m) => m.valueOrNull != null && m.valueOrNull!.homeRegion == null));
     final overview = ref.watch(analysisOverviewProvider);
     final data = overview.valueOrNull;
     final selectedId = ref.watch(selectedAreaIdProvider);
@@ -48,7 +49,18 @@ class ForecastScreen extends ConsumerWidget {
             ),
         ],
       ),
-      body: data == null
+      body: noRegion
+          ? _Message(
+              icon: Icons.map_rounded,
+              title: 'Спочатку оберіть область',
+              text: 'Прогноз рахується для ділянок у вашій області. Оберіть її на вкладці «Карта».',
+              action: FilledButton(
+                key: const ValueKey('forecast-pick-region'),
+                onPressed: () => context.go('/map'),
+                child: const Text('Обрати на карті'),
+              ),
+            )
+          : data == null
           ? (overview.hasError
               ? _Message(
                   icon: Icons.cloud_off_rounded,

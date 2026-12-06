@@ -15,6 +15,10 @@ import 'package:flutter_client/data/models/analysis.dart';
 import 'package:flutter_client/data/models/avatars.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/quiz.dart';
+import 'package:flutter_client/data/models/region.dart';
+import 'package:flutter_client/data/repositories/basemap_repository.dart';
+import 'package:flutter_client/features/auth/terms_screen.dart';
+import 'package:flutter_client/features/map/map_screen.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/models/trophies.dart';
 import 'package:flutter_client/data/providers.dart';
@@ -115,6 +119,17 @@ Future<void> _loadFonts(String dir) async {
     return file.existsSync() ? ByteData.sublistView(file.readAsBytesSync()) : null;
   });
 }
+
+const _regions = [
+  RegionSummary(id: 2, name: 'Вінницька область', slug: 'vinnytska'),
+  RegionSummary(id: 3, name: 'Волинська область', slug: 'volynska'),
+  RegionSummary(id: 4, name: 'Дніпропетровська область', slug: 'dnipropetrovska'),
+  RegionSummary(id: 1, name: 'Житомирська область', slug: 'zhytomyrska'),
+  RegionSummary(id: 5, name: 'Закарпатська область', slug: 'zakarpatska'),
+  RegionSummary(id: 6, name: 'Київська область', slug: 'kyivska'),
+  RegionSummary(id: 7, name: 'Львівська область', slug: 'lvivska'),
+  RegionSummary(id: 8, name: 'Рівненська область', slug: 'rivnenska'),
+];
 
 class _NotDownloadedAi extends AiModelController {
   @override
@@ -224,6 +239,33 @@ void main() {
           avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
         ]),
     ('34_shop_art', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) async => ShopOverview.fromJson(_shopArt()))]),
+    // Область — на вкладці «Карта» (ADR-016 §16.4): вибір, крок згоди, завантаження з «Змінити».
+    ('36_map_region', () => const MapScreen(), () => [
+          meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'home_region': null}))),
+          regionsProvider.overrideWith((ref) async => _regions),
+        ]),
+    ('37_terms', () => const TermsScreen(), () => [
+          meProvider.overrideWith(() => FakeMe(Me.fromJson({
+                ...registered(),
+                'onboarding': {
+                  'region_done': false, 'terms_done': false, 'terms_version': '2026-11', 'next_step': 'accept_terms',
+                  'next_step_label': 'Прийміть умови користування та політику конфіденційності',
+                },
+              }))),
+        ]),
+    ('38_map_download', () => const MapScreen(), () => [
+          meProvider.overrideWith(() => FakeMe(Me.fromJson({
+                ...registered(),
+                'region_change': {'allowed': true, 'reason_label': 'Область можна виправити безкоштовно до 07.12 14:30 (один раз)'},
+              }))),
+          regionGeometryProvider.overrideWith((ref, slug) async => RegionGeometry.fromJson({
+                'id': 1, 'slug': 'zhytomyrska', 'name': 'Житомирська область',
+                'bbox': [27.0, 49.6, 29.6, 51.6], 'center': [28.6, 50.3], 'zoom': 7,
+              })),
+          localBasemapProvider.overrideWith((ref, slug) async => null),
+          remoteBasemapProvider.overrideWith(
+              (ref, slug) async => const BasemapMeta(slug: 'zhytomyrska', version: 'v1', bytes: 84 * 1024 * 1024, sha256: 'x')),
+        ]),
     for (final id in ['shelf_pine', 'shelf_oak', 'shelf_stone']) ...[
       ('30_$id', () => _cabinetPage(_cabinetShelves(), id: id), () => []),
       ('31_${id}_night', () => _cabinetPage(_cabinetShelves(), id: id, lit: true), () => []),

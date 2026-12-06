@@ -59,7 +59,11 @@ class MeRepository {
   }) =>
       _patch({'home_region_slug': regionSlug, 'accept_terms_version': termsVersion});
 
-  /// Зміна області після онбордингу (ADR-016). Дозвіл — у `me.regionChange.allowed`;
+  /// Згода з EULA/Privacy без області — область обирається на вкладці «Карта»
+  /// (ADR-016 §16.4, PO 2026-12-06).
+  Future<Me> acceptTerms(String termsVersion) => _patch({'accept_terms_version': termsVersion});
+
+  /// Перший вибір або зміна області (ADR-016). Дозвіл — у `me.regionChange.allowed`;
   /// інакше сервер відповість `403 region_change_not_allowed`.
   Future<Me> changeRegion(String regionSlug) => _patch({'home_region_slug': regionSlug});
 

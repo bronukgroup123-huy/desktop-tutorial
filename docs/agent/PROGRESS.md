@@ -1056,3 +1056,14 @@ See docs/agent/BLOCKERS.md.
   DOC-002/003, B9.6d, UI-007 prerequisite, OPS-003), BLOCKERS (BLK-019 fix merged — waits for the next scheduled run;
   BLK-020 resolved), API.md (map point `shared_from_label` / `marker_item`, `v1-me` `equipped`).
 - Checks: docs only, no code. Branch claude/doc-004-reconcile-dec06.
+
+## 2026-12-06 — owner requests: cabinet on Android, region in the Map tab; #215 conflict (Claude)
+- #216 (merged, d63dc03): trophy cabinet frame on Android/Impeller — `centerSlice` was passed in image pixels instead
+  of logical units, so shelves spilled past the frame; medals now fill the shelf (56…76 px, whole ones only, clipped
+  to the inner edge); long single-word titles shrink instead of breaking. Shop: images decoded at display size, blur
+  shadow under the shelf replaced by a gradient, cabinet in a RepaintBoundary (not measured on a device — BLK-010).
+- #217 (merged, 16fcebc): region chosen in the Map tab (ADR-016 §16.4, PO 2026-12-06). `v1-me` no longer sends
+  `select_region`; onboarding = terms (+ profile for accounts). Map without a region shows a picker («лише одна
+  область», «дві — у Pro», one free correction within 24 h, confirm), then the usual offline-map download with
+  «Змінити». Open owner question: Pro «дві області» vs ADR-016 «змінити один раз» (UI copy only so far).
+- #215 conflicted with main in `docs/API.md` (same `v1-me` row): kept #217's onboarding text and #215's `equipped`.
