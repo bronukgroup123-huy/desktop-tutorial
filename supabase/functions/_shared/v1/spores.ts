@@ -24,6 +24,7 @@ const KIND_LABELS: Record<string, string> = {
   referral: "Запрошений друг",
   revoke: "Скасовано",
   shop: "Покупка в магазині",
+  download: "Завантаження для офлайну",
 };
 
 const num = (p: Params | undefined, k: string, d: number) => {
@@ -71,6 +72,8 @@ function earnLabel(r: Rule): string {
       return "Новий трофей";
     case "referral":
       return "Друг за запрошенням пройшов перший безпечний похід — обом";
+    case "download":
+      return "Завантаження для офлайну: карта області, фото довідника, ШІ-розпізнавач";
     default:
       return KIND_LABELS[r.kind] ?? "Спори";
   }
@@ -157,6 +160,7 @@ export function sporesView(raw: unknown): Record<string, unknown> {
       limit_label: [
         capLabel(x.daily_cap),
         x.kind === "referral" ? `до ${num(x.params, "inviter_limit", 5)} запрошень` : null,
+        x.kind === "download" ? "за кожне — один раз" : null,
         x.hold_minutes > 0 ? `зараховується ${holdLabel(x.hold_minutes)}` : null,
       ].filter(Boolean).join(" · ") || null,
     })),

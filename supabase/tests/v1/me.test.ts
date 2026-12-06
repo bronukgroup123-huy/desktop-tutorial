@@ -430,3 +430,43 @@ Deno.test("v1-me GET: вибране в магазині (B9.6) — у проф�
   assertEquals(guest.data.equipped, {});
   assertEquals(g.calls.some((c) => c.key === "user_equipped.select"), false);
 });
+
+// ─── PATCH: «спори» за завантаження для офлайну (PO 2026-12-06) ─────────────
+
+Deno.test("v1-me PATCH downloaded: акаунт → record_download і «+10 спор за офлайн карту»", async () => {
+  const d = db({ "rpc.record_download": { data: { recorded: true, guest: false, awarded: true, amount: 10, balance: 10 }, error: null } });
+  const res = await run(d, req("PATCH", URL, { downloaded: "basemap" }));
+  assertEquals(res.status, 200);
+  const { data } = await res.json();
+  assertEquals(data.download_bonus, { awarded: true, amount: 10, label: "+10 спор за офлайн карту" });
+  assertEquals(find(d, "rpc.record_download")?.args[0], { p_user_id: "u1", p_item: "basemap" });
+  assertEquals(d.calls.some((c) => c.key === "users.update"), false, "профіль не змінюється");
+});
+
+Deno.test("v1-me PATCH downloaded: повтор — без бонусу й без підпису", async () => {
+  const d = db({ "rpc.record_download": { data: { recorded: true, guest: false, awarded: false, amount: null, balance: 30 }, error: null } });
+  const { data } = await (await run(d, req("PATCH", URL, { downloaded: "ai_model" }))).json();
+  assertEquals(data.download_bonus, { awarded: false, amount: null, label: null });
+});
+
+Deno.test("v1-me PATCH downloaded: гість — подія записана, підказка увійти", async () => {
+  const d = db({ "rpc.record_download": { data: { recorded: true, guest: true, awarded: false, amount: null, balance: 0 }, error: null } });
+  const { data } = await (await run(d, req("PATCH", URL, { downloaded: "catalog_photos" }), true)).json();
+  assertEquals(data.download_bonus.awarded, false);
+  assertEquals(data.download_bonus.label, "Увійдіть через Google або Apple — і отримаєте спори за фото довідника");
+});
+
+Deno.test("v1-me PATCH downloaded: невідоме завантаження → 400, RPC не викликається", async () => {
+  const d = db();
+  const res = await run(d, req("PATCH", URL, { downloaded: "everything" }));
+  assertEquals(res.status, 400);
+  assertEquals((await res.json()).error, "invalid_download");
+  assertEquals(find(d, "rpc.record_download"), undefined);
+});
+
+Deno.test("v1-me PATCH downloaded: збій бонусу не зриває відповідь", async () => {
+  const d = db({ "rpc.record_download": { data: null, error: { message: "boom" } } });
+  const res = await run(d, req("PATCH", URL, { downloaded: "basemap" }));
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).data.download_bonus, { awarded: false, amount: null, label: null });
+});

@@ -255,7 +255,8 @@ export function trophyViews(stats: TrophyStats, earned: Map<string, string>): Tr
 /** Для публічного профілю — лише отримані (id, назва, метал, коли). */
 export function earnedPublic(earned: Map<string, string>) {
   return TROPHIES.filter((t) => earned.has(t.id))
-    .map((t) => ({ id: t.id, title: t.title, tier: t.tier, earned_at: earned.get(t.id)! }))
+    // group — полиця вітрини: у чужому профілі видно лише полиці, де є отриманий трофей (PO 2026-12-06)
+    .map((t) => ({ id: t.id, title: t.title, tier: t.tier, group: t.group, earned_at: earned.get(t.id)! }))
     .sort((a, b) => b.earned_at.localeCompare(a.earned_at));
 }
 

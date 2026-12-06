@@ -76,7 +76,10 @@ void main() {
             'profile': {
               ...card(petroId, 'Петро', 'friends', [act('remove', 'Видалити з друзів', 'menu', 'Видалити @Петро з друзів?'), report, block], label: 'У друзях'),
               'is_me': false,
-              'trophies': [{'id': 'first_find', 'title': 'Перша знахідка', 'earned_at': '2026-09-10T08:00:00Z'}],
+              'trophies': [
+                {'id': 'first_hike', 'title': 'Перший похід', 'group': 'hikes', 'earned_at': '2026-10-01T08:00:00Z'},
+                {'id': 'first_find', 'title': 'Перша знахідка', 'group': 'finds', 'earned_at': '2026-09-10T08:00:00Z'},
+              ],
             },
           },
         });
@@ -154,6 +157,10 @@ void main() {
     final scroll = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(find.byKey(const ValueKey('trophy-first_find')), 200, scrollable: scroll);
     expect(find.byKey(const ValueKey('friend-trophies')), findsOneWidget);
+    // лише полиці з отриманими трофеями (PO 2026-12-06)
+    expect(find.text('ЗНАХІДКИ Й КОЛЕКЦІЇ'), findsOneWidget);
+    expect(find.text('ПОХОДИ Й ДРУЗІ'), findsOneWidget);
+    expect(find.text('ЗНАННЯ Й СЕЗОНИ'), findsNothing);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('friend-gifts')), 200, scrollable: scroll);
     expect(find.textContaining('бал'), findsNothing);
     expect(find.textContaining(RegExp(r'\d+ друз')), findsNothing);

@@ -112,3 +112,20 @@ Deno.test("v1-me ?spores=1: гість → 403 без запиту до бази
   const broken = await run(mockDb({ ...RL_OK, "rpc.my_spores": { data: null, error: { message: "boom" } } }));
   assertEquals(broken.status, 500);
 });
+
+Deno.test("спори: «за що» — завантаження для офлайну, по 10 один раз за кожне; в історії — підпис", () => {
+  const v = sporesView({
+    balance: 10,
+    history: [{ delta: 10, reason: "download", created_at: "2026-12-06T10:00:00Z" }],
+    claims: [],
+    rules: [{ kind: "download", amount: 10, daily_cap: null, hold_minutes: 0, params: { items: ["basemap", "catalog_photos", "ai_model"] } }],
+  });
+  const earn = v.earn as Array<Record<string, unknown>>;
+  assertEquals(earn[0], {
+    id: "download",
+    label: "Завантаження для офлайну: карта області, фото довідника, ШІ-розпізнавач",
+    amount_label: "+10",
+    limit_label: "за кожне — один раз",
+  });
+  assertEquals((v.history as Array<Record<string, unknown>>)[0].label, "Завантаження для офлайну");
+});

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/data/download_bonus.dart';
 import 'package:flutter_client/features/friends/referral.dart';
 
 class MainNavigationScreen extends ConsumerStatefulWidget {
@@ -41,6 +42,14 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // «+10 спор за офлайн карту» — після будь-якого завантаження для офлайну (PO 2026-12-06).
+    ref.listen<String?>(downloadBonusProvider, (_, label) {
+      if (label == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(key: const ValueKey('download-bonus-snack'), content: Text(label), duration: const Duration(seconds: 4)),
+      );
+      ref.read(downloadBonusProvider.notifier).shown();
+    });
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: Container(

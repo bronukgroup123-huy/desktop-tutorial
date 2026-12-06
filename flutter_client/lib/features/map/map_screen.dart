@@ -14,6 +14,7 @@ import 'package:flutter_client/features/map/forest_summary.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
+import 'package:flutter_client/data/download_bonus.dart';
 import 'package:flutter_client/data/models/analysis.dart';
 import 'package:flutter_client/data/models/forest_lod.dart';
 import 'package:flutter_client/data/models/forest_zone.dart';
@@ -93,6 +94,8 @@ class _OfflineMapGate extends ConsumerWidget {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (file == null) return _OfflineMapPrompt(geometry: geometry);
+    // Карта на телефоні — +10 спор за офлайн карту (раз на акаунт; і для завантаженої раніше).
+    Future.microtask(() => ref.read(downloadBonusProvider.notifier).report(DownloadItem.basemap));
     final glyphs = ref.watch(_glyphsProvider);
     return glyphs.when(
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),

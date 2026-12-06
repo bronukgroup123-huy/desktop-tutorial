@@ -99,4 +99,25 @@ void main() {
       expect(cabinetBadgeSize(slotWidth: w, shelfY: 999, textBottom: 0), lessThanOrEqualTo(w), reason: 'не ширший за місце');
     }
   });
+
+  group('Шафа в чужому профілі (PO 2026-12-06)', () {
+    ({String id, String title, String group}) t(String id, String group) => (id: id, title: id, group: group);
+
+    test('видно лише полиці, де є отриманий трофей; на них — лише отримані, без замків і прогресу', () {
+      final shelves = publicShelvesFor([t('first_hike', 'hikes'), t('first_find', 'finds'), t('collection_5', 'species')]);
+      expect(shelves.map((s) => s.label), ['ЗНАХІДКИ Й КОЛЕКЦІЇ', 'ПОХОДИ Й ДРУЗІ']);
+      expect(shelves.first.items.map((i) => i.id), ['first_find', 'collection_5']);
+      expect(shelves.expand((s) => s.items).every((i) => i.earned && i.progressLabel == null && i.onTap == null), isTrue);
+    });
+
+    test('трофей лише з «Знань і сезонів» — одна ця полиця', () {
+      expect(publicShelvesFor([t('mycologist', 'knowledge')]).map((s) => s.label), ['ЗНАННЯ Й СЕЗОНИ']);
+    });
+
+    test('без трофеїв — без полиць; старий сервер без полиць — одна «ОТРИМАНІ»; невідома полиця — на останню', () {
+      expect(publicShelvesFor(const []), isEmpty);
+      expect(publicShelvesFor([t('first_find', '')]).single.label, 'ОТРИМАНІ');
+      expect(publicShelvesFor([t('new_one', 'future')]).single.label, 'ЗНАННЯ Й СЕЗОНИ');
+    });
+  });
 }

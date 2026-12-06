@@ -152,10 +152,8 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
                   title: p == null || p.trophies.isEmpty ? 'Трофеї' : 'Трофеї · ${p.trophies.length}',
                   message: p == null || p.trophies.isEmpty ? 'Трофеїв поки немає' : null,
                 ),
-                // У чужому профілі — лише отримані, однією полицею
-                shelves: p == null || p.trophies.isEmpty
-                    ? const []
-                    : [(label: 'ОТРИМАНІ', items: [for (final t in p.trophies) (id: t.id, title: t.title, earned: true, progressLabel: null, onTap: null)])],
+                // У чужому профілі — тематичні полиці, лише ті, де є отримані трофеї (PO 2026-12-06)
+                shelves: p == null ? const [] : publicShelvesFor(p.trophies),
               ),
               const SizedBox(height: 12),
               AppTile(

@@ -31,7 +31,7 @@
 | Підтвердження й поширення точок (ADR-019, B3.8, B9.4) | `pick_confirmations`, `point_shares` |
 | Запрошення (B9.5) | `referral_codes`, `referrals` |
 | Тести знань (ADR-023, B3.10) | `quiz_modules`, `quiz_questions`, `quiz_attempts`, `quiz_results`, `quiz_reports` |
-| Спори й магазин (ADR-021 §21.6, [REWARD_CHAINS.md](./REWARD_CHAINS.md)) | `reward_rules`, `reward_claims`, `spores_ledger`, `shop_items`, `user_items`, `user_equipped`; баланс — `users.spores` |
+| Спори й магазин (ADR-021 §21.6, [REWARD_CHAINS.md](./REWARD_CHAINS.md)) | `reward_rules`, `reward_claims`, `spores_ledger`, `download_events`, `shop_items`, `user_items`, `user_equipped`; баланс — `users.spores` |
 | Очищення фото (B3.0b) | `photo_cleanup_config`, `photo_cleanup_runs` (лише агрегати, без шляхів файлів) |
 | Наглядач v0 — **застарілі** | `guardian_sessions`, `guardians`, `guardian_track`, `guardian_alerts`, `guardian_notifications`, `guardian_rescue_requests`, `guardian_push_tokens`, `user_push_tokens`, `guardian_tick_log` |
 
@@ -939,6 +939,18 @@ RLS: увімкнено; політик немає — доступ лише ser
 | `decided_at` | timestamp with time zone |  |  |
 
 Ключі: `FOREIGN KEY (kind) REFERENCES reward_rules(kind)`; `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`; `UNIQUE (user_id, kind, ref)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `download_events`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `user_id` | uuid | так |  |
+| `item` | text | так |  |
+| `created_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `PRIMARY KEY (user_id, item)`.
+`item`: `basemap` | `catalog_photos` | `ai_model` — завершене завантаження для офлайну (ADR-021 §21.6.2).
 RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
 
 #### `spores_ledger`
