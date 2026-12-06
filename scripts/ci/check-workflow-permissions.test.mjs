@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkRepository,
+  validateBasemapToolchain,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
   validateSmokeSecretMasking,
@@ -120,4 +121,45 @@ test("wave alerts must use the guarded runner", () => {
     "run: curl https://example.test",
   ].join("\n");
   assert.throws(() => validateWaveAlertWorkflow(source), /guarded runner script is not used/);
+});
+
+const validBasemapToolchain = [
+  "  PLANETILER_VERSION: v0.11.1",
+  "  PLANETILER_SHA256: ab583af53394d7e0218b8af209e9beb94138e64089f4cac5d087aac8b56e2d81",
+  "      - uses: actions/setup-java@v5",
+  "        with:",
+  "          java-version: '25'",
+  '          curl -o planetiler.jar "https://github.com/onthegomap/planetiler/releases/download/${PLANETILER_VERSION}/planetiler.jar"',
+  '          echo "$PLANETILER_SHA256  planetiler.jar" | sha256sum --check --strict',
+  "          java -jar planetiler.jar --version",
+  "          key: planetiler-sources-${{ env.PLANETILER_VERSION }}-${{ steps.week.outputs.week }}",
+].join("\n");
+
+test("basemap rejects an incompatible Java runtime", () => {
+  const source = validBasemapToolchain.replace("java-version: '25'", "java-version: '21'");
+  assert.throws(() => validateBasemapToolchain(source), /Planetiler requires Java 25/);
+});
+
+test("basemap rejects a floating Planetiler download", () => {
+  const source = validBasemapToolchain.replace(
+    "releases/download/${PLANETILER_VERSION}/planetiler.jar",
+    "releases/latest/download/planetiler.jar",
+  );
+  assert.throws(
+    () => validateBasemapToolchain(source),
+    /download must use the pinned release tag.*floating Planetiler latest release is forbidden/s,
+  );
+});
+
+test("basemap requires Planetiler checksum verification", () => {
+  const source = validBasemapToolchain.replace("sha256sum --check --strict", "sha256sum");
+  assert.throws(() => validateBasemapToolchain(source), /checksum verification is missing/);
+});
+
+test("basemap source cache follows the pinned Planetiler version", () => {
+  const source = validBasemapToolchain.replace(
+    "key: planetiler-sources-${{ env.PLANETILER_VERSION }}-${{ steps.week.outputs.week }}",
+    "key: planetiler-sources-${{ steps.week.outputs.week }}",
+  );
+  assert.throws(() => validateBasemapToolchain(source), /source cache must include the pinned version/);
 });

@@ -148,6 +148,44 @@ export function validateWaveAlertWorkflow(source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateBasemapToolchain(source) {
+  const errors = [];
+  expect(errors, source.includes("uses: actions/setup-java@v5"), "basemap.yml: setup-java must use v5");
+  expect(errors, /java-version:\s*['\"]25['\"]/.test(source), "basemap.yml: Planetiler requires Java 25");
+  expect(
+    errors,
+    /^  PLANETILER_VERSION:\s*v\d+\.\d+\.\d+\s*$/m.test(source),
+    "basemap.yml: Planetiler version must be pinned to a release tag",
+  );
+  expect(
+    errors,
+    /^  PLANETILER_SHA256:\s*[a-f0-9]{64}\s*$/m.test(source),
+    "basemap.yml: Planetiler SHA-256 must be pinned",
+  );
+  expect(
+    errors,
+    source.includes("releases/download/${PLANETILER_VERSION}/planetiler.jar"),
+    "basemap.yml: Planetiler download must use the pinned release tag",
+  );
+  expect(errors, !source.includes("/releases/latest/"), "basemap.yml: floating Planetiler latest release is forbidden");
+  expect(
+    errors,
+    source.includes('echo "$PLANETILER_SHA256  planetiler.jar" | sha256sum --check --strict'),
+    "basemap.yml: Planetiler checksum verification is missing",
+  );
+  expect(
+    errors,
+    source.includes("java -jar planetiler.jar --version"),
+    "basemap.yml: Planetiler compatibility check is missing",
+  );
+  expect(
+    errors,
+    source.includes("key: planetiler-sources-${{ env.PLANETILER_VERSION }}-${{ steps.week.outputs.week }}"),
+    "basemap.yml: Planetiler source cache must include the pinned version",
+  );
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function checkRepository(root) {
   const workflowsRoot = resolve(root, ".github/workflows");
   const files = readdirSync(workflowsRoot)
@@ -160,6 +198,7 @@ export function checkRepository(root) {
     if (result.writes.length) writeScoped.push(file);
     if (file === "smoke-test.yml") validateSmokeSecretMasking(source);
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
+    if (file === "basemap.yml") validateBasemapToolchain(source);
     if (file === "deploy.yml" || file === "smoke-test.yml" || file === "wave-alerts.yml" || DATA_WORKFLOWS.has(file)) {
       validateProductionSecretScope(file, source);
     }
