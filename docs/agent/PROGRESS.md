@@ -1046,3 +1046,13 @@ See docs/agent/BLOCKERS.md.
   others. Merged main into all three (both sides kept, no force push).
 - To stop the chain: #210 and #211 now change only their docs (`DB_SCHEMA.md` + `describe_tables.py`, `API.md`);
   their BACKLOG/PROGRESS records moved into #212. From now on agent records go into one PR at a time.
+
+## 2026-12-06 12:34 UTC — scheduled run: DOC-004 records reconciled after #207–#214 (Claude)
+- Since the last run the owner merged #207, #210, #211, #212 (all agent PRs) and Codex's #213 (OPS-003 wave-alert key
+  fallback) and #214 (OPS-004). Main 475c295 green, «Supabase Preview» completes again (the stuck run on a8b8fef
+  finished `success` at 10:45 UTC). Open agent PRs: none.
+- No ready product task for Claude (remaining items wait for owner art — share cards, album — or owner decisions:
+  BLK-018, B8, B3.10 modules 3–7 on request). Took a records/doc gap instead (DOC-004): BACKLOG statuses (UI-001e/f,
+  DOC-002/003, B9.6d, UI-007 prerequisite, OPS-003), BLOCKERS (BLK-019 fix merged — waits for the next scheduled run;
+  BLK-020 resolved), API.md (map point `shared_from_label` / `marker_item`, `v1-me` `equipped`).
+- Checks: docs only, no code. Branch claude/doc-004-reconcile-dec06.

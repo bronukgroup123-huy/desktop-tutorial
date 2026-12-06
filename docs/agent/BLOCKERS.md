@@ -139,7 +139,7 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   instead of at once, and the level would rise later. Needed from the owner: «так / ні», and if «так» — which rating
   sources get a hold and how long (spores: safe hike 2 h, trophy 72 h, referral 24 h). Until then rating stays as is.
 
-## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — FIX IN REVIEW
+## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — FIX MERGED, AWAITING RUN
 - Evidence (GitHub Actions, workflow «Wave alerts», scheduled): every run failed 2026-11-26 … 2026-12-04; the runs
   on 2026-12-03 05:02 and 2026-12-04 05:57 UTC — after OPS-001c (#194, `x-mr-server-key`) — end with
   `v1-wave-alerts returned HTTP 401 (unauthorized)`. The `unauthorized` code is our handler's own answer
@@ -156,7 +156,7 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   (e.g. fall back to the legacy `service_role` key on 401) — then one manual «Run workflow». The same key check is
   used by `v1-photo-cleanup` (its nightly dry run may be affected the same way).
 
-## BLK-020 — «Supabase Preview» on main hangs «in progress» after #209 merged (owner) — OPEN 2026-12-06
+## BLK-020 — «Supabase Preview» on main hangs «in progress» after #209 merged (owner) — RESOLVED 2026-12-06
 - Evidence: check «Supabase Preview» (GitHub App `supabase`, not our Actions) on main a8b8fef started 06:20:44 UTC
   and still says «Waiting for branch action run to complete» hours later. On the previous merge (c92f467) it finished
   in 26 s. All our checks on a8b8fef are green, and our «Deploy to Supabase» run applied
@@ -169,3 +169,5 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Needed (owner): Supabase dashboard → project → Branches → main → open the run, cancel / retry. Recommended: keep one
   production deployer — turn off the integration's automatic production deploy (Project Settings → Integrations →
   GitHub), because «Deploy to Supabase» (guarded `db push`, function auth classes) already does it.
+- 2026-12-06 12:34 UTC: the check on a8b8fef finished `success` at 10:45 UTC; on later main commits (eedff68, 8ed9761,
+  475c295) it completes normally. Closed. The recommendation to keep one production deployer stays open as advice.
