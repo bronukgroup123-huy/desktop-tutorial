@@ -133,6 +133,12 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   picks deleted > 30 days ago and of deleted accounts; hard cap per run; never touches a file referenced by a live
   pick; SQL/Deno tests; PR without auto-merge.
 
+## BLK-018 — rating points onto chains of checks (owner)
+- 2026-12-02 (scheduled run): BACKLOG line «B9.x rating points onto the same chains» is not started. It changes product
+  rules, not just code: points for a verified pick, a confirmation or a test would arrive after checks and a hold
+  instead of at once, and the level would rise later. Needed from the owner: «так / ні», and if «так» — which rating
+  sources get a hold and how long (spores: safe hike 2 h, trophy 72 h, referral 24 h). Until then rating stays as is.
+
 ## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — OPEN 2026-12-04
 - Evidence (GitHub Actions, workflow «Wave alerts», scheduled): every run failed 2026-11-26 … 2026-12-04; the runs
   on 2026-12-03 05:02 and 2026-12-04 05:57 UTC — after OPS-001c (#194, `x-mr-server-key`) — end with

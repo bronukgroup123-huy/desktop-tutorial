@@ -940,6 +940,27 @@ See docs/agent/BLOCKERS.md.
 - Checks: local DB 90 migrations, SQL tests 36/36 files (new `pick_markers.sql`); deno 610 passed; flutter analyze
   clean; flutter test 476 passed (new `pick_marker_shop_test.dart`); gallery shots 34_shop_art, 35_map_markers.
 
+## 2026-12-02 20:35 UTC — scheduled run: B9.6d shop art prompts (Claude)
+- No red CI in agent PRs (#206 green, waiting for the owner). Next ready BACKLOG item: B9.6d prompts. File
+  `docs/assets/shop_item_prompts.md`: 19 prompts — 8 profile backgrounds (3:2, calm centre for the avatar at ~36 %
+  height, darker bottom third for the text), 3 shelves as 2 seamless textures each (dark back wall for medals, lighter
+  plank — like oak_dark/oak_plank today), 5 map markers (one teardrop form, readable at 32 pt, white background to cut
+  out), 3 share-card frames (decoration only at the edges, empty parchment centre). Each item: target file and size.
+- Rating points onto chains not started — product rule change; recorded as BLK-018 for the owner.
+
+## 2026-12-03 00:35 UTC — scheduled run: no ready task; BACKLOG statuses reconciled (Claude)
+- Agent PRs #206, #207 green, waiting for the owner. No BACKLOG item is ready without the owner: album/gifts (B9.6e/f —
+  open questions), shop art and styles (B9.6d/c — images), rating chains (BLK-018), quiz modules 3–7 and B8 trips (on
+  the owner's request), B3.0b stage 2 is Codex's (#204 open).
+- Reconciled stale statuses with GitHub (in PR #207 to avoid a second docs PR): UI-006 #192 merged, B6.1 follow-up #164
+  merged and part 2 in #206, B9.6c #202 merged, rating chains → BLK-018.
+
+## 2026-12-03 04:35 UTC — scheduled run: nothing ready (Claude)
+- #206 merged; #207 green. Owner sent shelf textures (birch, pine) at 04:30: showcase built from them on branch
+  claude/shelf-textures (ShelfStyle — oak stays default; screenshots 24–26 sent), waiting for the owner's choice
+  (glass glare, thicker shelf, side posts, darker birch frame, default wood) before a PR. No other BACKLOG item is
+  ready without the owner (see 00:35 run).
+
 ## 2026-12-04 04:34 UTC — scheduled run: UI-001e stress tests for the shop & co (Claude)
 - Open agent PRs #207–#211 all green (after last run's merge of #208 into #209–#211); no review comments.
 - No ready product task, so extended UI-001 to the screens added after part 4: `test/a11y/economy_stress_test.dart`
