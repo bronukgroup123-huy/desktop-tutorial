@@ -17,6 +17,7 @@
 // Профіль ніколи не містить координат, телефону, email, точок і області (§21.2).
 // ============================================================================
 
+import { loadEquipped } from "./shop.ts";
 import {
   assertMethod,
   assertRegistered,
@@ -250,6 +251,8 @@ async function profile(db: FriendsDb, me: Me, raw: string) {
       // іншим — аватар із рівнем, трофеї й подарунки, більше нічого.
       // Отримані трофеї-медальйони (лише які й коли — без даних, з яких вони пораховані).
       trophies: earnedPublic(await loadEarned(db, row.id).catch(() => new Map<string, string>())),
+      // Вибраний фон профілю й поличка трофеїв (B9.6) — їх бачать усі, хто відкриває профіль.
+      equipped: await loadEquipped(db, row.id, ["profile_bg", "trophy_shelf"]),
       // Подарунки — B9.6; поки порожньо, щоб клієнт уже мав для них місце.
       gifts: [],
     },

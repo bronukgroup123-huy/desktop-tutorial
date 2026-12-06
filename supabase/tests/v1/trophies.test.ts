@@ -132,3 +132,8 @@ Deno.test("Колекція — лише поточний рік і лише п�
   assertEquals(m.ai_match, 3);
   assertEquals(m.chanterelle, 1);
 });
+
+Deno.test("trophyViews: кожен трофей має полицю вітрини (group)", () => {
+  const groups = new Set(trophyViews({}, new Map()).map((v) => v.group));
+  assertEquals([...groups].sort(), ["finds", "friends", "hikes", "knowledge", "seasons", "species"]);
+});

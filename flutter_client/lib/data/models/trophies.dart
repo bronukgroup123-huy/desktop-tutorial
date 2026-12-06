@@ -14,6 +14,7 @@ class Trophy {
     this.progressLabel,
     this.progress = 0,
     this.soon = false,
+    this.group = '',
   });
 
   factory Trophy.fromJson(Map<String, dynamic> j) => Trophy(
@@ -27,10 +28,14 @@ class Trophy {
         progressLabel: opt<String>(j, 'progress_label'),
         progress: (opt<num>(j, 'progress') ?? 0).toDouble().clamp(0, 1),
         soon: opt<bool>(j, 'soon') ?? false,
+        group: opt<String>(j, 'group') ?? '',
       );
 
   final String id;
   final String title;
+
+  /// Полиця вітрини: finds | species | hikes | friends | knowledge | seasons ('' — старий сервер).
+  final String group;
 
   /// bronze | silver | gold
   final String tier;

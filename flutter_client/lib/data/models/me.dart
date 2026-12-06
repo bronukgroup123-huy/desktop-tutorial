@@ -135,6 +135,7 @@ class Me {
     required this.onboarding,
     required this.regionChange,
     this.picks,
+    this.equipped = const {},
   });
 
   factory Me.fromJson(Map<String, dynamic> json) {
@@ -154,6 +155,10 @@ class Me {
       onboarding: Onboarding.fromJson(req<Map<String, dynamic>>(json, 'onboarding')),
       regionChange: RegionChange.fromJson(req<Map<String, dynamic>>(json, 'region_change')),
       picks: opt<Map<String, dynamic>>(json, 'picks') == null ? null : PickPermissions.fromJson(opt<Map<String, dynamic>>(json, 'picks')!),
+      equipped: {
+        for (final e in (opt<Map<String, dynamic>>(json, 'equipped') ?? const {}).entries)
+          if (e.value is String) e.key: e.value as String,
+      },
     );
   }
 
@@ -180,6 +185,9 @@ class Me {
   /// Чи можна зараз створити точку — вирішує сервер (PROD-001b); `null` — невідомо (тоді вирішить
   /// відповідь на створення).
   final PickPermissions? picks;
+
+  /// Вибране в магазині (B9.6): `profile_bg`, `trophy_shelf`, `pick_marker`, `share_card` → id товару.
+  final Map<String, String> equipped;
 }
 
 /// Дозволи на тук-тук із сервера (ADR-019 §19.10, ADR-018 §18.2): клієнт лише показує.
