@@ -108,7 +108,11 @@ class _Purse extends StatelessWidget {
                 ],
               ),
             ),
-            const Text('Як заробити', style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.accentOrange)),
+            // Великий шрифт: підпис переноситься, а не виштовхує баланс за край (UI-001e).
+            const Flexible(
+              child: Text('Як заробити',
+                  textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.accentOrange)),
+            ),
             const Icon(Icons.chevron_right_rounded, color: AppTheme.accentOrange),
           ],
         ),

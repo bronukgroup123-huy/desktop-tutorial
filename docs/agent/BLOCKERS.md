@@ -132,3 +132,37 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Proposal: one cleanup job for all three, in stages — dry run (count/log only), then drafts > 72 h, then files of
   picks deleted > 30 days ago and of deleted accounts; hard cap per run; never touches a file referenced by a live
   pick; SQL/Deno tests; PR without auto-merge.
+
+## BLK-018 — rating points onto chains of checks (owner)
+- 2026-12-02 (scheduled run): BACKLOG line «B9.x rating points onto the same chains» is not started. It changes product
+  rules, not just code: points for a verified pick, a confirmation or a test would arrive after checks and a hold
+  instead of at once, and the level would rise later. Needed from the owner: «так / ні», and if «так» — which rating
+  sources get a hold and how long (spores: safe hike 2 h, trophy 72 h, referral 24 h). Until then rating stays as is.
+
+## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — OPEN 2026-12-04
+- Evidence (GitHub Actions, workflow «Wave alerts», scheduled): every run failed 2026-11-26 … 2026-12-04; the runs
+  on 2026-12-03 05:02 and 2026-12-04 05:57 UTC — after OPS-001c (#194, `x-mr-server-key`) — end with
+  `v1-wave-alerts returned HTTP 401 (unauthorized)`. The `unauthorized` code is our handler's own answer
+  (`_shared/v1/wave-alerts.ts`): the key the runner sends is not among the keys the function sees
+  (`serverServiceKeys()`: `SUPABASE_SECRET_KEYS.default`, then `SUPABASE_SERVICE_ROLE_KEY`).
+- Likely cause (not verified — needs production access, which the agent does not use): the runner picks the
+  Management API key named `default` of type `secret` first, while the function's environment either has no
+  `SUPABASE_SECRET_KEYS` or a different `default` key; the legacy `service_role` key would then match.
+- Effect: no wave push notifications are sent; nothing else is affected (main CI and deploy are green).
+- Needed: Codex (OPS zone) or the owner checks which keys the Edge Function runtime exposes and aligns the runner
+  (e.g. fall back to the legacy `service_role` key on 401) — then one manual «Run workflow». The same key check is
+  used by `v1-photo-cleanup` (its nightly dry run may be affected the same way).
+
+## BLK-020 — «Supabase Preview» on main hangs «in progress» after #209 merged (owner) — OPEN 2026-12-06
+- Evidence: check «Supabase Preview» (GitHub App `supabase`, not our Actions) on main a8b8fef started 06:20:44 UTC
+  and still says «Waiting for branch action run to complete» hours later. On the previous merge (c92f467) it finished
+  in 26 s. All our checks on a8b8fef are green, and our «Deploy to Supabase» run applied
+  `20261203130000_shop_art_launch.sql` and `20261206100000_pick_markers.sql` to production at 06:23 and deployed the
+  functions.
+- Likely cause (not verified — the run is visible only in the Supabase dashboard): the Supabase GitHub integration
+  also deploys production on every push to main, in parallel with our workflow; its run got stuck.
+- Effect: a yellow mark on main only; nothing is blocked (main has no required checks). The agent cannot see, cancel
+  or restart it (GitHub refuses writes to other apps' check runs; the agent has no Supabase dashboard access).
+- Needed (owner): Supabase dashboard → project → Branches → main → open the run, cancel / retry. Recommended: keep one
+  production deployer — turn off the integration's automatic production deploy (Project Settings → Integrations →
+  GitHub), because «Deploy to Supabase» (guarded `db push`, function auth classes) already does it.

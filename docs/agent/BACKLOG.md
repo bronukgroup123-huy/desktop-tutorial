@@ -102,6 +102,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Lesson for CI (Codex zone, suggestion): a staging/local integration run of the real v1 handlers against
   a migrated DB would have caught this; unit tests mocked the limiter RPC.
 
+### OPS-003 — wave alerts job: 401 from v1-wave-alerts after OPS-001c (owner: Codex)
+- Found by Claude 2026-12-04 (scheduled run): daily «Wave alerts» fails every day; since #194 with
+  `HTTP 401 (unauthorized)` from our handler — key mismatch between the runner and the function environment.
+  Details and the likely cause: BLOCKERS BLK-019. Needs production key check; not touched by Claude.
+- Status: ready (Codex) / blocked on production access for the agent.
+
 ### QA-002 — all deployed Deno entrypoints in blocking type check
 - Status: done — PR #111 (merged 2026-11-22; full `deno check` is blocking).
 
@@ -137,6 +143,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Residual: this focused guard does not prove nested anonymous object types, enum compatibility or runtime
   decoding; existing Flutter model tests and full PR CI remain required.
 
+### QA-004 — run the Deno suite on shifted clocks in CI (owner: Codex; suggestion from the 2026-12-04 audit)
+- Why: main went red on 2026-12-03 because a Flutter test compared a fixed date with the real clock (fixed in #208).
+- Audit 2026-12-04 (Claude): `faketime -f +18d|+42d|+193d deno test …` (2026-12-22, 2027-01-15, 2027-06-15) →
+  609 passed each, same as the real clock. Flutter cannot be run this way (flutter_tester hangs under libfaketime);
+  its date-dependent code was reviewed by hand: tests either derive «today» from the real clock or use past fixed
+  dates (stay past) — no time bombs found.
+- Suggested scope: a non-blocking CI step `apt-get install faketime` + the three shifted Deno runs. Status: ready (Codex).
+
 ## P1 — UI/UX, accessibility, performance
 
 ### UI-001 — accessibility and responsive baseline
@@ -149,6 +163,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   licenses. Found: friend profile trophies title and shelf at text ×2. Status: done — PR #137 (merged 2026-11-25).
 - Part 4 (UI-001d): hike — compass along the route, return by own track and direct, Safety tab with an active
   hike (existing FakeHikeDevice). Found: hike card buttons at text ×2. Status: done — PR #139.
+- Part 5 (UI-001e, 2026-12-04): screens added after part 4 — «Магазин» (shelves with art), «Спори», «Запрошення»,
+  «Навчання», «Точки від друзів». Found: shop purse row overflowed by 81 px at text ×2 («Як заробити» did not
+  wrap). Status: in_review — branch `claude/ui-001e-economy-stress` (on #209).
+- Part 6 (UI-001f, same branch/PR #212): quiz in progress (single/multi/order questions), «Ім'я й нік» with a locked
+  handle, the hike I guard (SOS, coordinates for 112). No overflows found. All Flutter screens now have stress tests
+  except the map and camera (platform views).
 - Not covered by stress tests yet: map (MapLibre platform view), capture/recognition flow (camera) — need
   fakes the project does not have.
 
@@ -215,11 +235,21 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Scope: MapLibre viewport-aware target bounds derived from `v1-regions/{slug}/geometry`, current viewport,
   `regionPadding` and settled zoom; existing fit zoom remains the minimum and z17 the maximum. The border uses a
   screen-stable pale 6 px halo below a dark-green 3.25 px line.
-- Status: in review — branch `codex/ui-006-map-camera-border`, code commit `9158f72`, PR #192 (2026-11-30).
+- Status: done — PR #192 merged (branch `codex/ui-006-map-camera-border`).
 - Verified: `flutter analyze` clean; focused camera/style tests 17/17; full `flutter test` 455/455;
   `git diff --check` clean.
 - Residual: confirm the native MapLibre gesture constraint and border balance on the physical Android device.
   Broader frame-time profiling remains PERF-001 and Claude-owned.
+
+### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
+- Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,
+  text, buttons, map basemap, profile header, shop, catalogue, safety screens), with the same AA contrast test as today.
+- Signature piece: the trophy showcase at night, like a lit school display case in a dark corridor — warm LED strip
+  under the top of each bay casting light down the back wall, light gliding over earned medals, locked ones in half
+  shadow, a faint diagonal glass reflection, lights fade on in ~1 s when the profile opens. Drawn by the app over the
+  same shelf images (works for every shop shelf), no extra art.
+- Prerequisite: shelves cut into frame + bays (in progress, branch claude/shelf-textures). Status: future — start when
+  the owner asks.
 
 ### PERF-001 — measured hotspots (owner: Claude)
 - Goal: measure rebuilds/frame time on map, forecast, catalog lists, profile animation; optimize only proven
@@ -297,7 +327,7 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
   «Навчання» screen merged; #171 (15 questions, 3 per topic) and module 2 «Ліс і гриб» #173 merged. Next:
   modules 3–7, one at a time, only when the owner asks («Модуль 3 напишу, коли скажете»).
 ### B6.1 — copy of own data (owner: Claude)
-- Done — #154 (owner: no app button; SQL for support requests). Follow-up with B3.11/B3.8 data — in review, #164.
+- Done — #154 (owner: no app button; SQL for support requests). Follow-up with B3.11/B3.8 data — #164 merged; part 2 (spores, shop, quiz, referrals, shares, forecast views) — #206.
 ### B2.4 — «poisonous never» in the forecast (owner: Claude)
 - Done — #151 merged 2026-11-26.
 ### B9.4 / B9.5 / B9.6 — share a private pick · invites · gifts (owner: Claude)
@@ -309,14 +339,14 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
     kill switch, revoke in `reward_rules` / `revoke_reward_claim`; `GET v1-me?spores=1`.
   - B9.6b server — done #198 (merged 2026-12-02): `shop_items` (19 items, all disabled until art), `user_items`,
     `user_equipped`; `shop_buy` chain; `v1-shop` GET / POST buy|equip.
-  - B9.x rating points onto the same chains (`rating_events`). Status: ready.
-  - B6.1 export, part 2 — in review (branch claude/b6-1-export-spores): spores, claims, shop, quiz, point shares,
-    referrals and forecast views added to `export_user_data` (format_version 2).
-  - B9.6c app — screens in review (branch claude/b9-6c-shop-app): «Магазин» (PO 2026-12-02: a «Магазин» button, goods on
+  - B9.x rating points onto the same chains (`rating_events`) — waits for the owner (BLK-018). Spores in the data
+    export (B6.1 part 2) — #206.
+  - B9.6c app — screens done, #202 merged: «Магазин» (PO 2026-12-02: a «Магазин» button, goods on
     shelves bought for spores) and «Спори». Still to do after art (B9.6d): pictures of goods and applying the equipped
     profile background, trophy shelf, pick marker and share-card style.
-  - B9.6d art (owner): profile backgrounds, shelves, marker icons, share-card frames, first album of 24 stickers —
-    agent prepares prompts. Status: ready (prompts).
+  - B9.6d art (owner): prompts for all 19 shop items ready — `docs/assets/shop_item_prompts.md` (8 profile backgrounds,
+    3 shelves × 2 seamless textures, 5 map markers, 3 share-card frames; sizes and safe areas per place in the app).
+    Album stickers — after the open album questions. Status: waiting for owner's images.
   - B9.6e server: album — sticker defs, packs (≥ 1 new while incomplete), `user_stickers`, trades between friends
     (1:1 duplicates, both confirm, friend ≥ 7 days, ≤ 5/day), gifts to a friend's profile, album trophy.
   - B9.6f app: album, packs, trades, gifts in the friend profile.
@@ -362,6 +392,17 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
   NEXT_TASK was already reconciled. Found SEC-008 while checking RLS.
 - Residual closed by DOC-001b (PR #141): column sections for the 21 newer tables, generated from a fresh DB
   by `scripts/dev/local-db/describe_tables.py`.
+
+### DOC-002 — DB_SCHEMA: tables added after 2026-11-25 (owner: Claude)
+- Found in the scheduled run 2026-12-03 (no ready product task): 17 tables (quiz, referrals, point shares, pick
+  confirmations, spores/shop chains, photo cleanup) and 8 `users` columns were missing from docs/DB_SCHEMA.md.
+- Status: in_review — branch `claude/doc-002-db-schema`; section generated from a fresh DB (88 migrations) by
+  `describe_tables.py` (new groups added to the script).
+
+### DOC-003 — API.md endpoint table: endpoints added after 2026-11-25 (owner: Claude)
+- Found in the scheduled run 2026-12-03 20:34: `docs/API.md` table missed v1-friends (+invite, push), v1-quiz,
+  v1-shop, v1-guardian, `v1-me?spores=1|trophies=1`, pick edit/delete/shares, analysis feedback/push/areas (all were
+  already in openapi/v1.yaml). Status: in_review — branch `claude/doc-003-api-table`.
 
 ### AUT-001 — Codex scheduled workflow (codex-autonomy.yml)
 - Status: paused_owner_choice — on 2026-11-22 the owner explicitly chose interactive Codex use only, with
