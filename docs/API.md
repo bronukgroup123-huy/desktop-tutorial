@@ -83,6 +83,8 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
 | `GET /v1-me` | JWT | Профіль: ім'я, `handle` (нік), `avatar`, `level` (рівень і прогрес), `is_guest`, `onboarding.next_step` (`select_region` → `accept_terms` → `profile` → `done`), `region_change`, `handle_change`; `?check_handle=` — чи вільний нік; `?avatars=1` — вибір готового аватара (групи за рівнями, замки з причиною, `can_change`); `avatar` — готовий `{kind: preset, id}` (за замовчуванням `traveler_01`; конструктора немає, ADR-021 §21.7) |
 | `PATCH /v1-me` | JWT | `{ name?, handle?, avatar? (`{kind: preset, id}` зі списку готових; невідомий `400 invalid_avatar`, не відкритий рівнем `403 avatar_locked`), home_region_slug?, accept_terms_version? }`; ім'я/нік/аватар — лише після Google / Apple (`403 registration_required`); `409 handle_taken`, `409 handle_change_too_soon`; зміна області — ADR-016 |
 | `DELETE /v1-me` | JWT | Видалити акаунт назавжди (вимога Google Play) |
+| `GET /v1-me?trophies=1` | JWT | Трофеї-медальйони: `trophies`, `earned_count`, `total`, `new_labels` |
+| `GET /v1-me?spores=1` | JWT, не гість | Спори: баланс, журнал, «перевіряється / нараховується», «не зараховано» з причиною, за що нараховують (з `reward_rules`). Нараховує лише сервер ланцюжками перевірок ([REWARD_CHAINS.md](./REWARD_CHAINS.md)); гість → `403 registration_required` |
 | `GET /v1-regions/{slug}/geometry?detail=` | публічний | Кордон області (маска «острова»): `bbox`, `center`, `zoom`, `geometry`; кеш + ETag |
 | `GET /v1-forest-zones?bbox=&z=&limit=` | JWT | Ліси **тільки Home Region**: `{ data: FeatureCollection }` з `type_label`/`type_color` |
 | `POST /v1-forecast` | JWT | Прогноз у межах Home Region; рівні з підписами, **без** `score`/`probability` |
@@ -91,10 +93,26 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
 | `GET /v1-picks/map?bbox=&mine=` | JWT | Точки на карті області: публічні інших (зсунуте місце) + власні (точне); `mine=true` — ще й власні приватні |
 | `GET /v1-picks/{id}` | JWT | Картка точки: фото (тимчасове посилання), назва, опис, дата, статус, застереження |
 | `GET /v1-picks/species` | JWT | Список видів для вибору назви + `unknown_label` («Не знаю, що це») |
+| `PATCH /v1-picks/{id}` · `DELETE /v1-picks/{id}` | JWT | Змінити свою точку (видимість, опис) · видалити (soft delete) — B3.4 |
+| `POST /v1-picks/{id}/shares` | JWT, не гість | Поділитися **своєю приватною** точкою з друзями `{ friend_ids }` (до 20; переслати далі не можна) — B9.4 |
+| `DELETE /v1-picks/{id}/shares[/{friend_id}]` | JWT, не гість | Відкликати доступ в усіх або в одного друга |
+| `GET /v1-picks/shared` | JWT, не гість | Точки, якими поділилися зі мною друзі |
 | `GET /v1-analysis` | JWT | Аналіз ділянки: доступні розміри (10×10 — `lock_label: "Доступно в Pro"`), збережена ділянка, ліміт на сьогодні |
 | `POST /v1-analysis` | JWT | `{ lat, lng, size_km: 5 \| 10, date? }` → ліси в квадраті, погода, Top-1 / Top-2 рівнями (ADR-015) |
+| `GET` · `POST /v1-analysis/feedback` | JWT | «Знайшли?» — чи питати після походу · відповідь «Так / Ні» (B3.11, ADR-014; місце не зберігається) |
+| `PUT /v1-analysis/push` | JWT | Пристрій для сповіщень «Почалась хвиля» |
+| `PUT` · `DELETE /v1-analysis/areas/{id}` | JWT | Назва ділянки · видалити ділянку |
+| `PUT /v1-analysis/areas/{id}/forest` | JWT | Уточнити ліс ділянки вручну й переаналізувати |
+| `GET /v1-quiz` | JWT | Тести знань: модулі й прогрес (B3.10, ADR-023); гість тренується, але без балів і сертифіката (`guest_label`) |
+| `POST /v1-quiz/attempts` · `POST /v1-quiz/attempts/{id}/submit` | JWT | Почати спробу (10 випадкових питань без правильних відповідей) · здати: оцінка, бали, сертифікат, розбір |
+| `POST /v1-quiz/questions/{id}/report` | JWT | «Помилка в питанні»: 3 скарги від різних людей ховають питання до перевірки |
 | `GET /v1-app-config` | публічний | Тексти «Безпеки»: банер ДСНС (ADR-003), «Заблукали?», «Отруєння», «Інші небезпеки», чек-лист, поради на час тривоги; змінюються без релізу (`feature_flags`), ETag |
 | `GET /v1-air-alerts?region=<slug>` | публічний | Повітряна тривога (alerts.in.ua): один запит на всю Україну розкладається по областях, кеш 45 с спільний для всіх копій функції; `region` — лише своя область; `{ available, regions: [{ slug, scope, title }] }`; без ключа — `available: false` |
+| `GET` · `POST /v1-friends` | JWT, акаунт з ніком | Друзі, запити, заблоковані; пошук за ніком `?q=`; публічний профіль `?user=` · дії: запит, прийняти, відхилити, скасувати, видалити, заблокувати, розблокувати, поскаржитися (ADR-021 §21.1–21.2); гість → `403 registration_required` |
+| `PUT /v1-friends/push` | JWT, акаунт з ніком | Пристрій для push друзів і Наглядача |
+| `GET /v1-friends/invite` | JWT, акаунт з ніком | Мій код запрошення: `code`, `share_url`, `share_text`, скільки запрошено й винагороджено (B9.5, ADR-021 §21.4) |
+| `GET` · `POST /v1-guardian` | JWT, не гість | Наглядач (ADR-022): мої Наглядачі, прохання, за ким дивлюсь, мій похід · згода, «Йду в ліс», трек, «Все добре?», SOS, «Я вдома», Telegram |
+| `GET` · `POST /v1-shop` | JWT | «Лавка»: товари на полицях за спори (гостю — лише перегляд) · `buy` / `equip`; купити й вибрати — лише після входу (`403 registration_required`), бракує спор → `402 not_enough_spores` (B9.6b, ADR-021 §21.6.1) |
 
 Спільні правила v1:
 - Гість входить через `supabase.auth.signInAnonymously()` і має звичайний JWT (ADR-001).
