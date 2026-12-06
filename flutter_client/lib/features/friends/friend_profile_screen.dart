@@ -7,7 +7,7 @@ import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/friends/friends_screen.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
-import 'package:flutter_client/features/profile/trophies_view.dart';
+import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
 import 'package:flutter_client/core/ui.dart';
 
@@ -108,6 +108,7 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
               ProfileHeroBackground(
                 key: const ValueKey('friend-profile'),
                 levelId: card.levelId,
+                image: profileBgAsset(p?.equipped['profile_bg']),
                 glowCenterY: 0.32,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
@@ -144,36 +145,17 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              TrophyShowcase(
+              TrophyCabinet(
                 key: const ValueKey('friend-trophies'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.emoji_events_rounded, size: 20, color: heroGold),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            p == null || p.trophies.isEmpty ? 'Трофеї' : 'Трофеї · ${p.trophies.length}',
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: heroCream, shadows: [Shadow(color: Color(0xAA2B180A), blurRadius: 4)]),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    if (p == null || p.trophies.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 14),
-                        child: Text('Трофеїв поки немає', style: TextStyle(color: heroCream, shadows: [Shadow(color: Color(0xAA2B180A), blurRadius: 4)])),
-                      )
-                    else
-                      TrophyShelfRow(
-                        onDark: true,
-                        items: [for (final t in p.trophies) (id: t.id, title: t.title, earned: true, progressLabel: null, onTap: null)],
-                      ),
-                  ],
+                style: cabinetFor(p?.equipped['trophy_shelf']),
+                header: CabinetHeader(
+                  title: p == null || p.trophies.isEmpty ? 'Трофеї' : 'Трофеї · ${p.trophies.length}',
+                  message: p == null || p.trophies.isEmpty ? 'Трофеїв поки немає' : null,
                 ),
+                // У чужому профілі — лише отримані, однією полицею
+                shelves: p == null || p.trophies.isEmpty
+                    ? const []
+                    : [(label: 'ОТРИМАНІ', items: [for (final t in p.trophies) (id: t.id, title: t.title, earned: true, progressLabel: null, onTap: null)])],
               ),
               const SizedBox(height: 12),
               AppTile(

@@ -86,17 +86,17 @@ Deno.test("map: 200 — точки з готовими підписами й к�
     {
       id: PICK, lat: SHOWN.lat, lng: SHOWN.lng, is_exact: false, is_mine: false, visibility: "public",
       species_id: "boletus_edulis", name_label: "Білий гриб", status_label: "Перевіряється", marker_color: "#9e9e9e",
-      shared_from_label: null,
+      shared_from_label: null, marker_item: null,
     },
     {
       id: "22222222-2222-4222-8222-222222222222", lat: SHOWN.lat, lng: SHOWN.lng, is_exact: false, is_mine: false,
       visibility: "public", species_id: "boletus_edulis", name_label: "Білий гриб", status_label: "Підтверджено",
-      marker_color: "#43a047", shared_from_label: null,
+      marker_color: "#43a047", shared_from_label: null, marker_item: null,
     },
     {
       id: "33333333-3333-4333-8333-333333333333", lat: EXACT.lat, lng: EXACT.lng, is_exact: true, is_mine: true,
       visibility: "public", species_id: "boletus_edulis", name_label: "Білий гриб", status_label: "Перевіряється",
-      marker_color: "#9e9e9e", shared_from_label: null,
+      marker_color: "#9e9e9e", shared_from_label: null, marker_item: null,
     },
   ]);
   assertEquals(find(d, "rpc.get_picks_map")!.args[0], {
@@ -115,6 +115,30 @@ Deno.test("map: для чужих точок у відповіді немає п
   // чужа точка ніколи не позначається як точна, навіть якщо БД помилково так скаже
   const forged = db({ "rpc.get_picks_map": { data: [foreign({ is_exact: true })], error: null } });
   assertEquals((await run(forged, req("GET", MAP))).json.data.points[0].is_exact, false);
+});
+
+Deno.test("map: значок автора (B9.6) — лише на приватній точці, своїй або поширеній мені", async () => {
+  const d = db({
+    "rpc.get_picks_map": {
+      data: [
+        own({ id: "a1", pick_type: "private", marker_item: "marker_red" }),
+        // публічна своя — стандартна, навіть якщо БД помилково дала значок
+        own({ id: "a2", marker_item: "marker_red" }),
+        foreign({ id: "a3", pick_type: "private", is_exact: true, shared_from: "Олена", marker_item: "marker_gold" }),
+        // чужа публічна — стандартна
+        foreign({ id: "a4", marker_item: "marker_blue" }),
+        // неочікуваний id — стандартна
+        own({ id: "a5", pick_type: "private", marker_item: "bg_autumn" }),
+        own({ id: "a6", pick_type: "private" }),
+      ],
+      error: null,
+    },
+  });
+  const { json } = await run(d, req("GET", `${MAP}?mine=true`));
+  assertEquals(
+    (json.data.points as { marker_item: string | null }[]).map((p) => p.marker_item),
+    ["marker_red", null, "marker_gold", null, null, null],
+  );
 });
 
 Deno.test("map: bbox і mine=true передаються в БД; приватна точка — «Приватна точка»", async () => {
