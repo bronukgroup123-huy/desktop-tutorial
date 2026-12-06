@@ -40,6 +40,7 @@ test("prefers the default secret key and sends it only to handler auth", async (
   assert.equal(requests[1].init.headers.apikey, undefined);
   assert.equal(requests[1].init.headers["x-mr-server-key"], "sb_secret_wave_alerts");
   assert(lines.includes("::add-mask::sb_secret_wave_alerts"));
+  assert(lines.includes("::add-mask::legacy-service-key"));
   assert(!lines.join("\n").includes("management-token"));
   assert.deepEqual(summaries, [{
     path: "/tmp/summary",
@@ -64,6 +65,33 @@ test("falls back to the legacy service_role key when no default secret exists", 
   assert.equal(requests[1].init.headers.Authorization, undefined);
   assert.equal(requests[1].init.headers.apikey, undefined);
   assert.equal(requests[1].init.headers["x-mr-server-key"], "legacy-service-key");
+});
+
+test("retries with the legacy service_role key when the handler rejects the default secret", async () => {
+  const requests = [];
+  const result = await runWaveAlerts({
+    env,
+    fetchImpl: async (url, init) => {
+      requests.push({ url, init });
+      if (requests.length === 1) {
+        return jsonResponse(200, [
+          { name: "service_role", type: "legacy", api_key: "legacy-service-key" },
+          { name: "default", type: "secret", api_key: "sb_secret_wave_alerts" },
+        ]);
+      }
+      if (requests.length === 2) return jsonResponse(401, { error: "unauthorized" });
+      return jsonResponse(200, { data: { users: 1, areas: 2, sent: 1, skipped: 0 } });
+    },
+    write: () => {},
+    appendSummary: () => {},
+  });
+
+  assert.deepEqual(result, { users: 1, areas: 2, sent: 1, skipped: 0 });
+  assert.equal(requests.length, 3);
+  assert.equal(requests[1].init.headers["x-mr-server-key"], "sb_secret_wave_alerts");
+  assert.equal(requests[2].init.headers["x-mr-server-key"], "legacy-service-key");
+  assert.equal(requests[2].init.headers.Authorization, undefined);
+  assert.equal(requests[2].init.headers.apikey, undefined);
 });
 
 test("missing configuration fails instead of silently skipping the schedule", async () => {
@@ -124,6 +152,27 @@ test("Edge Function failures expose only HTTP status and a safe error code", asy
       return true;
     },
   );
+});
+
+test("does not retry with legacy credentials for non-handler authorization errors", async () => {
+  let calls = 0;
+  await assert.rejects(
+    () => runWaveAlerts({
+      env,
+      fetchImpl: async () => {
+        calls += 1;
+        return calls === 1
+          ? jsonResponse(200, [
+            { name: "service_role", type: "legacy", api_key: "legacy-service-key" },
+            { name: "default", type: "secret", api_key: "sb_secret_wave_alerts" },
+          ])
+          : jsonResponse(401, { error: "invalid_api_key" });
+      },
+      write: () => {},
+    }),
+    /v1-wave-alerts returned HTTP 401 \(invalid_api_key\)/,
+  );
+  assert.equal(calls, 2);
 });
 
 test("non-JSON Edge Function failures still identify the HTTP stage", async () => {

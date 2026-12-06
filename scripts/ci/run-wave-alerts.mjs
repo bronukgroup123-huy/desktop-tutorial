@@ -52,17 +52,23 @@ function validateResult(payload) {
   return data;
 }
 
-function selectInvocationKey(keys) {
+function selectInvocationKeys(keys) {
   const valid = (item) => typeof item?.api_key === "string" && SAFE_API_KEY.test(item.api_key);
   const defaultSecrets = keys.filter((item) => item?.type === "secret" && item?.name === "default" && valid(item));
-  if (defaultSecrets.length === 1) return defaultSecrets[0].api_key;
   if (defaultSecrets.length > 1) {
     throw new Error("Supabase Management API returned multiple default secret keys");
   }
 
   const legacyServiceKeys = keys.filter((item) => item?.name === "service_role" && valid(item));
-  if (legacyServiceKeys.length === 1) return legacyServiceKeys[0].api_key;
-  throw new Error("Supabase Management API did not return one default secret or service_role key");
+  if (legacyServiceKeys.length > 1) {
+    throw new Error("Supabase Management API returned multiple service_role keys");
+  }
+
+  const selected = [defaultSecrets[0]?.api_key, legacyServiceKeys[0]?.api_key].filter(Boolean);
+  if (selected.length === 0) {
+    throw new Error("Supabase Management API did not return one default secret or service_role key");
+  }
+  return [...new Set(selected)];
 }
 
 export async function runWaveAlerts({
@@ -87,40 +93,55 @@ export async function runWaveAlerts({
   }
   const keys = await readJson(keysResponse, "Supabase Management API");
   if (!Array.isArray(keys)) throw new Error("Supabase Management API returned an invalid key list");
-  const serverKey = selectInvocationKey(keys);
-  write(`::add-mask::${serverKey}`);
+  // A project can expose the new default secret through the Management API
+  // before the Edge runtime accepts the same value in SUPABASE_SECRET_KEYS.
+  // Keep the legacy key as a bounded migration fallback, never as the first choice.
+  const invocationKeys = selectInvocationKeys(keys);
+  for (const serverKey of invocationKeys) write(`::add-mask::${serverKey}`);
 
-  const alertResponse = await request(
-    fetchImpl,
-    "v1-wave-alerts",
-    `https://${projectId}.supabase.co/functions/v1/v1-wave-alerts`,
-    {
-      method: "POST",
-      headers: {
-        [SERVER_KEY_HEADER]: serverKey,
-        "Content-Type": "application/json",
+  for (const [index, serverKey] of invocationKeys.entries()) {
+    const alertResponse = await request(
+      fetchImpl,
+      "v1-wave-alerts",
+      `https://${projectId}.supabase.co/functions/v1/v1-wave-alerts`,
+      {
+        method: "POST",
+        headers: {
+          [SERVER_KEY_HEADER]: serverKey,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
       },
-      body: "{}",
-    },
-    WAVE_ALERT_TIMEOUT_MS,
-  );
-  let payload;
-  try {
-    payload = await alertResponse.json();
-  } catch {
-    if (!alertResponse.ok) throw new Error(`v1-wave-alerts returned HTTP ${alertResponse.status}`);
-    throw new Error("v1-wave-alerts returned invalid JSON");
-  }
-  if (!alertResponse.ok) {
-    const remoteCode = safeRemoteError(payload);
-    throw new Error(`v1-wave-alerts returned HTTP ${alertResponse.status}${remoteCode ? ` (${remoteCode})` : ""}`);
+      WAVE_ALERT_TIMEOUT_MS,
+    );
+    let payload;
+    try {
+      payload = await alertResponse.json();
+    } catch {
+      if (!alertResponse.ok) throw new Error(`v1-wave-alerts returned HTTP ${alertResponse.status}`);
+      throw new Error("v1-wave-alerts returned invalid JSON");
+    }
+    if (!alertResponse.ok) {
+      const remoteCode = safeRemoteError(payload);
+      // Retry only our handler's exact fail-closed response. Gateway/API errors,
+      // malformed responses and business failures must never trigger credential fallback.
+      const canRetryLegacy = alertResponse.status === 401 && remoteCode === "unauthorized" &&
+        index + 1 < invocationKeys.length;
+      if (canRetryLegacy) {
+        write("Default secret was not accepted; retrying with the legacy service_role compatibility key");
+        continue;
+      }
+      throw new Error(`v1-wave-alerts returned HTTP ${alertResponse.status}${remoteCode ? ` (${remoteCode})` : ""}`);
+    }
+
+    const data = validateResult(payload);
+    const compact = JSON.stringify(data);
+    write(`Wave alerts completed: ${compact}`);
+    if (env.GITHUB_STEP_SUMMARY) appendSummary(env.GITHUB_STEP_SUMMARY, `### Сповіщення про хвилі: ${compact}\n`);
+    return data;
   }
 
-  const data = validateResult(payload);
-  const compact = JSON.stringify(data);
-  write(`Wave alerts completed: ${compact}`);
-  if (env.GITHUB_STEP_SUMMARY) appendSummary(env.GITHUB_STEP_SUMMARY, `### Сповіщення про хвилі: ${compact}\n`);
-  return data;
+  throw new Error("v1-wave-alerts did not accept any configured server key");
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];

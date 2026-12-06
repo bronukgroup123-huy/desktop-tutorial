@@ -53,6 +53,12 @@ fallback. OPS-001c avoids the gateway's API-key interception by carrying that ke
 `x-mr-server-key` handler header. `v1-wave-alerts` independently requires an exact trusted server key before
 any database work; missing, malformed, bearer-only and `apikey`-only requests fail closed.
 
+OPS-003 handles the remaining hosted-runtime key-catalog mismatch without weakening that boundary. The runner masks
+both validated candidates, tries the new `default` secret first, and may try the single legacy `service_role` key
+only after the handler's exact `401 unauthorized` response. It does not retry gateway errors, malformed responses or
+other failure codes. The legacy path is migration compatibility and should be removed after production consistently
+accepts the new secret and Supabase's legacy-key migration is complete.
+
 ## Edge Function authentication matrix (second pass, 2026-11-22)
 
 | Class | Functions |
