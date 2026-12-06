@@ -109,6 +109,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Status: merged — Codex PR #213 (merged 2026-12-06) adds a bounded legacy-key fallback only after the handler's
   exact `401 unauthorized`. Completion still requires one successful scheduled invocation (next daily run; the last
   scheduled run before the merge, 2026-12-05 14:23 UTC, failed as before).
+- Update 2026-12-06: the first scheduled run after #213 (14:26 UTC, 27625b5) still got `401 (unauthorized)` and
+  did not try a second key — the Management API gave the runner only one usable key. Blocked on owner key
+  configuration (BLOCKERS BLK-019).
 
 ### QA-002 — all deployed Deno entrypoints in blocking type check
 - Status: done — PR #111 (merged 2026-11-22; full `deno check` is blocking).
