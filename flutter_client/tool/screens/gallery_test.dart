@@ -18,6 +18,7 @@ import 'package:flutter_client/data/models/quiz.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/models/trophies.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/data/repositories/me_repository.dart';
 import 'package:flutter_client/features/analysis/analysis_result_view.dart';
 import 'package:flutter_client/features/auth/auth_screen.dart';
@@ -33,6 +34,8 @@ import 'package:flutter_client/features/picks/new_pick_screen.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/licenses_screen.dart';
 import 'package:flutter_client/features/profile/profile_screen.dart';
+import 'package:flutter_client/features/profile/trophies_view.dart';
+import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/profile/settings_screen.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
@@ -206,9 +209,28 @@ void main() {
     ('21_quiz_result', () => Scaffold(body: QuizResultView(result: QuizResult.fromJson(_quizResult()))), () => []),
     ('22_shop', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) async => ShopOverview.fromJson(_shopFull()))]),
     ('23_spores', () => const SporesScreen(), () => [sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores))]),
+    // Шафа з готової картинки: три полиці за темами, одна полиця (компактно), нічна підсвітка
+    ('27_cabinet_three', () => _cabinetPage(_cabinetShelves()), () => []),
+    ('28_cabinet_one', () => _cabinetPage([(label: 'Найближчі', items: _cabinetShelves().expand((x) => x.items).where((t) => t.earned || t.progressLabel != null).toList())]), () => []),
+    ('29_cabinet_night', () => _cabinetPage(_cabinetShelves(), lit: true), () => []),
+    // Профіль: стандартний (береза, фон рівня) і з магазину (фон «Нічні світлячки», темний дуб)
+    ('32_profile_default', () => const ProfileScreen(), () => [
+          ...profile(),
+          trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
+        ]),
+    ('33_profile_shop', () => const ProfileScreen(), () => [
+          meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies', 'trophy_shelf': 'shelf_oak'}}))),
+          trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
+          avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
+        ]),
+    ('34_shop_art', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) async => ShopOverview.fromJson(_shopArt()))]),
+    for (final id in ['shelf_pine', 'shelf_oak', 'shelf_stone']) ...[
+      ('30_$id', () => _cabinetPage(_cabinetShelves(), id: id), () => []),
+      ('31_${id}_night', () => _cabinetPage(_cabinetShelves(), id: id, lit: true), () => []),
+    ],
   ];
   // Довгі екрани — висока «сторінка», щоб побачити все.
-  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop'};
+  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop', '32_profile_default', '33_profile_shop', '34_shop_art'};
 
   for (final (name, screen, overrides) in screens) {
     testWidgets(name, (tester) async {
@@ -226,6 +248,53 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$tag/$name.png'));
     });
   }
+
+  // Значки точок на карті (B9.6): ті самі PNG, що отримує MapLibre — стандартний гриб і значки з крамниці,
+  // приватна (замок) і поширена другом (подарунок). Сама карта в тестах не малюється — тло умовне.
+  testWidgets('35_map_markers', (tester) async {
+    tester.view.physicalSize = const Size(412, 560) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    const color = Color(0xFF8E24AA);
+    final rows = <(String, List<Uint8List>)>[];
+    await tester.runAsync(() async {
+      for (final (label, private, shared) in [('Публічна (як у всіх)', false, false), ('Моя приватна', true, false), ('Від друга', true, true)]) {
+        final pngs = <Uint8List>[await mushroomMarkerPng(color: private ? color : const Color(0xFF43A047), isPrivate: private, isShared: shared)];
+        if (private) {
+          for (final id in kPickMarkerIds) {
+            final bytes = File('assets/shop/pick_marker/$id.webp').readAsBytesSync();
+            pngs.add(await shopMarkerPng(bytes: bytes, color: color, isPrivate: private, isShared: shared));
+          }
+        }
+        rows.add((label, pngs));
+      }
+    });
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: Scaffold(
+        backgroundColor: const Color(0xFFDDE8CF),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final (label, pngs) in rows) ...[
+                Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 10, children: [for (final p in pngs) Image.memory(p, width: 44, height: 44, scale: 3)]),
+                const SizedBox(height: 18),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$tag/35_map_markers.png'));
+  });
 }
 
 // ─── Навчання (B3.10c): справжні питання модуля 1 з data/quiz/app.json ───────
@@ -327,3 +396,116 @@ const Map<String, dynamic> _spores = {
   ],
   'note': 'Спори — для прикрас і подарунків. Рівня не змінюють, не купуються й не передаються.',
 };
+
+// ─── Шафа трофеїв (PO 2026-12-03): березова шафа з готової картинки ─────────
+const _trophyDemo = [
+  ('first_find', 'Перша знахідка', 'finds', true, null),
+  ('basket', 'Грибний кошик', 'finds', false, '7 з 10'),
+  ('full_basket', 'Повний кошик', 'finds', false, '7 з 50'),
+  ('collection_5', 'Колекція: 5 видів', 'species', true, null),
+  ('collection_10', 'Колекція: 10 видів', 'species', false, '6 з 10'),
+  ('season_forager', 'Грибник сезону', 'species', false, null),
+  ('king_of_forest', 'Король лісу', 'species', false, '2 з 10'),
+  ('chanterelle_trail', 'Лисичкова стежка', 'species', false, null),
+  ('rare_guardian', 'Охоронець рідкісних', 'species', false, null),
+  ('first_hike', 'Перший похід', 'hikes', true, null),
+  ('wanderer', 'Мандрівник', 'hikes', false, '4 з 10'),
+  ('forest_veteran', 'Лісовий ветеран', 'hikes', false, null),
+  ('ready_for_forest', 'Готовий до лісу', 'hikes', false, '3 з 10'),
+  ('home_on_time', 'Вчасно вдома', 'hikes', false, null),
+  ('own_footsteps', 'Своїм слідом', 'hikes', false, null),
+  ('under_watch', 'Під наглядом', 'friends', true, null),
+  ('loyal_guardian', 'Вірний Наглядач', 'friends', false, null),
+  ('mushroom_company', 'Грибна компанія', 'friends', false, '3 з 5'),
+  ('invited_friend', 'Запросив друга', 'friends', false, null),
+  ('twin_expert', 'Знавець двійників', 'knowledge', false, null),
+  ('mycologist', 'Грибознавець', 'knowledge', false, null),
+  ('recognizer', 'Розпізнавач', 'knowledge', true, null),
+  ('spring_morels', 'Весняні зморшки', 'seasons', false, null),
+  ('winter_honey', 'Зимові опеньки', 'seasons', false, null),
+];
+
+List<CabinetShelf> _cabinetShelves() {
+  List<TrophyShelfItem> of(Set<String> groups) => [
+        for (final t in _trophyDemo)
+          if (groups.contains(t.$3)) (id: t.$1, title: t.$2, earned: t.$4, progressLabel: t.$5, onTap: null),
+      ];
+  return [
+    (label: 'ЗНАХІДКИ Й КОЛЕКЦІЇ', items: of({'finds', 'species'})),
+    (label: 'ПОХОДИ Й ДРУЗІ', items: of({'hikes', 'friends'})),
+    (label: 'ЗНАННЯ Й СЕЗОНИ', items: of({'knowledge', 'seasons'})),
+  ];
+}
+
+Widget _cabinetPage(List<CabinetShelf> shelves, {bool lit = false, String id = 'shelf_birch'}) => Scaffold(
+      backgroundColor: lit ? const Color(0xFF0E120F) : AppTheme.backgroundColor,
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TrophyCabinet(
+            style: CabinetStyle.shop(id),
+            lit: lit,
+            shelves: shelves,
+            header: const Row(
+              children: [
+                Icon(Icons.emoji_events_rounded, size: 20, color: Color(0xFFF9C66B)),
+                SizedBox(width: 6),
+                Text('Трофеї', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: AppTheme.backgroundColor)),
+                Spacer(),
+                Text('5 з 24', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFF9C66B))),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+Map<String, dynamic> _trophiesFull() => {
+      'trophies': [
+        for (final t in _trophyDemo)
+          {
+            'id': t.$1, 'title': t.$2, 'group': t.$3, 'tier': 'bronze', 'tier_label': 'Бронза', 'how_label': '',
+            'earned': t.$4, 'earned_at': t.$4 ? '2026-09-10T08:00:00Z' : null, 'progress_label': t.$5,
+            'progress': 0.3, 'soon': false,
+          },
+      ],
+      'earned_count': 5,
+      'total': 24,
+      'new_labels': [],
+    };
+
+Map<String, dynamic> _shopArt() => shopJson(balance: 140, groups: [
+      {
+        'kind': 'profile_bg',
+        'title': 'Фон профілю',
+        'hint': 'Шапка вашого профілю. Рамка рівня лишається за рівень',
+        'items': [
+          item('bg_birch_grove', 'Березовий гай', 60, owned: true, equipped: true, available: false, status: 'Вибрано'),
+          item('bg_pine_forest', 'Сосновий бір', 60),
+          item('bg_misty_morning', 'Туманний ранок', 90),
+          item('bg_mushroom_meadow', 'Грибна галявина', 120),
+          item('bg_fireflies', 'Нічні світлячки', 150, status: 'Бракує 10 спор'),
+          item('bg_autumn', 'Золота осінь', 100, available: false, status: 'У продажу: вересень–листопад', season: 'вересень–листопад'),
+          item('bg_winter', 'Зимовий ліс', 100),
+          item('bg_spring', 'Весняні зморшки', 100, available: false, status: 'У продажу: березень–травень', season: 'березень–травень'),
+        ],
+      },
+      {
+        'kind': 'trophy_shelf',
+        'title': 'Поличка трофеїв',
+        'hint': 'На чому стоять ваші медальйони',
+        'items': [item('shelf_oak', 'Темний дуб', 60), item('shelf_pine', 'Соснова поличка', 60), item('shelf_stone', "Кам'яна поличка", 60)],
+      },
+      {
+        'kind': 'pick_marker',
+        'title': 'Значок моїх точок',
+        'hint': 'Бачите ви й друзі, з якими ви поділилися точкою. Публічні точки — стандартні',
+        'items': [
+          item('marker_porcini', 'Білий гриб', 50, owned: true, equipped: true, available: false, status: 'Вибрано'),
+          item('marker_red', 'Червоний гриб', 30),
+          item('marker_blue', 'Синій гриб', 30),
+          item('marker_chanterelle', 'Лисичка', 50),
+          item('marker_gold', 'Золотий гриб', 80),
+        ],
+      },
+    ]);
