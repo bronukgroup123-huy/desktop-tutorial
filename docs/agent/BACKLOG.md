@@ -102,6 +102,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Lesson for CI (Codex zone, suggestion): a staging/local integration run of the real v1 handlers against
   a migrated DB would have caught this; unit tests mocked the limiter RPC.
 
+### OPS-003 — wave alerts job: 401 from v1-wave-alerts after OPS-001c (owner: Codex)
+- Found by Claude 2026-12-04 (scheduled run): daily «Wave alerts» fails every day; since #194 with
+  `HTTP 401 (unauthorized)` from our handler — key mismatch between the runner and the function environment.
+  Details and the likely cause: BLOCKERS BLK-019. Needs production key check; not touched by Claude.
+- Status: ready (Codex) / blocked on production access for the agent.
+
 ### QA-002 — all deployed Deno entrypoints in blocking type check
 - Status: done — PR #111 (merged 2026-11-22; full `deno check` is blocking).
 
@@ -137,6 +143,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Residual: this focused guard does not prove nested anonymous object types, enum compatibility or runtime
   decoding; existing Flutter model tests and full PR CI remain required.
 
+### QA-004 — run the Deno suite on shifted clocks in CI (owner: Codex; suggestion from the 2026-12-04 audit)
+- Why: main went red on 2026-12-03 because a Flutter test compared a fixed date with the real clock (fixed in #208).
+- Audit 2026-12-04 (Claude): `faketime -f +18d|+42d|+193d deno test …` (2026-12-22, 2027-01-15, 2027-06-15) →
+  609 passed each, same as the real clock. Flutter cannot be run this way (flutter_tester hangs under libfaketime);
+  its date-dependent code was reviewed by hand: tests either derive «today» from the real clock or use past fixed
+  dates (stay past) — no time bombs found.
+- Suggested scope: a non-blocking CI step `apt-get install faketime` + the three shifted Deno runs. Status: ready (Codex).
+
 ## P1 — UI/UX, accessibility, performance
 
 ### UI-001 — accessibility and responsive baseline
@@ -149,6 +163,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   licenses. Found: friend profile trophies title and shelf at text ×2. Status: done — PR #137 (merged 2026-11-25).
 - Part 4 (UI-001d): hike — compass along the route, return by own track and direct, Safety tab with an active
   hike (existing FakeHikeDevice). Found: hike card buttons at text ×2. Status: done — PR #139.
+- Part 5 (UI-001e, 2026-12-04): screens added after part 4 — «Магазин» (shelves with art), «Спори», «Запрошення»,
+  «Навчання», «Точки від друзів». Found: shop purse row overflowed by 81 px at text ×2 («Як заробити» did not
+  wrap). Status: in_review — branch `claude/ui-001e-economy-stress` (on #209).
+- Part 6 (UI-001f, same branch/PR #212): quiz in progress (single/multi/order questions), «Ім'я й нік» with a locked
+  handle, the hike I guard (SOS, coordinates for 112). No overflows found. All Flutter screens now have stress tests
+  except the map and camera (platform views).
 - Not covered by stress tests yet: map (MapLibre platform view), capture/recognition flow (camera) — need
   fakes the project does not have.
 
@@ -372,6 +392,17 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
   NEXT_TASK was already reconciled. Found SEC-008 while checking RLS.
 - Residual closed by DOC-001b (PR #141): column sections for the 21 newer tables, generated from a fresh DB
   by `scripts/dev/local-db/describe_tables.py`.
+
+### DOC-002 — DB_SCHEMA: tables added after 2026-11-25 (owner: Claude)
+- Found in the scheduled run 2026-12-03 (no ready product task): 17 tables (quiz, referrals, point shares, pick
+  confirmations, spores/shop chains, photo cleanup) and 8 `users` columns were missing from docs/DB_SCHEMA.md.
+- Status: in_review — branch `claude/doc-002-db-schema`; section generated from a fresh DB (88 migrations) by
+  `describe_tables.py` (new groups added to the script).
+
+### DOC-003 — API.md endpoint table: endpoints added after 2026-11-25 (owner: Claude)
+- Found in the scheduled run 2026-12-03 20:34: `docs/API.md` table missed v1-friends (+invite, push), v1-quiz,
+  v1-shop, v1-guardian, `v1-me?spores=1|trophies=1`, pick edit/delete/shares, analysis feedback/push/areas (all were
+  already in openapi/v1.yaml). Status: in_review — branch `claude/doc-003-api-table`.
 
 ### AUT-001 — Codex scheduled workflow (codex-autonomy.yml)
 - Status: paused_owner_choice — on 2026-11-22 the owner explicitly chose interactive Codex use only, with

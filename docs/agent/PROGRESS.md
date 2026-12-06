@@ -285,7 +285,6 @@ See docs/agent/BLOCKERS.md.
 - PR #116 (agent state after run 2) is superseded by #120 and #122 — closed without merge.
 - Residual: BACKEND_PLAN B3.7/B3.2 statuses and the pick form in the a11y stress test (follow-up).
 
-
 ## 2026-11-25 16:10 UTC — UI-001b: stress test of the main tabs (Claude)
 - Branch: claude/ui-001b-stress-tabs (from main after PROD-001)
 - Done: new `test/a11y/tabs_stress_test.dart` (Safety, Forecast area with result, Catalog with the AI banner
@@ -638,8 +637,6 @@ See docs/agent/BLOCKERS.md.
 - Checks: `deno check` of the script — clean; the workflow itself is verified only by its first CI run on the PR
   (no Docker/Supabase CLI in the agent sandbox).
 
-
-
 ## 2026-11-28 04:35 UTC — scheduled run: B9.5a invites server (Claude)
 - #181 (SEC-008) and #182 (B0.8, integration run green on its second attempt) wait for the owner.
 - Branch claude/b9-5a-invites (ADR-021 §21.4 decided; spores part waits for B9.6): migration 20261128170000 —
@@ -653,7 +650,6 @@ See docs/agent/BLOCKERS.md.
   `deno check` clean; OpenAPI contract and auth matrix pass.
 - Merge order: #181 (migration 20261128160000) before this PR (20261128170000).
 
-
 ## 2026-11-28 08:40 UTC — scheduled run: red CI in agent PRs (Claude)
 - #183: `referrals.sql` failed in CI — `service_role` may not UPDATE `auth.users` there (local DB grants it).
   The «guest signed in» step now runs after `RESET ROLE`. Reproduced locally by revoking the grant inside the
@@ -661,7 +657,6 @@ See docs/agent/BLOCKERS.md.
 - #182: workflow-permissions guard expected 17 workflows; `integration.yml` is the 18th (`contents: read` only).
   Count updated; `node --test scripts/ci/*.test.mjs` — 34 passed.
 - #181 green, unchanged.
-
 
 ## 2026-11-28 — owner request: passport sticker gaps (Claude)
 - Audit of all 437 «Швидка картка» rows: 93 had no drawn sticker. Rules fixed with existing art (bullet keys
@@ -960,3 +955,77 @@ See docs/agent/BLOCKERS.md.
   claude/shelf-textures (ShelfStyle — oak stays default; screenshots 24–26 sent), waiting for the owner's choice
   (glass glare, thicker shelf, side posts, darker birch frame, default wood) before a PR. No other BACKLOG item is
   ready without the owner (see 00:35 run).
+
+## 2026-12-03 16:35 UTC — scheduled run: DOC-002 DB schema docs (Claude)
+- Red CI in agent PRs: #209 fails only on main's two known problems (duplicate migration version 20261203120000 →
+  `schema_migrations_pkey`, and offline_test clock) — both fixed by #208 (green, waiting for the owner). #207 green.
+- No ready product task in BACKLOG (the rest waits for owner art or decisions), so took a docs gap: docs/DB_SCHEMA.md
+  missed 17 tables and 8 `users` columns added since 2026-11-25. Generated a new section from a fresh local DB
+  (88 migrations) with `scripts/dev/local-db/describe_tables.py` (groups added), overview now 61 tables, users
+  columns described from their migrations. All 17 new tables have RLS on. Branch claude/doc-002-db-schema.
+
+## 2026-12-03 20:34 UTC — scheduled run: DOC-003 API.md endpoint table (Claude)
+- Red CI in agent PRs: #209 and #210 fail only on main's known problems (duplicate migration version, offline_test
+  clock), fixed by #208 (green, waiting for the owner). #207, #208 green. Main unchanged since the last run.
+- No ready product task, so another docs gap: the v1 table in docs/API.md missed 18 endpoint rows added since
+  2026-11-25 (friends, invite, quiz, shop, guardian, spores, trophies, pick shares/edit, analysis feedback/push/areas).
+  Rows written from openapi/v1.yaml and checked against the handlers for guest/handle rules (friends: account with
+  a handle; shop: guests may look, buying needs an account; quiz: guests train without points). Only things already
+  on main are described (trophy `group` and friend's equipped items come with #209). Branch claude/doc-003-api-table.
+
+## 2026-12-04 04:34 UTC — scheduled run: UI-001e stress tests for the shop & co (Claude)
+- Open agent PRs #207–#211 all green (after last run's merge of #208 into #209–#211); no review comments.
+- No ready product task, so extended UI-001 to the screens added after part 4: `test/a11y/economy_stress_test.dart`
+  — Магазин (three shelves with art, long names/statuses), Спори, Запрошення, Навчання, Точки від друзів × small
+  phone 320×568, 360×640 text ×2, landscape 640×360 text ×1.3; plus a check that all three shop shelves render.
+- Found and fixed: the shop purse row overflowed by 81 px at text ×2 — «Як заробити» is now Flexible and wraps
+  (`shop_screen.dart`). The test fails without the fix (2 failures) and passes with it.
+- Checks: flutter analyze clean; flutter test 488 passed. Branch claude/ui-001e-economy-stress, based on #209
+  (the shop with art), so the PR also shows #209/#208 until they are merged.
+
+## 2026-12-04 08:34 UTC — scheduled run: UI-001f, rest of the screens into #212 (Claude)
+- Open agent PRs #207–#212 green; main unchanged; no comments. To avoid one more PR (6 open), extended #212 in the
+  same area instead of opening a new one.
+- Added to `test/a11y/economy_stress_test.dart`: quiz in progress (QuizScreen), «Ім'я й нік» with a locked handle,
+  the hike I guard with SOS (WatchedHikeScreen), plus a check that these three render content (first question,
+  lock date, coordinates for 112), so the stress test cannot pass on an empty/error state. No overflows found.
+- With this, every Flutter screen has a stress test except the map and the camera (platform views).
+- Checks: flutter analyze clean; flutter test 498 passed. Branch claude/ui-001e-economy-stress (PR #212).
+
+## 2026-12-04 12:34 UTC — scheduled run: time-bomb audit (Claude)
+- Open agent PRs #207–#212 green; main unchanged; no comments.
+- Audit for tests that break on a date (like the offline_test bomb fixed in #208): Deno suite under libfaketime at
+  2026-12-22, 2027-01-15 and 2027-06-15 → 609 passed each (real clock: 609). Flutter cannot run under faketime
+  (flutter_tester hangs — tried a wrapper only around flutter_tester, restored afterwards), so its 14 files with
+  `DateTime.now()` were reviewed by hand together with their tests (catalog season, quiz retry time, weather hazards,
+  analysis auto-refresh, «now» hour): no time bombs found.
+- Suggested QA-004 for Codex (CI zone): shifted-clock Deno runs as a non-blocking CI step. No code change this run;
+  recorded on the #212 branch to avoid a new PR.
+
+## 2026-12-04 16:34 UTC — scheduled run: #208 merged; wave alerts job found failing (Claude)
+- Owner merged #208 (c92f467): main green, «Deploy to Supabase» succeeded (deployed Codex's B3.0b stage 2 —
+  default mode stays `dry_run` per BLK-017). Merged main into the #212 branch (clean). Open agent PRs #207, #209–#212
+  green; no comments.
+- Found: the scheduled «Wave alerts» workflow fails every day (2026-11-26 … 2026-12-04); after OPS-001c the error is
+  `v1-wave-alerts returned HTTP 401 (unauthorized)` — the function does not accept the key the runner sends. Codex
+  zone and needs a production key check, so recorded as BLK-019 / OPS-003 with the evidence and the likely cause
+  instead of guessing a fix. My shop commits only touched rate limits in `http.ts` (checked) — unrelated.
+
+## 2026-12-04 20:34 UTC — scheduled run: #207 conflict with main resolved (Claude)
+- All open agent PRs green; main unchanged since #208; no comments. Test-merged every PR branch with main: #207
+  conflicted (BACKLOG/PROGRESS after #208) → merged main into `claude/b9-6d-shop-prompts`, kept #207's newer BACKLOG
+  lines, PROGRESS from both sides. #209, #210, #211, #212 merge cleanly. Wave alerts still failing (BLK-019, Codex).
+
+## 2026-12-06 08:34 UTC — scheduled run: conflicts in #210–#212 after #209 merged (Claude)
+- Owner merged #209 (main a8b8fef, CI green, deploy green). #210, #211, #212 became unmergeable — the only conflict was
+  `docs/agent/PROGRESS.md` (both sides kept). Merged main into each branch, no force push.
+- Checks on claude/ui-001e-economy-stress after the merge: flutter analyze clean, flutter test 502 passed. #210/#211
+  change docs only.
+- No new PR this run. Open agent PRs: #207, #210, #211, #212 (all green before this run).
+
+## 2026-12-06 — conflicts again after #207 merged; agent records moved into #212 (Claude)
+- Owner merged #207 (ba2db97). #210, #211, #212 conflicted again: every agent PR appends to the end of
+  `PROGRESS.md` (and #210/#211 insert DOC-002/DOC-003 at the same place in `BACKLOG.md`), so each merge breaks the
+  others. Merged main into all three (both sides kept, no force push).
+- To stop the chain: #210 and #211 now change only their docs (`DB_SCHEMA.md` + `describe_tables.py`, `API.md`);
+  their BACKLOG/PROGRESS records moved into #212. From now on agent records go into one PR at a time.
