@@ -467,16 +467,34 @@ class OakShelfPlank extends StatelessWidget {
             height: 1,
             color: const Color(0xFFD9A86A).withValues(alpha: 0.55), // кромка
           ),
-          Container(
-            height: 10,
-            decoration: BoxDecoration(
-              color: const Color(0xFF3A2414),
-              image: wood,
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.6), blurRadius: 9, offset: const Offset(0, 5))],
-            ),
-            foregroundDecoration: const BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x22000000), Color(0x88140A03)]),
-            ),
+          // Тінь під полицею — градієнтом, а не розмитою тінню: на Impeller розмиття перемальовується
+          // щокадру під час прокрутки (у магазині таких полиць десяток), градієнт — майже безкоштовний.
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                height: 10,
+                decoration: BoxDecoration(color: const Color(0xFF3A2414), image: wood),
+                foregroundDecoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                      begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x22000000), Color(0x88140A03)]),
+                ),
+              ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                top: 10,
+                height: 12,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x80000000), Color(0x00000000)]),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       );

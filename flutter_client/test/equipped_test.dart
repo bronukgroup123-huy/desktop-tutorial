@@ -1,6 +1,9 @@
 // B9.6 (PO 2026-12-03): березова шафа — стандартна для всіх; соснова, темний дуб, кам'яна й 8 фонів профілю — з магазину.
 // Профіль бере фон і шафу з вибраного (`equipped` у v1-me), трофеї — на трьох полицях за темою.
 import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
 
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/trophies.dart';
@@ -46,5 +49,54 @@ void main() {
     // невідома тема — на останню полицю
     final odd = shelvesFor([t('a', 'finds'), t('z', 'weird')], (_) {});
     expect(odd.last.items.map((i) => i.id), contains('z'));
+  });
+
+  // На телефоні (Impeller) рамка з'їжджала й не покривала шафу: centerSlice передавали в пікселях, а Flutter
+  // чекає логічні одиниці (пікселі / scale) і сам множить на scale. Середина має лежати всередині картинки.
+  testWidgets('Рамка шафи: середина в логічних одиницях і всередині картинки — для кожної шафи', (tester) async {
+    for (final id in ['shelf_birch', ...CabinetStyle.shopIds]) {
+      final style = cabinetFor(id);
+      final size = await tester.runAsync(() async {
+        final codec = await ui.instantiateImageCodec(File(style.frame).readAsBytesSync());
+        final img = (await codec.getNextFrame()).image;
+        return Size(img.width.toDouble(), img.height.toDouble());
+      });
+      final logical = Offset.zero & (size! / style.frameScale);
+      final c = frameCenterSlice(style);
+      expect(logical.contains(c.topLeft) && logical.contains(c.bottomRight - const Offset(1e-6, 1e-6)), isTrue,
+          reason: '$id: $c поза ${logical.size}');
+      await tester.pumpWidget(MaterialApp(
+        home: SingleChildScrollView(child: TrophyCabinet(style: style, header: const Text('Трофеї'), shelves: const [])),
+      ));
+      final frame = tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .map((d) => d.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((d) => d.image?.centerSlice != null);
+      expect(frame.image!.centerSlice, c, reason: id);
+    }
+  });
+
+  test('Медальйони вміщаються в полицю цілими: жоден видимий не обрізаний краєм', () {
+    for (final shelf in [300.0, 340.0, 345.0, 360.0, 420.0, 600.0]) {
+      final w = cabinetMedalWidth(shelf);
+      final n = ((shelf - 2 * kMedalPad + kMedalGap) / (w + kMedalGap)).round();
+      expect(w, greaterThanOrEqualTo(kMinMedal), reason: '$shelf');
+      expect(2 * kMedalPad + n * w + (n - 1) * kMedalGap, closeTo(shelf, 0.001), reason: '$shelf: $n по $w');
+    }
+  });
+
+  test('Медальйон — якнайбільший, що влазить у місце по ширині й висоті (56…76)', () {
+    // широке місце й багато висоти — упирається в стелю 76
+    expect(cabinetBadgeSize(slotWidth: 120, shelfY: 200, textBottom: 50), kMaxBadge);
+    // звичайний телефон: ширина місця 74 → 70, по висоті місця більше
+    expect(cabinetBadgeSize(slotWidth: 74, shelfY: 130, textBottom: 51), 70);
+    // великий шрифт з'їв висоту — менше, але не дрібніше за 56
+    expect(cabinetBadgeSize(slotWidth: 74, shelfY: 120, textBottom: 60), 62);
+    expect(cabinetBadgeSize(slotWidth: 74, shelfY: 90, textBottom: 60), kMinBadge);
+    for (final shelf in [300.0, 345.0, 420.0]) {
+      final w = cabinetMedalWidth(shelf);
+      expect(cabinetBadgeSize(slotWidth: w, shelfY: 999, textBottom: 0), lessThanOrEqualTo(w), reason: 'не ширший за місце');
+    }
   });
 }

@@ -105,6 +105,7 @@ class ShopGoods extends StatelessWidget {
         height: size,
         child: Image.asset(
           marker.replaceFirst('.webp', '_thumb.webp'),
+          cacheWidth: (size * (MediaQuery.maybeDevicePixelRatioOf(context) ?? 2)).ceil(),
           fit: BoxFit.contain,
           filterQuality: FilterQuality.medium,
           excludeFromSemantics: true,
@@ -113,12 +114,15 @@ class ShopGoods extends StatelessWidget {
     }
     final art = _art;
     if (art != null) {
+      // Розкодувати під розмір мініатюри, а не всю картинку (фон профілю — 1080×720 ≈ 3 МБ у пам'яті кожен;
+      // вісім одразу при відкритті магазину давали ривки).
+      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
       return Container(
         width: size * 1.35,
         height: size,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(size * 0.14),
-          image: DecorationImage(image: AssetImage(art), fit: BoxFit.cover),
+          image: DecorationImage(image: ResizeImage(AssetImage(art), width: (size * 1.35 * dpr).ceil()), fit: BoxFit.cover),
           border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 6, offset: const Offset(0, 4))],
         ),

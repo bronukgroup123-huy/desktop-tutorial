@@ -67,7 +67,7 @@ void main() {
       home: Center(child: ShopGoods(kind: ShopKind.pickMarker, itemId: 'marker_red')),
     ));
     final img = tester.widget<Image>(find.byType(Image));
-    expect((img.image as AssetImage).assetName, 'assets/shop/pick_marker/marker_red_thumb.webp');
+    expect(((img.image as ResizeImage).imageProvider as AssetImage).assetName, 'assets/shop/pick_marker/marker_red_thumb.webp');
     await tester.pumpWidget(const MaterialApp(
       home: Center(child: ShopGoods(kind: ShopKind.pickMarker, itemId: 'marker_from_future')),
     ));
