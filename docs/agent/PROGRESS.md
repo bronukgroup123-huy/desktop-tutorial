@@ -950,8 +950,9 @@ See docs/agent/BLOCKERS.md.
   Both candidates are masked before the first invocation and neither is sent through `Authorization` or `apikey`.
 - Regression: the new handler-rejection scenario failed against the pre-fix runner (9/10 passed, expected failure),
   then passed after the fix. Focused runner tests pass 11/11; all Node CI regression tests pass 40/40; workflow
-  permissions guard, Node syntax and `git diff --check` pass. Deno/Flutter were not run locally because neither
-  toolchain is installed in this workspace; blocking PR CI must provide those results.
+  permissions guard, Node syntax and `git diff --check` pass. Deno/Flutter were not available locally; PR #213 CI
+  passed Deno unit tests, Flutter analyze/tests, fresh migrations, real-handler integration, Gitleaks, dependency
+  security and artifact round trip.
 - Safety: no production workflow dispatch, Edge Function invocation, secret inspection, deployment or data mutation
   was performed. OPS-003/BLK-019 backlog entries are already prepared in open Claude PR #207 and are not duplicated
   here; refresh this branch after that PR merges and mark them resolved after a successful scheduled run.

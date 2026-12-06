@@ -398,7 +398,8 @@ is always attempted first, and exactly one validated legacy `service_role` candi
 | `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
 | `node --check scripts/ci/run-wave-alerts.mjs` | Pass |
 | `git diff --check` | Pass |
-| Deno / Flutter locally | Not run: toolchains unavailable in this workspace; required in blocking PR CI |
+| Deno / Flutter locally | Not run: toolchains unavailable in this workspace |
+| PR #213 blocking CI | Pass: Deno, Flutter analyze/tests, fresh migrations, real-handler integration, Gitleaks, dependency security, artifact round trip |
 | Live scheduled invocation | Not run: production calls remain an owner/post-merge verification step |
 
 The negative regression confirms that a gateway `invalid_api_key`, non-JSON response or non-auth failure does not
