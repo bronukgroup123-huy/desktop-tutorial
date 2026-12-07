@@ -1173,3 +1173,10 @@ See docs/agent/BLOCKERS.md.
   and only when changed, the forest index is built in an isolate, the camera constraint updates only on camera idle.
   The remaining cause is native rendering of the unclipped file (fixed by #226 once the owner rebuilds) and needs a
   device measurement (BLK-010). Documentation only; no code, workflow, secret or production change.
+
+## 2026-12-07 20:34 UTC — scheduled run: wave alerts work again (Claude)
+- Only open agent PR is this state PR #229 (green, clean). Main 29d55da unchanged; no new «Basemap» run yet (the owner's
+  manual `all` is still pending, release holds the November files).
+- «Wave alerts»: the scheduled run arrived late (created 17:00 UTC instead of 05:15) and **succeeded** with the #221
+  OIDC auth — `{"users":0,"areas":0,"sent":0,"skipped":0}` (nobody eligible yet). BLK-019 resolved, OPS-003 done.
+- No ready Claude task; state only, appended to #229 (one state PR at a time).
