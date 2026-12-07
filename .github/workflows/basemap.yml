@@ -73,9 +73,38 @@ jobs:
           cat matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
 
+  # Вивантаження України (~1 ГБ) — один раз на запуск, а не в кожній з 27 областей: 2026-12-04 усі
+  # області впали разом на з'єднанні з Geofabrik. Кеш на тиждень; області беруть файл лише з кешу.
+  extract:
+    name: Ukraine extract
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      key: ${{ steps.week.outputs.key }}
+    steps:
+      - name: Cache key
+        id: week
+        run: echo "key=geofabrik-ukraine-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: osm/ukraine-latest.osm.pbf
+          key: ${{ steps.week.outputs.key }}
+      - name: Download Ukraine extract (Geofabrik)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p osm
+          UA="MushroomRadar-basemap/1.0 (+https://github.com/${GITHUB_REPOSITORY})"
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 60 -A "$UA" -o osm/ukraine-latest.osm.pbf "$PBF_URL"
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 30 -A "$UA" -o osm/ukraine-latest.osm.pbf.md5 "$PBF_URL.md5"
+          (cd osm && sed 's#  .*#  ukraine-latest.osm.pbf#' ukraine-latest.osm.pbf.md5 | md5sum -c -)
+          rm osm/ukraine-latest.osm.pbf.md5
+      - run: ls -lh osm/ukraine-latest.osm.pbf
+
   build:
     name: Basemap ${{ matrix.region }}
-    needs: regions
+    needs: [regions, extract]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -119,10 +148,12 @@ jobs:
       - name: Cache key
         id: week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      # Файл України — лише з кешу, який заповнило завдання «Ukraine extract».
+      - uses: actions/cache/restore@v4
         with:
           path: osm/ukraine-latest.osm.pbf
-          key: geofabrik-ukraine-${{ steps.week.outputs.week }}
+          key: ${{ needs.extract.outputs.key }}
+          fail-on-cache-miss: true
       # Natural Earth і полігони води Planetiler качає сам (--download); зберігаємо між запусками.
       - uses: actions/cache@v4
         with:
@@ -134,10 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p osm dist
-          if [ ! -s osm/ukraine-latest.osm.pbf ]; then
-            curl -fsSL --retry 5 --retry-delay 30 -A "MushroomRadar-basemap/1.0 (+https://github.com/${GITHUB_REPOSITORY})" \
-              -o osm/ukraine-latest.osm.pbf "$PBF_URL"
-          fi
+          test -s osm/ukraine-latest.osm.pbf
           curl -fsS --retry 4 -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
             "$SUPABASE_URL/functions/v1/v1-regions/$REGION/geometry?detail=high" \
             | jq '{type: "Feature", properties: {}, geometry: .data.geometry}' > osm/region.geojson

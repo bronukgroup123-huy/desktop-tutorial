@@ -1135,3 +1135,14 @@ See docs/agent/BLOCKERS.md.
   1 670 clipped), 44.5 → 41.0 MB, 14 s; before/after renders at z9/z12 show nothing left outside the border.
 - Client: backdrop fill layer without `maxzoom` 9.5. Flutter analyze clean, 520 tests passed. Frame times on a
   device not measured (BLK-010). Needs the owner to run «Basemap» (`all`) after merge.
+
+## 2026-12-07 08:34 UTC — scheduled run: monthly «Basemap» failed for all regions; single download (Claude)
+- Since the last run the owner merged #220, #222, #226 and Codex's #221/#223–#225. Main 4cef301 green.
+- Found: the scheduled «Basemap» run of 2026-12-04 (cron 3rd of the month) failed in all 27 region jobs:
+  `curl: (7) Failed to connect to download.geofabrik.de` — every job downloaded the ~1 GB Ukraine extract itself,
+  the cache was empty (new week key), and `--retry` does not retry connection failures. Nothing was published; the
+  November files stay in the release.
+- Fix (branch claude/basemap-single-download): a separate `Ukraine extract` job downloads once (retries on all
+  errors, md5 check) into the weekly cache; region jobs only restore it (`fail-on-cache-miss`). Workflow policy
+  check valid (21 tests pass). Not run here: the workflow itself (it publishes data); the next run is the owner's
+  manual `all` for #226 or the cron on 2027-01-03.
