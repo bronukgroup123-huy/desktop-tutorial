@@ -1105,3 +1105,10 @@ See docs/agent/BLOCKERS.md.
 - Commit `faef8bb`; branch `codex/ops-003d-wave-alert-oidc`. No production workflow was dispatched and no secret was
   read or changed. Local checks: Node 43/43, Deno 627/627, full Deno type check, dependency audit and workflow policy
   all pass. Completion waits for green PR CI, merge and one successful live run approved or observed by the owner.
+
+## 2026-12-07 — owner clarification: no forecast before the offline map (Claude)
+- Owner clarification: no forecast before the offline map is downloaded (weather request limits); the
+  Forecast tab shows only the analysis of an area chosen on the downloaded map. Checked the client: that is already
+  so — `/v1-analysis` is called only for areas, areas are created only on the downloaded map, the old point forecast
+  (`ForecastView`, `/v1-forecast`) is not used by any screen. ADR-016 §16.4.5 wording corrected in #222
+  (follow-up: the commit reached the #220 branch after #220 was merged).
