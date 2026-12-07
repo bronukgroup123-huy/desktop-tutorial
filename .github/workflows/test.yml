@@ -126,6 +126,26 @@ jobs:
       - name: Unit tests
         run: deno test $DENO_FLAGS --no-check --allow-net --allow-read --allow-env supabase/tests/ supabase/functions/_shared/
 
+      # QA-004: шукає тести з прихованою залежністю від поточної дати. Не блокує PR, доки
+      # накопичуємо стабільну історію запусків; усі три часові зсуви виконуються навіть після збою одного.
+      - name: Shifted-clock Deno tests (non-blocking)
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes faketime
+          status=0
+          for offset in +18d +42d +193d; do
+            echo "::group::Deno tests with clock shift $offset"
+            if faketime -f "$offset" deno test $DENO_FLAGS --no-check \
+              --allow-net --allow-read --allow-env supabase/tests/ supabase/functions/_shared/; then
+              echo "Shifted-clock Deno tests passed at $offset"
+            else
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"
+
       # Блокує (QA-002): строга перевірка типів УСІХ функцій, що деплояться, тестів і спільного коду.
       # Застарілий код із помилками типів прибрано (SEC-005).
       - name: Type check (all deployed functions, tests, shared)
