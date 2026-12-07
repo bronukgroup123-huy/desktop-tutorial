@@ -167,6 +167,12 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Needed: Codex (OPS zone) or the owner checks which keys the Edge Function runtime exposes and aligns the runner
   (e.g. fall back to the legacy `service_role` key on 401) — then one manual «Run workflow». The same key check is
   used by `v1-photo-cleanup` (its nightly dry run may be affected the same way).
+- Update 2026-12-07 (Codex): PR #221 removes the Management API key-catalog dependency from Wave alerts. The
+  invocation job requests a short-lived GitHub Actions OIDC token and the handler verifies GitHub JWKS plus exact
+  project audience, repository/repository ID, `main` ref, workflow, event, hosted-runner and SHA claims. The existing
+  server-key path stays available for internal callers, including photo cleanup; #221 does not change or validate
+  that separate nightly job. No production call or secret change was made. BLK-019 remains open until #221 is
+  merged and a scheduled run or an owner-approved manual run succeeds.
 
 ## BLK-020 — «Supabase Preview» on main hangs «in progress» after #209 merged (owner) — RESOLVED 2026-12-06
 - Evidence: check «Supabase Preview» (GitHub App `supabase`, not our Actions) on main a8b8fef started 06:20:44 UTC

@@ -1,7 +1,7 @@
 // ============================================================================
 // Edge Function: v1-wave-alerts — щоденні сповіщення «Почалась хвиля» (ADR-015 §15.8 п.19)
-// POST /functions/v1/v1-wave-alerts  (Authorization: Bearer <service_role>) — з розкладу
-// GitHub Actions (.github/workflows/wave-alerts.yml). Логіка — `_shared/v1/wave-alerts.ts`.
+// POST /functions/v1/v1-wave-alerts — з розкладу GitHub Actions, авторизація короткоживучим
+// OIDC token із точними claims репозиторію/workflow. Логіка — `_shared/v1/wave-alerts.ts`.
 // ============================================================================
 
 import { ForecastEngine } from "../_shared/forecast/engine.ts";
@@ -9,18 +9,21 @@ import { type FeatureFlags, loadFeatureFlags } from "../_shared/forecast/flags.t
 import { fetchTerrain } from "../_shared/forecast/terrain.ts";
 import type { ForecastInput } from "../_shared/forecast/types.ts";
 import { sendPush } from "../_shared/guardian/notifications/firebase.ts";
+import { verifyGitHubActionsOidc } from "../_shared/github-actions-oidc.ts";
 import { handle, serverServiceKeys, serviceClient, supabaseTokenVerifier } from "../_shared/http.ts";
 import { handleWaveAlerts } from "../_shared/v1/wave-alerts.ts";
 
 Deno.serve(handle((req) => {
   const serviceKeys = serverServiceKeys();
   const db = serviceClient(serviceKeys[0]);
+  const audience = new URL("/functions/v1/v1-wave-alerts", Deno.env.get("SUPABASE_URL")!).toString();
   let flags: Promise<FeatureFlags> | null = null;
 
   return handleWaveAlerts(req, {
     db,
     verify: supabaseTokenVerifier,
     serviceKeys,
+    verifyScheduleToken: (token) => verifyGitHubActionsOidc(token, audience),
     allowAll: Deno.env.get("WAVE_ALERTS_FOR_ALL") === "true",
     terrain: (lat, lng, sizeKm) => fetchTerrain(lat, lng, sizeKm),
     forecast: async (input) => {

@@ -59,6 +59,14 @@ only after the handler's exact `401 unauthorized` response. It does not retry ga
 other failure codes. The legacy path is migration compatibility and should be removed after production consistently
 accepts the new secret and Supabase's legacy-key migration is complete.
 
+OPS-003d (PR #221) removes that key-catalog dependency from the hosted Wave alerts workflow. The job receives only
+`id-token: write` and `contents: read`, requests a short-lived token for the exact Edge Function audience, validates
+the GitHub token endpoint before sending the request bearer, masks the returned JWT and sends it only in a dedicated
+handler header. The function accepts only RS256 tokens signed by GitHub's JWKS with the GitHub issuer, a ten-minute
+maximum age and exact repository, immutable repository ID, `main` branch, workflow path, event, GitHub-hosted runner,
+commit SHA and workflow SHA claims. A live reference to a different repository, branch or workflow therefore fails
+closed. The internal server-key path remains for non-GitHub callers; no production secret was read or changed.
+
 ## Edge Function authentication matrix (second pass, 2026-11-22)
 
 | Class | Functions |

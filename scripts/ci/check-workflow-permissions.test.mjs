@@ -116,11 +116,40 @@ test("heavy data jobs cannot retain release write permission", () => {
 
 test("wave alerts must use the guarded runner", () => {
   const source = [
-    "SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}",
+    "  alerts:",
+    "    permissions:",
+    "      contents: read",
+    "      id-token: write",
     "SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}",
     "run: curl https://example.test",
   ].join("\n");
   assert.throws(() => validateWaveAlertWorkflow(source), /guarded runner script is not used/);
+});
+
+test("wave alerts must request a job-scoped OIDC token", () => {
+  const source = [
+    "jobs:",
+    "  alerts:",
+    "    permissions:",
+    "      contents: read",
+    "SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}",
+    "run: node scripts/ci/run-wave-alerts.mjs",
+  ].join("\n");
+  assert.throws(() => validateWaveAlertWorkflow(source), /must request an OIDC token/);
+});
+
+test("wave alerts cannot inherit the Supabase management token", () => {
+  const source = [
+    "jobs:",
+    "  alerts:",
+    "    permissions:",
+    "      contents: read",
+    "      id-token: write",
+    "SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}",
+    "SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}",
+    "run: node scripts/ci/run-wave-alerts.mjs",
+  ].join("\n");
+  assert.throws(() => validateWaveAlertWorkflow(source), /management token must not be exposed/);
 });
 
 const validBasemapToolchain = [

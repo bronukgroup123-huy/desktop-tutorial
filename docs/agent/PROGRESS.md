@@ -1095,7 +1095,20 @@ See docs/agent/BLOCKERS.md.
 - Main 78a6d49 green (#219 merged). Open agent PRs: #220 (green, mergeable). No ready Claude task in BACKLOG
   (remaining items wait for owner art or decisions; QA-004 is Codex's). BLK-019 (wave alerts 401) still waits for
   the owner's key configuration. Records for this run added to #220 (one PR holds agent records at a time).
-- 2026-12-07 owner clarification: no forecast before the offline map is downloaded (weather request limits); the
+
+## 2026-12-07 — OPS-003d: Wave alerts authentication through GitHub OIDC (Codex)
+- Rechecked the first post-#213 scheduled run #47660836638: it failed with the handler's `401 unauthorized` and
+  printed no legacy retry, proving that the Management API exposed only one unusable invocation candidate.
+- PR #221 replaces that hosted-job credential lookup with a short-lived GitHub Actions OIDC token. The function
+  verifies GitHub JWKS and exact repository, workflow, branch, event, runner, SHA and audience claims; the existing
+  server-key path remains for internal callers. The workflow no longer exposes `SUPABASE_ACCESS_TOKEN` to invoke.
+- Commit `faef8bb`; branch `codex/ops-003d-wave-alert-oidc`. No production workflow was dispatched and no secret was
+  read or changed. Local checks: Node 43/43, Deno 627/627, full Deno type check, dependency audit and workflow policy
+  all pass. Completion waits for green PR CI, merge and one successful live run approved or observed by the owner.
+
+## 2026-12-07 — owner clarification: no forecast before the offline map (Claude)
+- Owner clarification: no forecast before the offline map is downloaded (weather request limits); the
   Forecast tab shows only the analysis of an area chosen on the downloaded map. Checked the client: that is already
   so — `/v1-analysis` is called only for areas, areas are created only on the downloaded map, the old point forecast
-  (`ForecastView`, `/v1-forecast`) is not used by any screen. ADR-016 §16.4.5 wording corrected in #220.
+  (`ForecastView`, `/v1-forecast`) is not used by any screen. ADR-016 §16.4.5 wording corrected in #222
+  (follow-up: the commit reached the #220 branch after #220 was merged).

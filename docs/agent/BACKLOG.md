@@ -112,6 +112,10 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Update 2026-12-06: the first scheduled run after #213 (14:26 UTC, 27625b5) still got `401 (unauthorized)` and
   did not try a second key — the Management API gave the runner only one usable key. Blocked on owner key
   configuration (BLOCKERS BLK-019).
+- Update 2026-12-07: Codex PR #221 replaces the hosted invocation credential with a short-lived GitHub Actions
+  OIDC token. The function verifies GitHub JWKS plus the exact audience, immutable repository ID, `main` ref,
+  workflow, event, hosted-runner and SHA claims; internal server-key callers remain compatible. Status: in review;
+  completion still requires green PR CI, merge and one successful owner-approved manual or scheduled live run.
 
 ### QA-002 — all deployed Deno entrypoints in blocking type check
 - Status: done — PR #111 (merged 2026-11-22; full `deno check` is blocking).
