@@ -404,3 +404,24 @@ is always attempted first, and exactly one validated legacy `service_role` candi
 
 The negative regression confirms that a gateway `invalid_api_key`, non-JSON response or non-auth failure does not
 trigger credential fallback. Both candidates are masked before any invocation and never enter logs, URLs or bodies.
+
+### OPS-003d GitHub OIDC invocation — 2026-12-07, PR #221
+
+The first scheduled run after #213 still failed because the Management API exposed only one invocation candidate and
+the Edge runtime rejected it. PR #221 removes that catalog dependency for Wave alerts: the runner requests a
+short-lived GitHub Actions OIDC token and the function validates its signature and exact workflow identity.
+
+| Check | Result |
+|---|---|
+| Regression-first Node runner tests | Expected fail before implementation: 7/7 rejected the old Management API flow |
+| Focused OIDC + handler Deno tests | Pass, 9/9 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 43/43 |
+| Full Deno test suite | Pass, 627/627 |
+| Full Edge Function + test type-check | Pass |
+| Workflow permission policy | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| `deno audit --lock=deno.lock` | Pass: no known vulnerabilities |
+| `git diff --check origin/main...HEAD` | Pass |
+| Live invocation | Not run: production calls require the owner/post-merge verification |
+
+Tests cover token issuance, trusted-host enforcement, JWT masking, safe failure output, exact-claim rejection and
+the handler's OIDC path. The existing server-key path is also retained in handler tests for internal callers.
