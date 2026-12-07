@@ -1112,3 +1112,15 @@ See docs/agent/BLOCKERS.md.
   so — `/v1-analysis` is called only for areas, areas are created only on the downloaded map, the old point forecast
   (`ForecastView`, `/v1-forecast`) is not used by any screen. ADR-016 §16.4.5 wording corrected in #222
   (follow-up: the commit reached the #220 branch after #220 was merged).
+
+## 2026-12-07 — QA-004: shifted-clock Deno diagnostics in CI (Codex)
+- Branch / SHA: `codex/qa-004-shifted-clock-deno` @ `e06d4ee`; PR #224 into `main`, no auto-merge.
+- Added a non-blocking unit-job diagnostic that installs Ubuntu `faketime` and runs the complete Deno suite at
+  `+18d`, `+42d` and `+193d`. Each offset runs even if an earlier one fails; Flutter remains outside faketime.
+- Regression-first workflow guard failed before the step existed, then passed with mutation cases for blocking
+  mode, a missing offset and early termination. Local checks: policy 21/21, all Node CI tests 47/47, ordinary Deno
+  627/627, each of the three shifted runs 627/627, full Deno type check, YAML parse and `git diff --check` pass.
+- PR CI: both push and pull-request unit jobs ran the hosted `faketime` step successfully; the log confirms
+  627/627 separately at `+18d`, `+42d` and `+193d`. All blocking PR checks are green.
+- OPS-003 follow-up: #221/#223 merged; no post-merge Wave alerts run exists yet, so BLK-019 remains open without a
+  production dispatch from the agent.

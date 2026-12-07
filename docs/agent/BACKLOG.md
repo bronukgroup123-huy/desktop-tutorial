@@ -116,6 +116,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   OIDC token. The function verifies GitHub JWKS plus the exact audience, immutable repository ID, `main` ref,
   workflow, event, hosted-runner and SHA claims; internal server-key callers remain compatible. Status: in review;
   completion still requires green PR CI, merge and one successful owner-approved manual or scheduled live run.
+- Update 2026-12-07: PR #221 merged as `e387834`; main CI and deployment are green. No Wave alerts invocation has
+  run since the merge, so OPS-003 remains open only for the first successful scheduled or owner-approved live run.
 
 ### QA-002 — all deployed Deno entrypoints in blocking type check
 - Status: done — PR #111 (merged 2026-11-22; full `deno check` is blocking).
@@ -158,7 +160,10 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   609 passed each, same as the real clock. Flutter cannot be run this way (flutter_tester hangs under libfaketime);
   its date-dependent code was reviewed by hand: tests either derive «today» from the real clock or use past fixed
   dates (stay past) — no time bombs found.
-- Suggested scope: a non-blocking CI step `apt-get install faketime` + the three shifted Deno runs. Status: ready (Codex).
+- Suggested scope: a non-blocking CI step `apt-get install faketime` + the three shifted Deno runs.
+- Status: in review — Codex PR #224. The unit job runs the full suite at `+18d`, `+42d` and `+193d`, executes all
+  offsets even after one fails, and reports the diagnostic step without blocking the PR. A policy guard prevents
+  removal of the offsets, non-blocking mode or run-all behavior.
 
 ## P1 — UI/UX, accessibility, performance
 

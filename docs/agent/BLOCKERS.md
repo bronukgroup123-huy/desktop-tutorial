@@ -173,6 +173,9 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   server-key path stays available for internal callers, including photo cleanup; #221 does not change or validate
   that separate nightly job. No production call or secret change was made. BLK-019 remains open until #221 is
   merged and a scheduled run or an owner-approved manual run succeeds.
+- Update 2026-12-07 after merge: #221 merged as `e387834`; Tests, Integration, Security and deploy on subsequent
+  main commits are green. GitHub shows no Wave alerts run after the merge yet. The blocker therefore remains open
+  for live confirmation only; the agent did not dispatch the production workflow.
 
 ## BLK-020 — «Supabase Preview» on main hangs «in progress» after #209 merged (owner) — RESOLVED 2026-12-06
 - Evidence: check «Supabase Preview» (GitHub App `supabase`, not our Actions) on main a8b8fef started 06:20:44 UTC
