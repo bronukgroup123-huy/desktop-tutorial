@@ -97,6 +97,14 @@ class MeRepository {
     return (me: await _save(raw), applied: referral['applied'] == true, label: referral['label'] as String?);
   }
 
+  /// Завантаження для офлайну завершено (`basemap` / `catalog_photos` / `ai_model`) — бонус «спор»
+  /// раз за кожне (PO 2026-12-06). Підпис для тосту — із сервера.
+  Future<({Me me, bool awarded, String? label})> reportDownload(String item) async {
+    final raw = await _api.patch('/v1-me', body: {'downloaded': item}) as Map<String, dynamic>;
+    final bonus = raw['download_bonus'] is Map ? Map<String, dynamic>.from(raw['download_bonus'] as Map) : const <String, dynamic>{};
+    return (me: await _save(raw), awarded: bonus['awarded'] == true, label: bonus['label'] as String?);
+  }
+
   /// Видалити акаунт назавжди (вимога Google Play).
   Future<void> deleteAccount() async {
     await _api.delete('/v1-me');

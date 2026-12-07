@@ -9,6 +9,8 @@
 // PATCH  { name?, handle?, avatar?, home_region_slug?, accept_terms_version?, referral_code? } → { data: profile }
 //        referral_code — код запрошення з Play Install Referrer (B9.5, ADR-021 §21.4); можна й гостю.
 //        Невдалий код не зриває онбординг: відповідь 200 з `referral: { applied: false, label }`.
+// PATCH  { downloaded: "basemap" | "catalog_photos" | "ai_model" } → { data: profile + download_bonus }
+//        Завантаження для офлайну завершено: +10 спор раз за кожне (PO 2026-12-06). Гостю — після входу.
 // GET ?spores=1 → баланс «спор», історія, за що нараховуються (B9.6a)
 // DELETE → { data: { deleted: true } } — видалити акаунт (вимога Google Play)
 //
@@ -38,7 +40,7 @@ import {
 } from "./profile-rules.ts";
 import { type Avatar, avatarChoices, publicAvatar, validatePresetAvatar } from "./avatars.ts";
 import { countFinds, refreshTrophies, TROPHIES } from "./trophy-catalog.ts";
-import { mySpores } from "./spores.ts";
+import { mySpores, sporesLabel } from "./spores.ts";
 import { loadEquipped } from "./shop.ts";
 
 /** Поточна версія EULA / Privacy Policy. Зміна версії → користувач знову бачить крок згоди. */
@@ -61,12 +63,14 @@ export const NEXT_STEP_LABEL: Record<NextStep, string> = {
 
 // ─── Зміна Home Region (ADR-016) ───────────────────────────────────────────
 
-export type RegionChangeSource = "onboarding" | "onboarding_fix" | "pro" | "support" | "legacy";
+export type RegionChangeSource = "onboarding" | "before_map" | "onboarding_fix" | "pro" | "support" | "legacy";
 
 export interface RegionChangeLogRow {
   source: RegionChangeSource;
   changed_at: string;
 }
+
+export const REGION_BEFORE_MAP_LABEL = "Поки офлайн карту не завантажено, область можна змінити";
 
 export type RegionChangeDecision =
   | { allowed: true; source: RegionChangeSource; reason_label: string }
@@ -74,22 +78,29 @@ export type RegionChangeDecision =
 
 /**
  * Чи може користувач змінити вже обрану область.
- *  1) протягом 24 год після першого вибору — одне безкоштовне виправлення;
+ *  0) поки офлайн карту жодного разу не завантажено — вільно (PO 2026-12-06, ADR-016 §16.4.5);
+ *  1) протягом 24 год після останнього вибору до завантаження — одне безкоштовне виправлення;
  *  2) у Pro — рівно одна зміна за весь час;
  *  3) інакше — тільки через підтримку.
  * `hasProRegionChange` — feature з entitlements (B6.3); до запуску Pro завжди false.
+ * `mapDownloaded` — чи є подія завантаження офлайн карти (`download_events`, item `basemap`).
  */
 export function decideRegionChange(
   log: RegionChangeLogRow[],
   now: Date,
   hasProRegionChange: boolean,
+  mapDownloaded = true,
 ): RegionChangeDecision {
+  if (!mapDownloaded) {
+    return { allowed: true, source: "before_map", reason_label: REGION_BEFORE_MAP_LABEL };
+  }
   const fixUsed = log.some((r) => r.source === "onboarding_fix");
   const proUsed = log.some((r) => r.source === "pro");
+  // Вибір, з яким завантажили карту, — останній до завантаження.
   const firstChoice = log
-    .filter((r) => r.source === "onboarding")
+    .filter((r) => r.source === "onboarding" || r.source === "before_map")
     .map((r) => new Date(r.changed_at).getTime())
-    .sort((a, b) => a - b)[0];
+    .sort((a, b) => b - a)[0];
 
   if (
     firstChoice !== undefined && !fixUsed &&
@@ -127,7 +138,18 @@ export interface UpdateMeInput {
   accept_terms_version?: string;
   /** Код запрошення (Install Referrer) — великими літерами. */
   referral_code?: string;
+  /** Завершене завантаження для офлайну — бонус «спор» (record_download). */
+  downloaded?: DownloadItem;
 }
+
+export const DOWNLOAD_ITEMS = ["basemap", "catalog_photos", "ai_model"] as const;
+export type DownloadItem = typeof DOWNLOAD_ITEMS[number];
+
+const DOWNLOAD_LABEL: Record<DownloadItem, string> = {
+  basemap: "офлайн карту",
+  catalog_photos: "фото довідника",
+  ai_model: "ШІ-розпізнавач",
+};
 
 export function validateUpdateMe(body: unknown): UpdateMeInput {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
@@ -169,6 +191,13 @@ export function validateUpdateMe(body: unknown): UpdateMeInput {
       throw new HttpError(400, "invalid_referral_code", "Код запрошення — 6–12 латинських літер і цифр");
     }
     input.referral_code = obj.referral_code.trim().toUpperCase();
+  }
+
+  if (obj.downloaded !== undefined) {
+    if (typeof obj.downloaded !== "string" || !(DOWNLOAD_ITEMS as readonly string[]).includes(obj.downloaded)) {
+      throw new HttpError(400, "invalid_download", "Невідоме завантаження");
+    }
+    input.downloaded = obj.downloaded as DownloadItem;
   }
 
   if (Object.keys(input).length === 0) {
@@ -323,6 +352,24 @@ async function loadRegionLog(db: MeDb, userId: string): Promise<RegionChangeLogR
   return (data ?? []) as RegionChangeLogRow[];
 }
 
+/**
+ * Чи завантажувала людина офлайн карту хоч раз (подія з v1-me `downloaded: basemap`).
+ * Збій читання — як «завантажено»: обмеження зміни області діють (fail closed).
+ */
+async function hasDownloadedMap(db: MeDb, userId: string): Promise<boolean> {
+  const { data, error } = await db
+    .from("download_events")
+    .select("item")
+    .eq("user_id", userId)
+    .eq("item", "basemap")
+    .maybeSingle();
+  if (error) {
+    console.error("[v1-me] download_events select failed:", error);
+    return true;
+  }
+  return data !== null && data !== undefined;
+}
+
 async function hasAcceptedTerms(db: MeDb, userId: string): Promise<boolean> {
   const { data, error } = await db
     .from("user_consents")
@@ -348,9 +395,10 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
     homeRegion = (data as typeof homeRegion) ?? null;
   }
 
-  const [termsDone, log] = await Promise.all([
+  const [termsDone, log, mapDownloaded] = await Promise.all([
     hasAcceptedTerms(ctx.db, ctx.user.id),
     loadRegionLog(ctx.db, ctx.user.id),
+    homeRegion !== null ? hasDownloadedMap(ctx.db, ctx.user.id) : Promise.resolve(false),
   ]);
 
   const regionDone = homeRegion !== null;
@@ -363,7 +411,7 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
     ? "profile"
     : "done";
   const change = regionDone
-    ? decideRegionChange(log, ctx.now, ctx.hasProRegionChange)
+    ? decideRegionChange(log, ctx.now, ctx.hasProRegionChange, mapDownloaded)
     : { allowed: true, reason_label: "Оберіть область на вкладці «Карта»" };
 
   const rating = Number(row.rating);
@@ -493,11 +541,11 @@ export async function updateProfile(ctx: MeContext, input: UpdateMeInput): Promi
       if (current.home_region_id === null) {
         source = "onboarding";
       } else {
-        const decision = decideRegionChange(
-          await loadRegionLog(ctx.db, ctx.user.id),
-          ctx.now,
-          ctx.hasProRegionChange,
-        );
+        const [log, mapDownloaded] = await Promise.all([
+          loadRegionLog(ctx.db, ctx.user.id),
+          hasDownloadedMap(ctx.db, ctx.user.id),
+        ]);
+        const decision = decideRegionChange(log, ctx.now, ctx.hasProRegionChange, mapDownloaded);
         if (!decision.allowed) {
           throw new HttpError(403, "region_change_not_allowed", decision.reason_label);
         }
@@ -555,6 +603,34 @@ export async function redeemReferral(ctx: MeContext, code: string): Promise<{ ap
       ? `Запрошення від ${who} прийнято. Увійдіть через Google або Apple — і ви одразу станете друзями`
       : `Запрошення від ${who} прийнято: ви друзі, а після вашого першого походу обидва отримаєте +10 балів`,
   };
+}
+
+/**
+ * Завантаження для офлайну завершено → бонус «спор» (record_download, PO 2026-12-06).
+ * Збій бонусу не зриває відповідь: завантаження вже на телефоні.
+ */
+export async function recordDownload(
+  ctx: MeContext,
+  item: DownloadItem,
+): Promise<{ awarded: boolean; amount: number | null; label: string | null }> {
+  const { data, error } = await ctx.db.rpc("record_download", { p_user_id: ctx.user.id, p_item: item });
+  if (error) {
+    console.error("[v1-me] record_download failed:", error);
+    return { awarded: false, amount: null, label: null };
+  }
+  const r = (data ?? {}) as Record<string, unknown>;
+  const amount = typeof r.amount === "number" ? r.amount : null;
+  if (r.awarded === true && amount !== null) {
+    return { awarded: true, amount, label: `+${sporesLabel(amount)} за ${DOWNLOAD_LABEL[item]}` };
+  }
+  if (r.guest === true) {
+    return {
+      awarded: false,
+      amount: null,
+      label: `Увійдіть через Google або Apple — і отримаєте спори за ${DOWNLOAD_LABEL[item]}`,
+    };
+  }
+  return { awarded: false, amount: null, label: null };
 }
 
 /** Чи вільний нік — для підказки під полем вводу (остаточно перевіряє унікальний індекс). */
@@ -634,6 +710,10 @@ export async function handleMe(
     if (input.referral_code !== undefined) {
       const referral = await redeemReferral(ctx, input.referral_code);
       return ok({ ...(await buildProfile(ctx)), referral }, req);
+    }
+    if (input.downloaded !== undefined) {
+      const download_bonus = await recordDownload(ctx, input.downloaded);
+      return ok({ ...(await buildProfile(ctx)), download_bonus }, req);
     }
   }
   return ok(await buildProfile(ctx), req);

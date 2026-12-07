@@ -12,8 +12,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'fake_adapter.dart';
 import 'models_test.dart' show meJson;
 
-class _FakeAuth implements AuthRepository {
-  _FakeAuth(this.userId);
+class FakeAuth implements AuthRepository {
+  FakeAuth(this.userId);
 
   @override
   final String? userId;
@@ -76,7 +76,7 @@ void main() {
 
   group('meProvider: вхід без інтернету', () {
     ProviderContainer container(String uid) => ProviderContainer(overrides: [
-          authRepositoryProvider.overrideWithValue(_FakeAuth(uid)),
+          authRepositoryProvider.overrideWithValue(FakeAuth(uid)),
           meRepositoryProvider.overrideWithValue(repo(uid)),
         ]);
 

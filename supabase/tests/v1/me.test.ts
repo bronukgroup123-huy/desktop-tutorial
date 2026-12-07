@@ -138,10 +138,13 @@ Deno.test("v1-me PATCH: невідомий slug → 404 region_not_found", async
 
 // ─── PATCH: зміна області (ADR-016) ────────────────────────────────────────
 
+const MAP_DOWNLOADED = { "download_events.select": { data: { item: "basemap" }, error: null } };
+
 Deno.test("v1-me PATCH: виправлення протягом 24 год → дозволено, source=onboarding_fix", async () => {
   const d = db({
     "users.select": { data: userRow(5), error: null },
     "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(2) }], error: null },
+    ...MAP_DOWNLOADED,
   });
   const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
   assertEquals(res.status, 200);
@@ -152,6 +155,7 @@ Deno.test("v1-me PATCH: після 24 год без Pro → 403 region_change_no
   const d = db({
     "users.select": { data: userRow(5), error: null },
     "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(30) }], error: null },
+    ...MAP_DOWNLOADED,
   });
   const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
   assertEquals(res.status, 403);
@@ -165,6 +169,48 @@ Deno.test("v1-me PATCH: та сама область → без запису в 
   const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
   assertEquals(res.status, 200);
   assertEquals(find(d, "region_change_log.insert"), undefined);
+});
+
+Deno.test("v1-me PATCH: офлайн карту ще не завантажено → зміна вільна навіть через тиждень, source=before_map (§16.4.5)", async () => {
+  const d = db({
+    "users.select": { data: userRow(5), error: null },
+    "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(24 * 7) }], error: null },
+  });
+  const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
+  assertEquals(res.status, 200);
+  assertEquals((find(d, "users.update")!.args[0] as Record<string, unknown>).home_region_id, 10);
+  assertEquals((find(d, "region_change_log.insert")!.args[0] as Record<string, unknown>).source, "before_map");
+});
+
+Deno.test("v1-me PATCH: збій читання download_events → як «завантажено» (fail closed)", async () => {
+  const d = db({
+    "users.select": { data: userRow(5), error: null },
+    "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(30) }], error: null },
+    "download_events.select": { data: null, error: { message: "boom" } },
+  });
+  const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
+  assertEquals(res.status, 403);
+  assertEquals(find(d, "users.update"), undefined);
+});
+
+Deno.test("v1-me GET: давня область, карти немає → «Змінити» дозволено з поясненням; карта є → правила ADR-016", async () => {
+  const log = { "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(24 * 30) }], error: null } };
+  const before = (await (await run(db({ "users.select": { data: userRow(10), error: null }, ...log }), req("GET", URL))).json()).data;
+  assertEquals(before.region_change, { allowed: true, reason_label: "Поки офлайн карту не завантажено, область можна змінити" });
+  const after = (await (await run(db({ "users.select": { data: userRow(10), error: null }, ...log, ...MAP_DOWNLOADED }), req("GET", URL))).json()).data;
+  assertEquals(after.region_change.allowed, false);
+});
+
+Deno.test("decideRegionChange: виправлення за 24 год рахується від останнього вибору до завантаження карти", () => {
+  const log = [
+    { source: "onboarding" as const, changed_at: hoursAgo(24 * 10) },
+    { source: "before_map" as const, changed_at: hoursAgo(3) },
+  ];
+  const fix = decideRegionChange(log, NOW, false, true);
+  assertEquals(fix.allowed && fix.source, "onboarding_fix");
+  assertEquals(decideRegionChange([...log, { source: "onboarding_fix", changed_at: hoursAgo(1) }], NOW, false, true).allowed, false);
+  const free = decideRegionChange([...log, { source: "onboarding_fix", changed_at: hoursAgo(1) }], NOW, false, false);
+  assertEquals(free.allowed && free.source, "before_map");
 });
 
 Deno.test("decideRegionChange: правила ADR-016", () => {
@@ -429,4 +475,44 @@ Deno.test("v1-me GET: вибране в магазині (B9.6) — у проф�
   const guest = await (await run(g, req("GET", URL), true)).json();
   assertEquals(guest.data.equipped, {});
   assertEquals(g.calls.some((c) => c.key === "user_equipped.select"), false);
+});
+
+// ─── PATCH: «спори» за завантаження для офлайну (PO 2026-12-06) ─────────────
+
+Deno.test("v1-me PATCH downloaded: акаунт → record_download і «+10 спор за офлайн карту»", async () => {
+  const d = db({ "rpc.record_download": { data: { recorded: true, guest: false, awarded: true, amount: 10, balance: 10 }, error: null } });
+  const res = await run(d, req("PATCH", URL, { downloaded: "basemap" }));
+  assertEquals(res.status, 200);
+  const { data } = await res.json();
+  assertEquals(data.download_bonus, { awarded: true, amount: 10, label: "+10 спор за офлайн карту" });
+  assertEquals(find(d, "rpc.record_download")?.args[0], { p_user_id: "u1", p_item: "basemap" });
+  assertEquals(d.calls.some((c) => c.key === "users.update"), false, "профіль не змінюється");
+});
+
+Deno.test("v1-me PATCH downloaded: повтор — без бонусу й без підпису", async () => {
+  const d = db({ "rpc.record_download": { data: { recorded: true, guest: false, awarded: false, amount: null, balance: 30 }, error: null } });
+  const { data } = await (await run(d, req("PATCH", URL, { downloaded: "ai_model" }))).json();
+  assertEquals(data.download_bonus, { awarded: false, amount: null, label: null });
+});
+
+Deno.test("v1-me PATCH downloaded: гість — подія записана, підказка увійти", async () => {
+  const d = db({ "rpc.record_download": { data: { recorded: true, guest: true, awarded: false, amount: null, balance: 0 }, error: null } });
+  const { data } = await (await run(d, req("PATCH", URL, { downloaded: "catalog_photos" }), true)).json();
+  assertEquals(data.download_bonus.awarded, false);
+  assertEquals(data.download_bonus.label, "Увійдіть через Google або Apple — і отримаєте спори за фото довідника");
+});
+
+Deno.test("v1-me PATCH downloaded: невідоме завантаження → 400, RPC не викликається", async () => {
+  const d = db();
+  const res = await run(d, req("PATCH", URL, { downloaded: "everything" }));
+  assertEquals(res.status, 400);
+  assertEquals((await res.json()).error, "invalid_download");
+  assertEquals(find(d, "rpc.record_download"), undefined);
+});
+
+Deno.test("v1-me PATCH downloaded: збій бонусу не зриває відповідь", async () => {
+  const d = db({ "rpc.record_download": { data: null, error: { message: "boom" } } });
+  const res = await run(d, req("PATCH", URL, { downloaded: "basemap" }));
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).data.download_bonus, { awarded: false, amount: null, label: null });
 });

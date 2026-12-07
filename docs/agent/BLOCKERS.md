@@ -139,7 +139,7 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   instead of at once, and the level would rise later. Needed from the owner: «так / ні», and if «так» — which rating
   sources get a hold and how long (spores: safe hike 2 h, trophy 72 h, referral 24 h). Until then rating stays as is.
 
-## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — FIX MERGED, AWAITING RUN
+## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — STILL FAILING AFTER #213
 - Evidence (GitHub Actions, workflow «Wave alerts», scheduled): every run failed 2026-11-26 … 2026-12-04; the runs
   on 2026-12-03 05:02 and 2026-12-04 05:57 UTC — after OPS-001c (#194, `x-mr-server-key`) — end with
   `v1-wave-alerts returned HTTP 401 (unauthorized)`. The `unauthorized` code is our handler's own answer
@@ -152,6 +152,18 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   exact `401 unauthorized`; gateway/API and non-auth failures do not retry. Blocking CI is green. The blocker closes
   only after merge and a successful scheduled run; no production workflow was dispatched from the agent branch.
 - Effect: no wave push notifications are sent; nothing else is affected (main CI and deploy are green).
+- Update 2026-12-06 (Claude, scheduled run): the first scheduled run with #213 (2026-12-06 14:26 UTC, commit
+  27625b5) failed the same way: `v1-wave-alerts returned HTTP 401 (unauthorized)`. The log has **no** «retrying with
+  the legacy service_role compatibility key» line, so the runner had only one usable key: the Management API
+  returned either no default secret or no revealed `service_role` key. That one key is not among the keys the
+  function sees. The fallback from #213 could not help.
+- What the owner can check (Supabase dashboard, no code change): Project Settings → API Keys — is there a secret
+  key named `default`, and are legacy keys enabled? Edge Functions → v1-wave-alerts → logs for the 14:26 UTC call.
+  Possible ways out, each needs secrets or production configuration (not for the agent):
+  (a) create / rename a secret key `default` so that `SUPABASE_SECRET_KEYS.default` exists in the function
+  environment, or re-enable the legacy `service_role` key; (b) a dedicated job secret stored both in GitHub Actions
+  secrets and in Edge Function secrets, checked by the handler (needs a small code change by Codex + the owner
+  creating the secret).
 - Needed: Codex (OPS zone) or the owner checks which keys the Edge Function runtime exposes and aligns the runner
   (e.g. fall back to the legacy `service_role` key on 401) — then one manual «Run workflow». The same key check is
   used by `v1-photo-cleanup` (its nightly dry run may be affected the same way).

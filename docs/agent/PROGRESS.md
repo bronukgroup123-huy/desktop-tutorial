@@ -1067,3 +1067,31 @@ See docs/agent/BLOCKERS.md.
   область», «дві — у Pro», one free correction within 24 h, confirm), then the usual offline-map download with
   «Змінити». Open owner question: Pro «дві області» vs ADR-016 «змінити один раз» (UI copy only so far).
 - #215 conflicted with main in `docs/API.md` (same `v1-me` row): kept #217's onboarding text and #215's `equipped`.
+
+## 2026-12-06 — owner requests: shelves for other users, +10 spores for downloads; #218 conflict (Claude)
+- #218 (merged, 4af6933): +10 spores once each for the offline map, catalog photos and the AI model download
+  (ADR-021 §21.6.2). Migration `20261206120000_download_spores.sql` (kind `download`, table `download_events`,
+  `record_download` for service_role, guest events awarded by cron after sign-in), `v1-me` PATCH `downloaded`, SnackBar
+  in the app. Another user's profile shows a shelf only when at least one trophy on it is earned (earned only).
+- #218 conflicted with main after #215/#217; merged main in (both sides kept). One CI job hit a runner port conflict —
+  re-ran, green.
+
+## 2026-12-06 16:34 UTC — scheduled run: wave alerts still 401 after #213 (Claude)
+- Main 4af6933 green, deploy success. Open agent PRs: none. No ready Claude product task in BACKLOG.
+- «Wave alerts» scheduled run 2026-12-06 14:26 UTC (27625b5, includes Codex #213) failed again with
+  `HTTP 401 (unauthorized)`. No legacy-retry line in the log → the runner had only one key, and the function
+  rejected it. #213 cannot help; it needs owner key configuration. Recorded in BLOCKERS BLK-019 and BACKLOG OPS-003.
+- Checks: docs only, no code. Branch claude/blk-019-still-401-dec06.
+
+## 2026-12-06 — owner request: region change before the offline map is downloaded (Claude)
+- Owner screenshot: the Map tab showed «Офлайн карта · Житомирська · Зміна області доступна один раз у Pro або через
+  підтримку» and no region choice — the account had picked its region in the old onboarding more than 24 h ago.
+- Owner decision (asked in chat): until the offline map has been downloaded once, the region can be changed freely,
+  old accounts included; ADR-016 limits apply after the first download. #220: `v1-me` reads `download_events`
+  (`basemap`), logs `source = before_map`, fail closed on read error; migration `20261206140000`; picker copy;
+  ADR-016 §16.4.5. Checks run locally: Deno 622 passed, SQL 39 ✓, Flutter analyze clean + 520 passed; CI green.
+
+## 2026-12-06 20:34 UTC — scheduled run: nothing new to take (Claude)
+- Main 78a6d49 green (#219 merged). Open agent PRs: #220 (green, mergeable). No ready Claude task in BACKLOG
+  (remaining items wait for owner art or decisions; QA-004 is Codex's). BLK-019 (wave alerts 401) still waits for
+  the owner's key configuration. Records for this run added to #220 (one PR holds agent records at a time).

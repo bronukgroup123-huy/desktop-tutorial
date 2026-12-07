@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
 import { handle } from "../../functions/_shared/http.ts";
 import { handleMe } from "../../functions/_shared/v1/me.ts";
-import { countPlaces, type FindRow, findMetrics, newlyEarned, speciesConfirmed, TROPHIES, trophyViews } from "../../functions/_shared/v1/trophy-catalog.ts";
+import { countPlaces, earnedPublic, type FindRow, findMetrics, newlyEarned, speciesConfirmed, TROPHIES, trophyViews } from "../../functions/_shared/v1/trophy-catalog.ts";
 import { mockDb, req, RL_OK, verifyAs } from "./mock-db.ts";
 
 const NOW = new Date("2026-11-21T12:00:00Z");
@@ -136,4 +136,12 @@ Deno.test("Колекція — лише поточний рік і лише п�
 Deno.test("trophyViews: кожен трофей має полицю вітрини (group)", () => {
   const groups = new Set(trophyViews({}, new Map()).map((v) => v.group));
   assertEquals([...groups].sort(), ["finds", "friends", "hikes", "knowledge", "seasons", "species"]);
+});
+
+Deno.test("earnedPublic: лише отримані, найновіші перші, з полицею (group) — для полиць у чужому профілі", () => {
+  const earned = new Map([["first_find", "2026-09-10T08:00:00Z"], ["first_hike", "2026-10-01T08:00:00Z"]]);
+  assertEquals(earnedPublic(earned), [
+    { id: "first_hike", title: "Перший похід", tier: "bronze", group: "hikes", earned_at: "2026-10-01T08:00:00Z" },
+    { id: "first_find", title: "Перша знахідка", tier: "bronze", group: "finds", earned_at: "2026-09-10T08:00:00Z" },
+  ]);
 });

@@ -109,7 +109,7 @@ class FriendProfile {
         isMe: opt<bool>(json, 'is_me') ?? false,
         trophies: [
           for (final t in (opt<List<dynamic>>(json, 'trophies') ?? const []).cast<Map<String, dynamic>>())
-            (id: t['id'] as String, title: t['title'] as String? ?? ''),
+            (id: t['id'] as String, title: t['title'] as String? ?? '', group: t['group'] as String? ?? ''),
         ],
         equipped: equippedFrom(json),
       );
@@ -117,8 +117,8 @@ class FriendProfile {
   final FriendCard card;
   final bool isMe;
 
-  /// Отримані трофеї (id картинки, назва) — найновіші перші.
-  final List<({String id, String title})> trophies;
+  /// Отримані трофеї (id картинки, назва, полиця вітрини; '' — старий сервер) — найновіші перші.
+  final List<({String id, String title, String group})> trophies;
 
   /// Вибране в магазині: `profile_bg`, `trophy_shelf` → id товару (B9.6).
   final Map<String, String> equipped;
