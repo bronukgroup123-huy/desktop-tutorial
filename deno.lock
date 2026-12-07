@@ -3,7 +3,8 @@
   "specifiers": {
     "jsr:@deno/installer-shell-setup@*": "0.3.4",
     "jsr:@std/assert@*": "1.0.19",
-    "jsr:@std/internal@^1.0.12": "1.0.14"
+    "jsr:@std/internal@^1.0.12": "1.0.14",
+    "npm:jose@6.3.0": "6.3.0"
   },
   "jsr": {
     "@deno/installer-shell-setup@0.3.4": {
@@ -17,6 +18,11 @@
     },
     "@std/internal@1.0.14": {
       "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+    }
+  },
+  "npm": {
+    "jose@6.3.0": {
+      "integrity": "sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg=="
     }
   },
   "redirects": {

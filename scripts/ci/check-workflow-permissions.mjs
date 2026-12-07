@@ -143,8 +143,16 @@ export function validateDataWorkflowSafety(name, source) {
 export function validateWaveAlertWorkflow(source) {
   const errors = [];
   expect(errors, source.includes("node scripts/ci/run-wave-alerts.mjs"), "wave-alerts.yml: guarded runner script is not used");
-  expect(errors, source.includes("SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}"), "wave-alerts.yml: management token is missing");
   expect(errors, source.includes("SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}"), "wave-alerts.yml: project ref is missing");
+  const block = jobBlock(source, "alerts");
+  expect(errors, block.includes("contents: read"), "wave-alerts.yml: alerts job must keep contents read-only");
+  expect(errors, block.includes("id-token: write"), "wave-alerts.yml: alerts job must request an OIDC token");
+  expect(errors, !block.includes("contents: write"), "wave-alerts.yml: alerts job cannot write repository contents");
+  expect(
+    errors,
+    !source.includes("SUPABASE_ACCESS_TOKEN"),
+    "wave-alerts.yml: management token must not be exposed to the invocation job",
+  );
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
