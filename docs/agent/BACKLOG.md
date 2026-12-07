@@ -242,6 +242,10 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   backdrop tests 9/9; full `flutter test` 452/452.
 - Residual: confirm visual balance and measure frame times on a physical Android device using the #191 APK;
   native MapLibre composition and device jank are not measurable in Flutter unit tests.
+- Update 2026-12-07 (owner request, Claude): the backdrop now stays at every zoom (no `maxzoom` 9.5) — the texture
+  itself is unchanged; the offline map file is clipped exactly to the region border (ADR-020 §8), so nothing of the
+  neighbouring region is drawn or visible under the mask. Needs a «Basemap» workflow run (`all`) by the owner after
+  merge, then the in-app «Оновити офлайн карту».
 
 ### UI-006 — contain the Home Region camera and strengthen its border (owner: Codex; direct owner request)
 - Goal: the region cannot be lost by dragging the map far outside its bbox, while zoomed-in exploration remains

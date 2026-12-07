@@ -1124,3 +1124,14 @@ See docs/agent/BLOCKERS.md.
   627/627 separately at `+18d`, `+42d` and `+193d`. All blocking PR checks are green.
 - OPS-003 follow-up: #221/#223 merged; no post-merge Wave alerts run exists yet, so BLK-019 remains open without a
   production dispatch from the agent.
+
+## 2026-12-07 — owner request: only the region on the map, stable backdrop (Claude)
+- Owner: the map lags, and when zoomed in the neighbouring region's map shows through the pale mask. Agreed scope
+  (asked in chat): clip the offline map to the region border + keep the backdrop texture but make it one stable
+  layer at every zoom.
+- `scripts/basemap/clip_to_region.py` (+ requirements, 5 unit tests, CI step): tiles inside kept byte for byte,
+  outside dropped, border tiles clipped per feature; points outside removed. Workflow «Basemap» runs it after
+  tile-join. Tried on the published Zhytomyr file with the seed border: 27 240 → 17 333 tiles (9 907 dropped,
+  1 670 clipped), 44.5 → 41.0 MB, 14 s; before/after renders at z9/z12 show nothing left outside the border.
+- Client: backdrop fill layer without `maxzoom` 9.5. Flutter analyze clean, 520 tests passed. Frame times on a
+  device not measured (BLK-010). Needs the owner to run «Basemap» (`all`) after merge.
