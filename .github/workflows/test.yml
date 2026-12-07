@@ -111,6 +111,15 @@ jobs:
           node scripts/ci/check-workflow-permissions.mjs
           node --test scripts/ci/run-wave-alerts.test.mjs
 
+      # Обрізання офлайн карти по межі області (workflow «Basemap»).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Basemap clip to the region border
+        run: |
+          pip install --quiet -r scripts/basemap/requirements.txt
+          python3 -m unittest discover -s scripts/basemap -p 'test_*.py' -v
+
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

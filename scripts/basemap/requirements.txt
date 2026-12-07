@@ -1,0 +1,5 @@
+# Обрізання офлайн карти по межі області (clip_to_region.py, workflow «Basemap»).
+pmtiles==3.8.1
+mapbox-vector-tile==2.2.0
+shapely==2.2.0
+numpy==2.5.5

@@ -171,8 +171,20 @@ jobs:
             -y type_color -y forest_type \
             --drop-smallest-as-needed --extend-zooms-if-still-dropping \
             --no-tile-size-limit --force "osm/forests-$REGION.geojson"
-          tile-join -o "dist/basemap-$REGION.pmtiles" --no-tile-size-limit --force osm/base.mbtiles osm/forests.mbtiles
-          ls -lh osm/*.mbtiles dist/
+          tile-join -o osm/joined.pmtiles --no-tile-size-limit --force osm/base.mbtiles osm/forests.mbtiles
+          ls -lh osm/*.mbtiles osm/joined.pmtiles
+
+      # Рішення PO 2026-12-07: за межею області в карті нічого не лишається (лише фон застосунку).
+      # Тайли всередині — без змін, поза областю — викидаються, на межі — обрізаються по межі.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Clip to the region border → PMTiles
+        run: |
+          set -euo pipefail
+          pip install --quiet -r scripts/basemap/requirements.txt
+          python3 scripts/basemap/clip_to_region.py osm/joined.pmtiles osm/region.geojson "dist/basemap-$REGION.pmtiles"
+          ls -lh osm/joined.pmtiles dist/
 
       - name: Meta
         run: |

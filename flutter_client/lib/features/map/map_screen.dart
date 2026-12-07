@@ -750,6 +750,8 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
   }
 
   /// Додає тихий повторюваний офлайн-фон лише на маску поза областю.
+  /// Один сталий шар на всіх наближеннях (PO 2026-12-07): без `maxzoom`, тож за межею
+  /// області при наближенні нічого не змінюється; карти там немає — файл обрізано по межі.
   Future<void> _loadMapBackdrop() async {
     final controller = _ml;
     if (controller == null || !_styleReady) return;
@@ -770,7 +772,6 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
           fillOpacity: mapBackdropOpacity,
         ),
         belowLayerId: regionBorderHaloLayer,
-        maxzoom: 9.5,
         enableInteraction: false,
       );
     } catch (e) {
