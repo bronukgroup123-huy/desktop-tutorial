@@ -156,6 +156,35 @@ export function validateWaveAlertWorkflow(source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateShiftedClockDeno(source) {
+  const errors = [];
+  const unit = jobBlock(source, "unit");
+  expect(errors, unit.length > 0, "test.yml: unit job is missing");
+  const marker = "      - name: Shifted-clock Deno tests (non-blocking)";
+  const start = unit.indexOf(marker);
+  expect(errors, start >= 0, "test.yml: shifted-clock Deno step is missing from the unit job");
+  const remainder = start >= 0 ? unit.slice(start + marker.length) : "";
+  const nextStep = remainder.search(/\n {6}- (?:name:|uses:)/);
+  const step = nextStep >= 0 ? remainder.slice(0, nextStep) : remainder;
+
+  expect(errors, step.includes("continue-on-error: true"), "test.yml: shifted-clock Deno step must be non-blocking");
+  expect(errors, step.includes("sudo apt-get install --yes faketime"), "test.yml: faketime installation is missing");
+  expect(
+    errors,
+    step.includes("for offset in +18d +42d +193d; do"),
+    "test.yml: shifted-clock Deno step must cover +18d, +42d and +193d",
+  );
+  expect(
+    errors,
+    step.includes('if faketime -f "$offset" deno test $DENO_FLAGS --no-check'),
+    "test.yml: shifted-clock suite must run every Deno offset without stopping early",
+  );
+  expect(errors, step.includes("status=1"), "test.yml: shifted-clock failures must be accumulated");
+  expect(errors, step.includes('exit "$status"'), "test.yml: shifted-clock failures must be reported after every offset");
+  expect(errors, !step.includes("flutter test"), "test.yml: Flutter must not run under faketime");
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateBasemapToolchain(source) {
   const errors = [];
   expect(errors, source.includes("uses: actions/setup-java@v5"), "basemap.yml: setup-java must use v5");
@@ -206,6 +235,7 @@ export function checkRepository(root) {
     if (result.writes.length) writeScoped.push(file);
     if (file === "smoke-test.yml") validateSmokeSecretMasking(source);
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
+    if (file === "test.yml") validateShiftedClockDeno(source);
     if (file === "basemap.yml") validateBasemapToolchain(source);
     if (file === "deploy.yml" || file === "smoke-test.yml" || file === "wave-alerts.yml" || DATA_WORKFLOWS.has(file)) {
       validateProductionSecretScope(file, source);

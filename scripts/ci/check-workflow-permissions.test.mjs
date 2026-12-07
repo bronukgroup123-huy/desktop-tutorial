@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,7 @@ import {
   validateDataWorkflowSafety,
   validateProductionSecretScope,
   validateSmokeSecretMasking,
+  validateShiftedClockDeno,
   validateWaveAlertWorkflow,
   validateWorkflowPermissions,
 } from "./check-workflow-permissions.mjs";
@@ -150,6 +152,32 @@ test("wave alerts cannot inherit the Supabase management token", () => {
     "run: node scripts/ci/run-wave-alerts.mjs",
   ].join("\n");
   assert.throws(() => validateWaveAlertWorkflow(source), /management token must not be exposed/);
+});
+
+test("test workflow runs all shifted Deno clocks in a non-blocking unit step", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8");
+  assert.doesNotThrow(() => validateShiftedClockDeno(source));
+});
+
+test("shifted-clock Deno diagnostics cannot become blocking", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8").replace(
+    "      - name: Shifted-clock Deno tests (non-blocking)\n        continue-on-error: true",
+    "      - name: Shifted-clock Deno tests (non-blocking)\n        continue-on-error: false",
+  );
+  assert.throws(() => validateShiftedClockDeno(source), /must be non-blocking/);
+});
+
+test("shifted-clock Deno diagnostics retain every audited offset", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8").replace("+193d", "+194d");
+  assert.throws(() => validateShiftedClockDeno(source), /must cover \+18d, \+42d and \+193d/);
+});
+
+test("one shifted-clock failure cannot skip the remaining offsets", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8").replace(
+    'if faketime -f "$offset" deno test $DENO_FLAGS --no-check',
+    'faketime -f "$offset" deno test $DENO_FLAGS --no-check',
+  );
+  assert.throws(() => validateShiftedClockDeno(source), /without stopping early/);
 });
 
 const validBasemapToolchain = [
