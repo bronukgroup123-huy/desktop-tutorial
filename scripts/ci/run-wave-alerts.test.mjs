@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runWaveAlerts } from "./run-wave-alerts.mjs";
 
-const OIDC_TOKEN = "eyJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJ0ZXN0In0.signature";
+const OIDC_TOKEN = "header.payload.signature";
 const env = {
   SUPABASE_PROJECT_ID: "abcdefghijklmnopqrst",
   ACTIONS_ID_TOKEN_REQUEST_URL: "https://pipelines.actions.githubusercontent.com/oidc?apiVersion=2.0",
