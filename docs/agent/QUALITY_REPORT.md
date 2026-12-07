@@ -425,3 +425,26 @@ short-lived GitHub Actions OIDC token and the function validates its signature a
 
 Tests cover token issuance, trusted-host enforcement, JWT masking, safe failure output, exact-claim rejection and
 the handler's OIDC path. The existing server-key path is also retained in handler tests for internal callers.
+
+### QA-004 shifted-clock Deno diagnostics — 2026-12-07, PR #224
+
+The Deno unit job now exercises the full suite under three future clock offsets through Ubuntu `faketime`. This is
+diagnostic and intentionally non-blocking while CI history is accumulated. The shell loop records a failure but
+continues through every offset; Flutter is excluded because `flutter_tester` hangs under libfaketime.
+
+| Check | Result |
+|---|---|
+| Regression-first workflow contract | Expected fail before implementation: 2 tests reported the missing step |
+| Workflow policy + mutations | Pass, 21/21; blocking mode, missing `+193d` and early exit are rejected |
+| `node --test scripts/ci/*.test.mjs` | Pass, 47/47 |
+| Ordinary Deno suite | Pass, 627/627 |
+| Deno with `+18d` | Pass, 627/627 |
+| Deno with `+42d` | Pass, 627/627 |
+| Deno with `+193d` | Pass, 627/627 |
+| GitHub-hosted shifted step | Pass in both push and pull-request unit jobs; 627/627 at every offset |
+| Full Edge Function + test type-check | Pass |
+| Workflow YAML parse / `git diff --check` | Pass |
+
+The local environment did not allow system package installation, so the Ubuntu packages were extracted unprivileged
+and the same libfaketime library was preloaded directly. PR CI then validated the actual hosted
+`sudo apt-get install faketime` and wrapper command in both workflow events.
