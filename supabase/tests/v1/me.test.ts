@@ -138,10 +138,13 @@ Deno.test("v1-me PATCH: невідомий slug → 404 region_not_found", async
 
 // ─── PATCH: зміна області (ADR-016) ────────────────────────────────────────
 
+const MAP_DOWNLOADED = { "download_events.select": { data: { item: "basemap" }, error: null } };
+
 Deno.test("v1-me PATCH: виправлення протягом 24 год → дозволено, source=onboarding_fix", async () => {
   const d = db({
     "users.select": { data: userRow(5), error: null },
     "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(2) }], error: null },
+    ...MAP_DOWNLOADED,
   });
   const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
   assertEquals(res.status, 200);
@@ -152,6 +155,7 @@ Deno.test("v1-me PATCH: після 24 год без Pro → 403 region_change_no
   const d = db({
     "users.select": { data: userRow(5), error: null },
     "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(30) }], error: null },
+    ...MAP_DOWNLOADED,
   });
   const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
   assertEquals(res.status, 403);
@@ -165,6 +169,48 @@ Deno.test("v1-me PATCH: та сама область → без запису в 
   const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
   assertEquals(res.status, 200);
   assertEquals(find(d, "region_change_log.insert"), undefined);
+});
+
+Deno.test("v1-me PATCH: офлайн карту ще не завантажено → зміна вільна навіть через тиждень, source=before_map (§16.4.5)", async () => {
+  const d = db({
+    "users.select": { data: userRow(5), error: null },
+    "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(24 * 7) }], error: null },
+  });
+  const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
+  assertEquals(res.status, 200);
+  assertEquals((find(d, "users.update")!.args[0] as Record<string, unknown>).home_region_id, 10);
+  assertEquals((find(d, "region_change_log.insert")!.args[0] as Record<string, unknown>).source, "before_map");
+});
+
+Deno.test("v1-me PATCH: збій читання download_events → як «завантажено» (fail closed)", async () => {
+  const d = db({
+    "users.select": { data: userRow(5), error: null },
+    "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(30) }], error: null },
+    "download_events.select": { data: null, error: { message: "boom" } },
+  });
+  const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
+  assertEquals(res.status, 403);
+  assertEquals(find(d, "users.update"), undefined);
+});
+
+Deno.test("v1-me GET: давня область, карти немає → «Змінити» дозволено з поясненням; карта є → правила ADR-016", async () => {
+  const log = { "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(24 * 30) }], error: null } };
+  const before = (await (await run(db({ "users.select": { data: userRow(10), error: null }, ...log }), req("GET", URL))).json()).data;
+  assertEquals(before.region_change, { allowed: true, reason_label: "Поки офлайн карту не завантажено, область можна змінити" });
+  const after = (await (await run(db({ "users.select": { data: userRow(10), error: null }, ...log, ...MAP_DOWNLOADED }), req("GET", URL))).json()).data;
+  assertEquals(after.region_change.allowed, false);
+});
+
+Deno.test("decideRegionChange: виправлення за 24 год рахується від останнього вибору до завантаження карти", () => {
+  const log = [
+    { source: "onboarding" as const, changed_at: hoursAgo(24 * 10) },
+    { source: "before_map" as const, changed_at: hoursAgo(3) },
+  ];
+  const fix = decideRegionChange(log, NOW, false, true);
+  assertEquals(fix.allowed && fix.source, "onboarding_fix");
+  assertEquals(decideRegionChange([...log, { source: "onboarding_fix", changed_at: hoursAgo(1) }], NOW, false, true).allowed, false);
+  const free = decideRegionChange([...log, { source: "onboarding_fix", changed_at: hoursAgo(1) }], NOW, false, false);
+  assertEquals(free.allowed && free.source, "before_map");
 });
 
 Deno.test("decideRegionChange: правила ADR-016", () => {
