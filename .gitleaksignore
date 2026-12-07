@@ -8,3 +8,7 @@ a996f5b799eab6c80996927a7bb30e377223295e:deno.lock:generic-api-key:56
 # 3) Supabase publishable (anon) key у старому прототипі — публічний за призначенням
 #    (захист даних забезпечує RLS). Не service_role.
 96a2904f98e6d84700944a96047d01f1fbb1e615:mushroom-radar.html:generic-api-key:1127
+# 4) Синтетичний JWT fixture у regression-тесті OPS-003d; не підписаний і не є обліковими даними.
+#    У наступному коміті замінений низькоентропійним `header.payload.signature`; fingerprint лишається
+#    потрібним, бо Gitleaks навмисно сканує всю історію гілки.
+faef8bb574f6ae7f7b5290df1c89fb2206aa04dd:scripts/ci/run-wave-alerts.test.mjs:generic-api-key:5
