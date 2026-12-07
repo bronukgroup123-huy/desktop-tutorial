@@ -1095,3 +1095,7 @@ See docs/agent/BLOCKERS.md.
 - Main 78a6d49 green (#219 merged). Open agent PRs: #220 (green, mergeable). No ready Claude task in BACKLOG
   (remaining items wait for owner art or decisions; QA-004 is Codex's). BLK-019 (wave alerts 401) still waits for
   the owner's key configuration. Records for this run added to #220 (one PR holds agent records at a time).
+- 2026-12-07 owner clarification: no forecast before the offline map is downloaded (weather request limits); the
+  Forecast tab shows only the analysis of an area chosen on the downloaded map. Checked the client: that is already
+  so — `/v1-analysis` is called only for areas, areas are created only on the downloaded map, the old point forecast
+  (`ForecastView`, `/v1-forecast`) is not used by any screen. ADR-016 §16.4.5 wording corrected in #220.
