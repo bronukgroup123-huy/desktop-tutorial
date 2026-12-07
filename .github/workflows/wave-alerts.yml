@@ -1,5 +1,6 @@
 # Щоденні сповіщення «Почалась хвиля» (ADR-015 §15.8 п.19): викликає Edge Function
-# v1-wave-alerts з server key у handler-only header. Розклад — ~07:15 за Києвом (взимку UTC+2).
+# v1-wave-alerts з короткоживучим GitHub OIDC token у handler-only header.
+# Розклад — ~07:15 за Києвом (взимку UTC+2).
 # Без FIREBASE_ENABLED=true / FIREBASE_SERVICE_ACCOUNT_JSON функція аналізує, але push не надсилає.
 name: "Wave alerts"
 
@@ -18,11 +19,13 @@ concurrency:
 jobs:
   alerts:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
       - name: Send wave alerts
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
         run: node scripts/ci/run-wave-alerts.mjs

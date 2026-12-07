@@ -1,7 +1,7 @@
 // ============================================================================
 // v1-wave-alerts — щоденні сповіщення «Почалась хвиля» (ADR-015 §15.8 п.19)
 //
-// POST v1-wave-alerts (лише service_role; запускає GitHub Actions за розкладом, ~07:15 Київ)
+// POST v1-wave-alerts (GitHub Actions OIDC або сумісний server key; ~07:15 Київ)
 //   → 200 { data: { users, areas, sent, skipped } }
 //
 // Для кожного користувача з пристроєм (сповіщення ввімкнено) і доступом (Pro або «Слідопит»):
@@ -21,8 +21,10 @@ export interface WaveAlert {
 }
 
 export interface WaveAlertDeps extends AnalysisDeps {
-  /** Довірені server-side API keys — лише з ними можна запустити розсилку. */
+  /** Довірені server-side API keys — compatibility auth для внутрішніх викликів. */
   serviceKeys: readonly string[];
+  /** Перевірка короткоживучого GitHub Actions OIDC token для планового workflow. */
+  verifyScheduleToken?: (token: string) => Promise<boolean>;
   /** Надіслати push; `unregistered` — токен більше не дійсний. */
   send: (token: string, msg: { title: string; body: string; data: Record<string, string> }) => Promise<
     { ok: boolean; unregistered?: boolean }
@@ -32,6 +34,7 @@ export interface WaveAlertDeps extends AnalysisDeps {
 }
 
 const SERVER_KEY_HEADER = "x-mr-server-key";
+const GITHUB_OIDC_HEADER = "x-mr-github-oidc";
 
 function shiftDays(date: string, n: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -67,7 +70,16 @@ export function waveStartAlert(data: Record<string, unknown>, areaTitle: string,
 export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promise<Response> {
   if (req.method !== "POST") throw new HttpError(405, "method_not_allowed", "Лише POST");
   const serverKey = req.headers.get(SERVER_KEY_HEADER) ?? "";
-  if (!serverKey || !deps.serviceKeys.includes(serverKey)) {
+  let authorized = serverKey.length > 0 && deps.serviceKeys.includes(serverKey);
+  const oidcToken = req.headers.get(GITHUB_OIDC_HEADER) ?? "";
+  if (!authorized && oidcToken && deps.verifyScheduleToken) {
+    try {
+      authorized = await deps.verifyScheduleToken(oidcToken);
+    } catch {
+      authorized = false;
+    }
+  }
+  if (!authorized) {
     throw new HttpError(401, "unauthorized", "Лише для розкладу");
   }
   const now = deps.now ? deps.now() : new Date();
