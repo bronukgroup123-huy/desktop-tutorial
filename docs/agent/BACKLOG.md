@@ -114,8 +114,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   configuration (BLOCKERS BLK-019).
 - Update 2026-12-07: Codex PR #221 replaces the hosted invocation credential with a short-lived GitHub Actions
   OIDC token. The function verifies GitHub JWKS plus the exact audience, immutable repository ID, `main` ref,
-  workflow, event, hosted-runner and SHA claims; internal server-key callers remain compatible. Status: in review;
-  completion still requires green PR CI, merge and one successful owner-approved manual or scheduled live run.
+  workflow, event, hosted-runner and SHA claims; internal server-key callers remain compatible. PR and CI are done;
+  completion still requires one successful owner-approved manual or scheduled live run.
 - Update 2026-12-07: PR #221 merged as `e387834`; main CI and deployment are green. No Wave alerts invocation has
   run since the merge, so OPS-003 remains open only for the first successful scheduled or owner-approved live run.
 
@@ -161,8 +161,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   its date-dependent code was reviewed by hand: tests either derive «today» from the real clock or use past fixed
   dates (stay past) — no time bombs found.
 - Suggested scope: a non-blocking CI step `apt-get install faketime` + the three shifted Deno runs.
-- Status: in review — Codex PR #224. The unit job runs the full suite at `+18d`, `+42d` and `+193d`, executes all
-  offsets even after one fails, and reports the diagnostic step without blocking the PR. A policy guard prevents
+- Status: done — Codex PR #224 merged 2026-12-07 as `0d8a1bb`. The unit job runs the full suite at `+18d`, `+42d`
+  and `+193d`, executes all offsets even after one fails, and reports the diagnostic step without blocking the PR.
+  A policy guard prevents
   removal of the offsets, non-blocking mode or run-all behavior.
 
 ## P1 — UI/UX, accessibility, performance
@@ -381,13 +382,14 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 - Status: needs owner scope confirmation before work (largest block).
 ### B3.0b — clean up unfinished photo uploads (owner: Codex)
 - Goal: scheduled removal of Storage objects without a pick (ADR-002); SQL/Deno test. Owner started it with Codex.
-  Status: stage 1 (dry run) — #196 merged and deployed 2026-12-02. Stage 2 implementation is in PR #204
-  (`codex/b3-0b-stage2-deletion`): server-only `dry_run|delete` config (default remains `dry_run`), per-object safety
+  Status: stage 2 merged in PR #204 (`fdfd0fd`) and successfully deployed on 2026-12-04 in run #47336638378;
+  production config remains `dry_run`. The server-only `dry_run|delete` config, per-object safety
   chain, 72 h abandoned-draft/orphan grace, 30 d deleted-pick grace, live-reference recheck immediately before
   removal and a hard maximum of 500 successful deletions per run. Account deletion also removes its collected
   `mushroom-photos` objects best-effort after the database deletion succeeds. Reports contain only aggregate counters.
   Next after merge: keep `dry_run` for one week and review per-kind counters; only the owner may then enable `delete`
-  with a separate SQL decision (BLK-017). No production delete mode was enabled by this task.
+  with a separate SQL decision (BLK-017). Earliest review point is 2026-12-11 after 12:46 UTC. No production delete
+  mode was enabled by this task.
 ### B0.8 — integration run of real v1 handlers against a migrated DB in CI (owner: Codex)
 - Goal: catch DB/handler mismatches like OPS-002 before merge (unit tests mock the limiter RPC).
 - Status: done — PR #182 merged 2026-11-28 (taken by Claude after ~48 h untouched); green on every PR since. Separate workflow

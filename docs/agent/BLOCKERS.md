@@ -113,7 +113,7 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   3. Keep the count as planned.
 - Needed from the owner: pick an option. Until then B2.5 is not started (it would ship with or without the field).
 
-## BLK-017 — B3.0b production activation of automatic photo deletion (owner) — STAGE 2 CODE AUTHORIZED
+## BLK-017 — B3.0b production activation of automatic photo deletion (owner) — DRY-RUN OBSERVATION
 - 2026-12-02: owner explicitly authorized stage 2 implementation with 72 h for abandoned drafts/orphans, 30 days
   for soft-deleted picks and at most 500 successful deletions per run. The code/config/reporting work is assigned to
   Codex in PR #204 (`codex/b3-0b-stage2-deletion`); it must not be auto-merged and production `delete` must not be
@@ -123,6 +123,12 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Remaining owner decision after stage 2 is merged: observe the per-kind dry-run counters for one week, then either
   keep `dry_run` or enable `delete` with the documented single SQL update. This blocker now covers activation only,
   not implementation.
+- Update 2026-12-07: #204 merged as `fdfd0fd`; its initial deploy failed, then the complete main state deployed
+  successfully in run #47336638378 on 2026-12-04 12:46 UTC. The earliest full-week review is therefore after
+  2026-12-11 12:46 UTC. Static verification confirms cron uses the Vault `guardian_service_role_key` in
+  `x-mr-server-key`, and the handler accepts both legacy service-role and new secret keys. The connected Supabase
+  account does not expose the Mushroom Radar project, so the agent could not read `photo_cleanup_runs` aggregates;
+  this is an observation-access limitation, not evidence that cron failed. Delete mode remains disabled.
 - Found while explaining (2026-12-02), checked in code: three kinds of files stay in bucket `mushroom-photos` forever —
   (1) drafts `<user_id>/<client_id>.<ext>` of abandoned pick forms: the ORIGINAL photo with EXIF (exact GPS, time,
   phone model) — the pick flow strips EXIF only from the final copy; (2) photos of picks the user deleted:

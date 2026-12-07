@@ -1146,3 +1146,15 @@ See docs/agent/BLOCKERS.md.
   errors, md5 check) into the weekly cache; region jobs only restore it (`fail-on-cache-miss`). Workflow policy
   check valid (21 tests pass). Not run here: the workflow itself (it publishes data); the next run is the owner's
   manual `all` for #226 or the cron on 2027-01-03.
+
+## 2026-12-07 — post-merge operations/state check (Codex)
+- #224 (QA-004) and its state PR #225 are merged; BACKLOG now marks QA-004 done. Claude PRs #226/#227 also merged;
+  no open agent PR remains at this check. Their map/basemap area was not modified by Codex.
+- OPS-003 remains live-confirmation only: GitHub has no Wave alerts run after #221 was deployed. No production
+  workflow was dispatched from the agent session.
+- B3.0b stage 2 is deployed in `dry_run` since successful deploy run #47336638378 ended 2026-12-04 12:46 UTC.
+  Static review found a coherent cron auth chain: Vault legacy service-role key → `x-mr-server-key` → handler
+  allowlist containing legacy and new server keys. Current Supabase connector access lists other projects only, so
+  aggregate `photo_cleanup_runs` monitoring is unavailable; earliest full-week owner review is 2026-12-11 12:46 UTC.
+- Documentation-only state reconciliation; `git diff --check` passed. No code, secret, database or production mode
+  was changed.
