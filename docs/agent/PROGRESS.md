@@ -1180,3 +1180,13 @@ See docs/agent/BLOCKERS.md.
 - «Wave alerts»: the scheduled run arrived late (created 17:00 UTC instead of 05:15) and **succeeded** with the #221
   OIDC auth — `{"users":0,"areas":0,"sent":0,"skipped":0}` (nobody eligible yet). BLK-019 resolved, OPS-003 done.
 - No ready Claude task; state only, appended to #229 (one state PR at a time).
+
+## 2026-12-08 08:34 UTC — scheduled run: owner's Basemap #8 fails on a Planetiler env clash; fix PR #230 (Claude)
+- The owner started «Basemap» #8 manually (`all`, 08:30 UTC, main 29d55da). Ukraine extract and region list passed;
+  every region job then failed at Planetiler: `ERROR --version: expected true or false, got "v0.11.1"`. Planetiler reads
+  `PLANETILER_*` environment variables as options, so the workflow env `PLANETILER_VERSION` (OPS-004) became `--version`.
+  Nothing published (publish is a later step of the failed job).
+- Fix PR #230 (branch claude/basemap-planetiler-env, CI area taken because it blocks the owner's run in progress):
+  `PT_JAR_VERSION` / `PT_JAR_SHA256`; the workflow policy guard rejects `PLANETILER_*` names in basemap.yml (+1 negative
+  test, 22 pass); the guard rejects current main and accepts the fix. Next: owner merges #230 and starts a new
+  «Run workflow» (`all`, publish on).
