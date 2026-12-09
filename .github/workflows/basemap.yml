@@ -39,8 +39,8 @@ concurrency:
 
 env:
   PBF_URL: https://download.geofabrik.de/europe/ukraine-latest.osm.pbf
-  PLANETILER_VERSION: v0.11.1
-  PLANETILER_SHA256: ab583af53394d7e0218b8af209e9beb94138e64089f4cac5d087aac8b56e2d81
+  PT_JAR_VERSION: v0.11.1
+  PT_JAR_SHA256: ab583af53394d7e0218b8af209e9beb94138e64089f4cac5d087aac8b56e2d81
 
 jobs:
   regions:
@@ -137,8 +137,8 @@ jobs:
           set -euo pipefail
           curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 \
             -o planetiler.jar \
-            "https://github.com/onthegomap/planetiler/releases/download/${PLANETILER_VERSION}/planetiler.jar"
-          echo "$PLANETILER_SHA256  planetiler.jar" | sha256sum --check --strict
+            "https://github.com/onthegomap/planetiler/releases/download/${PT_JAR_VERSION}/planetiler.jar"
+          echo "$PT_JAR_SHA256  planetiler.jar" | sha256sum --check --strict
           java -jar planetiler.jar --version
       - name: Tools
         run: |
@@ -158,8 +158,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: data/sources
-          key: planetiler-sources-${{ env.PLANETILER_VERSION }}-${{ steps.week.outputs.week }}
-          restore-keys: planetiler-sources-${{ env.PLANETILER_VERSION }}-
+          key: planetiler-sources-${{ env.PT_JAR_VERSION }}-${{ steps.week.outputs.week }}
+          restore-keys: planetiler-sources-${{ env.PT_JAR_VERSION }}-
 
       - name: Region boundary → OSM extract
         run: |
