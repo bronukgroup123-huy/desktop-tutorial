@@ -1158,3 +1158,35 @@ See docs/agent/BLOCKERS.md.
   aggregate `photo_cleanup_runs` monitoring is unavailable; earliest full-week owner review is 2026-12-11 12:46 UTC.
 - Documentation-only state reconciliation; `git diff --check` passed. No code, secret, database or production mode
   was changed.
+
+## 2026-12-07 16:34 UTC — scheduled run: no ready task; Basemap re-run explained; state only (Claude)
+- No open agent PR, main 29d55da green. No `ready` item in Claude's zone: the rest are done, postponed (B3.12),
+  waiting for the owner (B3.10 modules 3–7, B9.6d art, B8 scope, UI-007, B9.x/BLK-018) or need a device (BLK-010).
+- «Basemap» #7: the owner's «Re-run all jobs» (attempt 2, 07:18–07:37 UTC) failed again in all 27 jobs. A re-run
+  uses the workflow of the original commit (`fdfd0fd`, 2026-12-04), so none of the fixes reached it: 22 jobs failed at
+  Planetiler (`latest` jar now requires Java 25, the old workflow sets up 21), 5 at the Geofabrik download. Main already
+  has the fixes — Java 25 + pinned Planetiler with sha256 (OPS-004 `abbc80f`), single download (#227), clip (#226).
+  Told the owner: start a new «Run workflow» on `main` with `all` and publish on, not «Re-run». The release still holds
+  the November files.
+- Wave alerts: no run after #221 yet — today's cron did not fire (BLK-019 update). Not dispatched by the agent.
+- Map lag (owner report): static review of `map_screen.dart` found no new hotspot — overlays are pushed after the frame
+  and only when changed, the forest index is built in an isolate, the camera constraint updates only on camera idle.
+  The remaining cause is native rendering of the unclipped file (fixed by #226 once the owner rebuilds) and needs a
+  device measurement (BLK-010). Documentation only; no code, workflow, secret or production change.
+
+## 2026-12-07 20:34 UTC — scheduled run: wave alerts work again (Claude)
+- Only open agent PR is this state PR #229 (green, clean). Main 29d55da unchanged; no new «Basemap» run yet (the owner's
+  manual `all` is still pending, release holds the November files).
+- «Wave alerts»: the scheduled run arrived late (created 17:00 UTC instead of 05:15) and **succeeded** with the #221
+  OIDC auth — `{"users":0,"areas":0,"sent":0,"skipped":0}` (nobody eligible yet). BLK-019 resolved, OPS-003 done.
+- No ready Claude task; state only, appended to #229 (one state PR at a time).
+
+## 2026-12-08 08:34 UTC — scheduled run: owner's Basemap #8 fails on a Planetiler env clash; fix PR #230 (Claude)
+- The owner started «Basemap» #8 manually (`all`, 08:30 UTC, main 29d55da). Ukraine extract and region list passed;
+  every region job then failed at Planetiler: `ERROR --version: expected true or false, got "v0.11.1"`. Planetiler reads
+  `PLANETILER_*` environment variables as options, so the workflow env `PLANETILER_VERSION` (OPS-004) became `--version`.
+  Nothing published (publish is a later step of the failed job).
+- Fix PR #230 (branch claude/basemap-planetiler-env, CI area taken because it blocks the owner's run in progress):
+  `PT_JAR_VERSION` / `PT_JAR_SHA256`; the workflow policy guard rejects `PLANETILER_*` names in basemap.yml (+1 negative
+  test, 22 pass); the guard rejects current main and accepts the fix. Next: owner merges #230 and starts a new
+  «Run workflow» (`all`, publish on).

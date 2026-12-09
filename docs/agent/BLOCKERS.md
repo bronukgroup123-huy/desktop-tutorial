@@ -145,7 +145,7 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   instead of at once, and the level would rise later. Needed from the owner: «так / ні», and if «так» — which rating
   sources get a hold and how long (spores: safe hike 2 h, trophy 72 h, referral 24 h). Until then rating stays as is.
 
-## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — STILL FAILING AFTER #213
+## BLK-019 — daily «Почалась хвиля» job still fails: v1-wave-alerts answers 401 (owner / Codex) — RESOLVED 2026-12-07 (#221)
 - Evidence (GitHub Actions, workflow «Wave alerts», scheduled): every run failed 2026-11-26 … 2026-12-04; the runs
   on 2026-12-03 05:02 and 2026-12-04 05:57 UTC — after OPS-001c (#194, `x-mr-server-key`) — end with
   `v1-wave-alerts returned HTTP 401 (unauthorized)`. The `unauthorized` code is our handler's own answer
@@ -182,6 +182,14 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Update 2026-12-07 after merge: #221 merged as `e387834`; Tests, Integration, Security and deploy on subsequent
   main commits are green. GitHub shows no Wave alerts run after the merge yet. The blocker therefore remains open
   for live confirmation only; the agent did not dispatch the production workflow.
+- Update 2026-12-07 16:35 UTC (Claude, scheduled run): still no Wave alerts run after #221. The 05:15 UTC cron did
+  not fire at all today (no run of any status for 2026-12-07; 2026-12-02 was skipped the same way), while other
+  scheduled workflows (Security 13:40 UTC) ran — GitHub drops or delays scheduled runs under load. Fastest live
+  confirmation: the owner runs «Wave alerts» manually (Actions → Wave alerts → Run workflow, `main`); the agent does
+  not dispatch it (production call).
+- RESOLVED 2026-12-07 20:34 UTC check (Claude): the delayed scheduled run of 2026-12-07 (created 17:00 UTC, run
+  47873401757, main 29d55da, OIDC auth from #221) succeeded: `Wave alerts completed: {"users":0,"areas":0,"sent":0,
+  "skipped":0}`. Auth works; 0 users because nobody is eligible yet (Pro / Слідопит with areas). No push was sent.
 
 ## BLK-020 — «Supabase Preview» on main hangs «in progress» after #209 merged (owner) — RESOLVED 2026-12-06
 - Evidence: check «Supabase Preview» (GitHub App `supabase`, not our Actions) on main a8b8fef started 06:20:44 UTC
