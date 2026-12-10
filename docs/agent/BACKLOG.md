@@ -153,7 +153,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Scope: client reports `map_on_device` (GET query / PATCH body) from the basemaps directory; v1-me rule
   `no_local_map` with a 30-day window; migration 20261210120000 extends the region_change_log source CHECK;
   Deno, SQL and Flutter tests; ADR/API/OpenAPI/DB_SCHEMA docs.
-- Status: in_review — branch claude/region-change-no-local-map. Needs deploy (migration + v1-me) and a new APK.
+- Status: done — PR #235 (merged 2026-12-10 11:22 UTC); «Deploy to Supabase» on 82dcbac succeeded (migration
+  20261210120000 + v1-me); test APK rebuilt 2026-12-10 12:12 UTC. Device check by the owner pending.
 
 ### QA-003 — Flutter OpenAPI model compatibility check
 - Goal: models in flutter_client/lib/data/models match openapi/v1.yaml for v1 endpoints.

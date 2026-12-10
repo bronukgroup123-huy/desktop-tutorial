@@ -206,3 +206,14 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   GitHub), because «Deploy to Supabase» (guarded `db push`, function auth classes) already does it.
 - 2026-12-06 12:34 UTC: the check on a8b8fef finished `success` at 10:45 UTC; on later main commits (eedff68, 8ed9761,
   475c295) it completes normally. Closed. The recommendation to keep one production deployer stays open as advice.
+
+## BLK-021 — high-resolution map backdrop art (owner) — WAITING FOR ART
+- Owner 2026-12-10: keep the current look (soft backdrop, map «above» it) but remove pixelation on zoom; optionally a
+  subtle tilt-parallax. Cause: the art is a 256×256 indexed-palette tile, upscaled ~5× on a phone at the start view.
+- Agreed direction: one non-repeating screen-sized «wallpaper» (9:16, ideally 2160×3840, ≥ 1152×2048) with a margin for
+  motion, the same for all regions, shown behind a translucent map outside the region (fallback: the current
+  ground-anchored image layer if the translucent surface costs frames). The agent gave the owner a style reference and an
+  image-generation prompt; the owner generates the art.
+- Needed (owner): send 1–3 generated images in chat. Then the agent prototypes (Flutter, UI-005 follow-up), with
+  parallax behind a switch and off when the system «reduce motion» setting is on.
+
