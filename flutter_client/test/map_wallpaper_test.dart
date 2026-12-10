@@ -39,13 +39,17 @@ void main() {
       final ids = layers(true).map((l) => l['id']).toList();
       expect(ids, isNot(contains('background')));
       expect(ids, isNot(contains('app_mask')));
-      expect(ids.first, regionGroundLayer, reason: '«земля» — найнижчий шар, далі дані карти');
+      expect(ids.take(2), [regionShadowLayerId, regionGroundLayer], reason: 'тінь → «земля» → дані карти');
+      final shadow = layers(true).first;
+      expect(shadow['source'], regionGroundSource);
+      expect((shadow['paint'] as Map)['line-blur'], greaterThan(0));
       expect(ids, containsAll([regionBorderLayer, regionBorderHaloLayer]));
     });
 
     test('за замовчуванням (інші карти, iOS) — як раніше', () {
       final ids = layers(false).map((l) => l['id']).toList();
       expect(ids.take(3), ['background', 'app_mask', regionGroundLayer]);
+      expect(ids, isNot(contains(regionShadowLayerId)));
     });
   });
 

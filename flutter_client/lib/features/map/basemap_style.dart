@@ -173,6 +173,23 @@ List<Map<String, dynamic>> regionGroundLayers() => [
       },
     ];
 
+/// М'яка тінь під областю (лише зі шпалерами): карта ніби висить над фоном. Розмита лінія
+/// по межі, зсунута вниз у пікселях екрана — однакова на будь-якому наближенні; внутрішню
+/// половину закриває «земля» області.
+Map<String, dynamic> regionShadowLayer() => {
+      'id': regionShadowLayerId,
+      'type': 'line',
+      'source': regionGroundSource,
+      'layout': {'line-join': 'round'},
+      'paint': {
+        'line-color': '#1f3a2a',
+        'line-width': 18,
+        'line-blur': 16,
+        'line-opacity': 0.35,
+        'line-translate': [0, 8],
+      },
+    };
+
 /// Стиль офлайн карти: [pmtilesPath] — файл карти області на телефоні, [glyphsDir] — тека
 /// з гліфами шрифту, [region] — кордон області (маска «поза областю»).
 ///
@@ -207,6 +224,7 @@ Map<String, dynamic> offlineMapStyle({
         // Знизу: тло → шавлієва заливка поза областю (запасна, якщо фон не завантажився) →
         // [фон-полотно, додає map_screen] → світла «земля» області → дані карти → шари застосунку.
         if (!transparentOutside) ...basemapLayers().take(1),
+        if (transparentOutside) regionShadowLayer(),
         ...regionGroundLayers().where((l) => !transparentOutside || l['id'] != 'app_mask'),
         ...basemapLayers().skip(1),
         ...appLayers(),
@@ -319,6 +337,7 @@ List<Map<String, dynamic>> basemapLayers() => [
 const regionBorderHaloLayer = 'app_region_border_halo';
 const regionGroundSource = 'app_region';
 const regionGroundLayer = 'app_region_ground';
+const regionShadowLayerId = 'app_region_shadow';
 const regionBorderLayer = 'app_region_border';
 
 /// Шари застосунку поверх карти.
