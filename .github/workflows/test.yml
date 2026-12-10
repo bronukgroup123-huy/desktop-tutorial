@@ -80,6 +80,58 @@ jobs:
       - name: Verify smoke artifact
         run: cmp artifact-source/payload.txt artifact-download/payload.txt
 
+  cache-action-save:
+    name: Cache action save smoke
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      # CI-004b: exercise the Node 24 cache major before upgrading data workflows.
+      - name: Restore unique smoke cache and schedule its save
+        id: smoke-cache
+        uses: actions/cache@v5
+        with:
+          path: cache-smoke
+          key: ci-cache-v5-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Reject an unexpected cache hit
+        if: steps.smoke-cache.outputs.cache-hit == 'true'
+        run: exit 1
+
+      - name: Create smoke cache payload
+        run: |
+          mkdir -p cache-smoke
+          printf '%s\n' "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT" > cache-smoke/payload.txt
+
+  cache-action-restore:
+    name: Cache action restore smoke
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: cache-action-save
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore smoke cache
+        id: smoke-restore
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with:
+          path: cache-smoke
+          key: ci-cache-v5-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+
+      - name: Wait for cache API consistency
+        if: steps.smoke-restore.outcome == 'failure'
+        run: sleep 5
+
+      - name: Retry smoke cache restore
+        if: steps.smoke-restore.outcome == 'failure'
+        uses: actions/cache/restore@v5
+        with:
+          path: cache-smoke
+          key: ci-cache-v5-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+
+      - name: Verify smoke cache payload
+        run: test "$(cat cache-smoke/payload.txt)" = "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT"
+
   unit:
     name: Unit tests (Deno)
     runs-on: ubuntu-latest

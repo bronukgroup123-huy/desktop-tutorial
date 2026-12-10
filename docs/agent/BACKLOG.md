@@ -355,10 +355,13 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   runtime, inputs, breaking changes and a real hosted signal; keep repository guards against accidental downgrade.
 - CI-004a checkout: all 25 references in 17 workflows use `actions/checkout@v7`; its used inputs remain compatible,
   and the repository has no `pull_request_target` / `workflow_run` trigger affected by v7 fork hardening. A policy
-  guard and mutation test reject any other checkout major. Status: in_review — PR #236, commit `58dcd9d`; no
-  auto-merge.
-- Remaining stages: assess cache/restore, setup-python, setup-node, setup-java, Supabase CLI setup and release action
-  separately. Do not combine them without action-specific compatibility evidence.
+  guard and mutation test reject any other checkout major. Status: done — PR #236 merged as `7654a86` on
+  2026-12-10.
+- CI-004b cache: all six production `actions/cache` / `actions/cache/restore` references use v5 (Node 24); a PR-only
+  save→restore chain exercises both action paths on GitHub-hosted runners, and policy mutation tests reject legacy
+  majors. Status: in_review — PR #239, commit `c983259`; no auto-merge.
+- Remaining stages: assess setup-python, setup-node, setup-java, Supabase CLI setup and release action separately.
+  Do not combine them without action-specific compatibility evidence.
 
 ### DEP-001 — root production dependency refresh (owner: Codex)
 - `@supabase/supabase-js` 2.120.0, `dotenv` 18.0.10 and `sharp` 0.35.6; unused `@supabase/server` and
