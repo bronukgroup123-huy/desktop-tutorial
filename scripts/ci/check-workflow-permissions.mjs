@@ -253,6 +253,22 @@ export function validateSetupPythonActionMajor(name, source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateSetupNodeActionMajor(name, source) {
+  // The owner keeps the manual AI autonomy workflow outside agent changes. Its action versions remain owner-gated.
+  if (name === "codex-autonomy.yml") return;
+
+  const errors = [];
+  const pattern = /uses:\s*actions\/setup-node@([^\s#]+)/g;
+  for (const match of source.matchAll(pattern)) {
+    expect(
+      errors,
+      match[1] === "v6",
+      `${name}: actions/setup-node must use v6, found ${match[1]}`,
+    );
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateBasemapToolchain(source) {
   const errors = [];
   expect(errors, source.includes("uses: actions/setup-java@v5"), "basemap.yml: setup-java must use v5");
@@ -315,6 +331,7 @@ export function checkRepository(root) {
     if (file === "basemap.yml") validateBasemapToolchain(source);
     validateCacheActionMajors(file, source);
     validateCheckoutActionMajor(file, source);
+    validateSetupNodeActionMajor(file, source);
     validateSetupPythonActionMajor(file, source);
     validateArtifactActionMajors(file, source);
     if (file === "deploy.yml" || file === "smoke-test.yml" || file === "wave-alerts.yml" || DATA_WORKFLOWS.has(file)) {

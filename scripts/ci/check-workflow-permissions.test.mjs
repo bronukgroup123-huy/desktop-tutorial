@@ -11,6 +11,7 @@ import {
   validateCheckoutActionMajor,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
+  validateSetupNodeActionMajor,
   validateSetupPythonActionMajor,
   validateSmokeSecretMasking,
   validateShiftedClockDeno,
@@ -244,6 +245,21 @@ test("legacy setup-python majors are rejected", () => {
     () => validateSetupPythonActionMajor("legacy.yml", "      - uses: actions/setup-python@v5"),
     /actions\/setup-python must use v6, found v5/,
   );
+});
+
+test("active workflow setup-node actions stay on the validated Node 24 major", () => {
+  assert.doesNotThrow(() => validateSetupNodeActionMajor("test.yml", "      - uses: actions/setup-node@v6"));
+});
+
+test("legacy setup-node majors are rejected in active workflows", () => {
+  assert.throws(
+    () => validateSetupNodeActionMajor("test.yml", "      - uses: actions/setup-node@v4"),
+    /actions\/setup-node must use v6, found v4/,
+  );
+});
+
+test("manual AI autonomy action versions remain owner-gated", () => {
+  assert.doesNotThrow(() => validateSetupNodeActionMajor("codex-autonomy.yml", "      - uses: actions/setup-node@v4"));
 });
 
 const validBasemapToolchain = [
