@@ -33,6 +33,9 @@ jobs:
       - name: Verify OSM conversion compatibility
         run: node --test scripts/ci/check-osmtogeojson-security.test.mjs
 
+      - name: Verify root dependency compatibility
+        run: node --test scripts/ci/check-root-dependencies.test.mjs
+
       - name: Audit production dependencies
         run: npm audit --omit=dev
 
