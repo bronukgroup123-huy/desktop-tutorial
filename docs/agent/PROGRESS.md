@@ -1299,7 +1299,8 @@ See docs/agent/BLOCKERS.md.
 - Regression-first policy rejected active `test.yml` v4 as expected (34/35). After the update: focused policy 35/35,
   all Node CI tests 66/66, repository workflow check passed, 18/18 YAML files parsed, no self-hosted runner or
   `always-auth` input was found, and `git diff --check` passed. Commit `ac949f7`; PR #243; hosted dependency-security
-  job pending PR CI. No workflow dispatch, deploy or auto-merge.
+  jobs passed with v6 (11 s and 25 s); the current PR head completed with 15 successful checks, 3 expected skips and
+  no failures. No workflow dispatch, deploy or auto-merge.
 - Claude-owned product/Flutter files were not modified.
 
 ## 2026-12-10 12:34 UTC — scheduled cycle (Claude)

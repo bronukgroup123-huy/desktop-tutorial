@@ -577,7 +577,8 @@ The manual AI autonomy workflow is deliberately excluded and remains owner-gated
 | Active setup-node inventory | Pass: Tests on v6; autonomy v4 recorded as owner-gated |
 | Workflow YAML parse | Pass, 18/18 |
 | Compatibility checks | Pass: no self-hosted runners; no removed `always-auth` input; explicit npm cache retained |
-| Hosted dependency-security job | Pending PR #243 CI |
+| Hosted dependency-security jobs | Pass in PR #243 with setup-node v6: push 11 s, pull request 25 s |
+| Current PR checks | Pass: 15 successful, 3 expected skips, 0 failed/pending |
 | `actionlint` | Not run: executable is not installed; hosted Actions remains authoritative |
 | `git diff --check` | Pass |
 
