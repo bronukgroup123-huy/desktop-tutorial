@@ -7,6 +7,7 @@ import {
   checkRepository,
   validateArtifactActionMajors,
   validateBasemapToolchain,
+  validateCacheActionMajors,
   validateCheckoutActionMajor,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
@@ -208,6 +209,28 @@ test("legacy checkout majors are rejected", () => {
   assert.throws(
     () => validateCheckoutActionMajor("legacy.yml", "      - uses: actions/checkout@v4"),
     /actions\/checkout must use v7, found v4/,
+  );
+});
+
+test("workflow cache actions stay on the validated Node 24 major", () => {
+  const source = [
+    "      - uses: actions/cache@v5",
+    "      - uses: actions/cache/restore@v5",
+  ].join("\n");
+  assert.doesNotThrow(() => validateCacheActionMajors("valid.yml", source));
+});
+
+test("legacy cache majors are rejected", () => {
+  assert.throws(
+    () => validateCacheActionMajors("legacy.yml", "      - uses: actions/cache@v4"),
+    /actions\/cache must use v5, found v4/,
+  );
+});
+
+test("legacy restore-only cache majors are rejected", () => {
+  assert.throws(
+    () => validateCacheActionMajors("legacy.yml", "      - uses: actions/cache\/restore@v4"),
+    /actions\/cache\/restore must use v5, found v4/,
   );
 });
 

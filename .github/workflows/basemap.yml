@@ -85,7 +85,7 @@ jobs:
       - name: Cache key
         id: week
         run: echo "key=geofabrik-ukraine-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         id: cache
         with:
           path: osm/ukraine-latest.osm.pbf
@@ -149,13 +149,13 @@ jobs:
         id: week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       # Файл України — лише з кешу, який заповнило завдання «Ukraine extract».
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: osm/ukraine-latest.osm.pbf
           key: ${{ needs.extract.outputs.key }}
           fail-on-cache-miss: true
       # Natural Earth і полігони води Planetiler качає сам (--download); зберігаємо між запусками.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: data/sources
           key: planetiler-sources-${{ env.PT_JAR_VERSION }}-${{ steps.week.outputs.week }}
