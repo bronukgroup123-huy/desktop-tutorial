@@ -249,6 +249,10 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   itself is unchanged; the offline map file is clipped exactly to the region border (ADR-020 §8), so nothing of the
   neighbouring region is drawn or visible under the mask. Needs a «Basemap» workflow run (`all`) by the owner after
   merge, then the in-app «Оновити офлайн карту».
+- Verified 2026-12-09: the owner's fresh `all` run #48341488900 on main after #230 passed all 29 jobs. The
+  `basemap-data` release now contains 27 freshly published clipped PMTiles and 27 matching metadata files; no
+  November asset remains. The remaining verification is the in-app update and physical-device frame timing
+  (BLK-010), not another data rebuild.
 
 ### UI-006 — contain the Home Region camera and strengthen its border (owner: Codex; direct owner request)
 - Goal: the region cannot be lost by dragging the map far outside its bbox, while zoomed-in exploration remains

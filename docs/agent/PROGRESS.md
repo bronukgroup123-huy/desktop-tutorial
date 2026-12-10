@@ -1190,3 +1190,16 @@ See docs/agent/BLOCKERS.md.
   `PT_JAR_VERSION` / `PT_JAR_SHA256`; the workflow policy guard rejects `PLANETILER_*` names in basemap.yml (+1 negative
   test, 22 pass); the guard rejects current main and accepts the fix. Next: owner merges #230 and starts a new
   «Run workflow» (`all`, publish on).
+
+## 2026-12-09 16:02 UTC — Basemap rebuild published all clipped regions (Codex)
+- Main `fb46763` includes Claude's #226/#227/#229/#230; the owner's new «Basemap» `all` run #48341488900 completed
+  successfully (29/29 jobs: setup plus all 27 region jobs). This is a new workflow dispatch on current main, not a
+  re-run of the obsolete December 4 workflow revision.
+- Release `basemap-data` contains exactly 27 `.pmtiles` and 27 matching `.json` assets. All 54 assets were updated on
+  2026-12-09; total PMTiles size is 1,107,856,144 bytes. The prior November files are no longer present.
+- This confirms the Planetiler variable fix (#230), one-time extract path (#227) and region clipping pipeline (#226)
+  in the hosted workflow. The owner still needs to use «Оновити офлайн карту» in the app and verify appearance/frame
+  timing on a physical device (BLK-010).
+- Observation and documentation only: Codex did not dispatch the production workflow, change release assets, modify
+  code/configuration or enable B3.0b deletion. B3.0b remains `dry_run` until the full-week review after
+  2026-12-11 12:46 UTC.
