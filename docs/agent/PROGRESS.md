@@ -1204,7 +1204,7 @@ See docs/agent/BLOCKERS.md.
   code/configuration or enable B3.0b deletion. B3.0b remains `dry_run` until the full-week review after
   2026-12-11 12:46 UTC.
 
-## 2026-12-10 09:50 UTC — CI-003b artifact actions moved to validated Node 24 majors (Codex)
+## 2026-12-10 09:50 UTC — CI-003b artifact actions moved to validated Node 24 majors (Codex PR #232)
 - B3.0b remains intentionally paused in `dry_run` until the full-week review after 2026-12-11 12:46 UTC. With no
   other unblocked Codex plan item, continued CI-003's already validated artifact upgrade from fresh `main` rather
   than merging the stale Dependabot #22/#23 heads.

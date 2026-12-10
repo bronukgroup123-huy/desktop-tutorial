@@ -323,11 +323,11 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   and ID-based lookup, so the download is keyed by the immutable upload output `artifact-id` and gets one
   bounded retry after five seconds. Follow-up: PRs #3/#22/#23 were refreshed against merge SHA `be5d0dc`,
   all current checks passed, and all three are clean/mergeable; owner review and separate merges remain.
-- Follow-up CI-003b (Codex, 2026-12-10): the old Dependabot heads became stale while the validated majors ran
+- Follow-up CI-003b (Codex PR #232, 2026-12-10): the old Dependabot heads became stale while the validated majors ran
   successfully on every `main` test. A fresh combined branch replaces every remaining
   `upload-artifact@v4` / `download-artifact@v4` with v7/v8 and adds a repository guard that rejects a legacy
   major. This removes the artifact actions from the Node 20 compatibility path; checkout/cache/setup actions
-  are deliberately outside this focused change.
+  are deliberately outside this focused change. Status: in review; no auto-merge.
 
 ### AND-001 — separate test APK from store release
 - Goal: store artifacts never signed with the public test key.
