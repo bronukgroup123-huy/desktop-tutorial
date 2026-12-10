@@ -1282,7 +1282,8 @@ See docs/agent/BLOCKERS.md.
 - Regression-first repository policy rejected the first legacy reference as expected (31/32). After the update:
   focused policy 32/32, all Node CI tests 63/63, repository workflow check passed, 18/18 YAML files parsed, all eight
   setup-python references are v6, no self-hosted runners were found and `git diff --check` passed. Commit `0d74ba3`;
-  PR #241; hosted Python jobs pending PR CI. No production workflow dispatch, deploy or auto-merge.
+  PR #241. Hosted Forest type validation and both unit runs passed with v6; the current PR head completed with
+  18 successful checks, 7 expected skips and no failures. No production workflow dispatch, deploy or auto-merge.
 - Claude-owned Flutter/map files from #240 were not modified.
 
 ## 2026-12-10 12:34 UTC — scheduled cycle (Claude)

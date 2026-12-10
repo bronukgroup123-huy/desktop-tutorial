@@ -554,7 +554,8 @@ smoke workflow.
 | setup-python inventory | Pass: 8 references in 7 workflows, all on v6 |
 | Workflow YAML parse | Pass, 18/18 |
 | Runner compatibility | Pass: no self-hosted runners; upstream minimum 2.327.1 |
-| Hosted Python 3.12 jobs | Pending PR #241 CI |
+| Hosted Python 3.12 jobs | Pass in PR #241: Forest type validation and both unit runs completed with v6 |
+| Current PR checks | Pass: 18 successful, 7 expected skips, 0 failed/pending |
 | `actionlint` | Not run: executable is not installed; hosted Actions remains authoritative |
 | `git diff --check` | Pass |
 
