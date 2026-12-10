@@ -359,9 +359,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   2026-12-10.
 - CI-004b cache: all six production `actions/cache` / `actions/cache/restore` references use v5 (Node 24); a PR-only
   save→restore chain exercises both action paths on GitHub-hosted runners, and policy mutation tests reject legacy
-  majors. Status: in_review — PR #239, commit `c983259`; no auto-merge.
-- Remaining stages: assess setup-python, setup-node, setup-java, Supabase CLI setup and release action separately.
-  Do not combine them without action-specific compatibility evidence.
+  majors. Status: done — PR #239 merged as `d98a607` on 2026-12-10.
+- CI-004c setup-python: all eight references in seven workflows use v6 (Node 24), retain Python 3.12 and run only on
+  GitHub-hosted runners compatible with the upstream minimum. A policy mutation test rejects legacy majors. Status:
+  in_review — PR #241, commit `0d74ba3`; no auto-merge.
+- Remaining stages: assess setup-node, setup-java, Supabase CLI setup and release action separately. Do not combine
+  them without action-specific compatibility evidence.
 
 ### DEP-001 — root production dependency refresh (owner: Codex)
 - `@supabase/supabase-js` 2.120.0, `dotenv` 18.0.10 and `sharp` 0.35.6; unused `@supabase/server` and

@@ -537,3 +537,26 @@ paths without imposing cache-write requirements on fork PRs.
 
 No production or data workflow was manually dispatched. Cache keys and paths, permissions, secrets, deployments,
 releases, API, database and B3.0b production mode were not changed.
+
+### CI-004c setup-python action major — 2026-12-10, PR #241
+
+All eight setup-python sites now use v6. The signed upstream release declares Node 24 and preserves the only input
+used here (`python-version: 3.12`). Its documented runner minimum is 2.327.1; every repository workflow uses
+GitHub-hosted runners. Existing blocking Python jobs provide the hosted compatibility signal without a duplicate
+smoke workflow.
+
+| Check | Result |
+|---|---|
+| Regression before workflow changes | Expected fail: `ai-model.yml` `setup-python@v5` rejected; 31/32 tests passed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 32/32 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 63/63 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| setup-python inventory | Pass: 8 references in 7 workflows, all on v6 |
+| Workflow YAML parse | Pass, 18/18 |
+| Runner compatibility | Pass: no self-hosted runners; upstream minimum 2.327.1 |
+| Hosted Python 3.12 jobs | Pending PR #241 CI |
+| `actionlint` | Not run: executable is not installed; hosted Actions remains authoritative |
+| `git diff --check` | Pass |
+
+No production or data workflow was manually dispatched. Python version, permissions, secrets, deployments, releases,
+API, database and B3.0b production mode were not changed; Claude-owned Flutter/map files were untouched.
