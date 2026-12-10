@@ -50,6 +50,7 @@ const _halo = '#ffffff';
 const _darkGreen = '#14532d';
 const _orange = '#d97706';
 const _maskColor = '#e4ead9';
+const _groundColor = '#f3f1ec';
 
 /// Назва українською; якщо її немає — назва з OpenStreetMap.
 const List<Object> _name = [
@@ -139,6 +140,39 @@ Map<String, dynamic> regionMaskGeoJson(List<GeoPolygon> region) => {
       },
     };
 
+/// Область без «дірок» (як і маска): світла «земля», що закриває фон-полотно всередині області.
+Map<String, dynamic> regionGroundGeoJson(List<GeoPolygon> region) => {
+      'type': 'Feature',
+      'properties': <String, Object>{},
+      'geometry': {
+        'type': 'MultiPolygon',
+        'coordinates': [
+          for (final p in region)
+            [
+              [for (final c in p.outer) [c.longitude, c.latitude]],
+            ],
+        ],
+      },
+    };
+
+/// Шари під даними карти (PO 2026-12-10 — один сталий фон): поза областю — шавлієва заливка
+/// як запасний варіант; над нею map_screen кладе фон-полотно, а «земля» області закриває
+/// його всередині, тож дані області лежать на звичайному світлому тлі.
+List<Map<String, dynamic>> regionGroundLayers() => [
+      {
+        'id': 'app_mask',
+        'type': 'fill',
+        'source': 'app_mask',
+        'paint': {'fill-color': _maskColor, 'fill-opacity': 0.92},
+      },
+      {
+        'id': regionGroundLayer,
+        'type': 'fill',
+        'source': regionGroundSource,
+        'paint': {'fill-color': _groundColor},
+      },
+    ];
+
 /// Стиль офлайн карти: [pmtilesPath] — файл карти області на телефоні, [glyphsDir] — тека
 /// з гліфами шрифту, [region] — кордон області (маска «поза областю»).
 Map<String, dynamic> offlineMapStyle({
@@ -156,6 +190,7 @@ Map<String, dynamic> offlineMapStyle({
           'attribution': '© OpenStreetMap contributors',
         },
         'app_mask': {'type': 'geojson', 'data': regionMaskGeoJson(region)},
+        regionGroundSource: {'type': 'geojson', 'data': regionGroundGeoJson(region)},
         MapSources.areas: {'type': 'geojson', 'data': emptyFeatureCollection},
         MapSources.analysis: {'type': 'geojson', 'data': emptyFeatureCollection},
         MapSources.picks: {'type': 'geojson', 'data': emptyFeatureCollection},
@@ -165,7 +200,11 @@ Map<String, dynamic> offlineMapStyle({
         MapSources.watched: {'type': 'geojson', 'data': emptyFeatureCollection},
       },
       'layers': [
-        ...basemapLayers(),
+        // Знизу: тло → шавлієва заливка поза областю (запасна, якщо фон не завантажився) →
+        // [фон-полотно, додає map_screen] → світла «земля» області → дані карти → шари застосунку.
+        ...basemapLayers().take(1),
+        ...regionGroundLayers(),
+        ...basemapLayers().skip(1),
         ...appLayers(),
       ],
     };
@@ -175,7 +214,7 @@ List<Map<String, dynamic>> basemapLayers() => [
       {
         'id': 'background',
         'type': 'background',
-        'paint': {'background-color': '#f3f1ec'},
+        'paint': {'background-color': _groundColor},
       },
       // ─── Площі ───────────────────────────────────────────────────────────
       {
@@ -274,19 +313,13 @@ List<Map<String, dynamic>> basemapLayers() => [
 /// Ідентифікатори контуру області потрібні також для правильного порядку
 /// декоративної підкладки, яку додаємо після завантаження стилю.
 const regionBorderHaloLayer = 'app_region_border_halo';
+const regionGroundSource = 'app_region';
+const regionGroundLayer = 'app_region_ground';
 const regionBorderLayer = 'app_region_border';
 
 /// Шари застосунку поверх карти.
 List<Map<String, dynamic>> appLayers() => [
-      // Поза областю — тиха лісова підкладка; межа області — темно-зеленою лінією.
-      {
-        'id': 'app_mask',
-        'type': 'fill',
-        'source': 'app_mask',
-        // Рівний шавлієвий fallback лишається, якщо декоративний растр не
-        // декодувався; основний фон додається після завантаження стилю.
-        'paint': {'fill-color': _maskColor, 'fill-opacity': 0.92},
-      },
+      // Межа області — темно-зеленою лінією на світлому halo (фон поза областю — під картою).
       {
         'id': regionBorderHaloLayer,
         'type': 'line',

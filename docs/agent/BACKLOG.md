@@ -249,6 +249,11 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   itself is unchanged; the offline map file is clipped exactly to the region border (ADR-020 §8), so nothing of the
   neighbouring region is drawn or visible under the mask. Needs a «Basemap» workflow run (`all`) by the owner after
   merge, then the in-app «Оновити офлайн карту».
+- Update 2026-12-10 (owner report after the clipped files were published on 2026-12-09, Claude): the map is faster and
+  steadier, but the backdrop still disappeared when zoomed in and looked like 3–4 changing layers — `fill-pattern` is
+  drawn in screen pixels and cross-fades at every integer zoom. Owner approved the compromise: one canvas anchored to
+  the ground around the region (same art and size at the start view), softer at high zoom. Branch
+  `claude/map-backdrop-single-layer` (ADR-020 §9).
 - Verified 2026-12-09: the owner's fresh `all` run #48341488900 on main after #230 passed all 29 jobs. The
   `basemap-data` release now contains 27 freshly published clipped PMTiles and 27 matching metadata files; no
   November asset remains. The remaining verification is the in-app update and physical-device frame timing
