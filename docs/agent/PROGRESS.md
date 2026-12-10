@@ -1267,7 +1267,8 @@ See docs/agent/BLOCKERS.md.
 - Regression-first policy run rejected three legacy Basemap references as expected (29/30). After the update:
   focused policy 30/30, all Node CI tests 61/61, repository workflow check passed, 18/18 YAML files parsed, all nine
   cache-family references are v5, no self-hosted runners were found and `git diff --check` passed. Commit `c983259`;
-  PR #239; hosted round trip pending PR CI. No production workflow dispatch, deploy or auto-merge.
+  PR #239. Hosted save and restore jobs passed in 6 s and 4 s respectively; the current PR head completed with
+  19 successful checks, 8 expected skips and no failures. No production workflow dispatch, deploy or auto-merge.
 - Claude-owned Flutter/map files from #238 were not modified.
 
 ## 2026-12-10 12:34 UTC — scheduled cycle (Claude)

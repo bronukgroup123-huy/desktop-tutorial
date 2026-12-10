@@ -530,7 +530,8 @@ paths without imposing cache-write requirements on fork PRs.
 | Cache action inventory | Pass: 9 references including smoke jobs, all on v5 |
 | Workflow YAML parse | Pass, 18/18 |
 | Runner compatibility | Pass: no self-hosted runners; upstream minimum 2.327.1 |
-| Hosted cache save→restore | Pending PR #239 CI |
+| Hosted cache save→restore | Pass in PR #239: save 6 s, restore + payload verification 4 s |
+| Current PR checks | Pass: 19 successful, 8 expected skips, 0 failed/pending |
 | `actionlint` | Not run: executable is not installed; hosted Actions remains authoritative |
 | `git diff --check` | Pass |
 
