@@ -468,3 +468,25 @@ is later downgraded to another major.
 | `git diff --check` | Pass |
 
 No workflow was dispatched, no release was published and no production secret or permission scope changed.
+
+### DEP-001 root production dependency refresh — 2026-12-10
+
+The root data/import scripts now use reviewed releases older than seven days: `@supabase/supabase-js` 2.120.0,
+`dotenv` 18.0.10 and `sharp` 0.35.6. The Supabase changelog contains no relevant breaking change between 2.118.0
+and 2.120.0; Node 24 and TypeScript 5 satisfy the announced runtime/toolchain requirements. Unused web-only
+`@supabase/server` and `@supabase/ssr` dependencies were removed after a repository-wide import search.
+
+| Check | Result |
+|---|---|
+| Regression before dependency changes | Expected fail: version baseline and unused-package guard failed; 3/5 smoke tests passed |
+| `npm ci --ignore-scripts` | Pass, deterministic install from the updated lockfile |
+| `node --test scripts/ci/check-root-dependencies.test.mjs` | Pass, 5/5 (Supabase initialization, dotenv parse, sharp PNG encode included) |
+| `node --test scripts/ci/*.test.mjs` | Pass, 56/56 |
+| `npm audit --omit=dev` | Pass, 0 known vulnerabilities |
+| `npm audit signatures` | Pass, 77 verified registry signatures and 15 verified attestations |
+| Production lockfile inventory | 103 package entries, down from 109; 6 removed and 0 added |
+| Full Deno type-check | Pass with checksum-verified official Deno 2.9.9 temporary binary |
+| Full Deno test suite | Pass, 627/627 |
+
+No API, database, Storage, secret, deployment or production configuration changed. Agent-state BACKLOG/PROGRESS
+updates are deferred because open Claude PR #233 edits both files and must be resolved without a parallel conflict.
