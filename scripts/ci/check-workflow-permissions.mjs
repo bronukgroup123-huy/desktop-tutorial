@@ -185,6 +185,27 @@ export function validateShiftedClockDeno(source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateArtifactActionMajors(name, source) {
+  const errors = [];
+  const requiredMajors = new Map([
+    ["actions/upload-artifact", "v7"],
+    ["actions/download-artifact", "v8"],
+  ]);
+
+  for (const [action, requiredMajor] of requiredMajors) {
+    const pattern = new RegExp(`uses:\\s*${action.replace("/", "\\/")}@([^\\s#]+)`, "g");
+    for (const match of source.matchAll(pattern)) {
+      expect(
+        errors,
+        match[1] === requiredMajor,
+        `${name}: ${action} must use ${requiredMajor}, found ${match[1]}`,
+      );
+    }
+  }
+
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateBasemapToolchain(source) {
   const errors = [];
   expect(errors, source.includes("uses: actions/setup-java@v5"), "basemap.yml: setup-java must use v5");
@@ -245,6 +266,7 @@ export function checkRepository(root) {
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
     if (file === "test.yml") validateShiftedClockDeno(source);
     if (file === "basemap.yml") validateBasemapToolchain(source);
+    validateArtifactActionMajors(file, source);
     if (file === "deploy.yml" || file === "smoke-test.yml" || file === "wave-alerts.yml" || DATA_WORKFLOWS.has(file)) {
       validateProductionSecretScope(file, source);
     }
