@@ -65,6 +65,20 @@ class BasemapRepository {
     return File('${dir.path}/basemap-$slug.pmtiles');
   }
 
+  /// Чи є на телефоні хоч одна завантажена офлайн карта (будь-якої області). Сервер за цим
+  /// дозволяє змінити область без карти на телефоні — раз на 30 днів (ADR-016 §16.4.6).
+  Future<bool> hasAnyOnDevice() async {
+    final dir = await _directory();
+    if (!await dir.exists()) return false;
+    await for (final f in dir.list()) {
+      final name = f.uri.pathSegments.isEmpty ? '' : f.uri.pathSegments.last;
+      if (f is File && name.startsWith('basemap-') && name.endsWith('.pmtiles') && await f.length() > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Карта області на телефоні; `null` — ще не завантажена (або файл пошкоджено).
   Future<LocalBasemap?> local(String slug) async {
     final stored = await _store.read(metaKey(slug));

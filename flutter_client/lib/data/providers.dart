@@ -65,7 +65,13 @@ final localStoreProvider = Provider<LocalStore>(
 
 final meRepositoryProvider = Provider((ref) {
   final auth = ref.watch(authRepositoryProvider);
-  return MeRepository(ref.watch(apiClientProvider), store: ref.watch(localStoreProvider), userId: () => auth.userId);
+  final basemaps = ref.watch(basemapRepositoryProvider);
+  return MeRepository(
+    ref.watch(apiClientProvider),
+    store: ref.watch(localStoreProvider),
+    userId: () => auth.userId,
+    mapOnDevice: basemaps.hasAnyOnDevice,
+  );
 });
 final regionsRepositoryProvider = Provider(
   (ref) => RegionsRepository(ref.watch(apiClientProvider), ref.watch(localStoreProvider)),

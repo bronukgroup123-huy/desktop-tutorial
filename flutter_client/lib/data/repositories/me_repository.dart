@@ -10,18 +10,34 @@ import '../models/trophies.dart';
 /// Остання відповідь сервера зберігається на телефоні (разом з UUID користувача):
 /// без інтернету застосунок відкривається з нею — гість не застрягає на заставці.
 class MeRepository {
-  MeRepository(this._api, {LocalStore? store, String? Function()? userId})
+  MeRepository(this._api, {LocalStore? store, String? Function()? userId, Future<bool> Function()? mapOnDevice})
       : _store = store,
-        _userId = userId;
+        _userId = userId,
+        _mapOnDevice = mapOnDevice;
 
   final ApiClient _api;
   final LocalStore? _store;
   final String? Function()? _userId;
 
+  /// Чи є на телефоні офлайн карта — сервер дозволяє змінити область без неї раз на 30 днів
+  /// (ADR-016 §16.4.6). `null` (тести) — не повідомляємо, сервер вважає, що карта є.
+  final Future<bool> Function()? _mapOnDevice;
+
+  Future<bool?> _deviceHasMap() async {
+    try {
+      return await _mapOnDevice?.call();
+    } catch (_) {
+      return null; // не змогли перевірити — як старі збірки
+    }
+  }
+
   static const cacheKey = 'me_profile';
 
   /// Профіль із сервера (і зберегти на телефоні).
-  Future<Me> fetchMe() async => _save(await _api.get('/v1-me'));
+  Future<Me> fetchMe() async {
+    final onDevice = await _deviceHasMap();
+    return _save(await _api.get('/v1-me', query: onDevice == null ? null : {'map_on_device': onDevice ? '1' : '0'}));
+  }
 
   /// Збережений профіль цього ж користувача; `null` — немає або належить іншому.
   Future<Me?> cached() async {
@@ -111,7 +127,10 @@ class MeRepository {
     await clearCache();
   }
 
-  Future<Me> _patch(Map<String, Object> body) async => _save(await _api.patch('/v1-me', body: body));
+  Future<Me> _patch(Map<String, Object> body) async {
+    final onDevice = await _deviceHasMap();
+    return _save(await _api.patch('/v1-me', body: {...body, if (onDevice != null) 'map_on_device': onDevice}));
+  }
 
   Future<Me> _save(Object? raw) async {
     final json = raw as Map<String, dynamic>;

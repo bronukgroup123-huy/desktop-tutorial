@@ -82,7 +82,7 @@ hardening 20260912000017).
 | `old_region_id` / `new_region_id` | INT → `regions(id)` |
 | `device_fingerprint` | TEXT |
 | `changed_at` | TIMESTAMPTZ |
-| `source` | TEXT: `onboarding` / `before_map` (зміна до першого завантаження офлайн карти, `20261206140000`, ADR-016 §16.4.5) / `onboarding_fix` / `pro` / `support` / `legacy` |
+| `source` | TEXT: `onboarding` / `before_map` (зміна до першого завантаження офлайн карти, `20261206140000`, ADR-016 §16.4.5) / `no_local_map` (офлайн карти на телефоні немає — раз на 30 днів, `20261210120000`, ADR-016 §16.4 п. 6) / `onboarding_fix` / `pro` / `support` / `legacy` |
 
 ---
 

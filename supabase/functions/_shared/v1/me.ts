@@ -63,7 +63,14 @@ export const NEXT_STEP_LABEL: Record<NextStep, string> = {
 
 // ─── Зміна Home Region (ADR-016) ───────────────────────────────────────────
 
-export type RegionChangeSource = "onboarding" | "before_map" | "onboarding_fix" | "pro" | "support" | "legacy";
+export type RegionChangeSource =
+  | "onboarding"
+  | "before_map"
+  | "no_local_map"
+  | "onboarding_fix"
+  | "pro"
+  | "support"
+  | "legacy";
 
 export interface RegionChangeLogRow {
   source: RegionChangeSource;
@@ -71,6 +78,19 @@ export interface RegionChangeLogRow {
 }
 
 export const REGION_BEFORE_MAP_LABEL = "Поки офлайн карту не завантажено, область можна змінити";
+export const REGION_NO_LOCAL_MAP_LABEL = "Офлайн карти на цьому телефоні немає — область можна змінити раз на 30 днів";
+/** Без карти на телефоні (перевстановлення, новий телефон) — одна зміна на 30 днів (PO 2026-12-10). */
+export const NO_LOCAL_MAP_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Дата за Києвом «дд.мм.рррр». */
+function kyivDate(ms: number): string {
+  return new Intl.DateTimeFormat("uk-UA", {
+    timeZone: "Europe/Kyiv",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(ms));
+}
 
 export type RegionChangeDecision =
   | { allowed: true; source: RegionChangeSource; reason_label: string }
@@ -79,26 +99,41 @@ export type RegionChangeDecision =
 /**
  * Чи може користувач змінити вже обрану область.
  *  0) поки офлайн карту жодного разу не завантажено — вільно (PO 2026-12-06, ADR-016 §16.4.5);
+ *  0а) карту завантажували, але на ЦЬОМУ телефоні її немає (перевстановлення, новий телефон) —
+ *      одна зміна на 30 днів (PO 2026-12-10, ADR-016 §16.4.6);
  *  1) протягом 24 год після останнього вибору до завантаження — одне безкоштовне виправлення;
  *  2) у Pro — рівно одна зміна за весь час;
  *  3) інакше — тільки через підтримку.
  * `hasProRegionChange` — feature з entitlements (B6.3); до запуску Pro завжди false.
  * `mapDownloaded` — чи є подія завантаження офлайн карти (`download_events`, item `basemap`).
+ * `mapOnDevice` — чи є карта на телефоні, з якого запит (каже застосунок; старі збірки не кажуть → true).
  */
 export function decideRegionChange(
   log: RegionChangeLogRow[],
   now: Date,
   hasProRegionChange: boolean,
   mapDownloaded = true,
+  mapOnDevice = true,
 ): RegionChangeDecision {
   if (!mapDownloaded) {
     return { allowed: true, source: "before_map", reason_label: REGION_BEFORE_MAP_LABEL };
   }
+  let noMapNext: number | undefined;
+  if (!mapOnDevice) {
+    const lastNoMap = log
+      .filter((r) => r.source === "no_local_map")
+      .map((r) => new Date(r.changed_at).getTime())
+      .sort((a, b) => b - a)[0];
+    if (lastNoMap === undefined || now.getTime() - lastNoMap >= NO_LOCAL_MAP_WINDOW_MS) {
+      return { allowed: true, source: "no_local_map", reason_label: REGION_NO_LOCAL_MAP_LABEL };
+    }
+    noMapNext = lastNoMap + NO_LOCAL_MAP_WINDOW_MS;
+  }
   const fixUsed = log.some((r) => r.source === "onboarding_fix");
   const proUsed = log.some((r) => r.source === "pro");
-  // Вибір, з яким завантажили карту, — останній до завантаження.
+  // Вибір, з яким завантажили карту, — останній до завантаження (або без карти на телефоні).
   const firstChoice = log
-    .filter((r) => r.source === "onboarding" || r.source === "before_map")
+    .filter((r) => r.source === "onboarding" || r.source === "before_map" || r.source === "no_local_map")
     .map((r) => new Date(r.changed_at).getTime())
     .sort((a, b) => b - a)[0];
 
@@ -117,6 +152,14 @@ export function decideRegionChange(
       allowed: true,
       source: "pro",
       reason_label: "У Pro область можна змінити один раз",
+    };
+  }
+  if (noMapNext !== undefined) {
+    return {
+      allowed: false,
+      reason_label: `Без карти на телефоні область можна змінити раз на 30 днів — наступна зміна з ${
+        kyivDate(noMapNext)
+      }`,
     };
   }
   return {
@@ -140,6 +183,8 @@ export interface UpdateMeInput {
   referral_code?: string;
   /** Завершене завантаження для офлайну — бонус «спор» (record_download). */
   downloaded?: DownloadItem;
+  /** Чи є офлайн карта на телефоні, з якого запит (ADR-016 §16.4.6). */
+  map_on_device?: boolean;
 }
 
 export const DOWNLOAD_ITEMS = ["basemap", "catalog_photos", "ai_model"] as const;
@@ -193,6 +238,13 @@ export function validateUpdateMe(body: unknown): UpdateMeInput {
     input.referral_code = obj.referral_code.trim().toUpperCase();
   }
 
+  if (obj.map_on_device !== undefined) {
+    if (typeof obj.map_on_device !== "boolean") {
+      throw new HttpError(400, "invalid_map_on_device", "map_on_device — true або false");
+    }
+    input.map_on_device = obj.map_on_device;
+  }
+
   if (obj.downloaded !== undefined) {
     if (typeof obj.downloaded !== "string" || !(DOWNLOAD_ITEMS as readonly string[]).includes(obj.downloaded)) {
       throw new HttpError(400, "invalid_download", "Невідоме завантаження");
@@ -237,6 +289,8 @@ export interface MeContext {
   now: Date;
   /** feature region_change_once з entitlements (B6.3). */
   hasProRegionChange: boolean;
+  /** Чи є офлайн карта на телефоні, з якого запит; `undefined` (старі збірки) — вважаємо, що є. */
+  mapOnDevice?: boolean;
 }
 
 const ACCOUNT_PHOTO_PAGE_SIZE = 100;
@@ -411,7 +465,7 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
     ? "profile"
     : "done";
   const change = regionDone
-    ? decideRegionChange(log, ctx.now, ctx.hasProRegionChange, mapDownloaded)
+    ? decideRegionChange(log, ctx.now, ctx.hasProRegionChange, mapDownloaded, ctx.mapOnDevice ?? true)
     : { allowed: true, reason_label: "Оберіть область на вкладці «Карта»" };
 
   const rating = Number(row.rating);
@@ -545,7 +599,13 @@ export async function updateProfile(ctx: MeContext, input: UpdateMeInput): Promi
           loadRegionLog(ctx.db, ctx.user.id),
           hasDownloadedMap(ctx.db, ctx.user.id),
         ]);
-        const decision = decideRegionChange(log, ctx.now, ctx.hasProRegionChange, mapDownloaded);
+        const decision = decideRegionChange(
+          log,
+          ctx.now,
+          ctx.hasProRegionChange,
+          mapDownloaded,
+          ctx.mapOnDevice ?? true,
+        );
         if (!decision.allowed) {
           throw new HttpError(403, "region_change_not_allowed", decision.reason_label);
         }
@@ -704,8 +764,14 @@ export async function handleMe(
       dbFail("trophies", e);
     }
   }
+  // Застосунок каже, чи є на телефоні офлайн карта (ADR-016 §16.4.6): GET — `?map_on_device=0|1`,
+  // PATCH — поле `map_on_device`. Без нього (старі збірки) — як раніше: карта є.
+  const deviceParam = params.get("map_on_device");
+  if (deviceParam === "0") ctx.mapOnDevice = false;
+  else if (deviceParam === "1") ctx.mapOnDevice = true;
   if (req.method === "PATCH") {
     const input = validateUpdateMe(await readJson(req));
+    if (input.map_on_device !== undefined) ctx.mapOnDevice = input.map_on_device;
     await updateProfile(ctx, input);
     if (input.referral_code !== undefined) {
       const referral = await redeemReferral(ctx, input.referral_code);
