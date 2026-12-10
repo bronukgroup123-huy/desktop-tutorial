@@ -27,6 +27,22 @@ void main() {
     expect(me.homeRegion!.slug, 'kyivska');
   });
 
+  test('MeRepository: каже серверу, чи є офлайн карта на телефоні (ADR-016 §16.4.6)', () async {
+    FakeResponse ok(_) => FakeResponse(200, {'data': meJson(region: {'id': 10, 'slug': 'kyivska', 'name': 'Київська'})});
+    for (final onDevice in [false, true]) {
+      final (api, adapter) = makeClient(ok);
+      final repo = MeRepository(api, mapOnDevice: () async => onDevice);
+      await repo.fetchMe();
+      await repo.changeRegion('kyivska');
+      expect(adapter.requests[0].queryParameters, {'map_on_device': onDevice ? '1' : '0'});
+      expect(adapter.requests[1].data, {'home_region_slug': 'kyivska', 'map_on_device': onDevice});
+    }
+    // не змогли перевірити / тести без перевірки — нічого не надсилаємо (сервер: карта є)
+    final (api, adapter) = makeClient(ok);
+    await MeRepository(api, mapOnDevice: () async => throw const FileSystemException('x')).fetchMe();
+    expect(adapter.requests.single.queryParameters, isEmpty);
+  });
+
   test('RegionsRepository: список з /regions і кешування геометрії', () async {
     final (api, adapter) = makeClient((req) {
       if (req.path == '/regions') {

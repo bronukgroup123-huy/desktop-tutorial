@@ -147,6 +147,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   Flutter form/map show them. BACKEND_PLAN B3.7/B3.2 statuses and the pick form stress test — UI-001b.
   Further rating sources (B3.10 knowledge tests, B3.11 feedback, B3.8 community confirmation) — later.
 
+### PROD-002 — region change when the offline map is not on this phone (owner: Claude; direct owner request)
+- Goal: after a reinstall or on a new phone (map downloaded earlier on the account, but no file on the device)
+  the Map tab offers a region change again — at most once per 30 days (PO choice 2026-12-10, ADR-016 §16.4 p. 6).
+- Scope: client reports `map_on_device` (GET query / PATCH body) from the basemaps directory; v1-me rule
+  `no_local_map` with a 30-day window; migration 20261210120000 extends the region_change_log source CHECK;
+  Deno, SQL and Flutter tests; ADR/API/OpenAPI/DB_SCHEMA docs.
+- Status: in_review — branch claude/region-change-no-local-map. Needs deploy (migration + v1-me) and a new APK.
+
 ### QA-003 — Flutter OpenAPI model compatibility check
 - Goal: models in flutter_client/lib/data/models match openapi/v1.yaml for v1 endpoints.
 - Scope: blocking CI guard for required and undocumented top-level JSON keys in 18 core models; keep the

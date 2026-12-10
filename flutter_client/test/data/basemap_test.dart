@@ -51,6 +51,17 @@ void main() {
   BasemapRepository repo(Dio dio) =>
       BasemapRepository(store, files: dio, directory: () async => Directory('${dir.path}/basemaps'));
 
+  test('hasAnyOnDevice: є файл карти будь-якої області — так; недокачаний .part — ні', () async {
+    final (dio, _) = makeFilesDio(server);
+    final r = repo(dio);
+    expect(await r.hasAnyOnDevice(), isFalse, reason: 'теки ще немає');
+    final maps = Directory('${dir.path}/basemaps')..createSync(recursive: true);
+    File('${maps.path}/basemap-lvivska.pmtiles.part').writeAsBytesSync([1, 2, 3]);
+    expect(await r.hasAnyOnDevice(), isFalse);
+    File('${maps.path}/basemap-lvivska.pmtiles').writeAsBytesSync([1, 2, 3]);
+    expect(await r.hasAnyOnDevice(), isTrue);
+  });
+
   test('карта області: розмір з опису, завантаження один раз, далі — з телефону', () async {
     final (dio, adapter) = makeFilesDio(server);
     final r = repo(dio);

@@ -4,6 +4,7 @@ import {
   CURRENT_TERMS_VERSION,
   decideRegionChange,
   handleMe,
+  REGION_NO_LOCAL_MAP_LABEL,
   type MePhotoStorage,
 } from "../../functions/_shared/v1/me.ts";
 import { type Call, mockDb, req, type Results, RL_OK, verifyAs } from "./mock-db.ts";
@@ -199,6 +200,83 @@ Deno.test("v1-me GET: давня область, карти немає → «З�
   assertEquals(before.region_change, { allowed: true, reason_label: "Поки офлайн карту не завантажено, область можна змінити" });
   const after = (await (await run(db({ "users.select": { data: userRow(10), error: null }, ...log, ...MAP_DOWNLOADED }), req("GET", URL))).json()).data;
   assertEquals(after.region_change.allowed, false);
+});
+
+// ─── Без офлайн карти на телефоні (PO 2026-12-10, ADR-016 §16.4.6) ─────────
+
+Deno.test("v1-me GET ?map_on_device=0: карту колись завантажували, на телефоні її немає → «Змінити» дозволено", async () => {
+  const log = { "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(24 * 30) }], error: null } };
+  const me = (await (await run(
+    db({ "users.select": { data: userRow(10), error: null }, ...log, ...MAP_DOWNLOADED }),
+    req("GET", URL + "?map_on_device=0"),
+  )).json()).data;
+  assertEquals(me.region_change, { allowed: true, reason_label: REGION_NO_LOCAL_MAP_LABEL });
+  // з картою на телефоні (або стара збірка без параметра) — як раніше
+  for (const q of ["?map_on_device=1", ""]) {
+    const withMap = (await (await run(
+      db({ "users.select": { data: userRow(10), error: null }, ...log, ...MAP_DOWNLOADED }),
+      req("GET", URL + q),
+    )).json()).data;
+    assertEquals(withMap.region_change.allowed, false);
+  }
+});
+
+Deno.test("v1-me PATCH map_on_device=false: зміна дозволена, source=no_local_map", async () => {
+  const d = db({
+    "users.select": { data: userRow(5), error: null },
+    "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(24 * 60) }], error: null },
+    ...MAP_DOWNLOADED,
+  });
+  const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska", map_on_device: false }));
+  assertEquals(res.status, 200);
+  assertEquals((find(d, "region_change_log.insert")!.args[0] as Record<string, unknown>).source, "no_local_map");
+});
+
+Deno.test("v1-me PATCH map_on_device=false: друга зміна за 30 днів → 403 з датою наступної", async () => {
+  const d = db({
+    "users.select": { data: userRow(5), error: null },
+    "region_change_log.select": {
+      data: [
+        { source: "onboarding", changed_at: hoursAgo(24 * 90) },
+        { source: "no_local_map", changed_at: hoursAgo(24 * 10) },
+      ],
+      error: null,
+    },
+    ...MAP_DOWNLOADED,
+  });
+  const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska", map_on_device: false }));
+  assertEquals(res.status, 403);
+  const body = await res.json();
+  assertEquals(body.error, "region_change_not_allowed");
+  assertEquals(find(d, "region_change_log.insert"), undefined);
+});
+
+Deno.test("v1-me PATCH: map_on_device не boolean → 400 invalid_map_on_device", async () => {
+  const res = await run(db(), req("PATCH", URL, { home_region_slug: "kyivska", map_on_device: "no" }));
+  assertEquals(res.status, 400);
+  assertEquals((await res.json()).error, "invalid_map_on_device");
+});
+
+Deno.test("decideRegionChange: без карти на телефоні — раз на 30 днів; потім 24 год на виправлення", () => {
+  const noMap = (h: number) => ({ source: "no_local_map" as const, changed_at: hoursAgo(h) });
+  const onb = { source: "onboarding" as const, changed_at: hoursAgo(24 * 100) };
+  const first = decideRegionChange([onb], NOW, false, true, false);
+  assertEquals(first.allowed && first.source, "no_local_map");
+  // за 30 днів — ще раз ні; але протягом 24 год після цієї зміни — одне виправлення
+  const fix = decideRegionChange([onb, noMap(2)], NOW, false, true, false);
+  assertEquals(fix.allowed && fix.source, "onboarding_fix");
+  const blocked = decideRegionChange([onb, noMap(24 * 10)], NOW, false, true, false);
+  assertEquals(blocked.allowed, false);
+  assertEquals(blocked.reason_label.startsWith("Без карти на телефоні область можна змінити раз на 30 днів — наступна зміна з "), true);
+  assertEquals(/\d{2}\.\d{2}\.\d{4}$/.test(blocked.reason_label), true);
+  // через 30 днів — знову можна
+  const again = decideRegionChange([onb, noMap(24 * 31)], NOW, false, true, false);
+  assertEquals(again.allowed && again.source, "no_local_map");
+  // карта на телефоні — правило не діє
+  assertEquals(decideRegionChange([onb], NOW, false, true, true).allowed, false);
+  // карту ще ні разу не завантажували — вільно, як і раніше
+  const free = decideRegionChange([onb, noMap(1)], NOW, false, false, false);
+  assertEquals(free.allowed && free.source, "before_map");
 });
 
 Deno.test("decideRegionChange: виправлення за 24 год рахується від останнього вибору до завантаження карти", () => {

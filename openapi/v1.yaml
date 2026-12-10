@@ -27,6 +27,14 @@ paths:
       operationId: getMe
       summary: Профіль (ім'я, @нік, аватар, рівень), стан онбордингу і право змінити область
       parameters:
+        - name: map_on_device
+          in: query
+          required: false
+          description: >-
+            Чи є на цьому телефоні файл офлайн карти (ADR-016 §16.4 п. 6): `0` — немає, тоді
+            `region_change.allowed` дозволяє зміну області раз на 30 днів (`source = no_local_map`);
+            `1` або без параметра — є, діють звичайні правила.
+          schema: { type: string, enum: ['0', '1'] }
         - name: check_handle
           in: query
           required: false
@@ -1762,6 +1770,12 @@ components:
             Завантаження для офлайну завершено (ADR-021 §21.6.2): +10 «спор» раз за кожне. У відповіді
             `data.download_bonus = { awarded, amount, label }`; гостю — `awarded: false` і підказка увійти
             (нараховується після входу). Невідоме значення — 400 invalid_download.
+        map_on_device:
+          type: boolean
+          description: |
+            Чи є на цьому телефоні файл офлайн карти (ADR-016 §16.4 п. 6). `false` дозволяє зміну
+            `home_region_slug` раз на 30 днів навіть після завантаження карти на іншому пристрої.
+            Не boolean — 400 invalid_map_on_device.
 
     PickUploadUrlRequest:
       type: object

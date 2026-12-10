@@ -1226,3 +1226,13 @@ See docs/agent/BLOCKERS.md.
   phone: 1045×653 px canvas, 390 KB PNG, repeat = 512 logical px at the start view (unchanged look).
 - Checks: `flutter analyze` clean; `flutter test` 525 passed (4 new backdrop tests, 1 new style-order test). Not measured:
   frames on a physical device (BLK-010); the native image source is not exercised by unit tests. Needs a new APK.
+
+## 2026-12-10 — region change without the map on this phone (owner request; Claude)
+- Owner after reinstall: the Map tab showed «Зміна області доступна один раз у Pro або через підтримку» although
+  no offline map was on the phone. Cause: `hasDownloadedMap` reads account-level `download_events`.
+- PO chose «немає карти на телефоні — раз на 30 днів». Branch claude/region-change-no-local-map: client sends
+  `map_on_device` (any non-empty `basemap-*.pmtiles`; nothing sent if the check fails); v1-me allows a
+  `no_local_map` change once per 30 days, otherwise names the next date; migration 20261210120000 (source CHECK).
+- Checks: Deno 632 passed; `deno check` v1-me + tests OK; local DB 40 SQL tests ✓ (new region_change_no_local_map.sql);
+  OpenAPI model check OK; `flutter analyze` clean; `flutter test` 527 passed. Not run: a real device flow.
+
