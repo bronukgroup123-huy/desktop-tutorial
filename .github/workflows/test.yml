@@ -167,7 +167,7 @@ jobs:
           node --test scripts/ci/run-wave-alerts.test.mjs
 
       # Обрізання офлайн карти по межі області (workflow «Basemap»).
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Basemap clip to the region border

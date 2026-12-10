@@ -11,6 +11,7 @@ import {
   validateCheckoutActionMajor,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
+  validateSetupPythonActionMajor,
   validateSmokeSecretMasking,
   validateShiftedClockDeno,
   validateWaveAlertWorkflow,
@@ -231,6 +232,17 @@ test("legacy restore-only cache majors are rejected", () => {
   assert.throws(
     () => validateCacheActionMajors("legacy.yml", "      - uses: actions/cache\/restore@v4"),
     /actions\/cache\/restore must use v5, found v4/,
+  );
+});
+
+test("workflow setup-python actions stay on the validated Node 24 major", () => {
+  assert.doesNotThrow(() => validateSetupPythonActionMajor("valid.yml", "      - uses: actions/setup-python@v6"));
+});
+
+test("legacy setup-python majors are rejected", () => {
+  assert.throws(
+    () => validateSetupPythonActionMajor("legacy.yml", "      - uses: actions/setup-python@v5"),
+    /actions\/setup-python must use v6, found v5/,
   );
 });
 

@@ -131,7 +131,7 @@ jobs:
 
       # Тип лісу за супутником для полігонів без породи в OSM — з карт релізу
       # «forest-type-data» (workflow «Forest type (Sentinel-2)»). Немає карти — тип лишається з OSM.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Satellite forest type
