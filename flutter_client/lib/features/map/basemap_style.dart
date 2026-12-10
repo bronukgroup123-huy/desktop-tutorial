@@ -175,10 +175,14 @@ List<Map<String, dynamic>> regionGroundLayers() => [
 
 /// Стиль офлайн карти: [pmtilesPath] — файл карти області на телефоні, [glyphsDir] — тека
 /// з гліфами шрифту, [region] — кордон області (маска «поза областю»).
+///
+/// [transparentOutside] — поза областю карта прозора (без тла й шавлієвої заливки): там видно
+/// шпалери за картою (`MapWallpaper`, Android `translucentTextureView`); «земля» області лишається.
 Map<String, dynamic> offlineMapStyle({
   required String pmtilesPath,
   required String glyphsDir,
   required List<GeoPolygon> region,
+  bool transparentOutside = false,
 }) => {
       'version': 8,
       'name': 'mushroom-radar-offline',
@@ -202,8 +206,8 @@ Map<String, dynamic> offlineMapStyle({
       'layers': [
         // Знизу: тло → шавлієва заливка поза областю (запасна, якщо фон не завантажився) →
         // [фон-полотно, додає map_screen] → світла «земля» області → дані карти → шари застосунку.
-        ...basemapLayers().take(1),
-        ...regionGroundLayers(),
+        if (!transparentOutside) ...basemapLayers().take(1),
+        ...regionGroundLayers().where((l) => !transparentOutside || l['id'] != 'app_mask'),
         ...basemapLayers().skip(1),
         ...appLayers(),
       ],

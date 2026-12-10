@@ -156,6 +156,13 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Status: done — PR #235 (merged 2026-12-10 11:22 UTC); «Deploy to Supabase» on 82dcbac succeeded (migration
   20261210120000 + v1-me); test APK rebuilt 2026-12-10 12:12 UTC. Device check by the owner pending.
 
+### UI-006 — map backdrop as a wallpaper behind a translucent map (owner: Claude; direct owner request)
+- Goal: keep the look, remove pixelation on zoom (old art: 256×256 tile upscaled ~5×), try tilt parallax.
+- Scope: owner-generated art as WebP; `MapWallpaper` under the map (Android translucentTextureView), style without
+  background/mask outside the region; parallax ±4 % from the accelerometer, off for reduce-motion / hidden tab /
+  background app. ADR-020 §9 p. 10.
+- Status: in_review — branch claude/map-wallpaper-backdrop; needs a device check of smoothness (PR APK artifact).
+
 ### QA-003 — Flutter OpenAPI model compatibility check
 - Goal: models in flutter_client/lib/data/models match openapi/v1.yaml for v1 endpoints.
 - Scope: blocking CI guard for required and undocumented top-level JSON keys in 18 core models; keep the
