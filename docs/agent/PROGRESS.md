@@ -1292,3 +1292,10 @@ See docs/agent/BLOCKERS.md.
 - Owner asked for a sharper backdrop: BLK-021 (waiting for owner-generated art; reference + prompt delivered).
 - No ready Claude-zone BACKLOG item; the rest waits for owner decisions (BLK-018, BLK-021) or device measurements (BLK-010).
 
+## 2026-12-10 16:34 UTC — scheduled cycle (Claude)
+- Owner requests this afternoon: backdrop as a sharp wallpaper behind a translucent map with tilt parallax (#238, merged
+  14:15) and a «floating map» depth feel — baked blur + haze and a soft region shadow (#240, merged 16:25). Checks:
+  `flutter analyze` clean, `flutter test` 537 passed, CI green on both. Test APK rebuilt 16:34 UTC.
+- main CI green; no open agent PRs (Codex #241 open). No ready Claude-zone item; waiting for the owner's device check
+  (smoothness, blur strength) and decisions (BLK-018) / measurements (BLK-010).
+

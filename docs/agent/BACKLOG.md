@@ -161,7 +161,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Scope: owner-generated art as WebP; `MapWallpaper` under the map (Android translucentTextureView), style without
   background/mask outside the region; parallax ±4 % from the accelerometer, off for reduce-motion / hidden tab /
   background app. ADR-020 §9 p. 10.
-- Status: in_review — branch claude/map-wallpaper-backdrop; needs a device check of smoothness (PR APK artifact).
+- Status: done — #238 (wallpaper + parallax, merged 2026-12-10 14:15) and #240 (depth: blur sigma 1.6 + haze 18 %,
+  soft region shadow; merged 16:25). Test APK rebuilt 16:34 UTC. Device check of smoothness and the blur strength
+  (light / medium / strong) — owner.
 
 ### QA-003 — Flutter OpenAPI model compatibility check
 - Goal: models in flutter_client/lib/data/models match openapi/v1.yaml for v1 endpoints.
