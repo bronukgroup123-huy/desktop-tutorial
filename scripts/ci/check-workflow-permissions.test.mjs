@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkRepository,
+  validateArtifactActionMajors,
   validateBasemapToolchain,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
@@ -178,6 +179,24 @@ test("one shifted-clock failure cannot skip the remaining offsets", () => {
     'faketime -f "$offset" deno test $DENO_FLAGS --no-check',
   );
   assert.throws(() => validateShiftedClockDeno(source), /without stopping early/);
+});
+
+test("workflow artifact actions stay on the validated Node 24 majors", () => {
+  const source = [
+    "      - uses: actions/upload-artifact@v7",
+    "      - uses: actions/download-artifact@v8",
+  ].join("\n");
+  assert.doesNotThrow(() => validateArtifactActionMajors("valid.yml", source));
+});
+
+test("legacy upload-artifact majors are rejected", () => {
+  const source = "      - uses: actions/upload-artifact@v4";
+  assert.throws(() => validateArtifactActionMajors("legacy.yml", source), /upload-artifact must use v7, found v4/);
+});
+
+test("legacy download-artifact majors are rejected", () => {
+  const source = "      - uses: actions/download-artifact@v4";
+  assert.throws(() => validateArtifactActionMajors("legacy.yml", source), /download-artifact must use v8, found v4/);
 });
 
 const validBasemapToolchain = [

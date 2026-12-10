@@ -448,3 +448,23 @@ continues through every offset; Flutter is excluded because `flutter_tester` han
 The local environment did not allow system package installation, so the Ubuntu packages were extracted unprivileged
 and the same libfaketime library was preloaded directly. PR CI then validated the actual hosted
 `sudo apt-get install faketime` and wrapper command in both workflow events.
+
+### CI-003b repository-wide artifact action majors — 2026-12-10
+
+The Node 24 artifact round trip from CI-003 has stayed green on `main`, while the December 9 Basemap run still
+reported Node 20 compatibility warnings for its legacy artifact step. All remaining workflow references now use
+`actions/upload-artifact@v7` and `actions/download-artifact@v8`; the repository policy fails closed if either action
+is later downgraded to another major.
+
+| Check | Result |
+|---|---|
+| Regression before workflow changes | Expected fail: repository check rejected `android-store.yml` `upload-artifact@v4`; 24/25 tests passed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 25/25 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 51/51 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| Artifact action inventory | Pass: 11 upload references on v7, 5 download references on v8 |
+| Upstream action metadata | Verified used inputs exist; both selected majors declare the Node 24 runtime |
+| `actionlint` | Not run: executable is not installed in this environment; hosted Actions remains authoritative |
+| `git diff --check` | Pass |
+
+No workflow was dispatched, no release was published and no production secret or permission scope changed.

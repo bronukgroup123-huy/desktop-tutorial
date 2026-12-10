@@ -1204,6 +1204,20 @@ See docs/agent/BLOCKERS.md.
   code/configuration or enable B3.0b deletion. B3.0b remains `dry_run` until the full-week review after
   2026-12-11 12:46 UTC.
 
+## 2026-12-10 09:50 UTC — CI-003b artifact actions moved to validated Node 24 majors (Codex PR #232)
+- B3.0b remains intentionally paused in `dry_run` until the full-week review after 2026-12-11 12:46 UTC. With no
+  other unblocked Codex plan item, continued CI-003's already validated artifact upgrade from fresh `main` rather
+  than merging the stale Dependabot #22/#23 heads.
+- Replaced every remaining workflow `actions/upload-artifact@v4` with v7 and `download-artifact@v4` with v8 across
+  Android, Basemap, forests, forest type, trails and season replay. Existing names, paths, retention and publication
+  conditions are unchanged; no workflow was dispatched.
+- Added a repository policy guard and mutation tests that reject any artifact action major other than upload v7 /
+  download v8. Regression-first run failed on the first legacy reference as expected; after the changes the focused
+  policy suite passes 25/25 and all Node CI tests pass 51/51. `actionlint` is not installed locally; hosted PR checks
+  provide the actual Actions validation.
+- Claude-owned Flutter/product work was not touched. Next Codex checkpoint remains B3.0b aggregate review; root npm
+  production dependency refresh is the next independent maintenance candidate if that review is still unavailable.
+
 ## 2026-12-10 — one stable backdrop layer (owner request; Claude)
 - Owner after the 2026-12-09 rebuild (#230, run #48341488900): the map is faster and steadier; the backdrop still vanished
   on zoom and looked like 3–4 changing layers. Cause: `fill-pattern` is screen-space and cross-fades at every integer zoom.
