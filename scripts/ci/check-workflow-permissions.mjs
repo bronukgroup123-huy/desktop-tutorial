@@ -206,6 +206,19 @@ export function validateArtifactActionMajors(name, source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateCheckoutActionMajor(name, source) {
+  const errors = [];
+  const pattern = /uses:\s*actions\/checkout@([^\s#]+)/g;
+  for (const match of source.matchAll(pattern)) {
+    expect(
+      errors,
+      match[1] === "v7",
+      `${name}: actions/checkout must use v7, found ${match[1]}`,
+    );
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateBasemapToolchain(source) {
   const errors = [];
   expect(errors, source.includes("uses: actions/setup-java@v5"), "basemap.yml: setup-java must use v5");
@@ -266,6 +279,7 @@ export function checkRepository(root) {
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
     if (file === "test.yml") validateShiftedClockDeno(source);
     if (file === "basemap.yml") validateBasemapToolchain(source);
+    validateCheckoutActionMajor(file, source);
     validateArtifactActionMajors(file, source);
     if (file === "deploy.yml" || file === "smoke-test.yml" || file === "wave-alerts.yml" || DATA_WORKFLOWS.has(file)) {
       validateProductionSecretScope(file, source);

@@ -7,6 +7,7 @@ import {
   checkRepository,
   validateArtifactActionMajors,
   validateBasemapToolchain,
+  validateCheckoutActionMajor,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
   validateSmokeSecretMasking,
@@ -197,6 +198,17 @@ test("legacy upload-artifact majors are rejected", () => {
 test("legacy download-artifact majors are rejected", () => {
   const source = "      - uses: actions/download-artifact@v4";
   assert.throws(() => validateArtifactActionMajors("legacy.yml", source), /download-artifact must use v8, found v4/);
+});
+
+test("workflow checkout actions stay on the validated Node 24 major", () => {
+  assert.doesNotThrow(() => validateCheckoutActionMajor("valid.yml", "      - uses: actions/checkout@v7"));
+});
+
+test("legacy checkout majors are rejected", () => {
+  assert.throws(
+    () => validateCheckoutActionMajor("legacy.yml", "      - uses: actions/checkout@v4"),
+    /actions\/checkout must use v7, found v4/,
+  );
 });
 
 const validBasemapToolchain = [

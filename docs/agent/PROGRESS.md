@@ -1236,3 +1236,20 @@ See docs/agent/BLOCKERS.md.
 - Checks: Deno 632 passed; `deno check` v1-me + tests OK; local DB 40 SQL tests ✓ (new region_change_no_local_map.sql);
   OpenAPI model check OK; `flutter analyze` clean; `flutter test` 527 passed. Not run: a real device flow.
 
+## 2026-12-10 — CI-004a checkout moved to Node 24 (Codex PR #236)
+- Baseline: `main` `82dcbac` includes merged Codex PR #234 and Claude PRs #233/#235; no open `codex/*` or
+  `claude/*` PR remained. Security, integration, tests and deploy checks on that SHA were green; Android was still
+  running at the start of this task. B3.0b remains in `dry_run` until the full-week review after 2026-12-11 12:46 UTC.
+- The stale Dependabot PR #3 covered only 23 older checkout sites. Fresh branch
+  `codex/ci-004a-checkout-node24` updates all current 25 references in 17 workflows from
+  `actions/checkout@v4` to `@v7`, including the newer integration and migration jobs.
+- Upstream verification: signed v7 commit `3d3c42e`; `action.yml` declares `node24`; `fetch-depth` and all defaults
+  used here remain available. The repository has no `pull_request_target` or `workflow_run`, so v7 fork hardening
+  does not change current triggers. Workflow commands, permissions, secrets and publication conditions are unchanged.
+- Regression-first repository check failed as expected on the first legacy reference (26/27). After the update:
+  focused policy tests 27/27, all Node CI tests 58/58, repository workflow check passed, 18/18 YAML files parsed,
+  25/25 checkout references are v7 and `git diff --check` passed. `actionlint` is not installed; hosted PR checks
+  remain authoritative. Commit `58dcd9d`; PR #236; no workflow dispatch, deploy or auto-merge.
+- Agent-state reconciliation: CI-003b is marked merged (#232) and DEP-001 is recorded as merged (#234). Claude-owned
+  Flutter/map work remains separate and was not modified.
+
