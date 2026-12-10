@@ -513,3 +513,26 @@ there are no `pull_request_target` or `workflow_run` triggers.
 
 No workflow was manually dispatched, and no permission, secret, deployment, release, API, database or production
 configuration changed. Flutter/map work assigned to Claude was not modified.
+
+### CI-004b cache action family — 2026-12-10, PR #239
+
+All production cache sites now use `actions/cache@v5` / `actions/cache/restore@v5`. The signed upstream v5 commit
+declares Node 24, preserves the repository's used inputs and requires runner 2.327.1; every target here is a
+GitHub-hosted `ubuntu-latest` job. A same-repository PR smoke chain validates the real post-save and restore-only
+paths without imposing cache-write requirements on fork PRs.
+
+| Check | Result |
+|---|---|
+| Regression before workflow changes | Expected fail: three legacy Basemap cache references rejected; 29/30 tests passed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 30/30 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 61/61 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| Cache action inventory | Pass: 9 references including smoke jobs, all on v5 |
+| Workflow YAML parse | Pass, 18/18 |
+| Runner compatibility | Pass: no self-hosted runners; upstream minimum 2.327.1 |
+| Hosted cache save→restore | Pending PR #239 CI |
+| `actionlint` | Not run: executable is not installed; hosted Actions remains authoritative |
+| `git diff --check` | Pass |
+
+No production or data workflow was manually dispatched. Cache keys and paths, permissions, secrets, deployments,
+releases, API, database and B3.0b production mode were not changed.

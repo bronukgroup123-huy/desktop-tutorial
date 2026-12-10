@@ -1253,6 +1253,23 @@ See docs/agent/BLOCKERS.md.
 - Agent-state reconciliation: CI-003b is marked merged (#232) and DEP-001 is recorded as merged (#234). Claude-owned
   Flutter/map work remains separate and was not modified.
 
+## 2026-12-10 — CI-004b cache actions moved to Node 24 (Codex PR #239)
+- Baseline: CI-004a PR #236 merged as `7654a86`; Claude state/map PRs #237/#238 then merged, and current `main`
+  `f122648` passed Tests, Security, integration and Android. No open `codex/*` or `claude/*` PR remained when work
+  started. B3.0b still waits for the full-week review after 2026-12-11 12:46 UTC.
+- Branch `codex/ci-004b-cache-node24` updates six production references across Basemap, forest type, forests and
+  trails from cache v4 to v5 without changing cache keys, paths or data workflow behavior. Upstream signed commit
+  `caa2961` declares Node 24 and preserves every used input/output. Its runner minimum is 2.327.1; this repository
+  uses only GitHub-hosted runners.
+- `test.yml` now has a same-repository PR smoke chain: the main cache action schedules a unique payload save in its
+  post-step, a dependent job restores the exact key through restore-only v5, and verifies the payload. One bounded
+  retry covers service consistency; fork PRs skip this write-dependent smoke instead of failing on read-only access.
+- Regression-first policy run rejected three legacy Basemap references as expected (29/30). After the update:
+  focused policy 30/30, all Node CI tests 61/61, repository workflow check passed, 18/18 YAML files parsed, all nine
+  cache-family references are v5, no self-hosted runners were found and `git diff --check` passed. Commit `c983259`;
+  PR #239; hosted round trip pending PR CI. No production workflow dispatch, deploy or auto-merge.
+- Claude-owned Flutter/map files from #238 were not modified.
+
 ## 2026-12-10 12:34 UTC — scheduled cycle (Claude)
 - PR #235 (region change without the map on the phone) merged 11:22; «Deploy to Supabase» on 82dcbac succeeded; the
   test APK was rebuilt at 12:12 (main 7654a86). main CI green. No open agent PRs; 19 open dependabot PRs untouched.
