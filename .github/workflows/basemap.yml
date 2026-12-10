@@ -204,7 +204,7 @@ jobs:
 
       # Рішення PO 2026-12-07: за межею області в карті нічого не лишається (лише фон застосунку).
       # Тайли всередині — без змін, поза областю — викидаються, на межі — обрізаються по межі.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Clip to the region border → PMTiles

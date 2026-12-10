@@ -1271,6 +1271,21 @@ See docs/agent/BLOCKERS.md.
   19 successful checks, 8 expected skips and no failures. No production workflow dispatch, deploy or auto-merge.
 - Claude-owned Flutter/map files from #238 were not modified.
 
+## 2026-12-10 — CI-004c setup-python moved to Node 24 (Codex PR #241)
+- Baseline: CI-004b PR #239 merged as `d98a607`; Claude map PR #240 then merged. Current `main` `20d26ed` had green
+  Security and integration while its Tests/Android runs were still active; the preceding #239 merge SHA was fully
+  green. No open `codex/*` or `claude/*` PR remained. B3.0b still waits for the full-week review after
+  2026-12-11 12:46 UTC.
+- Branch `codex/ci-004c-setup-python-node24` updates all eight references in seven workflows from v5 to v6 while
+  preserving Python 3.12, command order and package installation behavior. Signed upstream commit `ece7cb0` declares
+  Node 24; its only documented breaking change is runner >=2.327.1, and this repository has no self-hosted runners.
+- Regression-first repository policy rejected the first legacy reference as expected (31/32). After the update:
+  focused policy 32/32, all Node CI tests 63/63, repository workflow check passed, 18/18 YAML files parsed, all eight
+  setup-python references are v6, no self-hosted runners were found and `git diff --check` passed. Commit `0d74ba3`;
+  PR #241. Hosted Forest type validation and both unit runs passed with v6; the current PR head completed with
+  18 successful checks, 7 expected skips and no failures. No production workflow dispatch, deploy or auto-merge.
+- Claude-owned Flutter/map files from #240 were not modified.
+
 ## 2026-12-10 12:34 UTC — scheduled cycle (Claude)
 - PR #235 (region change without the map on the phone) merged 11:22; «Deploy to Supabase» on 82dcbac succeeded; the
   test APK was rebuilt at 12:12 (main 7654a86). main CI green. No open agent PRs; 19 open dependabot PRs untouched.
