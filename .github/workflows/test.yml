@@ -20,7 +20,7 @@ jobs:
     name: Production dependency security
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -84,7 +84,7 @@ jobs:
     name: Unit tests (Deno)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Два PR можуть узяти той самий номер міграції (так сталося з #204 і #206 3.12) — supabase db push тоді падає.
       - name: Migration versions are unique
@@ -170,7 +170,7 @@ jobs:
       run:
         working-directory: flutter_client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: subosito/flutter-action@v2
         with:
@@ -192,7 +192,7 @@ jobs:
     runs-on: ubuntu-latest
     # Блокує: усі міграції мають застосовуватись на чистій БД, а RLS SQL-тести — проходити.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: supabase/setup-cli@v1
         with:
