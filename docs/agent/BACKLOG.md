@@ -364,9 +364,13 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   majors. Status: done — PR #239 merged as `d98a607` on 2026-12-10.
 - CI-004c setup-python: all eight references in seven workflows use v6 (Node 24), retain Python 3.12 and run only on
   GitHub-hosted runners compatible with the upstream minimum. A policy mutation test rejects legacy majors. Status:
-  in_review — PR #241, commit `0d74ba3`; no auto-merge.
-- Remaining stages: assess setup-node, setup-java, Supabase CLI setup and release action separately. Do not combine
-  them without action-specific compatibility evidence.
+  done — PR #241 merged as `f28c5bd` on 2026-12-10.
+- CI-004d setup-node: the blocking Tests workflow uses v6 (Node 24) with unchanged Node 24/npm cache inputs. Policy
+  tests reject legacy setup-node in active workflows. `codex-autonomy.yml` remains v4 and owner-gated under the
+  manual-only rule; agents must not change it without a direct owner instruction. Status: in_review — PR #243,
+  commit `ac949f7`; no auto-merge.
+- Remaining stages: owner decision for the autonomy setup-node reference, then setup-java, Supabase CLI setup and
+  release action separately. Do not combine them without action-specific compatibility evidence.
 
 ### DEP-001 — root production dependency refresh (owner: Codex)
 - `@supabase/supabase-js` 2.120.0, `dotenv` 18.0.10 and `sharp` 0.35.6; unused `@supabase/server` and

@@ -1286,6 +1286,22 @@ See docs/agent/BLOCKERS.md.
   18 successful checks, 7 expected skips and no failures. No production workflow dispatch, deploy or auto-merge.
 - Claude-owned Flutter/map files from #240 were not modified.
 
+## 2026-12-10 — CI-004d active setup-node moved to Node 24 (Codex PR #243)
+- Baseline: CI-004c PR #241 and Claude state PR #242 merged; current `main` `90bc02c` passed Tests, Security and
+  integration. No open `codex/*` or `claude/*` PR remained. B3.0b still waits for the full-week review after
+  2026-12-11 12:46 UTC.
+- Branch `codex/ci-004d-setup-node-node24` updates only the blocking Tests workflow from setup-node v4 to v6,
+  preserving Node 24 and explicit npm caching. Signed upstream commit `2499707` declares Node 24; runner >=2.327.1
+  is compatible with the repository's GitHub-hosted runners. No workflow uses the removed `always-auth` input.
+- `codex-autonomy.yml` remains on v4 and was not edited: the owner's manual-only instruction keeps autonomous AI
+  automation outside agent changes. The policy guard rejects legacy setup-node everywhere else and has an explicit
+  test for this owner-gated exception.
+- Regression-first policy rejected active `test.yml` v4 as expected (34/35). After the update: focused policy 35/35,
+  all Node CI tests 66/66, repository workflow check passed, 18/18 YAML files parsed, no self-hosted runner or
+  `always-auth` input was found, and `git diff --check` passed. Commit `ac949f7`; PR #243; hosted dependency-security
+  job pending PR CI. No workflow dispatch, deploy or auto-merge.
+- Claude-owned product/Flutter files were not modified.
+
 ## 2026-12-10 12:34 UTC — scheduled cycle (Claude)
 - PR #235 (region change without the map on the phone) merged 11:22; «Deploy to Supabase» on 82dcbac succeeded; the
   test APK was rebuilt at 12:12 (main 7654a86). main CI green. No open agent PRs; 19 open dependabot PRs untouched.
