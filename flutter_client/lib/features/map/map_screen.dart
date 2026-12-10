@@ -26,6 +26,7 @@ import 'package:flutter_client/features/analysis/forest_area.dart';
 import 'package:flutter_client/features/analysis/analysis_square.dart';
 import 'package:flutter_client/features/map/basemap_style.dart';
 import 'package:flutter_client/features/map/map_backdrop.dart';
+import 'package:flutter_client/features/map/map_wallpaper.dart';
 import 'package:flutter_client/features/map/offline_glyphs.dart';
 import 'package:flutter_client/features/map/region_camera.dart';
 import 'package:flutter_client/features/map/region_picker.dart';
@@ -320,7 +321,11 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     pmtilesPath: widget.pmtilesPath,
     glyphsDir: widget.glyphsDir,
     region: widget.geometry.polygons,
+    transparentOutside: _wallpaper,
   ));
+
+  /// Шпалери за прозорою картою (Android) замість фону-полотна під картою (BLK-021).
+  final bool _wallpaper = mapWallpaperSupported;
 
   // Що вже передано в шари карти — оновлюємо лише змінене.
   Object? _pushedPicks;
@@ -754,7 +759,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
   /// під «землею» області й даними карти; файл карти обрізано по межі області (ADR-020 §8).
   Future<void> _loadMapBackdrop() async {
     final controller = _ml;
-    if (controller == null || !_styleReady) return;
+    if (controller == null || !_styleReady || _wallpaper) return;
     try {
       final screen = _fitSize ?? MediaQuery.sizeOf(context);
       final backdrop = await buildMapBackdropImage(_g.bounds, screen);
@@ -905,12 +910,18 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     return Scaffold(
       body: Stack(
         children: [
+          if (_wallpaper) const Positioned.fill(child: MapWallpaper()),
           LayoutBuilder(builder: (context, box) {
             final fit = _fitFor(box.biggest, bounds);
             final constraintZoom = (_constraintZoom ?? fit.zoom).clamp(fit.zoom, 17.0).toDouble();
             final centerBounds = containedCameraCenterBounds(bounds, box.biggest, constraintZoom);
             return ml.MapLibreMap(
               styleString: _style,
+              // Прозора поза областю — щоб було видно шпалери (повільніша за SurfaceView;
+              // плавність перевіряється на пристрої, BLK-010).
+              androidView: _wallpaper
+                  ? const ml.AndroidMapView(surface: ml.AndroidMapSurface.translucentTextureView)
+                  : null,
               initialCameraPosition: ml.CameraPosition(target: _mlLatLng(fit.center), zoom: fit.zoom),
               // Віддалитися далі, ніж уміщується вся область, не можна; ближче z17 — без сенсу.
               minMaxZoomPreference: ml.MinMaxZoomPreference(fit.zoom, 17),
