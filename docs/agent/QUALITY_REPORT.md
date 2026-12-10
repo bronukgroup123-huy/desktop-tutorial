@@ -489,4 +489,27 @@ and 2.120.0; Node 24 and TypeScript 5 satisfy the announced runtime/toolchain re
 | Full Deno test suite | Pass, 627/627 |
 
 No API, database, Storage, secret, deployment or production configuration changed. Agent-state BACKLOG/PROGRESS
-updates are deferred because open Claude PR #233 edits both files and must be resolved without a parallel conflict.
+updates were initially deferred while Claude PR #233 edited both files; they are reconciled in CI-004a below after
+#233 merged.
+
+### CI-004a repository-wide checkout action major — 2026-12-10, PR #236
+
+All current workflow checkout sites now use `actions/checkout@v7`. Upstream metadata declares Node 24, retains the
+inputs used by this repository and is signed. The v7 fail-closed behavior for fork code does not alter this repository:
+there are no `pull_request_target` or `workflow_run` triggers.
+
+| Check | Result |
+|---|---|
+| Regression before workflow changes | Expected fail: repository check rejected `ai-model.yml` `checkout@v4`; 26/27 tests passed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 27/27 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 58/58 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| Checkout action inventory | Pass: 25 references in 17 workflows, all on v7 |
+| Workflow YAML parse | Pass, 18/18 |
+| Upstream action metadata | Signed v7 commit; `runs.using: node24`; used inputs verified |
+| Trigger compatibility | Pass: no `pull_request_target` or `workflow_run` |
+| `actionlint` | Not run: executable is not installed; hosted Actions remains authoritative |
+| `git diff --check` | Pass |
+
+No workflow was manually dispatched, and no permission, secret, deployment, release, API, database or production
+configuration changed. Flutter/map work assigned to Claude was not modified.

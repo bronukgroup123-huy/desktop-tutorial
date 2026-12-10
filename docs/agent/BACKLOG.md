@@ -340,7 +340,22 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   successfully on every `main` test. A fresh combined branch replaces every remaining
   `upload-artifact@v4` / `download-artifact@v4` with v7/v8 and adds a repository guard that rejects a legacy
   major. This removes the artifact actions from the Node 20 compatibility path; checkout/cache/setup actions
-  are deliberately outside this focused change. Status: in review; no auto-merge.
+  are deliberately outside this focused change. Status: done — PR #232 merged as `16ee999` on 2026-12-10.
+
+### CI-004 — remove remaining Node 20 action runtimes in reviewed stages (owner: Codex)
+- Goal: move each remaining GitHub Action family to a Node 24-compatible major only after checking its upstream
+  runtime, inputs, breaking changes and a real hosted signal; keep repository guards against accidental downgrade.
+- CI-004a checkout: all 25 references in 17 workflows use `actions/checkout@v7`; its used inputs remain compatible,
+  and the repository has no `pull_request_target` / `workflow_run` trigger affected by v7 fork hardening. A policy
+  guard and mutation test reject any other checkout major. Status: in_review — PR #236, commit `58dcd9d`; no
+  auto-merge.
+- Remaining stages: assess cache/restore, setup-python, setup-node, setup-java, Supabase CLI setup and release action
+  separately. Do not combine them without action-specific compatibility evidence.
+
+### DEP-001 — root production dependency refresh (owner: Codex)
+- `@supabase/supabase-js` 2.120.0, `dotenv` 18.0.10 and `sharp` 0.35.6; unused `@supabase/server` and
+  `@supabase/ssr` removed. Root smoke tests cover initialization, parsing and image encoding; dependency audit is
+  clean. Status: done — PR #234 merged as `b5c1e1f` on 2026-12-10.
 
 ### AND-001 — separate test APK from store release
 - Goal: store artifacts never signed with the public test key.
