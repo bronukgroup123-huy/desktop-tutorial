@@ -1217,3 +1217,12 @@ See docs/agent/BLOCKERS.md.
   provide the actual Actions validation.
 - Claude-owned Flutter/product work was not touched. Next Codex checkpoint remains B3.0b aggregate review; root npm
   production dependency refresh is the next independent maintenance candidate if that review is still unavailable.
+
+## 2026-12-10 — one stable backdrop layer (owner request; Claude)
+- Owner after the 2026-12-09 rebuild (#230, run #48341488900): the map is faster and steadier; the backdrop still vanished
+  on zoom and looked like 3–4 changing layers. Cause: `fill-pattern` is screen-space and cross-fades at every integer zoom.
+- Branch claude/map-backdrop-single-layer: the same art composed once into a ground-anchored canvas (image source + raster
+  layer under a light region «ground» fill and under the map data); sage fill stays as fallback. Zhytomyr on a 412×870
+  phone: 1045×653 px canvas, 390 KB PNG, repeat = 512 logical px at the start view (unchanged look).
+- Checks: `flutter analyze` clean; `flutter test` 525 passed (4 new backdrop tests, 1 new style-order test). Not measured:
+  frames on a physical device (BLK-010); the native image source is not exercised by unit tests. Needs a new APK.

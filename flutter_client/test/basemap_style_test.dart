@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' show Color;
+import 'dart:math' as math;
+import 'dart:ui' show Color, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
@@ -9,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:flutter_client/data/models/geo.dart';
 import 'package:flutter_client/features/map/basemap_style.dart';
 import 'package:flutter_client/features/map/map_backdrop.dart';
+import 'package:flutter_client/features/map/region_camera.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
 
 void main() {
@@ -60,7 +62,7 @@ void main() {
   });
 
   test('шари застосунку — поверх карти; маска «поза областю» з діркою на місці області', () {
-    expect(index('app_mask'), greaterThan(index('label_city')));
+    expect(index(regionBorderHaloLayer), greaterThan(index('label_city')));
     expect(index(MapLayers.picks), layers.length - 1, reason: 'тук-туки — найвище');
     final mask = (style['sources'] as Map)['app_mask']['data'] as Map;
     final rings = (mask['geometry'] as Map)['coordinates'] as List;
@@ -77,6 +79,78 @@ void main() {
     expect(maskPaint['fill-opacity'], 0.92);
     expect(index('app_mask'), lessThan(index(regionBorderHaloLayer)));
     expect(index(regionBorderHaloLayer), lessThan(index(regionBorderLayer)));
+  });
+
+  test('фон — під даними карти: тло → шавлієва заливка → (полотно) → земля області → дані', () {
+    // PO 2026-12-10: один сталий шар фону; map_screen кладе полотно під «землю» області.
+    expect(index('background'), 0);
+    expect(index('app_mask'), 1);
+    expect(index(regionGroundLayer), 2);
+    expect(index(regionGroundLayer), lessThan(index('landcover_fields')));
+    expect((layer('background')['paint'] as Map)['background-color'], '#f3f1ec');
+    expect((layer(regionGroundLayer)['paint'] as Map)['fill-color'], '#f3f1ec',
+        reason: 'всередині області — те саме світле тло, що й раніше');
+    final ground = (style['sources'] as Map)[regionGroundSource]['data'] as Map;
+    final polygons = (ground['geometry'] as Map)['coordinates'] as List;
+    expect(polygons.length, 1);
+    expect(((polygons.first as List).first as List).first, [23.0, 49.0]);
+    expect(layers.where((l) => (l['paint'] as Map?)?.containsKey('fill-pattern') ?? false), isEmpty,
+        reason: 'fill-pattern перемикається на кожному цілому масштабі — «кілька шарів» при наближенні');
+  });
+
+  group('фон-полотно, прив\'язане до землі', () {
+    const bounds = GeoBounds(southWest: LatLng(49.58, 27.19), northEast: LatLng(51.68, 29.74)); // Житомирська
+    const phone = Size(412, 870);
+    final l = mapBackdropLayout(bounds, phone);
+    double mx(double lon) => (lon + 180) / 360;
+
+    test('покриває область і весь огляд «вся область» у портреті й ландшафті', () {
+      expect(l.west, lessThan(mx(27.19)));
+      expect(l.east, greaterThan(mx(29.74)));
+      for (final size in [phone, const Size(870, 412)]) {
+        final fit = fitRegion(bounds, size);
+        final view = visibleExtent(fit.center, fit.zoom, size);
+        expect(l.west, lessThan(mx(view.southWest.longitude)));
+        expect(l.east, greaterThan(mx(view.northEast.longitude)));
+        final c = mapBackdropCorners(l);
+        expect(c.northWest.latitude, greaterThan(view.northEast.latitude));
+        expect(c.southEast.latitude, lessThan(view.southWest.latitude));
+      }
+    });
+
+    test('малюнок того ж розміру, що й раніше: повтор = 512 логічних px на стартовому огляді', () {
+      final zoom = fitRegion(bounds, phone).zoom;
+      final pxPerWorld = l.width / (l.east - l.west);
+      final repeatScreenPx = l.repeat / pxPerWorld * mapLibreWorldSize * math.pow(2, zoom);
+      expect(repeatScreenPx, closeTo(512, 1));
+      expect(l.repeat, closeTo(mapBackdropRasterSize, 0.5), reason: 'без масштабування самого малюнка');
+      expect(math.max(l.width, l.height), lessThanOrEqualTo(mapBackdropMaxCanvas));
+    });
+
+    test('полотно не більше 2048 px навіть для великого огляду', () {
+      final big = mapBackdropLayout(bounds, const Size(3000, 200));
+      expect(math.max(big.width, big.height), lessThanOrEqualTo(mapBackdropMaxCanvas));
+      expect(big.repeat, lessThan(mapBackdropRasterSize));
+    });
+
+    testWidgets('полотно — непрозорий PNG розміру розкладу з малюнком фону', (tester) async {
+      late MapBackdropImage img;
+      await tester.runAsync(() async {
+        img = await buildMapBackdropImage(bounds, phone);
+      });
+      final raster = image.decodePng(img.png)!;
+      expect(raster.width, l.width);
+      expect(raster.height, l.height);
+      final colors = <int>{};
+      for (var y = 0; y < raster.height; y += 7) {
+        for (var x = 0; x < raster.width; x += 7) {
+          final p = raster.getPixel(x, y);
+          expect(p.a, 255, reason: 'без прозорих дірок і країв');
+          colors.add((p.r.toInt() << 16) | (p.g.toInt() << 8) | p.b.toInt());
+        }
+      }
+      expect(colors.length, greaterThan(8), reason: 'малюнок, а не плаский колір');
+    });
   });
 
   test('кордон області має світлий halo і товсту темно-зелену лінію', () {

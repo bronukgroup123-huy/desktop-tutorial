@@ -749,33 +749,36 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     };
   }
 
-  /// Додає тихий повторюваний офлайн-фон лише на маску поза областю.
-  /// Один сталий шар на всіх наближеннях (PO 2026-12-07): без `maxzoom`, тож за межею
-  /// області при наближенні нічого не змінюється; карти там немає — файл обрізано по межі.
+  /// Фон поза областю — ОДНЕ полотно, прив'язане до землі (PO 2026-12-10): наближається
+  /// разом з картою, нічого не перемикається й не зникає (див. `mapBackdropLayout`). Лежить
+  /// під «землею» області й даними карти; файл карти обрізано по межі області (ADR-020 §8).
   Future<void> _loadMapBackdrop() async {
     final controller = _ml;
     if (controller == null || !_styleReady) return;
     try {
-      final backdrop = await buildMapBackdropPattern();
+      final screen = _fitSize ?? MediaQuery.sizeOf(context);
+      final backdrop = await buildMapBackdropImage(_g.bounds, screen);
       if (!mounted || !_styleReady || !identical(controller, _ml)) return;
-      await controller.addImage(
-        mapBackdropPattern,
-        backdrop,
-        false,
-        mapBackdropPixelRatio,
-      );
-      await controller.addFillLayer(
-        'app_mask',
-        mapBackdropLayer,
-        const ml.FillLayerProperties(
-          fillPattern: mapBackdropPattern,
-          fillOpacity: mapBackdropOpacity,
+      final corners = mapBackdropCorners(backdrop.layout);
+      final nw = corners.northWest, se = corners.southEast;
+      await controller.addImageSource(
+        mapBackdropSource,
+        backdrop.png,
+        ml.LatLngQuad(
+          topLeft: ml.LatLng(nw.latitude, nw.longitude),
+          topRight: ml.LatLng(nw.latitude, se.longitude),
+          bottomRight: ml.LatLng(se.latitude, se.longitude),
+          bottomLeft: ml.LatLng(se.latitude, nw.longitude),
         ),
-        belowLayerId: regionBorderHaloLayer,
-        enableInteraction: false,
+      );
+      await controller.addRasterLayer(
+        mapBackdropSource,
+        mapBackdropLayer,
+        const ml.RasterLayerProperties(rasterOpacity: mapBackdropOpacity, rasterFadeDuration: 0),
+        belowLayerId: regionGroundLayer,
       );
     } catch (e) {
-      // Декор не повинен завадити роботі карти або функціональних шарів.
+      // Декор не повинен завадити роботі карти: поза областю лишається шавлієва заливка.
       debugPrint('[map] forest backdrop failed: $e');
     }
   }

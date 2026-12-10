@@ -312,10 +312,12 @@ class _MiniMapLibreState extends State<_MiniMapLibre> {
 /// рамку квадрата прибрано (рішення PO 2026-11-17): карта й так рівно в межах ділянки.
 Map<String, dynamic> miniMapStyle({required String pmtilesPath, required String glyphsDir, required GeoBounds bounds}) {
   final style = offlineMapStyle(pmtilesPath: pmtilesPath, glyphsDir: glyphsDir, region: const []);
-  final sources = Map<String, dynamic>.from(style['sources'] as Map)..remove('app_mask');
+  final sources = Map<String, dynamic>.from(style['sources'] as Map)
+    ..remove('app_mask')
+    ..remove(regionGroundSource);
   final layers = [
     for (final l in (style['layers'] as List).cast<Map<String, dynamic>>())
-      if (l['source'] != 'app_mask') l,
+      if (l['source'] != 'app_mask' && l['source'] != regionGroundSource) l,
   ];
   return {...style, 'sources': sources, 'layers': layers};
 }
