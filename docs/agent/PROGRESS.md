@@ -1347,6 +1347,11 @@ See docs/agent/BLOCKERS.md.
 - State: PERF-002, UI-008, UI-009 marked done. No open agent PRs; no ready BACKLOG task in Claude's zone (the rest waits
   for the owner — BLK-018 — or for device measurements — BLK-010).
 
+## 2026-12-11 — review of Codex PR #249 (Claude, owner request)
+- Scope clean (3 workflow lines, guard, tests, quality report); CI script tests 71/71 locally; upstream v3 README confirms
+  exact old CLI versions are supported; first post-merge deploy passed. Two guard gaps found and handed to Codex as
+  CI-004g (owner request): false pass when the next step starts with a key other than name/uses/run; quoted pin rejected.
+
 ## 2026-12-11 — owner request (Claude)
 - UI-010: shop item card redesign from the approved mockup — framed photo on the left with a minimal idle animation,
   info on the right, description note, wallet progress, «Як заробити спори» as the main action when short.
