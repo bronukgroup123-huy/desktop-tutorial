@@ -219,3 +219,13 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - 2026-12-10: the owner sent the art (1055×1491); shipped as a wallpaper behind the translucent map (#238) with baked
   blur/haze and a soft region shadow (#240). Open: device check of smoothness (translucentTextureView) and the blur
   strength; a larger art (2160×3840) would make the backdrop sharper still.
+
+## BLK-022 — great tit frame-by-frame scene for the shop (owner) — CANCELLED 2026-12-11
+- Owner 2026-12-11: the «Значок моїх точок» panel gets a great tit that behaves like a real one; seven separate poses are
+  not enough — a full frame-by-frame scene is needed.
+- Agreed direction: the owner generates short image-to-video clips on a solid #00FF00 background with a static camera —
+  (1) perched loop 4–6 s, (2) take-off ~1 s, (3) flight cycle 1–2 s, (4) landing ~1 s. The agent cuts frames with ffmpeg,
+  keys out the background, aligns them and ships animated WebP clips decoded frame by frame (one frame in memory).
+- Prepared: the cut and aligned poses and the branch in `flutter_client/design/tit/` (branch claude/shop-tit).
+- Needed (owner): the clips (at least clip 1), in chat or uploaded to `flutter_client/design/tit/` on GitHub.
+- 2026-12-11: the owner cancelled the bird («затратна анімація»). The cut poses stay only in branch claude/shop-tit.

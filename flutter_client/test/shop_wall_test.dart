@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -183,6 +184,121 @@ void main() {
     });
   });
 
+  group('Листівки й ліхтар', () {
+    testWidgets('листівки на прищіпках тріпочуть швидше за пучки, сусідні відгукуються', (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey<ShopGarlandState>();
+      await tester.pumpWidget(_host(ShopGarland(
+          key: key, height: 130, items: kShopPostcards, style: kCardSwing, grip: 8, keyPrefix: 'shop-postcard')));
+      for (final c in kShopPostcards) {
+        expect(find.byKey(ValueKey('shop-postcard-${c.name}')), findsOneWidget);
+      }
+      await tester.tap(find.byKey(const ValueKey('shop-postcard-forest')));
+      var main = 0.0, side = 0.0;
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        main = math.max(main, key.currentState!.angleOf(1).abs());
+        side = math.max(side, key.currentState!.angleOf(0).abs());
+      }
+      expect(main, greaterThan(0.12));
+      expect(side, inInclusiveRange(0.03, main * 0.5));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(key.currentState!.isSwinging, isFalse);
+    });
+
+    test('ліхтар гойдається повільніше й довше за пучок', () {
+      expect(kLanternSwing.period, greaterThan(kBundleSwing.period));
+      expect(kLanternSwing.decay, greaterThan(kBundleSwing.decay));
+      expect(kCardSwing.period, lessThan(kBundleSwing.period));
+    });
+
+    testWidgets('ліхтар: дотик гойдає, полум\'я мерехтить, згасає за 5 с', (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey<ShopLanternState>();
+      await tester.pumpWidget(_host(ShopLantern(key: key)));
+      await tester.pump(const Duration(milliseconds: 100));
+      final glow = tester.widget<CustomPaint>(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is LanternGlowPainter));
+      final flicker = (glow.painter! as LanternGlowPainter).flicker;
+      final seen = <double>{};
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 67));
+        seen.add(flicker.value);
+      }
+      expect(seen.length, greaterThan(5), reason: 'полум\'я живе');
+
+      await tester.tap(find.byKey(const ValueKey('shop-lantern')));
+      var maxAngle = 0.0;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        maxAngle = math.max(maxAngle, key.currentState!.angle.abs());
+      }
+      expect(maxAngle, greaterThan(0.08));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(key.currentState!.isSwinging, isFalse);
+      expect(key.currentState!.angle, 0);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('«зменшити анімацію» — ліхтар нерухомий, полум\'я рівне, кадрів не просить', (tester) async {
+      final key = GlobalKey<ShopLanternState>();
+      await tester.pumpWidget(_host(ShopLantern(key: key), still: true));
+      await tester.tap(find.byKey(const ValueKey('shop-lantern')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(key.currentState!.isSwinging, isFalse);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+  });
+
+  group('Компас', () {
+    testWidgets('дотик: корпус гойдається, стрілка крутиться навколо півночі й заспокоюється', (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey<ShopCompassState>();
+      await tester.pumpWidget(_host(ShopCompass(key: key)));
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: 'без дотику — нерухомий');
+      await tester.tap(find.byKey(const ValueKey('shop-compass')));
+      var body = 0.0, needle = 0.0;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        body = math.max(body, key.currentState!.bodyAngle.abs());
+        needle = math.max(needle, (key.currentState!.needleAngle + key.currentState!.bodyAngle).abs());
+      }
+      expect(body, inInclusiveRange(0.05, 0.2));
+      expect(needle, greaterThan(0.6), reason: 'стрілка розгойдується значно ширше за корпус');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(key.currentState!.isSwinging, isFalse);
+      expect(key.currentState!.needleAngle, 0, reason: 'стрілка знову на півночі');
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('«зменшити анімацію» — компас нерухомий', (tester) async {
+      final key = GlobalKey<ShopCompassState>();
+      await tester.pumpWidget(_host(ShopCompass(key: key), still: true));
+      await tester.tap(find.byKey(const ValueKey('shop-compass')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(key.currentState!.isSwinging, isFalse);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    test('корпус, стрілка й ковпачок є в assets, з прозорістю', () async {
+      for (final path in [ShopCompass.bodyAsset, ShopCompass.needleAsset, ShopCompass.capAsset]) {
+        final f = File(path);
+        expect(f.existsSync(), isTrue, reason: path);
+        final frame = await (await ui.instantiateImageCodec(f.readAsBytesSync())).getNextFrame();
+        final px = await frame.image.toByteData();
+        expect(px!.getUint8(3), 0, reason: '$path: кут прозорий');
+      }
+    });
+  });
+
   group('малюнки стіни', () {
     test('стіна і всі пучки є в assets, пучки з прозорістю', () async {
       expect(File(kShopWallAsset).existsSync(), isTrue);
@@ -198,6 +314,19 @@ void main() {
         final px = await img.toByteData();
         expect(px!.getUint8(3), 0, reason: b.asset);
         expect(b.pivotX, inInclusiveRange(0.3, 0.7), reason: b.asset);
+      }
+    });
+
+    test('ліхтар і листівки є в assets, з прозорістю', () async {
+      for (final path in [ShopLantern.asset, for (final c in kShopPostcards) c.asset]) {
+        final f = File(path);
+        expect(f.existsSync(), isTrue, reason: path);
+        final frame = await (await ui.instantiateImageCodec(f.readAsBytesSync())).getNextFrame();
+        final px = await frame.image.toByteData();
+        expect(px!.getUint8(3), 0, reason: '$path: кут прозорий');
+      }
+      for (final c in kShopPostcards) {
+        expect(c.pivotX, inInclusiveRange(0.4, 0.6), reason: 'прищіпка посередині');
       }
     });
 

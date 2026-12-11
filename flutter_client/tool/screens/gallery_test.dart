@@ -550,4 +550,10 @@ Map<String, dynamic> _shopArt() => shopJson(balance: 140, groups: [
           item('marker_gold', 'Золотий гриб', 80),
         ],
       },
+      {
+        'kind': 'share_card',
+        'title': 'Листівки «Поділитися»',
+        'hint': 'Рамка листівки прогнозу, якою ви ділитеся',
+        'items': [item('card_forest', 'Лісова', 40), item('card_autumn', 'Осіння', 40), item('card_winter', 'Зимова', 40)],
+      },
     ]);

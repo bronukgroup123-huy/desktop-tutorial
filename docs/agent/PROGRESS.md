@@ -1333,3 +1333,10 @@ See docs/agent/BLOCKERS.md.
   excluded from PR execution by its data-workflow safety guard. No workflow dispatch, deploy or auto-merge.
 - Claude-owned Flutter/map files, B3.0b production mode and the owner-gated autonomy workflow were not modified.
 
+
+## 2026-12-11 12:34 UTC — scheduled cycle (Claude)
+- UI-009: own live elements for shop groups from the owner's art — lantern over «Поличка трофеїв» (candle flicker lights
+  the boards, heavy slow swing on touch) and postcards on clothespins over «Листівки» (flutter, neighbours answer).
+  Branch claude/shop-lantern-cards, stacked on #247 (contains #245, #246). `flutter analyze` clean, `flutter test`
+  569 passed. Not measured on a device (BLK-010). The great tit waits for the owner's video clips (BLK-022).
+- Owner cancelled the great tit; added a compass over «Значок моїх точок» instead (owner art). `flutter test` 572 passed.

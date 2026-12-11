@@ -78,9 +78,9 @@ class _ShopBody extends StatelessWidget {
           if (shop.shelves.isEmpty)
             const _EmptyShop()
           else
-            for (final (i, shelf) in shop.shelves.indexed) ...[
+            for (final shelf in shop.shelves) ...[
               // кожна група — окрема панель і окремий шар: прокрутка не перемальовує дерево й картинки
-              RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf, garland: i == 0)),
+              RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
               const SizedBox(height: 16),
             ],
           if (shop.note != null)
@@ -96,8 +96,25 @@ class _ShopBody extends StatelessWidget {
 const _ink = Color(0xFF3E2410);
 const _halo = [Shadow(color: Color(0xCCFFF3DC), blurRadius: 6)];
 
-/// Мотузка з пучками — живі елементи першої панелі.
+/// Мотузка з пучками — живі елементи панелі «Фон профілю» (і порожнього магазину).
 const _garland = ShopGarland(key: ValueKey('shop-garland'), height: 140);
+
+/// Живі елементи панелі групи (PO 2026-12-11: у кожної групи — свої): пучки трав над фонами профілю,
+/// кований ліхтар над поличками трофеїв, компас над значками точок, листівки на прищіпках над листівками.
+Widget? _liveTop(ShopKind kind) => switch (kind) {
+      ShopKind.profileBg => _garland,
+      ShopKind.trophyShelf => const ShopLantern(key: ValueKey('shop-lantern-scene')),
+      ShopKind.pickMarker => const ShopCompass(key: ValueKey('shop-compass-scene')),
+      ShopKind.shareCard => const ShopGarland(
+          key: ValueKey('shop-postcards'),
+          height: 130,
+          items: kShopPostcards,
+          style: kCardSwing,
+          grip: 8,
+          keyPrefix: 'shop-postcard',
+        ),
+      _ => null,
+    };
 
 /// Гаманець: скільки «спор» і як заробити.
 class _Purse extends StatelessWidget {
@@ -163,16 +180,15 @@ class _EmptyShop extends StatelessWidget {
 
 /// Група одного виду — своя панель стіни: назва, підказка, товари рядами на полицях.
 class _ShelfCabinet extends StatelessWidget {
-  const _ShelfCabinet({required this.shop, required this.shelf, this.garland = false});
+  const _ShelfCabinet({required this.shop, required this.shelf});
 
   final ShopOverview shop;
   final ShopShelf shelf;
-  final bool garland;
 
   @override
   Widget build(BuildContext context) => ShopWallPanel(
         key: ValueKey('shop-shelf-${shelf.kindWire}'),
-        top: garland ? _garland : null,
+        top: _liveTop(shelf.kind),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
