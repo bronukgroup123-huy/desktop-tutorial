@@ -408,8 +408,26 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   cache inputs and Java compiler annotations (`problem-matcher: true`). A policy mutation test rejects legacy majors.
   Hosted Android built the test APK successfully with v6; Basemap remains protected from PR execution and is covered
   by the pinned JDK/toolchain policy. Status: in_review — PR #244, commit `79f826e`; no auto-merge.
-- Remaining stages: owner decision for the autonomy setup-node reference, then Supabase CLI setup and release action
-  separately. Do not combine them without action-specific compatibility evidence.
+- CI-004f setup-cli: v3 with CLI pinned to 2.1.4, policy guard added. Status: done — PR #249 merged on 2026-12-11;
+  the first post-merge deploy passed. Follow-up: CI-004g.
+- Remaining stages: owner decision for the autonomy setup-node reference, then the release action separately. Do not combine them without action-specific compatibility evidence.
+
+### CI-004g — tighten the Supabase setup-cli guard (owner: Codex; review of PR #249 by Claude, owner request 2026-12-11)
+- Context: CI-004f (PR #249, merged) moved `supabase/setup-cli` to v3 with CLI pinned to `2.1.4` and added
+  `validateSupabaseSetupCliAction` in `scripts/ci/check-workflow-permissions.mjs`. The first post-merge «Deploy to
+  Supabase» run passed with v3.
+- Gap 1 (false pass, reproduced): the step region ends only at a following step that starts with `- name:`, `- uses:` or
+  `- run:`. If the next step starts with `- id:`, `- if:`, `- env:` (or any other key), the region runs on and a
+  `version: 2.1.4` of a later step satisfies the check while the `setup-cli` step itself has no pin. Probe:
+  `- uses: supabase/setup-cli@v3` followed by `- id: other` / `uses: some/action@v1` / `with:` / `version: 2.1.4` → passes.
+- Gap 2 (false alarm): a quoted pin `version: "2.1.4"` (or `'2.1.4'`) is rejected although it is the same pin.
+- Suggested fix: bound the step by any next list item at the same indentation (`\n\s*-\s+[\w-]+:`) or parse the
+  workflow YAML and read `with.version` of each `supabase/setup-cli` step; accept plain or quoted `2.1.4`. Add mutation
+  tests for both cases (next step starting with `- id:`; quoted pin).
+- Optional hardening (owner/Codex decision, consistent repo-wide policy first): v3 is a composite action that installs
+  Bun and npm packages at run time; pinning it to the reviewed commit `689adcf` instead of the floating `v3` tag reduces
+  supply-chain surface. The repository currently pins action majors everywhere, so do this only as a policy change.
+- Scope: CI guard and its tests only; no workflow behaviour change, no deploy dispatch. Status: ready.
 
 ### DEP-001 — root production dependency refresh (owner: Codex)
 - `@supabase/supabase-js` 2.120.0, `dotenv` 18.0.10 and `sharp` 0.35.6; unused `@supabase/server` and
