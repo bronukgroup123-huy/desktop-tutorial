@@ -178,7 +178,7 @@ void main() {
   testWidgets('Полиці з товарами й цінниками; гаманець; сезонний — із замком', (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpShop(tester);
-    expect(find.text('40 спор'), findsOneWidget);
+    expect(balanceShown(tester), '40');
     expect(find.byKey(const ValueKey('shop-shelf-profile_bg')), findsOneWidget);
     expect(find.byKey(const ValueKey('shop-shelf-pick_marker')), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w is BurnedTitle && w.text == 'Фон профілю'), findsOneWidget);
@@ -259,9 +259,57 @@ void main() {
     expect(find.textContaining('Бракує 20 спор'), findsOneWidget);
   });
 
+  testWidgets('Гаманець — табличка в заголовку; дотик — «Як заробити»', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpShop(tester);
+    final plaque = find.byKey(const ValueKey('shop-balance'));
+    expect(find.descendant(of: find.byType(AppBar), matching: plaque), findsOneWidget);
+    expect(find.bySemanticsLabel('У гаманці 40 спор. Як заробити спори'), findsOneWidget);
+    await tester.tap(plaque);
+    await tester.pumpAndSettle();
+    expect(find.byType(SporesScreen), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('Компактно: одна полиця на групу гортається вбік; рамки — крім значків', (tester) async {
+    await pumpShop(tester, shop: shopJson(groups: [
+      {
+        'kind': 'profile_bg',
+        'title': 'Фон профілю',
+        'items': [
+          for (final id in ['bg_birch_grove', 'bg_pine_forest', 'bg_misty_morning', 'bg_fireflies', 'bg_winter', 'bg_autumn'])
+            item(id, id, 60),
+        ],
+      },
+      {'kind': 'trophy_shelf', 'title': 'Поличка трофеїв', 'items': [item('shelf_oak', 'Темний дуб', 60)]},
+      {'kind': 'pick_marker', 'title': 'Значок моїх точок', 'items': [item('marker_red', 'Червоний гриб', 30)]},
+      {'kind': 'share_card', 'title': 'Листівки', 'items': [item('card_forest', 'Лісова', 40)]},
+    ]));
+    final row = find.byKey(const ValueKey('shop-row-profile_bg'));
+    expect(tester.widget<SingleChildScrollView>(row).scrollDirection, Axis.horizontal);
+    // усі шість фонів — в одному ряду, а не рядами по три
+    final ys = {for (final id in ['bg_birch_grove', 'bg_winter', 'bg_autumn']) tester.getTopLeft(find.byKey(ValueKey('shop-item-$id'))).dy};
+    expect(ys, hasLength(1));
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-shelf-profile_bg')), matching: find.byType(ShaderMask)), findsOneWidget,
+        reason: 'не вміщується — край полиці зникає');
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-shelf-trophy_shelf')), matching: find.byType(ShaderMask)), findsNothing);
+    // гортання вбік показує останній фон
+    await tester.drag(row, const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(const ValueKey('shop-item-bg_autumn'))).right, lessThanOrEqualTo(tester.view.physicalSize.width / 2.6));
+
+    Finder frameOf(String id) => find.descendant(of: find.byKey(ValueKey('shop-item-$id')), matching: find.byType(PineFrame));
+    expect(frameOf('bg_birch_grove'), findsOneWidget);
+    expect(frameOf('shelf_oak'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-item-card_forest')), 300, scrollable: find.byType(Scrollable).first);
+    expect(frameOf('card_forest'), findsOneWidget);
+    expect(frameOf('marker_red'), findsNothing, reason: 'значок — без рамки');
+  });
+
   testWidgets('Гість: бачить полиці й підказку увійти, купити не може', (tester) async {
     final (_, posts) = await pumpShop(tester, shop: shopJson(guest: true));
     expect(find.byKey(const ValueKey('shop-guest')), findsOneWidget);
+    expect(balanceShown(tester), '—', reason: 'у гостя гаманця немає');
     await tapItem(tester, 'marker_red');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shop-buy')), findsNothing);
@@ -379,11 +427,10 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'без очікування мережі');
-      expect(find.text('40 спор'), findsOneWidget);
+      expect(balanceShown(tester), '40');
       reply.complete(FakeResponse(200, {'data': shopJson(balance: 95)}));
       await tester.pumpAndSettle();
-      expect(find.text('95 спор'), findsOneWidget);
-      expect(find.text('40 спор'), findsNothing);
+      expect(balanceShown(tester), '95');
     });
 
     testWidgets('мережа впала, а збережений є — магазин лишається зі збереженим', (tester) async {
@@ -398,7 +445,7 @@ void main() {
         child: const MaterialApp(home: ShopScreen()),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('40 спор'), findsOneWidget);
+      expect(balanceShown(tester), '40');
       expect(find.byKey(const ValueKey('shop-error')), findsNothing);
     });
 
@@ -430,6 +477,9 @@ class SlowShopRepository extends ShopRepository {
 
 /// Логіка покупок тестується з «зменшити анімацію»: тоді жива стіна нерухома і `pumpAndSettle`
 /// не чекає вічних відблисків. Саму анімацію перевіряє `shop_wall_test.dart`.
+/// Баланс на табличці гаманця в заголовку магазину.
+String? balanceShown(WidgetTester tester) => tester.widget<Text>(find.byKey(const ValueKey('shop-balance-value'))).data;
+
 void stillWall(WidgetTester tester) {
   tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);

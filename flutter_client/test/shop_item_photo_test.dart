@@ -74,4 +74,19 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     expect(tester.hasRunningAnimations, isFalse, reason: 'картку закрито — таймер зупинено');
   });
+
+  testWidgets('полиця: фон / шафа / листівка — у рамці; значок і невідомий товар — без', (tester) async {
+    Future<bool> framed(ShopKind kind, String id) async {
+      await tester.pumpWidget(MaterialApp(home: Center(child: ShelfGoods(kind: kind, itemId: id))));
+      return find.byType(PineFrame).evaluate().isNotEmpty;
+    }
+
+    expect(await framed(ShopKind.profileBg, 'bg_birch_grove'), isTrue);
+    expect(await framed(ShopKind.trophyShelf, 'shelf_oak'), isTrue);
+    expect(await framed(ShopKind.shareCard, 'card_forest'), isTrue);
+    expect(await framed(ShopKind.pickMarker, 'marker_red'), isFalse);
+    expect(await framed(ShopKind.profileBg, 'bg_from_future'), isFalse, reason: 'картинки ще немає — запасна мініатюра');
+    expect(find.byType(ShopGoods), findsOneWidget);
+    expect(ShelfGoods.slotWidth(ShopKind.profileBg, 'bg_birch_grove'), greaterThan(ShelfGoods.slotWidth(ShopKind.pickMarker, 'marker_red')));
+  });
 }

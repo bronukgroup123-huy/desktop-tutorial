@@ -334,7 +334,16 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Right column: group in small caps, title (Merriweather 20), price tag, status. Group description as a craft-paper
   note; wallet line with a honey progress bar; when spores are short the main button is «Як заробити спори» (no grey
   disabled button). Pine strip with a handle on top of the sheet.
-- Status: in review — PR #252.
+- Status: done — PR #252 (merged 2026-12-11).
+
+### UI-011 — compact shop (owner: Claude; owner chose ideas 1+2+3 on 2026-12-11, mockup approved)
+- One shelf per group that scrolls sideways (all items in one row; the right edge fades out when the row overflows).
+- Items in small pine frames (profile backgrounds, trophy shelves, share cards); pick markers stand on the plank without
+  a frame; price tag and name under the plank; the equipped item has a check on the frame corner.
+- The group's live element sits beside its burned-in title instead of above it (bundles, lantern, compass, postcards).
+- The wallet is a wooden plaque in the app bar («140 ⊕»), tap → «Як заробити спори»; the white purse card is gone.
+- Shop height on a 412-wide phone: ~1.4 screens instead of ~2.4. Large fonts: rows grow instead of overflowing.
+- Status: in review — PR #255.
 
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,

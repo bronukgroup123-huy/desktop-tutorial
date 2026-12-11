@@ -5,6 +5,7 @@ import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/shop/share_card_frame.dart';
+import 'package:flutter_client/features/shop/shop_wall.dart';
 
 /// «Спора» — монетка магазину: золота кулька зі світлими цятками (як спори в шапці профілю).
 class SporeCoin extends StatelessWidget {
@@ -194,6 +195,109 @@ class PriceTag extends StatelessWidget {
                     Text('${item.price}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF4A2C12))),
                   ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Соснова рамка зі стіни магазину з кремовим паспарту — для фото товару в картці й на полиці.
+class PineFrame extends StatelessWidget {
+  const PineFrame({
+    super.key,
+    required this.child,
+    this.wood = 7,
+    this.mat = 4,
+    this.radius = 12,
+    this.shadowDx = 0,
+    this.shadowBlur = 10,
+    this.shadowDy = 5,
+  });
+
+  final Widget child;
+
+  /// Ширина дерев'яної рамки і паспарту.
+  final double wood, mat;
+  final double radius;
+  final double shadowDx, shadowBlur, shadowDy;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: EdgeInsets.all(wood),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          // рамці вистачає невеликої копії стіни — одна на всі рамки (той самий ключ кешу)
+          image: const DecorationImage(
+            image: ResizeImage(AssetImage(kShopWallAsset), width: 512),
+            fit: BoxFit.cover,
+            alignment: Alignment(0, 0.2),
+          ),
+          boxShadow: [BoxShadow(color: const Color(0x553E2410), blurRadius: shadowBlur, offset: Offset(shadowDx, shadowDy))],
+          border: Border.all(color: const Color(0x8C8A5A2B)),
+        ),
+        child: Container(
+          padding: EdgeInsets.all(mat),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFBF6E8),
+            borderRadius: BorderRadius.circular(radius * 0.58),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 2, offset: Offset(0, 1))],
+          ),
+          child: ClipRRect(borderRadius: BorderRadius.circular(radius * 0.42), child: child),
+        ),
+      );
+}
+
+/// Товар на полиці магазину (PO 2026-12-11): фон профілю, поличка трофеїв і листівка — у маленькій
+/// сосновій рамці; значок — сам по собі, без рамки; невідомий застосунку — запасна мініатюра.
+class ShelfGoods extends StatelessWidget {
+  const ShelfGoods({super.key, required this.kind, required this.itemId});
+
+  final ShopKind kind;
+  final String itemId;
+
+  /// Висота місця для товару над дошкою.
+  static const height = 92.0;
+
+  /// Ширина місця товару на полиці (рамка + проміжки) — полиця знає, чи все вміщується.
+  static double slotWidth(ShopKind kind, String itemId) => _size(kind, itemId).width + 14;
+
+  static Size _size(ShopKind kind, String itemId) => switch (kind) {
+        ShopKind.profileBg when profileBgThumbAsset(itemId) != null => const Size(96, 74),
+        ShopKind.trophyShelf when CabinetStyle.shopIds.contains(itemId) => const Size(96, 68),
+        ShopKind.shareCard when shareCardFrame(itemId) != null => const Size(72, height),
+        ShopKind.pickMarker when pickMarkerAsset(itemId) != null => const Size(70, 70),
+        _ => const Size(72, 72),
+      };
+
+  String? get _art => switch (kind) {
+        ShopKind.profileBg => profileBgThumbAsset(itemId),
+        ShopKind.trophyShelf => CabinetStyle.shopIds.contains(itemId) ? 'assets/shop/trophy_shelf/${itemId}_thumb.webp' : null,
+        ShopKind.shareCard => shareCardFrame(itemId)?.thumb,
+        _ => null,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final size = _size(kind, itemId);
+    final art = _art;
+    if (art == null) {
+      // значок — уже з прозорим тлом, стоїть на дошці сам; невідомий — іконка виду
+      return ShopGoods(kind: kind, itemId: itemId, size: size.height);
+    }
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
+    return SizedBox.fromSize(
+      size: size,
+      child: PineFrame(
+        wood: 4,
+        mat: 2.5,
+        radius: 8,
+        shadowBlur: 6,
+        shadowDy: 3,
+        child: Image(
+          image: ResizeImage(AssetImage(art), width: (size.width * dpr).ceil()),
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
         ),
       ),
     );

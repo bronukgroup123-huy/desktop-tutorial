@@ -1357,3 +1357,9 @@ See docs/agent/BLOCKERS.md.
   info on the right, description note, wallet progress, «Як заробити спори» as the main action when short.
   `flutter analyze` clean, `flutter test` 576 passed (new: pose/coverage, decode size, reduce motion, sheet states).
   Gallery scenes `39_item_sheet_*`. Not measured on a device (BLK-010).
+
+## 2026-12-11 — owner request (Claude)
+- UI-011: compact shop from the approved mockup — sideways shelf per group with framed items (markers unframed), live
+  element beside the title, wallet plaque in the app bar. `PineFrame` shared by the shelf and the item card.
+  `flutter analyze` clean, `flutter test` 579 passed (new: plaque → spores, one-row shelves, fade only on overflow,
+  frames except markers, `ShelfGoods` fallback); large-font stress tests pass. Not measured on a device (BLK-010).
