@@ -609,3 +609,28 @@ the v6.3 default changed to opt-in. All jobs run on GitHub-hosted runners.
 
 No workflow was manually dispatched. JDK versions, Gradle cache paths, permissions, secrets, deployments, releases,
 API, database, B3.0b production mode and Claude-owned Flutter/map files were not changed.
+
+### CI-004f Supabase setup action major — 2026-12-11, PR #249
+
+All three `supabase/setup-cli` sites now use action v3. The CLI itself stays pinned to `2.1.4`: CLI v3 changes
+remote/local targeting, hosted mutation confirmation and rejects the repository's current `[inbucket]` config, so
+that migration remains a separate task. The signed setup action v3 commit is composite and pins Node 24 action
+dependencies; its documented exact-version support covers CLI 2.1.4.
+
+| Check | Result |
+|---|---|
+| Regression before workflow changes | Expected fail: `deploy.yml` `setup-cli@v1` rejected; 39/40 passed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 40/40 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 71/71 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| setup-cli inventory | Pass: 3 references, all action v3 with CLI exactly 2.1.4 |
+| Workflow YAML parse | Pass, 18/18 |
+| Hosted fresh migrations | Pass twice with setup-cli v3 / CLI 2.1.4: 1m27s and 1m41s |
+| Hosted real-handler integration | Pass with setup-cli v3 / CLI 2.1.4: 2m28s |
+| Current PR checks | Pass: 15 successful, 3 expected skips, 0 failed/pending |
+| `actionlint` | Not run: executable is not installed; hosted Actions validation passed |
+| `git diff --check` | Pass |
+
+The production deploy workflow was not run. Supabase schema/data, secrets, permissions, B3.0b mode and Claude-owned
+files were not changed. BACKLOG/PROGRESS were intentionally left to the state reconciliation after overlapping
+Claude PR #248.

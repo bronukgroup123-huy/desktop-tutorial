@@ -282,6 +282,24 @@ export function validateSetupJavaActionMajor(name, source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateSupabaseSetupCliAction(name, source) {
+  const errors = [];
+  const pattern = /uses:\s*supabase\/setup-cli@([^\s#]+)([\s\S]*?)(?=\n\s*-\s+(?:name:|uses:|run:)|$)/g;
+  for (const match of source.matchAll(pattern)) {
+    expect(
+      errors,
+      match[1] === "v3",
+      `${name}: supabase/setup-cli must use v3, found ${match[1]}`,
+    );
+    expect(
+      errors,
+      /^\s*version:\s*2\.1\.4\s*(?:#.*)?$/m.test(match[2]),
+      `${name}: supabase/setup-cli must keep the reviewed CLI 2.1.4 pin`,
+    );
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateBasemapToolchain(source) {
   const errors = [];
   expect(errors, source.includes("uses: actions/setup-java@v6"), "basemap.yml: setup-java must use v6");
@@ -344,6 +362,7 @@ export function checkRepository(root) {
     if (file === "basemap.yml") validateBasemapToolchain(source);
     validateCacheActionMajors(file, source);
     validateCheckoutActionMajor(file, source);
+    validateSupabaseSetupCliAction(file, source);
     validateSetupJavaActionMajor(file, source);
     validateSetupNodeActionMajor(file, source);
     validateSetupPythonActionMajor(file, source);
