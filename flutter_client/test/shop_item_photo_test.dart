@@ -56,23 +56,28 @@ void main() {
     expect(find.byType(ShopGoods), findsOneWidget);
   });
 
-  testWidgets('анімація крутиться, поки картка відкрита; «зменшити анімацію» — нерухомо', (tester) async {
+  testWidgets('анімація — 30 кадрів/с без тікера, поки картка відкрита; «зменшити анімацію» — нерухомо', (tester) async {
     await tester.pumpWidget(_host(ShopKind.profileBg, 'bg_birch_grove'));
-    expect(tester.hasRunningAnimations, isTrue);
+    expect(tester.binding.transientCallbackCount, 0, reason: 'не тікер: кадр — лише коли фаза змінилась');
     Matrix4 frame() => tester.widget<Transform>(find.descendant(of: find.byType(ShopItemPhoto), matching: find.byType(Transform)).first).transform;
     final a = frame();
-    await tester.pump(const Duration(seconds: 1));
+    var frames = 0;
+    void count(Duration _) => frames++;
+    tester.binding.addPersistentFrameCallback(count);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 1000 ~/ 60));
+    }
     expect(frame(), isNot(equals(a)), reason: 'рамка ледь гойдається');
 
     await tester.pumpWidget(_host(ShopKind.profileBg, 'bg_birch_grove', still: true));
     await tester.pump();
-    expect(tester.hasRunningAnimations, isFalse);
     final b = frame();
     await tester.pump(const Duration(seconds: 2));
     expect(frame(), equals(b));
+    expect(tester.binding.hasScheduledFrame, isFalse);
 
     await tester.pumpWidget(const SizedBox());
-    expect(tester.hasRunningAnimations, isFalse, reason: 'картку закрито — таймер зупинено');
+    expect(frames, greaterThan(0));
   });
 
   testWidgets('полиця: фон / шафа / листівка — у рамці; значок і невідомий товар — без', (tester) async {

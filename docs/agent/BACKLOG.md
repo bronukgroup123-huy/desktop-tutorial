@@ -343,7 +343,20 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - The group's live element sits beside its burned-in title instead of above it (bundles, lantern, compass, postcards).
 - The wallet is a wooden plaque in the app bar («140 ⊕»), tap → «Як заробити спори»; the white purse card is gone.
 - Shop height on a 412-wide phone: ~1.4 screens instead of ~2.4. Large fonts: rows grow instead of overflowing.
-- Status: in review — PR #255.
+- Status: done — PR #255 (merged 2026-12-11).
+
+### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
+- Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
+  redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on
+  every frame and price tag, blurred text halo, blurred burned-in titles, a mask over each overflowing shelf, `screen`
+  blend for glints).
+- Fix: one shared `FrameClock` (timer, 15 steps/s) for all glints and the flame — a frame only when the phase steps;
+  stops when the shop is covered, a sheet is open, or «reduce motion». Lantern ticker only while it swings. Item-card
+  photo on its own 30 fps clock. Shadows without blur (two offset copies), text halo without blur, burned titles from
+  offset copies, the shelf fade as a plain gradient strip, glints with normal blending.
+- Guard: `test/shop_perf_test.dart` (no tickers at rest, ≤ 15 clock steps/s, clock stops under other screens and
+  sheets, no blur/mask in the shop tree and code).
+- Status: in review — PR #257. Real fps: device measurement (BLK-010).
 
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,

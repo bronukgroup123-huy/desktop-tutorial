@@ -6,6 +6,7 @@ import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/shop/share_card_frame.dart';
+import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 
 /// Тривалість одного «вдиху» фото в картці товару (PO 2026-12-11).
@@ -43,25 +44,26 @@ class ShopItemPhoto extends StatefulWidget {
   State<ShopItemPhoto> createState() => _ShopItemPhotoState();
 }
 
-class _ShopItemPhotoState extends State<ShopItemPhoto> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: kItemPhotoCycle);
+/// Кадрів на секунду для фото в картці: рух повільний — 30 вистачає, а екран під карткою
+/// (увесь магазин) малюється вдвічі рідше, ніж від тікера (PERF, PO 2026-12-11).
+const kItemPhotoFps = 30;
+
+class _ShopItemPhotoState extends State<ShopItemPhoto> with FrameClockUser {
+  final _clock = FrameClock(kItemPhotoFps);
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c
-        ..stop()
-        ..value = 0;
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-    }
+  FrameClock get clock => _clock;
+
+  /// Фаза циклу 0..1.
+  double get _phase {
+    final cycle = kItemPhotoCycle.inMicroseconds / 1e6;
+    return (_clock.value % cycle) / cycle;
   }
 
   @override
   void dispose() {
-    _c.dispose();
     super.dispose();
+    _clock.dispose();
   }
 
   @override
@@ -87,9 +89,9 @@ class _ShopItemPhotoState extends State<ShopItemPhoto> with SingleTickerProvider
         width: w,
         height: h,
         child: AnimatedBuilder(
-          animation: _c,
+          animation: _clock,
           builder: (context, _) {
-            final p = itemPhotoPose(_c.value);
+            final p = itemPhotoPose(_phase);
             return Transform.rotate(
               angle: p.sway,
               alignment: const Alignment(0, -1.15),
@@ -131,7 +133,7 @@ class _ShopItemPhotoState extends State<ShopItemPhoto> with SingleTickerProvider
             fit: BoxFit.cover,
             filterQuality: FilterQuality.medium,
           ),
-          boxShadow: const [BoxShadow(color: Color(0x553E2410), blurRadius: 12, offset: Offset(0, 6))],
+          boxShadow: kCrispShadow,
         ),
       );
     } else {
@@ -152,11 +154,11 @@ class _ShopItemPhotoState extends State<ShopItemPhoto> with SingleTickerProvider
         width: w,
         height: boxH,
         child: AnimatedBuilder(
-          animation: _c,
+          animation: _clock,
           child: art,
           builder: (context, child) {
-            final p = itemPhotoPose(_c.value);
-            final lift = card != null ? 0.0 : 3 * math.sin(2 * math.pi * _c.value);
+            final p = itemPhotoPose(_phase);
+            final lift = card != null ? 0.0 : 3 * math.sin(2 * math.pi * _phase);
             return Center(
               child: Transform.translate(
                 offset: Offset(0, -lift),

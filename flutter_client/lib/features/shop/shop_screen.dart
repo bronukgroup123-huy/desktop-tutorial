@@ -98,7 +98,8 @@ class _ShopBody extends StatelessWidget {
 
 /// Текст на світлих дошках: темно-коричневий зі світлим ореолом (читається й на сонячних плямах).
 const _ink = Color(0xFF3E2410);
-const _halo = [Shadow(color: Color(0xCCFFF3DC), blurRadius: 6)];
+/// Світла кромка під літерами без розмиття (розмиття тексту на Impeller — щокадру).
+const _halo = [Shadow(color: Color(0xB3FFF3DC), offset: Offset(0, 1))];
 
 /// Живі елементи групи (PO 2026-12-11: у кожної — свої) стоять поруч із назвою, а не над нею:
 /// пучки трав біля фонів профілю, кований ліхтар біля поличок трофеїв, компас біля значків точок,
@@ -149,7 +150,7 @@ class _BalancePlaque extends StatelessWidget {
                   alignment: Alignment(0.3, 0.1),
                 ),
                 border: Border.all(color: const Color(0x998A5A2B)),
-                boxShadow: const [BoxShadow(color: Color(0x403E2410), blurRadius: 4, offset: Offset(0, 2))],
+                boxShadow: const [BoxShadow(color: Color(0x403E2410), offset: Offset(0, 2))],
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const SporeCoin(size: 20),
@@ -242,18 +243,24 @@ class _ShelfCabinet extends StatelessWidget {
             return Stack(children: [
                 // дошка — на всю ширину панелі, товари стоять на ній і гортаються над нею
                 const Positioned(left: 0, right: 0, top: ShelfGoods.height, child: PineWallShelf()),
-                // не вміщується — правий край м'яко зникає: видно, що полицю можна гортати
+                row,
+                // не вміщується — правий край м'яко «тоне» в дошках: видно, що полицю можна гортати.
+                // Звичайна смуга кольору дерева поверх, без маски (маска — окремий прохід щокадру).
                 if (need > c.maxWidth)
-                  ShaderMask(
-                    shaderCallback: (r) => const LinearGradient(
-                      colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-                      stops: [0, 0.88, 1],
-                    ).createShader(r),
-                    blendMode: BlendMode.dstIn,
-                    child: row,
-                  )
-                else
-                  row,
+                  const Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 34,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: ValueKey('shop-row-fade'),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: [Color(0x00E3C48E), Color(0xD9E3C48E)]),
+                        ),
+                      ),
+                    ),
+                  ),
               ]);
           }),
           // місце під мохом у нижніх кутах — назви товарів не заходять на нього

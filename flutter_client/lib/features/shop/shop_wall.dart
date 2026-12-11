@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -22,6 +23,76 @@ const kShopWallColor = Color(0xFFE6C994);
 
 /// Скільки разів на секунду оновлюються відблиски.
 const kGlintFps = 15;
+
+/// Годинник «живих» елементів магазину (PERF, PO 2026-12-11: стабільні 30–40 кадрів/с).
+///
+/// Раніше відблиски й полум'я ліхтаря їхали на тікерах: тікер просить кадр на кожну вертикальну
+/// розгортку (60/с), і кожен такий кадр телефон заново малював увесь екран (Impeller нічого не
+/// кешує між кадрами), навіть коли фаза відблиску не мінялась. Тут — один таймер на всіх: кадр
+/// просимо лише тоді, коли час справді зробив крок ([fps] разів на секунду), і всі панелі
+/// оновлюються в тому самому кадрі. Таймер іде, лише поки є хоч один глядач ([attach]).
+class FrameClock extends ChangeNotifier implements ValueListenable<double> {
+  FrameClock(this.fps);
+
+  final int fps;
+  Timer? _timer;
+  int _ticks = 0;
+  int _users = 0;
+
+  /// Час у секундах, крок — 1/[fps].
+  @override
+  double get value => _ticks / fps;
+
+  /// Чи йде зараз (для тестів).
+  bool get isRunning => _timer != null;
+
+  void attach() {
+    if (_users++ > 0) return;
+    _timer = Timer.periodic(Duration(microseconds: 1000000 ~/ fps), (_) {
+      _ticks++;
+      notifyListeners();
+    });
+  }
+
+  void detach() {
+    if (_users == 0 || --_users > 0) return;
+    _timer?.cancel();
+    _timer = null;
+  }
+}
+
+/// Спільний годинник відблисків і полум'я — усі панелі магазину в тих самих кадрах.
+final shopGlintClock = FrameClock(kGlintFps);
+
+/// Підписка стану на [FrameClock]: годинник іде, лише поки віджет на видимому екрані
+/// ([TickerMode]), його екран — верхній (поверх нічого не відкрито) і не ввімкнено «зменшити анімацію».
+mixin FrameClockUser<T extends StatefulWidget> on State<T> {
+  FrameClock get clock;
+  bool _attached = false;
+
+  /// Чи віджет зараз «живий» (годинник для нього йде).
+  bool get clockAttached => _attached;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // поверх відкрита картка товару чи діалог — стіна під затемненням стоїть: кадри йдуть лише
+    // на те, що зверху (фото в картці)
+    final run = TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    if (run == _attached) return;
+    _attached = run;
+    run ? clock.attach() : clock.detach();
+  }
+
+  @override
+  void dispose() {
+    if (_attached) clock.detach();
+    _attached = false;
+    super.dispose();
+  }
+}
 
 /// Річ на мотузці (пучок, листівка): картинка, де точка підвісу (петля, прищіпка) — частка ширини
 /// зверху, і пропорції.
@@ -98,7 +169,7 @@ class ShopWallPanel extends StatelessWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         borderRadius: BorderRadius.all(Radius.circular(radius)),
-        boxShadow: [BoxShadow(color: Color(0x2E3E2410), blurRadius: 10, offset: Offset(0, 3))],
+        boxShadow: [BoxShadow(color: Color(0x2E3E2410), offset: Offset(0, 3))],
       ),
       child: ClipRRect(
         borderRadius: const BorderRadius.all(Radius.circular(radius)),
@@ -281,10 +352,10 @@ class BurnedTitle extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // обпалене дерево довкола літер
-          layer(Paint()
-            ..color = const Color(0x4D5A2E0C)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.6)),
+          // обпалене дерево довкола літер — кілька зсунутих копій замість розмиття
+          // (розмиття на Impeller рахується щокадру)
+          for (final d in const [Offset(-1.1, 0), Offset(1.1, 0), Offset(0, -1.1), Offset(0, 1.6)])
+            layer(Paint()..color = const Color(0x2E5A2E0C), shift: d),
           // світла кромка знизу — літери заглиблені в дошку
           layer(Paint()..color = const Color(0x8CFFF0CF), shift: const Offset(0, 1.1)),
           // сам напис — темний, але не суцільний: волокна дощок проступають
@@ -392,38 +463,12 @@ class SunGlints extends StatefulWidget {
   State<SunGlints> createState() => _SunGlintsState();
 }
 
-class _SunGlintsState extends State<SunGlints> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_onTick);
-  final _time = ValueNotifier<double>(0);
-  int _step = -1;
-
-  /// Час — з годинника кадрів, округлений до кроку 1/[kGlintFps] с: панелі на екрані оновлюються
-  /// в тих самих кадрах і показують ті самі фази, тож двох панелей не більше кадрів, ніж однієї.
-  void _onTick(Duration _) {
-    final now = SchedulerBinding.instance.currentFrameTimeStamp.inMicroseconds;
-    final step = now * kGlintFps ~/ 1000000;
-    if (step == _step) return;
-    _step = step;
-    _time.value = step / kGlintFps;
-  }
+class _SunGlintsState extends State<SunGlints> with FrameClockUser {
+  @override
+  FrameClock get clock => shopGlintClock;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final still = MediaQuery.disableAnimationsOf(context);
-    if (still && _ticker.isActive) _ticker.stop();
-    if (!still && !_ticker.isActive) _ticker.start();
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    _time.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(child: CustomPaint(painter: GlintPainter(_time)));
+  Widget build(BuildContext context) => IgnorePointer(child: CustomPaint(painter: GlintPainter(shopGlintClock)));
 }
 
 /// Малює відблиски на час [time] (с). Окремо від віджета — для тестів.
@@ -459,10 +504,11 @@ class GlintPainter extends CustomPainter {
       final rect = Rect.fromCircle(center: Offset.zero, radius: radius);
       canvas.drawOval(
         rect,
+        // звичайне накладання, а не «екран»: складні режими змішування на Impeller читають
+        // уже намальоване й коштують окремого проходу на кожну пляму
         Paint()
-          ..blendMode = BlendMode.screen
           ..shader = RadialGradient(
-            colors: [const Color(0xFFFFF1C9).withValues(alpha: 0.30 * glow), const Color(0x00FFF1C9)],
+            colors: [const Color(0xFFFFF4D6).withValues(alpha: 0.26 * glow), const Color(0x00FFF4D6)],
           ).createShader(rect),
       );
       canvas.restore();
@@ -668,14 +714,17 @@ class ShopLantern extends StatefulWidget {
   State<ShopLantern> createState() => ShopLanternState();
 }
 
-class ShopLanternState extends State<ShopLantern> with SingleTickerProviderStateMixin {
+class ShopLanternState extends State<ShopLantern> with SingleTickerProviderStateMixin, FrameClockUser {
+  /// Тікер — лише на час гойдання після дотику; полум'я — від спільного годинника.
   late final Ticker _ticker = createTicker(_tick);
-  final _flicker = ValueNotifier<double>(0);
+  late final _flicker = _Flicker(shopGlintClock);
   double? _pushedAt;
   double _amp = 0;
   double _now = 0;
-  int _step = -1;
   bool _still = false;
+
+  @override
+  FrameClock get clock => shopGlintClock;
 
   /// Поточний кут ліхтаря (для тестів).
   double get angle => _pushedAt == null ? 0 : kLanternSwing.angle(_amp, _now - _pushedAt!);
@@ -683,42 +732,39 @@ class ShopLanternState extends State<ShopLantern> with SingleTickerProviderState
   /// Чи гойдається зараз (для тестів).
   bool get isSwinging => _pushedAt != null;
 
-  void _tick(Duration _) {
-    final us = SchedulerBinding.instance.currentFrameTimeStamp.inMicroseconds;
-    _now = us / 1e6;
-    if (_pushedAt != null) {
-      if (_now - _pushedAt! > 5) _pushedAt = null;
-      setState(() {}); // гойдання — щокадру
+  void _tick(Duration elapsed) {
+    _now = elapsed.inMicroseconds / 1e6;
+    if (_pushedAt != null && _now - _pushedAt! > 5) {
+      _pushedAt = null;
+      _ticker.stop();
     }
-    final step = us * kGlintFps ~/ 1000000;
-    if (step != _step) {
-      _step = step;
-      final t = step / kGlintFps;
-      // «живе» полум'я: кілька несумірних хвиль, без випадковості (однакове в тестах)
-      _flicker.value = 0.5 + 0.25 * math.sin(t * 7.3) + 0.15 * math.sin(t * 13.1 + 1.3) + 0.1 * math.sin(t * 23.7 + 0.4);
-    }
+    setState(() {}); // гойдання — щокадру, поки гойдається
   }
 
   void push({required bool fromLeft}) {
     HapticFeedback.selectionClick();
     if (_still) return;
     _amp = fromLeft ? -kLanternSwing.amplitude : kLanternSwing.amplitude;
-    _pushedAt = _now; // час останнього кадру: тікер іде весь час, поки панель на екрані
-    if (!_ticker.isActive) _ticker.start();
+    if (!_ticker.isActive) {
+      _now = 0;
+      _ticker.start();
+    }
+    _pushedAt = _now;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _still = MediaQuery.disableAnimationsOf(context);
-    if (_still && _ticker.isActive) _ticker.stop();
-    if (!_still && !_ticker.isActive) _ticker.start();
+    if (_still && _ticker.isActive) {
+      _ticker.stop();
+      _pushedAt = null;
+    }
   }
 
   @override
   void dispose() {
     _ticker.dispose();
-    _flicker.dispose();
     super.dispose();
   }
 
@@ -767,6 +813,26 @@ class ShopLanternState extends State<ShopLantern> with SingleTickerProviderState
       ),
     );
   }
+}
+
+/// «Живе» полум'я зі спільного годинника: кілька несумірних хвиль, без випадковості
+/// (однакове в тестах), 0..1.
+class _Flicker implements ValueListenable<double> {
+  _Flicker(this.clock);
+
+  final FrameClock clock;
+
+  @override
+  double get value {
+    final t = clock.value;
+    return 0.5 + 0.25 * math.sin(t * 7.3) + 0.15 * math.sin(t * 13.1 + 1.3) + 0.1 * math.sin(t * 23.7 + 0.4);
+  }
+
+  @override
+  void addListener(VoidCallback listener) => clock.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => clock.removeListener(listener);
 }
 
 /// Тепле світло свічки на дошках: м'яка радіальна пляма, що «дихає» з полум'ям.
