@@ -634,3 +634,22 @@ dependencies; its documented exact-version support covers CLI 2.1.4.
 The production deploy workflow was not run. Supabase schema/data, secrets, permissions, B3.0b mode and Claude-owned
 files were not changed. BACKLOG/PROGRESS were intentionally left to the state reconciliation after overlapping
 Claude PR #248.
+
+### CI-004g Supabase setup guard boundaries — 2026-12-11, PR #253
+
+The CI-004f guard previously allowed a later step beginning with `id` to provide the apparent CLI version for an
+unpinned `supabase/setup-cli` step. It also rejected equivalent quoted `2.1.4` values. The validator now separates
+steps at same-indent YAML list items and reads only `with.version` from the matching action step. It accepts plain,
+single-quoted and double-quoted fixed values and supports steps whose `name` precedes `uses`.
+
+| Check | Result |
+|---|---|
+| Regression before fix | Expected fail: 2/4 focused tests passed; false pass and false alarm both reproduced |
+| Focused Supabase CLI policy tests | Pass, 6/6 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 75/75 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| `node --check` on both changed JS files | Pass |
+| `git diff --check` | Pass |
+
+No workflow behaviour, action or CLI version, permission, secret, deployment, release, API, database or B3.0b mode
+was changed. BACKLOG/PROGRESS remain untouched in this PR because open Claude PR #252 edits both files.
