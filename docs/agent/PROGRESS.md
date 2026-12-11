@@ -1363,3 +1363,9 @@ See docs/agent/BLOCKERS.md.
   element beside the title, wallet plaque in the app bar. `PineFrame` shared by the shelf and the item card.
   `flutter analyze` clean, `flutter test` 579 passed (new: plaque → spores, one-row shelves, fade only on overflow,
   frames except markers, `ShelfGoods` fallback); large-font stress tests pass. Not measured on a device (BLK-010).
+
+## 2026-12-11 — owner request (Claude)
+- PERF-003: shop frame budget — shared 15-step/s clock instead of per-panel tickers (no frame on every vsync at rest),
+  wall stops under sheets / other screens, 30 fps item photo, no blur / masks / advanced blends in the shop.
+  `flutter analyze` clean, `flutter test` 585 passed (new `shop_perf_test.dart`). Not measured on a device (BLK-010).
+- Removed the mockup renderer that landed on main via #254 (PR #256).

@@ -26,7 +26,7 @@ class SporeCoin extends StatelessWidget {
                 colors: [Color(0xFFFFE7A3), Color(0xFFE2A93B), Color(0xFFA86A12)],
                 stops: [0, 0.55, 1],
               ),
-              boxShadow: [BoxShadow(color: const Color(0xFF6B3F0A).withValues(alpha: 0.35), blurRadius: 2, offset: const Offset(0, 1))],
+              boxShadow: const [BoxShadow(color: Color(0x596B3F0A), offset: Offset(0, 1))],
             ),
             child: CustomPaint(painter: _SporeDots()),
           ),
@@ -124,7 +124,7 @@ class ShopGoods extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(size * 0.08),
           image: DecorationImage(image: ResizeImage(AssetImage(card.thumb), width: (size * ShareCardFrame.aspect * dpr).ceil()), fit: BoxFit.cover),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 6, offset: const Offset(0, 4))],
+          boxShadow: kCrispShadow,
         ),
       );
     }
@@ -140,7 +140,7 @@ class ShopGoods extends StatelessWidget {
           borderRadius: BorderRadius.circular(size * 0.14),
           image: DecorationImage(image: ResizeImage(AssetImage(art), width: (size * 1.35 * dpr).ceil()), fit: BoxFit.cover),
           border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 6, offset: const Offset(0, 4))],
+          boxShadow: kCrispShadow,
         ),
       );
     }
@@ -152,7 +152,7 @@ class ShopGoods extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.2),
         gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
         border: Border.all(color: Colors.white.withValues(alpha: 0.55), width: 1.5),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 6, offset: const Offset(0, 4))],
+        boxShadow: kCrispShadow,
       ),
       child: Icon(icon, size: size * 0.5, color: Colors.white),
     );
@@ -176,7 +176,7 @@ class PriceTag extends StatelessWidget {
           color: owned ? const Color(0xFFDCEBDD) : const Color(0xFFF6EBD3),
           borderRadius: BorderRadius.circular(5),
           border: Border.all(color: const Color(0xFF8A5A2B).withValues(alpha: 0.45)),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 3, offset: const Offset(0, 2))],
+          boxShadow: const [BoxShadow(color: Color(0x40000000), offset: Offset(0, 1.5))],
         ),
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -210,7 +210,6 @@ class PineFrame extends StatelessWidget {
     this.mat = 4,
     this.radius = 12,
     this.shadowDx = 0,
-    this.shadowBlur = 10,
     this.shadowDy = 5,
   });
 
@@ -219,7 +218,7 @@ class PineFrame extends StatelessWidget {
   /// Ширина дерев'яної рамки і паспарту.
   final double wood, mat;
   final double radius;
-  final double shadowDx, shadowBlur, shadowDy;
+  final double shadowDx, shadowDy;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -232,7 +231,10 @@ class PineFrame extends StatelessWidget {
             fit: BoxFit.cover,
             alignment: Alignment(0, 0.2),
           ),
-          boxShadow: [BoxShadow(color: const Color(0x553E2410), blurRadius: shadowBlur, offset: Offset(shadowDx, shadowDy))],
+          boxShadow: [
+            BoxShadow(color: const Color(0x2E3E2410), offset: Offset(shadowDx, shadowDy * 0.5)),
+            BoxShadow(color: const Color(0x1F3E2410), offset: Offset(shadowDx * 1.6, shadowDy)),
+          ],
           border: Border.all(color: const Color(0x8C8A5A2B)),
         ),
         child: Container(
@@ -240,7 +242,7 @@ class PineFrame extends StatelessWidget {
           decoration: BoxDecoration(
             color: const Color(0xFFFBF6E8),
             borderRadius: BorderRadius.circular(radius * 0.58),
-            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 2, offset: Offset(0, 1))],
+            border: const Border(bottom: BorderSide(color: Color(0x33000000))),
           ),
           child: ClipRRect(borderRadius: BorderRadius.circular(radius * 0.42), child: child),
         ),
@@ -291,7 +293,6 @@ class ShelfGoods extends StatelessWidget {
         wood: 4,
         mat: 2.5,
         radius: 8,
-        shadowBlur: 6,
         shadowDy: 3,
         child: Image(
           image: ResizeImage(AssetImage(art), width: (size.width * dpr).ceil()),
@@ -303,3 +304,10 @@ class ShelfGoods extends StatelessWidget {
     );
   }
 }
+
+/// Тінь без розмиття (PERF, PO 2026-12-11: 30–40 кадрів/с): дві зсунуті напівпрозорі копії форми —
+/// на око м'яко, а розмиття на Impeller рахується заново в кожному кадрі.
+const kCrispShadow = [
+  BoxShadow(color: Color(0x2E3E2410), offset: Offset(0, 2)),
+  BoxShadow(color: Color(0x1F3E2410), offset: Offset(0, 4)),
+];

@@ -139,7 +139,8 @@ void main() {
     expect(find.byType(ShopWall), findsWidgets, reason: 'у кожної групи — своя панель стіни');
     expect(find.byType(SunGlints), findsWidgets);
     expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — лише над фонами профілю');
-    expect(tester.binding.hasScheduledFrame, isTrue, reason: 'відблиски живуть');
+    expect(shopGlintClock.isRunning, isTrue, reason: 'відблиски живуть');
+    expect(tester.binding.transientCallbackCount, 0, reason: 'у спокої — жодного тікера: кадр лише на крок відблиску (PERF)');
     await tester.tap(find.byKey(const ValueKey('shop-bundle-porcini')));
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 200));
@@ -290,9 +291,10 @@ void main() {
     // усі шість фонів — в одному ряду, а не рядами по три
     final ys = {for (final id in ['bg_birch_grove', 'bg_winter', 'bg_autumn']) tester.getTopLeft(find.byKey(ValueKey('shop-item-$id'))).dy};
     expect(ys, hasLength(1));
-    expect(find.descendant(of: find.byKey(const ValueKey('shop-shelf-profile_bg')), matching: find.byType(ShaderMask)), findsOneWidget,
-        reason: 'не вміщується — край полиці зникає');
-    expect(find.descendant(of: find.byKey(const ValueKey('shop-shelf-trophy_shelf')), matching: find.byType(ShaderMask)), findsNothing);
+    Finder fadeIn(String kind) =>
+        find.descendant(of: find.byKey(ValueKey('shop-shelf-$kind')), matching: find.byKey(const ValueKey('shop-row-fade')));
+    expect(fadeIn('profile_bg'), findsOneWidget, reason: 'не вміщується — край полиці тоне в дошках');
+    expect(fadeIn('trophy_shelf'), findsNothing);
     // гортання вбік показує останній фон
     await tester.drag(row, const Offset(-600, 0));
     await tester.pumpAndSettle();
@@ -477,6 +479,24 @@ class SlowShopRepository extends ShopRepository {
 
 /// Логіка покупок тестується з «зменшити анімацію»: тоді жива стіна нерухома і `pumpAndSettle`
 /// не чекає вічних відблисків. Саму анімацію перевіряє `shop_wall_test.dart`.
+/// Магазин «як на телефоні» для тестів швидкодії: анімації ввімкнені (або [still]), дані — фейкові.
+Future<void> pumpShopForPerf(WidgetTester tester, Map<String, dynamic> shop, {bool still = false}) async {
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 2.6;
+  addTearDown(tester.view.reset);
+  if (still) stillWall(tester);
+  final (api, _) = makeClient((_) => FakeResponse(200, {'data': shop}));
+  await tester.pumpWidget(ProviderScope(
+    overrides: [shopRepositoryProvider.overrideWithValue(ShopRepository(api))],
+    child: const MaterialApp(home: ShopScreen()),
+  ));
+  // дочекатися даних і картинок, не чекаючи «тиші» (відблиски живуть завжди)
+  for (var i = 0; i < 10; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 /// Баланс на табличці гаманця в заголовку магазину.
 String? balanceShown(WidgetTester tester) => tester.widget<Text>(find.byKey(const ValueKey('shop-balance-value'))).data;
 
