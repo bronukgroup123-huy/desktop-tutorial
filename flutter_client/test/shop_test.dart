@@ -148,15 +148,18 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('У кожної групи свої живі елементи: ліхтар над поличками трофеїв, листівки над листівками', (tester) async {
+  testWidgets('У кожної групи свої живі елементи: ліхтар, компас, листівки', (tester) async {
     await pumpShop(tester, shop: shopJson(groups: [
       {'kind': 'trophy_shelf', 'title': 'Поличка трофеїв', 'items': [item('shelf_oak', 'Темний дуб', 60)]},
+      {'kind': 'pick_marker', 'title': 'Значок моїх точок', 'items': [item('marker_red', 'Червоний гриб', 30)]},
       {'kind': 'share_card', 'title': 'Листівки', 'items': [item('card_forest', 'Лісова', 40)]},
     ]));
     Finder inPanel(String kind, String key) =>
         find.descendant(of: find.byKey(ValueKey('shop-shelf-$kind')), matching: find.byKey(ValueKey(key)));
     expect(inPanel('trophy_shelf', 'shop-lantern-scene'), findsOneWidget);
     expect(find.byKey(const ValueKey('shop-garland')), findsNothing, reason: 'пучки — лише над фонами профілю');
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-compass-scene')), 300, scrollable: find.byType(Scrollable).first);
+    expect(inPanel('pick_marker', 'shop-compass-scene'), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-postcards')), 300, scrollable: find.byType(Scrollable).first);
     expect(inPanel('share_card', 'shop-postcards'), findsOneWidget);
   });

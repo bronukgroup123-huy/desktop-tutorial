@@ -321,8 +321,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Done in branch claude/shop-lantern-cards: «Поличка трофеїв» — wrought-iron lantern on a nail, candle flicker lights the
   boards (15 fps with the glints), slow heavy swing on touch; «Листівки» — three postcards on clothespins that flutter
   faster than the herb bundles, neighbours answer. `ShopGarland` generalised (items, `SwingStyle`, grip).
-- «Значок моїх точок»: the great tit was cancelled by the owner (BLK-022, too costly). Proposed instead: a compass on a
-  nail (swings on touch, the needle spins and settles) — waits for the owner's choice and art.
+- «Значок моїх точок»: the great tit was cancelled by the owner (BLK-022, too costly); instead a pocket compass on a nail
+  (owner art; needle cut out, the dial under it rebuilt from the 90°-turned rose) — swings on touch, the needle keeps north
+  and spins around it, then settles; no ticker without a touch.
 
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,

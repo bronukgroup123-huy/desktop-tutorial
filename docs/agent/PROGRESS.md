@@ -1339,3 +1339,4 @@ See docs/agent/BLOCKERS.md.
   the boards, heavy slow swing on touch) and postcards on clothespins over «Листівки» (flutter, neighbours answer).
   Branch claude/shop-lantern-cards, stacked on #247 (contains #245, #246). `flutter analyze` clean, `flutter test`
   569 passed. Not measured on a device (BLK-010). The great tit waits for the owner's video clips (BLK-022).
+- Owner cancelled the great tit; added a compass over «Значок моїх точок» instead (owner art). `flutter test` 572 passed.

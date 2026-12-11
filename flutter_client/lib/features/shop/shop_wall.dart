@@ -813,3 +813,147 @@ class _NailPainter extends CustomPainter {
   @override
   bool shouldRepaint(_NailPainter oldDelegate) => oldDelegate.at != at;
 }
+
+/// Кишеньковий компас на цвяху посередині панелі «Значок моїх точок» (малюнок PO 2026-12-11):
+/// дотик — компас гойдається, а стрілка, як справжня, крутиться навколо півночі й заспокоюється.
+/// Стрілка весь час показує на північ «у світі»: коли корпус хилиться, вона лишається на місці.
+/// Без дотику — нерухомий (тікер працює лише кілька секунд після дотику).
+class ShopCompass extends StatefulWidget {
+  const ShopCompass({super.key, this.height = 165});
+
+  final double height;
+
+  static const bodyAsset = 'assets/shop/wall/compass_body.webp';
+  static const needleAsset = 'assets/shop/wall/compass_needle.webp';
+  static const capAsset = 'assets/shop/wall/compass_cap.webp';
+  static const aspect = 240 / 480;
+
+  /// Вісь стрілки на корпусі, розмір стрілки й ковпачка — частки корпусу; вісь на стрілці — частки стрілки.
+  static const pivot = Offset(0.509, 0.738);
+  static const needleSize = Size(0.1186, 0.2727);
+  static const needlePivot = Offset(0.488, 0.518);
+  static const capSize = 0.1172;
+
+  @override
+  State<ShopCompass> createState() => ShopCompassState();
+}
+
+/// Корпус гойдається легше за ліхтар; стрілка після поштовху розгойдується широко й довше.
+const kCompassSwing = SwingStyle(amplitude: 0.14, period: 1.1, decay: 0.9, neighbour: 0);
+const kNeedleSwing = SwingStyle(amplitude: 1.4, period: 0.85, decay: 0.8, neighbour: 0);
+
+class ShopCompassState extends State<ShopCompass> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_tick);
+  double _elapsed = 0;
+  double? _pushedAt;
+  double _amp = 0;
+
+  /// Кут корпусу й стрілки відносно корпусу (для тестів).
+  double get bodyAngle => _pushedAt == null ? 0 : kCompassSwing.angle(_amp, _elapsed - _pushedAt!);
+  double get needleAngle {
+    if (_pushedAt == null) return 0;
+    final t = _elapsed - _pushedAt!;
+    // стрілка тримає північ (−кут корпусу) і сама коливається навколо неї
+    return -bodyAngle + kNeedleSwing.angle(_amp.sign * kNeedleSwing.amplitude, t + 0.05);
+  }
+
+  bool get isSwinging => _pushedAt != null;
+
+  void _tick(Duration elapsed) {
+    _elapsed = elapsed.inMicroseconds / 1e6;
+    if (_pushedAt != null && _elapsed - _pushedAt! > 5) {
+      _pushedAt = null;
+      _ticker.stop();
+    }
+    setState(() {});
+  }
+
+  void push({required bool fromLeft}) {
+    HapticFeedback.selectionClick();
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    _amp = fromLeft ? -kCompassSwing.amplitude : kCompassSwing.amplitude;
+    if (!_ticker.isActive) {
+      _elapsed = 0;
+      _ticker.start();
+    }
+    _pushedAt = _elapsed;
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const nailY = 12.0;
+    final h = widget.height - nailY - 4;
+    final w = h * ShopCompass.aspect;
+    final pivot = Offset(w * ShopCompass.pivot.dx, h * ShopCompass.pivot.dy);
+    final nw = w * ShopCompass.needleSize.width, nh = h * ShopCompass.needleSize.height;
+    final cap = w * ShopCompass.capSize;
+    return RepaintBoundary(
+      child: SizedBox(
+        height: widget.height,
+        child: LayoutBuilder(builder: (context, box) {
+          final nail = Offset(box.maxWidth / 2, nailY);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(child: CustomPaint(painter: _NailPainter(nail))),
+              Positioned(
+                key: const ValueKey('shop-compass'),
+                left: nail.dx - w / 2,
+                top: nailY - 2,
+                width: w,
+                height: h,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => push(fromLeft: d.localPosition.dx < w / 2),
+                  child: Transform.rotate(
+                    angle: bodyAngle,
+                    alignment: Alignment.topCenter,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: Image.asset(ShopCompass.bodyAsset,
+                              fit: BoxFit.fill, filterQuality: FilterQuality.medium, excludeFromSemantics: true),
+                        ),
+                        Positioned(
+                          left: pivot.dx - nw * ShopCompass.needlePivot.dx,
+                          top: pivot.dy - nh * ShopCompass.needlePivot.dy,
+                          width: nw,
+                          height: nh,
+                          child: Transform.rotate(
+                            angle: needleAngle,
+                            alignment: Alignment(ShopCompass.needlePivot.dx * 2 - 1, ShopCompass.needlePivot.dy * 2 - 1),
+                            child: Image.asset(ShopCompass.needleAsset,
+                                key: const ValueKey('shop-compass-needle'),
+                                fit: BoxFit.fill,
+                                filterQuality: FilterQuality.medium,
+                                excludeFromSemantics: true),
+                          ),
+                        ),
+                        // ковпачок осі — над стрілкою
+                        Positioned(
+                          left: pivot.dx - cap / 2,
+                          top: pivot.dy - cap / 2,
+                          width: cap,
+                          height: cap,
+                          child: Image.asset(ShopCompass.capAsset,
+                              fit: BoxFit.fill, filterQuality: FilterQuality.medium, excludeFromSemantics: true),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}

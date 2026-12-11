@@ -255,6 +255,50 @@ void main() {
     });
   });
 
+  group('Компас', () {
+    testWidgets('дотик: корпус гойдається, стрілка крутиться навколо півночі й заспокоюється', (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey<ShopCompassState>();
+      await tester.pumpWidget(_host(ShopCompass(key: key)));
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: 'без дотику — нерухомий');
+      await tester.tap(find.byKey(const ValueKey('shop-compass')));
+      var body = 0.0, needle = 0.0;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        body = math.max(body, key.currentState!.bodyAngle.abs());
+        needle = math.max(needle, (key.currentState!.needleAngle + key.currentState!.bodyAngle).abs());
+      }
+      expect(body, inInclusiveRange(0.05, 0.2));
+      expect(needle, greaterThan(0.6), reason: 'стрілка розгойдується значно ширше за корпус');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(key.currentState!.isSwinging, isFalse);
+      expect(key.currentState!.needleAngle, 0, reason: 'стрілка знову на півночі');
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('«зменшити анімацію» — компас нерухомий', (tester) async {
+      final key = GlobalKey<ShopCompassState>();
+      await tester.pumpWidget(_host(ShopCompass(key: key), still: true));
+      await tester.tap(find.byKey(const ValueKey('shop-compass')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(key.currentState!.isSwinging, isFalse);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    test('корпус, стрілка й ковпачок є в assets, з прозорістю', () async {
+      for (final path in [ShopCompass.bodyAsset, ShopCompass.needleAsset, ShopCompass.capAsset]) {
+        final f = File(path);
+        expect(f.existsSync(), isTrue, reason: path);
+        final frame = await (await ui.instantiateImageCodec(f.readAsBytesSync())).getNextFrame();
+        final px = await frame.image.toByteData();
+        expect(px!.getUint8(3), 0, reason: '$path: кут прозорий');
+      }
+    });
+  });
+
   group('малюнки стіни', () {
     test('стіна і всі пучки є в assets, пучки з прозорістю', () async {
       expect(File(kShopWallAsset).existsSync(), isTrue);

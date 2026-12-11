@@ -100,11 +100,11 @@ const _halo = [Shadow(color: Color(0xCCFFF3DC), blurRadius: 6)];
 const _garland = ShopGarland(key: ValueKey('shop-garland'), height: 140);
 
 /// Живі елементи панелі групи (PO 2026-12-11: у кожної групи — свої): пучки трав над фонами профілю,
-/// кований ліхтар над поличками трофеїв, листівки на прищіпках над листівками. Значок точок — поки
-/// без живого елемента (синичку PO скасував).
+/// кований ліхтар над поличками трофеїв, компас над значками точок, листівки на прищіпках над листівками.
 Widget? _liveTop(ShopKind kind) => switch (kind) {
       ShopKind.profileBg => _garland,
       ShopKind.trophyShelf => const ShopLantern(key: ValueKey('shop-lantern-scene')),
+      ShopKind.pickMarker => const ShopCompass(key: ValueKey('shop-compass-scene')),
       ShopKind.shareCard => const ShopGarland(
           key: ValueKey('shop-postcards'),
           height: 130,
