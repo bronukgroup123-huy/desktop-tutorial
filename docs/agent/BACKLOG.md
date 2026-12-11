@@ -176,7 +176,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Scope: last shop response stored per account (LocalStore `shop_<user>`), `shopProvider` streams cached → fresh;
   cache cleared before buy / equip and on pull-to-refresh; network failure keeps the cached shop. Profile background
   thumbnails (400 px, ≈ 30 КБ instead of 1080×720) on shop shelves.
-- Status: in_review — branch claude/shop-perf. Not measured: frame timings on a device (BLK-010).
+- Status: done — PR #246 (merged 2026-12-11). Not measured: frame timings on a device (BLK-010).
 
 ### QA-003 — Flutter OpenAPI model compatibility check
 - Goal: models in flutter_client/lib/data/models match openapi/v1.yaml for v1 endpoints.
@@ -311,19 +311,18 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   needed; `SunGlints` at 15 fps synced across panels; `ShopGarland` — damped swing, neighbours answer weaker, ticker only
   for 3 s after a touch, on the first panel; `PineWallShelf` — light pine shelves with iron brackets in the wall's tone
   instead of the dark oak planks), `BurnedTitle` — group names burned into the planks as part of the wall; group descriptions
-  only in the item card — owner 2026-12-11). Next: each group can get
-  its own animated elements. «Зменшити анімацію» — everything still. Tests: `shop_wall_test.dart`, `shop_test.dart`.
-- Status: in_review — branch claude/shop-live-wall (contains PROD-003 and PERF-002; merge those first). Not measured:
-  frame timings on a device (BLK-010).
+  only in the item card — owner 2026-12-11). «Зменшити анімацію» — everything still. Tests: `shop_wall_test.dart`, `shop_test.dart`.
+- Status: done — PR #247 (merged 2026-12-11). Not measured: frame timings on a device (BLK-010).
 
 ### UI-009 — own live elements for every shop group (owner: Claude; direct owner request 2026-12-11)
 - Goal: every shop group panel gets its own living element, reacting to a touch (owner art, WebP).
-- Done in branch claude/shop-lantern-cards: «Поличка трофеїв» — wrought-iron lantern on a nail, candle flicker lights the
+- «Поличка трофеїв» — wrought-iron lantern on a nail, candle flicker lights the
   boards (15 fps with the glints), slow heavy swing on touch; «Листівки» — three postcards on clothespins that flutter
   faster than the herb bundles, neighbours answer. `ShopGarland` generalised (items, `SwingStyle`, grip).
 - «Значок моїх точок»: the great tit was cancelled by the owner (BLK-022, too costly); instead a pocket compass on a nail
   (owner art; needle cut out, the dial under it rebuilt from the 90°-turned rose) — swings on touch, the needle keeps north
   and spins around it, then settles; no ticker without a touch.
+- Status: done — PR #248 (merged 2026-12-11). Not measured: frame timings on a device (BLK-010).
 
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,
