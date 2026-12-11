@@ -27,6 +27,10 @@ const kProfileBgArt = {
 /// Картинка фону профілю для вибраного товару (невідомий застосунку — стандартний фон рівня).
 String? profileBgAsset(String? id) => id != null && kProfileBgArt.contains(id) ? 'assets/shop/profile_bg/$id.webp' : null;
 
+/// Мініатюра фону для полиці магазину (400 px, ≈ 30 КБ): у 10 разів менше роботи з розкодування,
+/// ніж повний фон 1080×720 — магазин показує всі фони одразу (PERF, PO 2026-12-11).
+String? profileBgThumbAsset(String? id) => profileBgAsset(id)?.replaceFirst('.webp', '_thumb.webp');
+
 /// Шафа для вибраного товару (невідома застосунку — стандартна березова).
 CabinetStyle cabinetFor(String? id) => CabinetStyle.shop(id != null && CabinetStyle.shopIds.contains(id) ? id : kDefaultCabinet);
 

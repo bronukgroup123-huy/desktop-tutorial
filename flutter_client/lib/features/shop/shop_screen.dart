@@ -27,7 +27,11 @@ class ShopScreen extends ConsumerWidget {
       backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(title: Text('Магазин', style: AppTheme.appBarTitle)),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(shopProvider.future),
+        // «Потягнути вниз» чекає саме свіжий магазин (без збереженого), а поточний лишається на екрані.
+        onRefresh: () async {
+          await ref.read(shopRepositoryProvider).forgetCached();
+          return ref.refresh(shopProvider.future);
+        },
         child: shop.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => ListView(
