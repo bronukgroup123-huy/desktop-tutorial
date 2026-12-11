@@ -6,7 +6,6 @@ import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/shop/share_card_frame.dart';
-import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 
 /// Тривалість одного «вдиху» фото в картці товару (PO 2026-12-11).
@@ -94,7 +93,7 @@ class _ShopItemPhotoState extends State<ShopItemPhoto> with SingleTickerProvider
             return Transform.rotate(
               angle: p.sway,
               alignment: const Alignment(0, -1.15),
-              child: _Frame(
+              child: PineFrame(
                 shadowDx: -p.sway * 60,
                 child: Stack(fit: StackFit.expand, children: [
                   if (photo != null)
@@ -189,38 +188,6 @@ class _ShopItemPhotoState extends State<ShopItemPhoto> with SingleTickerProvider
       child: Center(child: ShopGoods(kind: widget.kind, itemId: widget.itemId, size: size)),
     );
   }
-}
-
-/// Соснова рамка зі стіни магазину + кремове паспарту.
-class _Frame extends StatelessWidget {
-  const _Frame({required this.child, required this.shadowDx});
-
-  final Widget child;
-  final double shadowDx;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(7),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          image: const DecorationImage(
-            image: ResizeImage(AssetImage(kShopWallAsset), width: 512),
-            fit: BoxFit.cover,
-            alignment: Alignment(0, 0.2),
-          ),
-          boxShadow: [BoxShadow(color: const Color(0x553E2410), blurRadius: 10, offset: Offset(shadowDx, 5))],
-          border: Border.all(color: const Color(0x8C8A5A2B)),
-        ),
-        child: Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFBF6E8),
-            borderRadius: BorderRadius.circular(7),
-            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 2, offset: Offset(0, 1))],
-          ),
-          child: ClipRRect(borderRadius: BorderRadius.circular(5), child: child),
-        ),
-      );
 }
 
 /// М'яка смуга світла, що пробігає по склу зліва направо ([g] — 0..1 проходу).
