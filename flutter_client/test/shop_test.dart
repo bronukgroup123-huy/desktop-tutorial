@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/shop_repository.dart';
+import 'package:flutter_client/features/shop/shop_item_photo.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
@@ -206,12 +207,18 @@ void main() {
     expect(requests.where((r) => r.method == 'GET').length, greaterThan(before), reason: 'баланс і полиці — заново із сервера');
   });
 
-  testWidgets('Не вистачає: кнопка недоступна з поясненням сервера і «Як заробити спори»', (tester) async {
+  testWidgets('Не вистачає: пояснення сервера, гаманець і головна кнопка «Як заробити спори»', (tester) async {
     final (_, posts) = await pumpShop(tester);
     await tapItem(tester, 'bg_fireflies');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shop-buy')), findsNothing);
-    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('shop-buy-disabled'))).onPressed, isNull);
+    expect(find.byKey(const ValueKey('shop-buy-disabled')), findsNothing, reason: 'замість сірої кнопки — як заробити');
+    expect(find.byKey(const ValueKey('shop-item-status')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shop-item-wallet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shop-item-helper')), findsOneWidget);
+    expect(find.byType(ShopItemPhoto), findsOneWidget);
+    expect(find.text('Купити можна, коли назбираєте ще 110 спор.'), findsOneWidget);
+    expect(find.textContaining('з 150 спор', findRichText: true), findsOneWidget);
     expect(find.byKey(const ValueKey('shop-earn')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('shop-earn')));
     await tester.pumpAndSettle();

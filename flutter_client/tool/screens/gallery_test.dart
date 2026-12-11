@@ -239,6 +239,15 @@ void main() {
           avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
         ]),
     ('34_shop_art', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopArt())))]),
+    // Картка товару (PO 2026-12-11): фото в сосновій рамці зліва, опис-записка, гаманець, дія за станом.
+    for (final (id, label) in [
+      ('bg_fireflies', 'short'),
+      ('bg_pine_forest', 'buy'),
+      ('bg_birch_grove', 'equipped'),
+      ('marker_red', 'marker'),
+      ('card_forest', 'card'),
+    ])
+      ('39_item_sheet_$label', () => _itemSheetPage(id), () => []),
     // Область — на вкладці «Карта» (ADR-016 §16.4): вибір, крок згоди, завантаження з «Змінити».
     ('36_map_region', () => const MapScreen(), () => [
           meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'home_region': null}))),
@@ -515,6 +524,24 @@ Map<String, dynamic> _trophiesFull() => {
       'total': 24,
       'new_labels': [],
     };
+
+/// Картка товару поверх магазину, як її відкриває дотик по товару.
+Widget _itemSheetPage(String id) {
+  final shop = ShopOverview.fromJson(_shopArt());
+  final shelf = shop.shelves.firstWhere((s) => s.items.any((i) => i.id == id));
+  return Scaffold(
+    backgroundColor: const Color(0xFF8C8A80),
+    body: Align(
+      alignment: Alignment.bottomCenter,
+      child: Material(
+        color: AppTheme.backgroundColor,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        child: ShopItemSheet(shop: shop, shelf: shelf, item: shelf.items.firstWhere((i) => i.id == id)),
+      ),
+    ),
+  );
+}
 
 Map<String, dynamic> _shopArt() => shopJson(balance: 140, groups: [
       {

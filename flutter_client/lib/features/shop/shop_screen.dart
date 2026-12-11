@@ -9,7 +9,9 @@ import 'package:flutter_client/core/ui.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/data/repositories/shop_repository.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
+import 'package:flutter_client/features/shop/shop_item_photo.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 import 'package:flutter_client/features/shop/spores_screen.dart';
@@ -248,7 +250,8 @@ class _ShelfItem extends StatelessWidget {
           context: context,
           isScrollControlled: true,
           backgroundColor: AppTheme.backgroundColor,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+          clipBehavior: Clip.antiAlias,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
           builder: (_) => ShopItemSheet(shop: shop, shelf: shelf, item: item),
         ),
         child: Padding(
@@ -335,116 +338,312 @@ class _ShopItemSheetState extends ConsumerState<ShopItemSheet> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final shop = widget.shop;
-    final repo = ref.read(shopRepositoryProvider);
+    // репозиторій — лише в момент дії: картка будується й без мережі (галерея, офлайн)
+    ShopRepository repo() => ref.read(shopRepositoryProvider);
     final canAfford = shop.balance >= item.price;
 
+    final short = item.available && !item.owned && !canAfford;
+    final missing = math.max(0, item.price - shop.balance);
+
     Widget action;
+    String? helper;
     if (!shop.canBuy) {
       action =
           Text(shop.guestLabel ?? 'Купувати — після входу', textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textMuted));
     } else if (item.equipped) {
       action = OutlinedButton.icon(
         key: const ValueKey('shop-unequip'),
+        style: _ItemSheetButton.outlined,
         icon: const Icon(Icons.undo_rounded),
         label: const Text('Повернути стандартний вигляд'),
         onPressed: _busy
             ? null
             : () => _run(() async {
-                  await repo.equip(widget.shelf.kindWire, null);
+                  await repo().equip(widget.shelf.kindWire, null);
                   return 'Повернуто стандартний вигляд';
                 }),
       );
     } else if (item.owned) {
       action = FilledButton.icon(
         key: const ValueKey('shop-equip'),
+        style: _ItemSheetButton.filled,
         icon: const Icon(Icons.check_rounded),
         label: const Text('Вибрати'),
         onPressed: _busy
             ? null
             : () => _run(() async {
-                  await repo.equip(widget.shelf.kindWire, item.id);
+                  await repo().equip(widget.shelf.kindWire, item.id);
                   return 'Вибрано: ${item.title}';
                 }),
       );
+      helper = 'Куплене — назавжди. Змінити можна будь-коли.';
     } else if (item.available && canAfford) {
       action = FilledButton.icon(
         key: const ValueKey('shop-buy'),
-        icon: const SporeCoin(size: 18),
+        style: _ItemSheetButton.filled,
+        icon: const SporeCoin(size: 20),
         label: Text('Купити за ${item.priceLabel}'),
-        onPressed: _busy ? null : () => _run(() async => (await repo.buy(item.id)).label),
+        onPressed: _busy ? null : () => _run(() async => (await repo().buy(item.id)).label),
       );
+      helper = 'Куплене — назавжди. Вибрати можна будь-коли.';
+    } else if (short) {
+      // спор бракує: головна дія — дізнатися, як їх заробити (а не сіра недоступна кнопка)
+      action = FilledButton.icon(
+        key: const ValueKey('shop-earn'),
+        style: _ItemSheetButton.filled,
+        icon: const Icon(Icons.forest_rounded),
+        label: const Text('Як заробити спори'),
+        onPressed: () {
+          Navigator.of(context).pop();
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SporesScreen()));
+        },
+      );
+      helper = 'Купити можна, коли назбираєте ще ${_spores(missing)}.';
     } else {
-      action = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FilledButton(key: const ValueKey('shop-buy-disabled'), onPressed: null, child: Text(item.statusLabel)),
-          if (item.available && !canAfford)
-            TextButton(
-              key: const ValueKey('shop-earn'),
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SporesScreen()));
-              },
-              child: const Text('Як заробити спори'),
-            ),
-        ],
-      );
+      action = FilledButton(
+          key: const ValueKey('shop-buy-disabled'), style: _ItemSheetButton.filled, onPressed: null, child: Text(item.statusLabel));
     }
 
+    final (statusIcon, statusColor) = item.available && canAfford
+        ? (Icons.check_circle_rounded, AppTheme.darkGreen)
+        : (short ? Icons.hourglass_bottom_rounded : Icons.lock_clock_rounded, _ItemSheetColors.rust);
+
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(color: AppTheme.textMuted.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2))),
-            ),
-            const SizedBox(height: 16),
-            Center(child: ShopGoods(kind: widget.shelf.kind, itemId: item.id, size: 96)),
-            const SizedBox(height: 12),
-            Text(item.title, textAlign: TextAlign.center, style: AppTheme.heading(20)),
-            const SizedBox(height: 2),
-            Text(widget.shelf.title, textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textMuted)),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (!item.owned) ...[
-                  const SporeCoin(size: 16),
-                  const SizedBox(width: 4),
-                  Text(item.priceLabel, style: const TextStyle(fontWeight: FontWeight.w800)),
-                  const Text('  ·  ')
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _WoodStrip(),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LayoutBuilder(builder: (context, c) {
+                    final photoW = (c.maxWidth * 0.52).clamp(140.0, 220.0);
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ShopItemPhoto(kind: widget.shelf.kind, itemId: item.id, width: photoW),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(widget.shelf.title.toUpperCase(),
+                                  style: TextStyle(
+                                      fontSize: 11.5,
+                                      letterSpacing: 1.4,
+                                      fontWeight: FontWeight.w700,
+                                      color: _ItemSheetColors.kindGreen)),
+                              const SizedBox(height: 4),
+                              Text(item.title, style: AppTheme.heading(20).copyWith(height: 1.2, fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 12),
+                              Transform.scale(scale: 1.35, alignment: Alignment.centerLeft, child: PriceTag(item: item)),
+                              // куплене вже підписане на цінику («Ваше» / «Вибрано») — без повтору
+                              if (!item.owned) ...[
+                                const SizedBox(height: 14),
+                                Row(children: [
+                                Icon(statusIcon, size: 16, color: statusColor),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(item.statusLabel,
+                                      key: const ValueKey('shop-item-status'),
+                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: statusColor)),
+                                  ),
+                                ]),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                  if (widget.shelf.hint.isNotEmpty || item.seasonLabel != null) ...[
+                    const SizedBox(height: 22),
+                    _NoteBox(text: widget.shelf.hint, season: item.seasonLabel),
+                  ],
+                  if (shop.canBuy && item.available && !item.owned) ...[
+                    const SizedBox(height: 18),
+                    _WalletProgress(balance: shop.balance, price: item.price),
+                  ],
+                  const SizedBox(height: 20),
+                  action,
+                  if (helper != null) ...[
+                    const SizedBox(height: 8),
+                    Text(helper,
+                        key: const ValueKey('shop-item-helper'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12.5, color: _ItemSheetColors.ink.withValues(alpha: 0.65))),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(_error!,
+                        key: const ValueKey('shop-item-error'), textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.errorRed)),
+                  ],
+                  if (_busy) const Padding(padding: EdgeInsets.only(top: 10), child: Center(child: CircularProgressIndicator())),
                 ],
-                Flexible(
-                    child:
-                        Text(item.statusLabel, key: const ValueKey('shop-item-status'), style: const TextStyle(color: AppTheme.darkGreen))),
-              ],
+              ),
             ),
-            if (item.seasonLabel != null) ...[
-              const SizedBox(height: 4),
-              Text('Сезонний товар: ${item.seasonLabel}',
-                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-            ],
-            if (widget.shelf.hint.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(widget.shelf.hint, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
-            ],
-            const SizedBox(height: 16),
-            action,
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!,
-                  key: const ValueKey('shop-item-error'), textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.errorRed)),
-            ],
-            if (_busy) const Padding(padding: EdgeInsets.only(top: 10), child: Center(child: CircularProgressIndicator())),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _sporeWord(int n) {
+  final m10 = n % 10, m100 = n % 100;
+  if (m10 == 1 && m100 != 11) return 'спора';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'спори';
+  return 'спор';
+}
+
+String _spores(int n) => '$n ${_sporeWord(n)}';
+
+abstract final class _ItemSheetColors {
+  static const ink = Color(0xFF3E2410);
+  static const wood = Color(0xFF8A5A2B);
+  static const rust = Color(0xFFA0522D);
+
+  /// Підпис групи — суцільний приглушений зелений (прозорий текст заборонено: контраст).
+  static const kindGreen = Color(0xFF3F6B4E);
+}
+
+abstract final class _ItemSheetButton {
+  static final filled = FilledButton.styleFrom(
+    backgroundColor: AppTheme.darkGreen,
+    minimumSize: const Size.fromHeight(54),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    textStyle: const TextStyle(fontFamily: AppTheme.sans, fontSize: 16, fontWeight: FontWeight.w700),
+  );
+  static final outlined = OutlinedButton.styleFrom(
+    minimumSize: const Size.fromHeight(54),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    textStyle: const TextStyle(fontFamily: AppTheme.sans, fontSize: 15, fontWeight: FontWeight.w700),
+  );
+}
+
+/// Смужка соснової дошки з ручкою вгорі картки — картка продовжує стіну магазину.
+class _WoodStrip extends StatelessWidget {
+  const _WoodStrip();
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 26,
+            decoration: const BoxDecoration(
+              image: DecorationImage(
+                image: ResizeImage(AssetImage(kShopWallAsset), width: 1024),
+                fit: BoxFit.cover,
+                alignment: Alignment(0, -0.15),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Container(
+              width: 44,
+              height: 5,
+              decoration: BoxDecoration(color: const Color(0xCCFFF6E2), borderRadius: BorderRadius.circular(3)),
+            ),
+          ),
+          Container(height: 2, color: _ItemSheetColors.wood.withValues(alpha: 0.35)),
+        ],
+      );
+}
+
+/// Опис групи — записка на крафт-папері з листочком.
+class _NoteBox extends StatelessWidget {
+  const _NoteBox({required this.text, this.season});
+
+  final String text;
+  final String? season;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('shop-item-note'),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEFE6CC),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _ItemSheetColors.wood.withValues(alpha: 0.18)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(Icons.eco_rounded, size: 20, color: AppTheme.darkGreen.withValues(alpha: 0.75)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (text.isNotEmpty)
+                    Text(text,
+                        style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 13.5, height: 1.5, color: _ItemSheetColors.ink)),
+                  if (season != null) ...[
+                    if (text.isNotEmpty) const SizedBox(height: 6),
+                    Text('Сезонний товар: $season',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _ItemSheetColors.ink.withValues(alpha: 0.7))),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
-      ),
+      );
+}
+
+/// Гаманець: скільки спор є і скільки бракує до ціни.
+class _WalletProgress extends StatelessWidget {
+  const _WalletProgress({required this.balance, required this.price});
+
+  final int balance;
+  final int price;
+
+  @override
+  Widget build(BuildContext context) {
+    final enough = balance >= price;
+    return Column(
+      key: const ValueKey('shop-item-wallet'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          const SporeCoin(size: 18),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                const TextSpan(text: 'У гаманці '),
+                TextSpan(text: '$balance', style: const TextStyle(fontWeight: FontWeight.w800)),
+                TextSpan(text: enough ? ' ${_sporeWord(balance)} — вистачає' : ' з ${_spores(price)}'),
+              ]),
+              style: const TextStyle(fontSize: 13.5, color: _ItemSheetColors.ink),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(
+            height: 10,
+            child: Stack(fit: StackFit.expand, children: [
+              const ColoredBox(color: Color(0x1F3E2410)),
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: price <= 0 ? 1 : (balance / price).clamp(0.0, 1.0),
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFE9B85C), Color(0xFFC98B2E)])),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ],
     );
   }
 }
