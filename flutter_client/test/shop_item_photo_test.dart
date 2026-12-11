@@ -38,9 +38,20 @@ void main() {
     expect(tester.getSize(find.byType(ShopItemPhoto)), const Size(196, 152));
   });
 
-  testWidgets('товар без фото (значок, невідомий) — мініатюра на паспарту', (tester) async {
+  testWidgets('значок і листівка — без рамки й більші; невідомий товар — мініатюра на паспарту', (tester) async {
     await tester.pumpWidget(_host(ShopKind.pickMarker, 'marker_red', still: true));
-    expect(find.byType(ShopGoods), findsOneWidget);
+    expect(find.byKey(const ValueKey('shop-item-photo-marker')), findsOneWidget);
+    expect(find.byType(ShopGoods), findsNothing, reason: 'без рамки й паспарту');
+    expect(tester.getSize(find.byKey(const ValueKey('shop-item-photo-marker'))).height, greaterThan(150));
+
+    await tester.pumpWidget(_host(ShopKind.shareCard, 'card_forest', still: true));
+    final card = find.byKey(const ValueKey('shop-item-photo-card'));
+    expect(card, findsOneWidget);
+    expect(find.byType(ShopGoods), findsNothing);
+    expect(tester.getSize(card).height, greaterThan(170), reason: 'більша за рамку з фото');
+
+    await tester.pumpWidget(_host(ShopKind.pickMarker, 'marker_from_future', still: true));
+    expect(find.byType(ShopGoods), findsOneWidget, reason: 'картинки ще немає в застосунку — запасна мініатюра');
     await tester.pumpWidget(_host(ShopKind.unknown, 'from_future', still: true));
     expect(find.byType(ShopGoods), findsOneWidget);
   });

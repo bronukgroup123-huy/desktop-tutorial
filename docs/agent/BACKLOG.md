@@ -329,6 +329,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Photo on the left, ~half the card width, in a pine frame with a cream mat; minimal idle animation (6 s loop: the
   frame barely sways on its nail, the photo slowly «breathes», a soft glint crosses the glass once). Runs only while
   the card is open; still under «reduce motion». Profile backgrounds show the full picture decoded to the frame size.
+- Pick markers and share cards: no frame, shown larger on their own (owner 2026-12-11) — the marker sways on its tip
+  and floats, the card swings as if on a clothespin.
 - Right column: group in small caps, title (Merriweather 20), price tag, status. Group description as a craft-paper
   note; wallet line with a honey progress bar; when spores are short the main button is «Як заробити спори» (no grey
   disabled button). Pine strip with a handle on top of the sheet.

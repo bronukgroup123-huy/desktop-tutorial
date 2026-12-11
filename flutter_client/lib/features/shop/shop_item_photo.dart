@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/data/models/shop.dart';
+import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/shop/share_card_frame.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart';
@@ -72,6 +73,8 @@ class _ShopItemPhotoState extends State<ShopItemPhoto> with SingleTickerProvider
     final photo = _photoAsset();
     // фото розкодовується один раз під розмір рамки (з запасом на наближення), а не 1080 px
     final inner = (w * 1.15 * dpr).ceil();
+    final bare = _bare(w, h, dpr);
+    if (bare != null) return bare;
     final content = photo != null
         ? Image(
             image: ResizeImage(AssetImage(photo), width: inner, policy: ResizeImagePolicy.fit),
@@ -108,16 +111,79 @@ class _ShopItemPhotoState extends State<ShopItemPhoto> with SingleTickerProvider
     );
   }
 
+  /// Значок і листівка — без рамки, самі по собі й більші (PO 2026-12-11): значок ледь погойдується на
+  /// вістрі й «дихає» вгору-вниз, листівка гойдається, як на прищіпці. Без картинки в застосунку — null.
+  Widget? _bare(double w, double h, double dpr) {
+    final marker = widget.kind == ShopKind.pickMarker ? pickMarkerAsset(widget.itemId) : null;
+    final card = widget.kind == ShopKind.shareCard ? shareCardFrame(widget.itemId) : null;
+    if (marker == null && card == null) return null;
+    final boxH = h * 1.2;
+    final Widget art;
+    if (card != null) {
+      final cardH = boxH * 0.96;
+      art = Container(
+        key: const ValueKey('shop-item-photo-card'),
+        width: cardH * ShareCardFrame.aspect,
+        height: cardH,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(cardH * 0.04),
+          image: DecorationImage(
+            image: ResizeImage(AssetImage(card.asset), width: (cardH * ShareCardFrame.aspect * dpr).ceil()),
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium,
+          ),
+          boxShadow: const [BoxShadow(color: Color(0x553E2410), blurRadius: 12, offset: Offset(0, 6))],
+        ),
+      );
+    } else {
+      final size = boxH * 0.92;
+      art = Image(
+        key: const ValueKey('shop-item-photo-marker'),
+        // мініатюра 256 px чіткіша за картинку для карти (128 px)
+        image: ResizeImage(AssetImage(marker!.replaceFirst('.webp', '_thumb.webp')), width: (size * dpr).ceil().clamp(1, 256)),
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+        excludeFromSemantics: true,
+      );
+    }
+    return RepaintBoundary(
+      child: SizedBox(
+        width: w,
+        height: boxH,
+        child: AnimatedBuilder(
+          animation: _c,
+          child: art,
+          builder: (context, child) {
+            final p = itemPhotoPose(_c.value);
+            final lift = card != null ? 0.0 : 3 * math.sin(2 * math.pi * _c.value);
+            return Center(
+              child: Transform.translate(
+                offset: Offset(0, -lift),
+                child: Transform.rotate(
+                  angle: (p.sway + 0.022) * (card != null ? 1.6 : 1.2),
+                  // листівка висить на прищіпці (верх), значок стоїть на вістрі (низ)
+                  alignment: card != null ? Alignment.topCenter : Alignment.bottomCenter,
+                  child: child,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   /// Велике фото товару, якщо воно є в застосунку (фон профілю — повна картинка 1080 px).
   String? _photoAsset() => switch (widget.kind) {
         ShopKind.profileBg => profileBgAsset(widget.itemId),
         _ => null,
       };
 
-  /// Інші товари — на кремовому паспарту, як на поличці магазину, тільки більші.
+  /// Інші товари (шафа, невідомі застосунку) — на кремовому паспарту, як на поличці магазину, тільки більші.
   Widget _goods(double h) {
-    final card = widget.kind == ShopKind.shareCard ? shareCardFrame(widget.itemId) : null;
-    final size = card != null ? h * 0.74 : h * 0.56;
+    final size = h * 0.56;
     return ColoredBox(
       color: const Color(0xFFF3EAD2),
       child: Center(child: ShopGoods(kind: widget.kind, itemId: widget.itemId, size: size)),
