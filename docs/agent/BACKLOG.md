@@ -169,8 +169,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Goal: the three «Поділитися» postcard styles (forest / autumn / winter) get the owner's frame art and go on sale.
 - Scope: WebP frames + thumbnails (`assets/shop/share_card/`), shop thumbnail as a portrait card, forecast share card drawn
   inside the equipped frame, migration 20261211090000 enables `card_*`; SQL and Flutter tests.
-- Status: in_review — branch claude/shop-share-frames. Next (owner request): new shop shelf backdrop (owner generates
-  art from prompts) and shop performance.
+- Status: done — PR #245 (merged 2026-12-11).
+
+### PERF-002 — shop opens instantly (owner: Claude; direct owner request)
+- Goal: the shop no longer waits for `/v1-shop` (edge function cold start + auth + RPC) on every open.
+- Scope: last shop response stored per account (LocalStore `shop_<user>`), `shopProvider` streams cached → fresh;
+  cache cleared before buy / equip and on pull-to-refresh; network failure keeps the cached shop. Profile background
+  thumbnails (400 px, ≈ 30 КБ instead of 1080×720) on shop shelves.
+- Status: in_review — branch claude/shop-perf. Not measured: frame timings on a device (BLK-010).
 
 ### QA-003 — Flutter OpenAPI model compatibility check
 - Goal: models in flutter_client/lib/data/models match openapi/v1.yaml for v1 endpoints.

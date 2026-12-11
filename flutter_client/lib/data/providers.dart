@@ -165,8 +165,23 @@ final quizRepositoryProvider = Provider((ref) => QuizRepository(ref.watch(apiCli
 final quizOverviewProvider = FutureProvider.autoDispose<QuizOverview>((ref) => ref.watch(quizRepositoryProvider).overview());
 
 /// Магазин за «спори» і екран «Спори» (B9.6c).
-final shopRepositoryProvider = Provider((ref) => ShopRepository(ref.watch(apiClientProvider)));
-final shopProvider = FutureProvider.autoDispose<ShopOverview>((ref) => ref.watch(shopRepositoryProvider).shop());
+final shopRepositoryProvider = Provider((ref) {
+  final auth = ref.watch(authRepositoryProvider);
+  return ShopRepository(ref.watch(apiClientProvider), store: ref.watch(localStoreProvider), userId: () => auth.userId);
+});
+
+/// Магазин: спершу — збережений на телефоні (миттєво), потім — свіжий із сервера (PERF, PO 2026-12-11).
+/// Без збереженого — звичайне очікування; збій мережі при збереженому — лишається збережений.
+final shopProvider = StreamProvider.autoDispose<ShopOverview>((ref) async* {
+  final repo = ref.watch(shopRepositoryProvider);
+  final cached = await repo.cachedShop();
+  if (cached != null) yield cached;
+  try {
+    yield await repo.shop();
+  } catch (_) {
+    if (cached == null) rethrow;
+  }
+});
 final sporesProvider = FutureProvider.autoDispose<SporesOverview>((ref) => ref.watch(shopRepositoryProvider).spores());
 
 final analysisRepositoryProvider = Provider(

@@ -91,7 +91,7 @@ class ShopGoods extends StatelessWidget {
 
   /// Картинка товару, якщо вона вже є в застосунку (фони профілю, шафи; значки — окремо вище); інакше — іконка виду.
   String? get _art => switch (kind) {
-        ShopKind.profileBg => profileBgAsset(itemId),
+        ShopKind.profileBg => profileBgThumbAsset(itemId),
         ShopKind.trophyShelf => CabinetStyle.shopIds.contains(itemId) ? 'assets/shop/trophy_shelf/${itemId}_thumb.webp' : null,
         _ => null,
       };

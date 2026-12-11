@@ -1,21 +1,73 @@
 import '../api/api_client.dart';
+import '../local/local_store.dart';
 import '../models/shop.dart';
 
 /// Магазин (`/v1-shop`) і «Спори» (`/v1-me?spores=1`). Баланс, ціни й покупки — лише на сервері.
+///
+/// Швидкість (PERF, PO 2026-12-11): остання відповідь магазину зберігається на телефоні
+/// ([store], окремо для кожного акаунта), тож магазин відкривається одразу з неї, а свіжі
+/// дані підтягуються у фоні. Після покупки чи вибору збережене стирається — старий стан
+/// не з'явиться навіть на мить.
 class ShopRepository {
-  ShopRepository(this._api);
+  ShopRepository(this._api, {LocalStore? store, String? Function()? userId})
+      : _store = store,
+        _userId = userId;
 
   final ApiClient _api;
+  final LocalStore? _store;
+  final String? Function()? _userId;
 
-  Future<ShopOverview> shop() async => ShopOverview.fromJson(await _api.get('/v1-shop') as Map<String, dynamic>);
+  static const _prefix = 'shop_';
+
+  String? get _key {
+    final id = _userId?.call();
+    return id == null || id.isEmpty ? null : '$_prefix${id.toLowerCase()}';
+  }
+
+  /// Збережений на телефоні магазин цього акаунта або null (немає, інший акаунт, збій читання).
+  Future<ShopOverview?> cachedShop() async {
+    final key = _key;
+    if (key == null || _store == null) return null;
+    try {
+      final entry = await _store.read(key);
+      final data = entry?.data;
+      return data is Map<String, dynamic> ? ShopOverview.fromJson(data) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ShopOverview> shop() async {
+    final data = await _api.get('/v1-shop') as Map<String, dynamic>;
+    final overview = ShopOverview.fromJson(data);
+    final key = _key;
+    if (key != null) {
+      try {
+        await _store?.write(key, data);
+      } catch (_) {
+        // Кеш — лише прискорення: збій запису не заважає магазину.
+      }
+    }
+    return overview;
+  }
+
+  /// Стерти збережений магазин (після покупки / вибору, «потягнути вниз» — щоб чекати свіжий).
+  Future<void> forgetCached() async {
+    try {
+      await _store?.deleteByPrefix(_prefix);
+    } catch (_) {}
+  }
 
   /// Купити: сервер списує «спори» й одразу вибирає товар. Помилки — [ApiException] з поясненням
   /// (`not_enough_spores` — скільки бракує, `out_of_season`, `already_owned`).
-  Future<ShopBuyResult> buy(String itemId) async =>
-      ShopBuyResult.fromJson(await _api.post('/v1-shop', body: {'action': 'buy', 'item_id': itemId}) as Map<String, dynamic>);
+  Future<ShopBuyResult> buy(String itemId) async {
+    await forgetCached();
+    return ShopBuyResult.fromJson(await _api.post('/v1-shop', body: {'action': 'buy', 'item_id': itemId}) as Map<String, dynamic>);
+  }
 
   /// Вибрати куплене; [itemId] = null — стандартний вигляд.
   Future<void> equip(String kind, String? itemId) async {
+    await forgetCached();
     await _api.post('/v1-shop', body: {'action': 'equip', 'kind': kind, 'item_id': itemId});
   }
 
