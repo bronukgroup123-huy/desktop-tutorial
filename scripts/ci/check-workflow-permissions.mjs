@@ -284,18 +284,53 @@ export function validateSetupJavaActionMajor(name, source) {
 
 export function validateSupabaseSetupCliAction(name, source) {
   const errors = [];
-  const pattern = /uses:\s*supabase\/setup-cli@([^\s#]+)([\s\S]*?)(?=\n\s*-\s+(?:name:|uses:|run:)|$)/g;
-  for (const match of source.matchAll(pattern)) {
-    expect(
-      errors,
-      match[1] === "v3",
-      `${name}: supabase/setup-cli must use v3, found ${match[1]}`,
+  const lines = source.split(/\r?\n/);
+
+  for (let start = 0; start < lines.length; start += 1) {
+    const stepStart = /^(\s*)-\s+[\w-]+:/.exec(lines[start]);
+    if (!stepStart) continue;
+
+    const stepIndent = stepStart[1].length;
+    let end = start + 1;
+    while (end < lines.length) {
+      const nextItem = /^(\s*)-\s+[\w-]+:/.exec(lines[end]);
+      if (nextItem && nextItem[1].length === stepIndent) break;
+      end += 1;
+    }
+
+    const step = lines.slice(start, end);
+    const usesPattern = new RegExp(
+      `^(?:\\s{${stepIndent}}-\\s+|\\s{${stepIndent + 2}})uses:\\s*supabase/setup-cli@([^\\s#]+)`,
     );
+    const uses = step.map((line) => usesPattern.exec(line)).find(Boolean);
+    if (!uses) continue;
+
     expect(
       errors,
-      /^\s*version:\s*2\.1\.4\s*(?:#.*)?$/m.test(match[2]),
+      uses[1] === "v3",
+      `${name}: supabase/setup-cli must use v3, found ${uses[1]}`,
+    );
+
+    const withIndent = stepIndent + 2;
+    const withIndex = step.findIndex((line) => new RegExp(`^\\s{${withIndent}}with:\\s*(?:#.*)?$`).test(line));
+    const versionPattern = new RegExp(`^\\s{${withIndent + 2}}version:\\s*(["']?)2\\.1\\.4\\1\\s*(?:#.*)?$`);
+    let hasReviewedVersion = false;
+    if (withIndex >= 0) {
+      for (let index = withIndex + 1; index < step.length; index += 1) {
+        const line = step[index];
+        if (!line.trim() || /^\s*#/.test(line)) continue;
+        const indentation = /^\s*/.exec(line)[0].length;
+        if (indentation <= withIndent) break;
+        if (versionPattern.test(line)) hasReviewedVersion = true;
+      }
+    }
+    expect(
+      errors,
+      hasReviewedVersion,
       `${name}: supabase/setup-cli must keep the reviewed CLI 2.1.4 pin`,
     );
+
+    start = end - 1;
   }
   if (errors.length) throw new Error(errors.join("\n"));
 }
