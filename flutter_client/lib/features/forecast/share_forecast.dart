@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -10,6 +11,8 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/models/analysis.dart';
 import 'package:flutter_client/features/analysis/analysis_result_view.dart' show levelIcon;
 import 'package:flutter_client/features/analysis/weather_scene.dart';
+import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/shop/share_card_frame.dart';
 
 /// «Поділитися прогнозом» (рішення PO 2026-11-15): картинка зі сценою маскота, рівнем,
 /// найкращим грибом і днем — для Viber / Telegram. Показується попередній вигляд, далі —
@@ -24,17 +27,17 @@ Future<void> showShareForecast(BuildContext context, {required String areaTitle,
       builder: (_) => _ShareSheet(areaTitle: areaTitle, result: result),
     );
 
-class _ShareSheet extends StatefulWidget {
+class _ShareSheet extends ConsumerStatefulWidget {
   const _ShareSheet({required this.areaTitle, required this.result});
 
   final String areaTitle;
   final AnalysisResult result;
 
   @override
-  State<_ShareSheet> createState() => _ShareSheetState();
+  ConsumerState<_ShareSheet> createState() => _ShareSheetState();
 }
 
-class _ShareSheetState extends State<_ShareSheet> {
+class _ShareSheetState extends ConsumerState<_ShareSheet> {
   final _key = GlobalKey();
   bool _busy = false;
 
@@ -78,7 +81,15 @@ class _ShareSheetState extends State<_ShareSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            RepaintBoundary(key: _key, child: ShareForecastCard(areaTitle: widget.areaTitle, result: widget.result)),
+            RepaintBoundary(
+              key: _key,
+              child: ShareForecastCard(
+                areaTitle: widget.areaTitle,
+                result: widget.result,
+                // Оформлення з магазину, якщо вибране (ADR-021 §21.6.1).
+                frameId: ref.watch(meProvider.select((m) => m.valueOrNull?.equipped['share_card'])),
+              ),
+            ),
             const SizedBox(height: 16),
             FilledButton.icon(
               key: const ValueKey('share-send'),
@@ -94,10 +105,13 @@ class _ShareSheetState extends State<_ShareSheet> {
 
 /// Картинка прогнозу для поширення: сцена погоди з маскотом, рівень, найкращий гриб і день.
 class ShareForecastCard extends StatelessWidget {
-  const ShareForecastCard({super.key, required this.areaTitle, required this.result});
+  const ShareForecastCard({super.key, required this.areaTitle, required this.result, this.frameId});
 
   final String areaTitle;
   final AnalysisResult result;
+
+  /// Вибране оформлення листівки (`share_card`) — рамка; null або невідоме — біла картка.
+  final String? frameId;
 
   @override
   Widget build(BuildContext context) {
@@ -105,12 +119,8 @@ class ShareForecastCard extends StatelessWidget {
     final weather = today?.weather ?? result.weather;
     final scene = parseWeatherScene(weather?.scene) ?? WeatherSceneKind.partlyCloudy;
     final top = (today?.top1 ?? result.top1)?.species;
-    return Container(
-      key: const ValueKey('share-card'),
-      width: 340,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-      child: Column(
+    final frame = shareCardFrame(frameId);
+    final content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -183,7 +193,19 @@ class ShareForecastCard extends StatelessWidget {
             ),
           ],
         ],
-      ),
+      );
+    if (frame != null) {
+      return KeyedSubtree(
+        key: const ValueKey('share-card'),
+        child: FramedShareCard(frame: frame, width: 340, child: content),
+      );
+    }
+    return Container(
+      key: const ValueKey('share-card'),
+      width: 340,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      child: content,
     );
   }
 }
