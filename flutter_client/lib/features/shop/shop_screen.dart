@@ -15,9 +15,9 @@ import 'package:flutter_client/features/shop/shop_widgets.dart';
 import 'package:flutter_client/features/shop/spores_screen.dart';
 
 /// «Магазин» (B9.6c, ADR-021 §21.6.1; вигляд — PO 2026-12-02: товари лежать на полицях).
-/// Тло — «жива» стіна з соснових дощок (PO 2026-12-11, `shop_wall.dart`): сонячні відблиски, угорі
-/// мотузка із сушеними травами й грибами, що розгойдуються від дотику. Кожен вид — дубові полиці
-/// на стіні, на полицях — товари з паперовими цінниками в «спорах». Дотик — картка товару: купити, вибрати або чому ще не можна.
+/// Кожна група товарів — окрема панель «живої» стіни з соснових дощок (PO 2026-12-11,
+/// `shop_wall.dart`): сонячні відблиски, у першої — мотузка із сушеними травами й грибами, що
+/// розгойдуються від дотику. На панелі — дубові полиці з товарами й паперовими цінниками в «спорах». Дотик — картка товару: купити, вибрати або чому ще не можна.
 /// Ціни, статуси й покупка — лише на сервері; гість лише дивиться.
 class ShopScreen extends ConsumerWidget {
   const ShopScreen({super.key});
@@ -26,12 +26,9 @@ class ShopScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider);
     return Scaffold(
-      backgroundColor: kShopWallColor,
+      backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(title: Text('Магазин', style: AppTheme.appBarTitle)),
-      body: Stack(children: [
-        // стіна нерухома — прокручуються лише полиці
-        const Positioned.fill(child: ShopWall()),
-        RefreshIndicator(
+      body: RefreshIndicator(
         // «Потягнути вниз» чекає саме свіжий магазин (без збереженого), а поточний лишається на екрані.
         onRefresh: () async {
           await ref.read(shopRepositoryProvider).forgetCached();
@@ -54,7 +51,6 @@ class ShopScreen extends ConsumerWidget {
           data: (s) => _ShopBody(shop: s),
         ),
       ),
-      ]),
     );
   }
 }
@@ -67,10 +63,8 @@ class _ShopBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
         key: const ValueKey('shop-list'),
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          // мотузка з пучками — на всю ширину стіни, прокручується разом із полицями
-          const _GarlandRow(),
           _Purse(shop: shop),
           if (shop.guestLabel != null) ...[
             const SizedBox(height: 10),
@@ -80,13 +74,13 @@ class _ShopBody extends StatelessWidget {
               child: Text(shop.guestLabel!, style: const TextStyle(color: AppTheme.darkGreen)),
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (shop.shelves.isEmpty)
             const _EmptyShop()
           else
-            for (final shelf in shop.shelves) ...[
-              // кожна шафа — окремий шар: прокрутка не перемальовує дерево, картинки й тіні щокадру
-              RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
+            for (final (i, shelf) in shop.shelves.indexed) ...[
+              // кожна група — окрема панель і окремий шар: прокрутка не перемальовує дерево й картинки
+              RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf, garland: i == 0)),
               const SizedBox(height: 16),
             ],
           if (shop.note != null)
@@ -102,35 +96,8 @@ class _ShopBody extends StatelessWidget {
 const _ink = Color(0xFF3E2410);
 const _halo = [Shadow(color: Color(0xCCFFF3DC), blurRadius: 6)];
 
-/// Мотузка з пучками на всю ширину екрана (у ListView бічні поля 16).
-class _GarlandRow extends StatelessWidget {
-  const _GarlandRow();
-
-  static const height = 150.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final w = MediaQuery.sizeOf(context).width;
-    return SizedBox(
-      height: height,
-      child: OverflowBox(
-        minWidth: w,
-        maxWidth: w,
-        child: const ShopGarland(key: ValueKey('shop-garland'), height: height),
-      ),
-    );
-  }
-}
-
-/// Полиці одного виду просто на стіні (замість темної шафи): назва, товари на дубових дошках.
-class _WallShelf extends StatelessWidget {
-  const _WallShelf({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: child);
-}
+/// Мотузка з пучками — живі елементи першої панелі.
+const _garland = ShopGarland(key: ValueKey('shop-garland'), height: 140);
 
 /// Гаманець: скільки «спор» і як заробити.
 class _Purse extends StatelessWidget {
@@ -166,13 +133,14 @@ class _Purse extends StatelessWidget {
       );
 }
 
-/// Ще нічого не продається (товари вмикаються, коли готові картинки) — порожня шафа.
+/// Ще нічого не продається (товари вмикаються, коли готові картинки) — порожня панель стіни.
 class _EmptyShop extends StatelessWidget {
   const _EmptyShop();
 
   @override
-  Widget build(BuildContext context) => _WallShelf(
+  Widget build(BuildContext context) => ShopWallPanel(
         key: const ValueKey('shop-empty'),
+        top: _garland,
         child: Column(
           children: [
             const SizedBox(height: 18),
@@ -193,16 +161,18 @@ class _EmptyShop extends StatelessWidget {
       );
 }
 
-/// Шафа одного виду: назва, підказка, товари рядами на полицях.
+/// Група одного виду — своя панель стіни: назва, підказка, товари рядами на полицях.
 class _ShelfCabinet extends StatelessWidget {
-  const _ShelfCabinet({required this.shop, required this.shelf});
+  const _ShelfCabinet({required this.shop, required this.shelf, this.garland = false});
 
   final ShopOverview shop;
   final ShopShelf shelf;
+  final bool garland;
 
   @override
-  Widget build(BuildContext context) => _WallShelf(
+  Widget build(BuildContext context) => ShopWallPanel(
         key: ValueKey('shop-shelf-${shelf.kindWire}'),
+        top: garland ? _garland : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

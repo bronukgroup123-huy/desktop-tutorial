@@ -306,9 +306,11 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Goal: the shop's dark oak cabinets give way to the owner's light pine wall; hanging herb and mushroom bundles sway
   when touched, sun glints on the boards slowly breathe.
 - Scope: `assets/shop/wall/` (wall 1024×1536 + 7 bundles with transparency, WebP), `features/shop/shop_wall.dart`
-  (`ShopWall`, `SunGlints` at 15 fps, `ShopGarland` — damped swing, neighbours answer weaker, ticker only for 3 s after
-  a touch), `shop_screen.dart` (wall under the scroll, garland as the first row, shelves as planks on the wall, dark text
-  with a light halo). «Зменшити анімацію» — everything still. Tests: `shop_wall_test.dart`, `shop_test.dart`.
+  (`ShopWallPanel` — every product group is its own wall panel; the wall is drawn at panel width (≈ 1:1 on a phone, owner
+  2026-12-11: «не розтягувати на весь магазин») with leaves on top, moss at the bottom and as many planks in between as
+  needed; `SunGlints` at 15 fps synced across panels; `ShopGarland` — damped swing, neighbours answer weaker, ticker only
+  for 3 s after a touch, on the first panel), `shop_screen.dart` (dark text with a light halo). Next: each group can get
+  its own animated elements. «Зменшити анімацію» — everything still. Tests: `shop_wall_test.dart`, `shop_test.dart`.
 - Status: in_review — branch claude/shop-live-wall (contains PROD-003 and PERF-002; merge those first). Not measured:
   frame timings on a device (BLK-010).
 

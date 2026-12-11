@@ -135,9 +135,9 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.byType(ShopWall), findsOneWidget);
-    expect(find.byType(SunGlints), findsOneWidget);
-    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget);
+    expect(find.byType(ShopWall), findsWidgets, reason: 'у кожної групи — своя панель стіни');
+    expect(find.byType(SunGlints), findsWidgets);
+    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'мотузка — лише в першої групи');
     expect(tester.binding.hasScheduledFrame, isTrue, reason: 'відблиски живуть');
     await tester.tap(find.byKey(const ValueKey('shop-bundle-porcini')));
     await tester.pump(const Duration(milliseconds: 16));
@@ -165,7 +165,7 @@ void main() {
 
   testWidgets('Купити: картка → «Купити за 30 спор» → POST buy → підпис сервера, магазин оновлено', (tester) async {
     final (requests, posts) = await pumpShop(tester);
-    await tester.tap(find.byKey(const ValueKey('shop-item-marker_red')));
+    await tapItem(tester, 'marker_red');
     await tester.pumpAndSettle();
     expect(find.text('Купити за 30 спор'), findsOneWidget);
     final before = requests.where((r) => r.method == 'GET').length;
@@ -181,7 +181,7 @@ void main() {
 
   testWidgets('Не вистачає: кнопка недоступна з поясненням сервера і «Як заробити спори»', (tester) async {
     final (_, posts) = await pumpShop(tester);
-    await tester.tap(find.byKey(const ValueKey('shop-item-bg_fireflies')));
+    await tapItem(tester, 'bg_fireflies');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shop-buy')), findsNothing);
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('shop-buy-disabled'))).onPressed, isNull);
@@ -197,12 +197,12 @@ void main() {
         onPost: (_) => const FakeResponse(200, {
               'data': {'ok': true}
             }));
-    await tester.tap(find.byKey(const ValueKey('shop-item-bg_pine_forest')));
+    await tapItem(tester, 'bg_pine_forest');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('shop-equip')));
     await tester.pumpAndSettle();
     expect(find.text('Вибрано: Сосновий бір'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('shop-item-bg_birch_grove')));
+    await tapItem(tester, 'bg_birch_grove');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('shop-unequip')));
     await tester.pumpAndSettle();
@@ -217,7 +217,7 @@ void main() {
       tester,
       onPost: (_) => const FakeResponse(402, {'error': 'not_enough_spores', 'message': 'Бракує 20 спор: є 10 спор, потрібно 30 спор'}),
     );
-    await tester.tap(find.byKey(const ValueKey('shop-item-marker_red')));
+    await tapItem(tester, 'marker_red');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('shop-buy')));
     await tester.pumpAndSettle();
@@ -228,7 +228,7 @@ void main() {
   testWidgets('Гість: бачить полиці й підказку увійти, купити не може', (tester) async {
     final (_, posts) = await pumpShop(tester, shop: shopJson(guest: true));
     expect(find.byKey(const ValueKey('shop-guest')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('shop-item-marker_red')));
+    await tapItem(tester, 'marker_red');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shop-buy')), findsNothing);
     expect(find.textContaining('після входу'), findsWidgets);
@@ -399,4 +399,12 @@ class SlowShopRepository extends ShopRepository {
 void stillWall(WidgetTester tester) {
   tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+}
+
+/// Товари тепер на панелях стіни, нижче мотузки — спершу прокрутити до товару, тоді торкнутися.
+Future<void> tapItem(WidgetTester tester, String id) async {
+  final item = find.byKey(ValueKey('shop-item-$id'));
+  await tester.ensureVisible(item);
+  await tester.pumpAndSettle();
+  await tester.tap(item);
 }

@@ -130,6 +130,59 @@ void main() {
     });
   });
 
+  group('WallPainter — стіна під висоту панелі', () {
+    double covered(List<(double, double, double, bool)> ps) => ps.fold(0.0, (a, p) => a + (p.$2 - p.$1));
+
+    test('висока панель: листя вгорі, дошки повторюються (кожна друга віддзеркалена), мох унизу', () {
+      final ps = WallPainter.pieces(2400);
+      expect(ps.first, (0.0, kWallTopEnd * 1.0, 0.0, false));
+      expect(ps.last, (kWallBottomStart * 1.0, kShopWallHeight * 1.0, 2400.0 - (kShopWallHeight - kWallBottomStart), false));
+      final bands = ps.sublist(1, ps.length - 1);
+      expect(bands.length, greaterThanOrEqualTo(2));
+      expect(bands[0].$4, isFalse);
+      expect(bands[1].$4, isTrue);
+      // без щілин і накладань: кожна частина починається там, де скінчилась попередня
+      var y = 0.0;
+      for (final p in ps) {
+        expect(p.$3, closeTo(y, 1e-9));
+        y += p.$2 - p.$1;
+      }
+      expect(covered(ps), closeTo(2400, 1e-9));
+    });
+
+    test('панель рівно як малюнок — малюнок без змін', () {
+      final ps = WallPainter.pieces(kShopWallHeight * 1.0);
+      expect(covered(ps), closeTo(kShopWallHeight, 1e-9));
+      expect(ps.where((p) => p.$4), isEmpty);
+    });
+
+    test('низька панель: середина коротша, мох однаково внизу', () {
+      final ps = WallPainter.pieces(900);
+      expect(ps.first.$2, 900 - (kShopWallHeight - kWallBottomStart));
+      expect(ps.last.$3, 900 - (kShopWallHeight - kWallBottomStart));
+      expect(covered(ps), closeTo(900, 1e-9));
+    });
+
+    testWidgets('панель групи: стіна на ширину панелі, живий елемент угорі, вміст під ним', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_host(const Align(
+        alignment: Alignment.topCenter,
+        child: ShopWallPanel(
+          top: ShopGarland(height: 120),
+          child: SizedBox(height: 300, child: Text('вміст')),
+        ),
+      )));
+      await tester.pump(const Duration(milliseconds: 100));
+      final panel = tester.getRect(find.byType(ShopWallPanel));
+      expect(tester.getRect(find.byType(ShopWall)), panel);
+      expect(tester.getTopLeft(find.text('вміст')).dy, greaterThanOrEqualTo(panel.top + 120));
+      expect(find.byType(SunGlints), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   group('малюнки стіни', () {
     test('стіна і всі пучки є в assets, пучки з прозорістю', () async {
       expect(File(kShopWallAsset).existsSync(), isTrue);

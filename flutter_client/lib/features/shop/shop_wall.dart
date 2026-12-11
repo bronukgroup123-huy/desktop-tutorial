@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
@@ -48,36 +49,179 @@ double swingAngle(double amplitude, double t) {
   return amplitude * math.exp(-t / 0.55) * math.sin(2 * math.pi * t / 0.9);
 }
 
-/// Стіна з відблисками — нерухомий фон під прокруткою.
-class ShopWall extends StatelessWidget {
-  const ShopWall({super.key});
+/// Панель однієї групи товарів: власний шматок стіни (малюнок майже в оригінальному масштабі —
+/// на ширину панелі, без розтягування на весь магазин), над ним — живі елементи групи [top]
+/// (напр. мотузка з пучками), далі вміст [child]. Кожна група — окрема панель, тож кожній можна дати
+/// свої анімовані прикраси.
+class ShopWallPanel extends StatelessWidget {
+  const ShopWallPanel({super.key, this.top, required this.child});
+
+  final Widget? top;
+  final Widget child;
+
+  static const radius = 16.0;
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    return RepaintBoundary(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const ColoredBox(color: kShopWallColor),
-          Image(
-            // не більше пікселів, ніж на екрані (картинка 1024×1536)
-            image: ResizeImage(const AssetImage(kShopWallAsset), width: math.min(1024, (size.width * dpr).ceil()), allowUpscaling: false),
-            fit: BoxFit.cover,
-            alignment: Alignment.topCenter,
-            filterQuality: FilterQuality.medium,
-            excludeFromSemantics: true,
-            gaplessPlayback: true,
-          ),
-          const SunGlints(),
-        ],
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        borderRadius: BorderRadius.all(Radius.circular(radius)),
+        boxShadow: [BoxShadow(color: Color(0x2E3E2410), blurRadius: 10, offset: Offset(0, 3))],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.all(Radius.circular(radius)),
+        child: Stack(
+          children: [
+            const Positioned.fill(child: ShopWall()),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (top != null) top!,
+                Padding(padding: EdgeInsets.fromLTRB(12, top == null ? 40 : 2, 12, 4), child: child),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
+/// Шматок стіни з відблисками на всю панель. Малюнок — на ширину панелі (≈ 1:1 на телефоні,
+/// без розтягування) і «підлаштовується» під висоту, як справжня стіна: угорі завжди дубове листя,
+/// унизу — мох у кутах, а посередині стільки дощок, скільки треба ([WallPainter]).
+class ShopWall extends StatefulWidget {
+  const ShopWall({super.key});
+
+  @override
+  State<ShopWall> createState() => _ShopWallState();
+}
+
+class _ShopWallState extends State<ShopWall> {
+  ImageStream? _stream;
+  ui.Image? _image;
+  int _width = 0;
+  late final _listener = ImageStreamListener(_onImage);
+
+  void _onImage(ImageInfo info, bool sync) {
+    final old = _image;
+    final next = info.image.clone();
+    info.dispose();
+    if (sync) {
+      _image = next;
+    } else if (mounted) {
+      setState(() => _image = next);
+    } else {
+      next.dispose();
+      return;
+    }
+    old?.dispose();
+  }
+
+  void _resolve(int width) {
+    if (width == _width) return;
+    _width = width;
+    final stream = ResizeImage(const AssetImage(kShopWallAsset), width: width, allowUpscaling: false)
+        .resolve(createLocalImageConfiguration(context));
+    if (stream.key == _stream?.key) return;
+    _stream?.removeListener(_listener);
+    _stream = stream..addListener(_listener);
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    _image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth.isFinite ? box.maxWidth : MediaQuery.sizeOf(context).width;
+      // не більше пікселів, ніж на екрані (малюнок 1024×1536)
+      _resolve(math.max(1, math.min(kShopWallWidth, (w * dpr).ceil())));
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(child: CustomPaint(painter: WallPainter(_image))),
+          const RepaintBoundary(child: SunGlints()),
+        ],
+      );
+    });
+  }
+}
+
+/// Ширина й висота малюнка стіни та межі його частин (рядки — по швах між дошками):
+/// верх із листям [0, 709), смуга дощок для повтору [709, 1205), низ із мохом [1205, 1536).
+const kShopWallWidth = 1024;
+const kShopWallHeight = 1536;
+const kWallTopEnd = 709;
+const kWallBottomStart = 1205;
+
+/// Малює стіну на ширину панелі: верх, дошки посередині (кожна друга смуга віддзеркалена, щоб
+/// сучки не повторювалися), низ. Панель нижча за малюнок — середина просто коротша.
+class WallPainter extends CustomPainter {
+  WallPainter(this.image);
+
+  final ui.Image? image;
+
+  /// Частини, які треба намалювати: (рядок малюнка від, до, де на панелі, віддзеркалити).
+  /// Окремо — для тестів. [panelHeight] і результат — у рядках малюнка (масштаб 1:1).
+  static List<(double, double, double, bool)> pieces(double panelHeight) {
+    const top = kWallTopEnd * 1.0, bottom = (kShopWallHeight - kWallBottomStart) * 1.0;
+    const band = (kWallBottomStart - kWallTopEnd) * 1.0;
+    final out = <(double, double, double, bool)>[];
+    final bottomAt = panelHeight - bottom;
+    // верх (обрізається, якщо панель зовсім низька)
+    out.add((0, math.min(top, math.max(0, bottomAt)), 0, false));
+    var y = top;
+    var flip = false;
+    while (y < bottomAt) {
+      final len = math.min(band, bottomAt - y);
+      out.add((kWallTopEnd * 1.0, kWallTopEnd + len, y, flip));
+      y += len;
+      flip = !flip;
+    }
+    out.add((kWallBottomStart * 1.0, kShopWallHeight * 1.0, bottomAt, false));
+    return out;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = kShopWallColor);
+    final img = image;
+    if (img == null || size.width <= 0) return;
+    final k = size.width / kShopWallWidth; // логічні пікселі на рядок малюнка
+    final src = img.width / kShopWallWidth; // пікселі картинки на рядок (картинка зменшена під екран)
+    final paint = Paint()..filterQuality = FilterQuality.medium;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (final (from, to, at, flip) in pieces(size.height / k)) {
+      if (to <= from) continue;
+      final dst = Rect.fromLTWH(0, at * k, size.width, (to - from) * k + 0.5); // +0,5 — без щілин між частинами
+      final s = Rect.fromLTRB(0, from * src, img.width.toDouble(), math.min(img.height.toDouble(), to * src));
+      if (flip) {
+        canvas.save();
+        canvas.translate(size.width, 0);
+        canvas.scale(-1, 1);
+        canvas.drawImageRect(img, s, dst, paint);
+        canvas.restore();
+      } else {
+        canvas.drawImageRect(img, s, dst, paint);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(WallPainter oldDelegate) => oldDelegate.image != image;
+}
+
 /// Сонячні плями на дошках: кілька м'яких косих відблисків повільно дрейфують і «дихають».
+/// Плями — частки розміру панелі.
 class SunGlints extends StatefulWidget {
   const SunGlints({super.key});
 
@@ -88,12 +232,16 @@ class SunGlints extends StatefulWidget {
 class _SunGlintsState extends State<SunGlints> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onTick);
   final _time = ValueNotifier<double>(0);
-  Duration _last = Duration.zero;
+  int _step = -1;
 
-  void _onTick(Duration elapsed) {
-    if (elapsed - _last < const Duration(microseconds: 1000000 ~/ kGlintFps)) return;
-    _last = elapsed;
-    _time.value = elapsed.inMicroseconds / 1e6;
+  /// Час — з годинника кадрів, округлений до кроку 1/[kGlintFps] с: панелі на екрані оновлюються
+  /// в тих самих кадрах і показують ті самі фази, тож двох панелей не більше кадрів, ніж однієї.
+  void _onTick(Duration _) {
+    final now = SchedulerBinding.instance.currentFrameTimeStamp.inMicroseconds;
+    final step = now * kGlintFps ~/ 1000000;
+    if (step == _step) return;
+    _step = step;
+    _time.value = step / kGlintFps;
   }
 
   @override
