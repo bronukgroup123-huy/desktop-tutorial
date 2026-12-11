@@ -269,9 +269,22 @@ export function validateSetupNodeActionMajor(name, source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateSetupJavaActionMajor(name, source) {
+  const errors = [];
+  const pattern = /uses:\s*actions\/setup-java@([^\s#]+)/g;
+  for (const match of source.matchAll(pattern)) {
+    expect(
+      errors,
+      match[1] === "v6",
+      `${name}: actions/setup-java must use v6, found ${match[1]}`,
+    );
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateBasemapToolchain(source) {
   const errors = [];
-  expect(errors, source.includes("uses: actions/setup-java@v5"), "basemap.yml: setup-java must use v5");
+  expect(errors, source.includes("uses: actions/setup-java@v6"), "basemap.yml: setup-java must use v6");
   expect(errors, /java-version:\s*['\"]25['\"]/.test(source), "basemap.yml: Planetiler requires Java 25");
   expect(
     errors,
@@ -331,6 +344,7 @@ export function checkRepository(root) {
     if (file === "basemap.yml") validateBasemapToolchain(source);
     validateCacheActionMajors(file, source);
     validateCheckoutActionMajor(file, source);
+    validateSetupJavaActionMajor(file, source);
     validateSetupNodeActionMajor(file, source);
     validateSetupPythonActionMajor(file, source);
     validateArtifactActionMajors(file, source);

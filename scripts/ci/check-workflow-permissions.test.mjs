@@ -11,6 +11,7 @@ import {
   validateCheckoutActionMajor,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
+  validateSetupJavaActionMajor,
   validateSetupNodeActionMajor,
   validateSetupPythonActionMajor,
   validateSmokeSecretMasking,
@@ -262,10 +263,21 @@ test("manual AI autonomy action versions remain owner-gated", () => {
   assert.doesNotThrow(() => validateSetupNodeActionMajor("codex-autonomy.yml", "      - uses: actions/setup-node@v4"));
 });
 
+test("workflow setup-java actions stay on the validated Node 24 major", () => {
+  assert.doesNotThrow(() => validateSetupJavaActionMajor("valid.yml", "      - uses: actions/setup-java@v6"));
+});
+
+test("legacy setup-java majors are rejected", () => {
+  assert.throws(
+    () => validateSetupJavaActionMajor("legacy.yml", "      - uses: actions/setup-java@v5"),
+    /actions\/setup-java must use v6, found v5/,
+  );
+});
+
 const validBasemapToolchain = [
   "  PT_JAR_VERSION: v0.11.1",
   "  PT_JAR_SHA256: ab583af53394d7e0218b8af209e9beb94138e64089f4cac5d087aac8b56e2d81",
-  "      - uses: actions/setup-java@v5",
+  "      - uses: actions/setup-java@v6",
   "        with:",
   "          java-version: '25'",
   '          curl -o planetiler.jar "https://github.com/onthegomap/planetiler/releases/download/${PT_JAR_VERSION}/planetiler.jar"',
