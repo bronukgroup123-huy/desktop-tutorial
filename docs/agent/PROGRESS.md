@@ -1340,3 +1340,10 @@ See docs/agent/BLOCKERS.md.
   Branch claude/shop-lantern-cards, stacked on #247 (contains #245, #246). `flutter analyze` clean, `flutter test`
   569 passed. Not measured on a device (BLK-010). The great tit waits for the owner's video clips (BLK-022).
 - Owner cancelled the great tit; added a compass over «Значок моїх точок» instead (owner art). `flutter test` 572 passed.
+
+## 2026-12-11 16:34 UTC — scheduled cycle (Claude)
+- The owner merged #245–#248 (share-card frames, instant shop, live wall panels, lantern / compass / postcards). #246
+  had a BACKLOG-only conflict after #245; resolved by keeping both entries, the same resolution merged into #247/#248.
+- State: PERF-002, UI-008, UI-009 marked done. No open agent PRs; no ready BACKLOG task in Claude's zone (the rest waits
+  for the owner — BLK-018 — or for device measurements — BLK-010).
+
