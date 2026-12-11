@@ -11,6 +11,7 @@ import {
   validateCheckoutActionMajor,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
+  validateSupabaseSetupCliAction,
   validateSetupJavaActionMajor,
   validateSetupNodeActionMajor,
   validateSetupPythonActionMajor,
@@ -271,6 +272,39 @@ test("legacy setup-java majors are rejected", () => {
   assert.throws(
     () => validateSetupJavaActionMajor("legacy.yml", "      - uses: actions/setup-java@v5"),
     /actions\/setup-java must use v6, found v5/,
+  );
+});
+
+test("Supabase CLI actions use the reviewed action major and fixed CLI", () => {
+  const source = [
+    "      - uses: supabase/setup-cli@v3",
+    "        with:",
+    "          version: 2.1.4",
+  ].join("\n");
+  assert.doesNotThrow(() => validateSupabaseSetupCliAction("valid.yml", source));
+});
+
+test("legacy Supabase setup action majors are rejected", () => {
+  const source = [
+    "      - uses: supabase/setup-cli@v1",
+    "        with:",
+    "          version: 2.1.4",
+  ].join("\n");
+  assert.throws(
+    () => validateSupabaseSetupCliAction("legacy.yml", source),
+    /supabase\/setup-cli must use v3, found v1/,
+  );
+});
+
+test("Supabase CLI v3 cannot replace the reviewed v2 CLI pin implicitly", () => {
+  const source = [
+    "      - uses: supabase/setup-cli@v3",
+    "        with:",
+    "          version: v3.stable",
+  ].join("\n");
+  assert.throws(
+    () => validateSupabaseSetupCliAction("floating.yml", source),
+    /must keep the reviewed CLI 2\.1\.4 pin/,
   );
 });
 
