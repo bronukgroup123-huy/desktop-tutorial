@@ -332,7 +332,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Right column: group in small caps, title (Merriweather 20), price tag, status. Group description as a craft-paper
   note; wallet line with a honey progress bar; when spores are short the main button is «Як заробити спори» (no grey
   disabled button). Pine strip with a handle on top of the sheet.
-- Status: in review — branch claude/shop-item-sheet.
+- Status: in review — PR #252.
 
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,
