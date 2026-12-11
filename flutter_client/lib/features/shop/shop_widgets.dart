@@ -4,6 +4,7 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
+import 'package:flutter_client/features/shop/share_card_frame.dart';
 
 /// «Спора» — монетка магазину: золота кулька зі світлими цятками (як спори в шапці профілю).
 class SporeCoin extends StatelessWidget {
@@ -109,6 +110,20 @@ class ShopGoods extends StatelessWidget {
           fit: BoxFit.contain,
           filterQuality: FilterQuality.medium,
           excludeFromSemantics: true,
+        ),
+      );
+    }
+    final card = kind == ShopKind.shareCard ? shareCardFrame(itemId) : null;
+    if (card != null) {
+      // листівка — вертикальна: показуємо всю рамку, а не середину (там чисте поле)
+      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
+      return Container(
+        width: size * ShareCardFrame.aspect,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(size * 0.08),
+          image: DecorationImage(image: ResizeImage(AssetImage(card.thumb), width: (size * ShareCardFrame.aspect * dpr).ceil()), fit: BoxFit.cover),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 6, offset: const Offset(0, 4))],
         ),
       );
     }
