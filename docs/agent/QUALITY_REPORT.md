@@ -649,6 +649,7 @@ single-quoted and double-quoted fixed values and supports steps whose `name` pre
 | `node --test scripts/ci/*.test.mjs` | Pass, 75/75 |
 | `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
 | `node --check` on both changed JS files | Pass |
+| Hosted PR checks on implementation head `1721c21` | Pass: 15 successful, 3 expected skips, 0 failed/pending |
 | `git diff --check` | Pass |
 
 No workflow behaviour, action or CLI version, permission, secret, deployment, release, API, database or B3.0b mode
