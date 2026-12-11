@@ -1,19 +1,40 @@
 // B9.6c: «Магазин» (товари на полицях, купити / вибрати / повернути стандартний) і «Спори».
 // Усе — із сервера: ціни, статуси, підписи; покупка — POST v1-shop.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_client/data/local/local_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/shop_repository.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
+import 'package:flutter_client/features/shop/shop_widgets.dart';
 import 'package:flutter_client/features/shop/spores_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'data/fake_adapter.dart';
+
+/// Сховище в пам'яті (без файлів): щоб у віджет-тестах не чекати диска.
+class MemoryStore extends LocalStore {
+  MemoryStore() : super(Directory.systemTemp);
+  final Map<String, Object?> data = {};
+
+  @override
+  Future<StoredEntry?> read(String key) async =>
+      data.containsKey(key) ? StoredEntry(data: data[key], savedAt: DateTime(2026, 12, 11)) : null;
+
+  @override
+  Future<void> write(String key, Object? value, {String? etag, DateTime? savedAt}) async => data[key] = jsonDecode(jsonEncode(value));
+
+  @override
+  Future<void> deleteByPrefix(String prefix, {String? except, String? keepPrefix}) async =>
+      data.removeWhere((k, _) => k.startsWith(prefix) && k != except);
+}
 
 Map<String, dynamic> item(String id, String title, int price,
         {bool owned = false, bool equipped = false, bool available = true, String status = 'Можна купити', String? season}) =>
@@ -247,4 +268,100 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('spores-error')), findsOneWidget);
   });
+
+  group('швидкість: збережений магазин (PERF)', () {
+    test('репозиторій: зберігає відповідь для акаунта, стирає після покупки й вибору; без акаунта — не зберігає', () async {
+      final store = MemoryStore();
+      var user = 'User-1';
+      final (api, adapter) = makeClient((RequestOptions r) {
+        if (r.method == 'GET') return FakeResponse(200, {'data': shopJson(balance: 70)});
+        return const FakeResponse(200, {'data': {'ok': true, 'label': 'ok'}});
+      });
+      final repo = ShopRepository(api, store: store, userId: () => user);
+      expect(await repo.cachedShop(), isNull);
+      await repo.shop();
+      expect(store.data.keys, ['shop_user-1']);
+      expect((await repo.cachedShop())!.balance, 70);
+      user = 'other';
+      expect(await repo.cachedShop(), isNull, reason: 'інший акаунт не бачить чужого балансу');
+      user = 'User-1';
+      await repo.buy('marker_red');
+      expect(await repo.cachedShop(), isNull, reason: 'після покупки — лише свіжий стан');
+      await repo.shop();
+      await repo.equip('pick_marker', null);
+      expect(store.data, isEmpty);
+      final noUser = ShopRepository(api, store: store, userId: () => null);
+      await noUser.shop();
+      expect(store.data, isEmpty);
+      expect(adapter.requests.where((r) => r.method == 'GET').length, 3);
+    });
+
+    test('зіпсований запис — як немає', () async {
+      final store = MemoryStore()..data['shop_u'] = 'not a map';
+      final (api, _) = makeClient((_) => const FakeResponse(500, {}));
+      expect(await ShopRepository(api, store: store, userId: () => 'u').cachedShop(), isNull);
+    });
+
+    testWidgets('магазин відкривається одразу зі збереженого, свіжий — підміняє його', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final store = MemoryStore()..data['shop_u'] = shopJson(balance: 40);
+      final reply = Completer<FakeResponse>();
+      final (api, _) = makeClient((RequestOptions r) => FakeResponse(200, {'data': shopJson(balance: 95)}));
+      final slow = SlowShopRepository(api, store, reply.future);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [shopRepositoryProvider.overrideWithValue(slow)],
+        child: const MaterialApp(home: ShopScreen()),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'без очікування мережі');
+      expect(find.text('40 спор'), findsOneWidget);
+      reply.complete(FakeResponse(200, {'data': shopJson(balance: 95)}));
+      await tester.pumpAndSettle();
+      expect(find.text('95 спор'), findsOneWidget);
+      expect(find.text('40 спор'), findsNothing);
+    });
+
+    testWidgets('мережа впала, а збережений є — магазин лишається зі збереженим', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final store = MemoryStore()..data['shop_u'] = shopJson(balance: 40);
+      final (api, _) = makeClient((_) => const FakeResponse(500, {'error': {'code': 'internal', 'message': 'ні'}}));
+      await tester.pumpWidget(ProviderScope(
+        overrides: [shopRepositoryProvider.overrideWithValue(ShopRepository(api, store: store, userId: () => 'u'))],
+        child: const MaterialApp(home: ShopScreen()),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('40 спор'), findsOneWidget);
+      expect(find.byKey(const ValueKey('shop-error')), findsNothing);
+    });
+
+    testWidgets('на полиці — мініатюри фонів (≈ 30 КБ), а не повні 1080×720', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Center(child: ShopGoods(kind: ShopKind.profileBg, itemId: 'bg_winter', size: 64))));
+      final deco = tester.widget<Container>(find.byType(Container).first).decoration! as BoxDecoration;
+      final provider = (deco.image!.image as ResizeImage).imageProvider as AssetImage;
+      expect(provider.assetName, 'assets/shop/profile_bg/bg_winter_thumb.webp');
+      for (final f in Directory('assets/shop/profile_bg').listSync().whereType<File>().where((f) => !f.path.endsWith('_thumb.webp'))) {
+        final thumb = File(f.path.replaceFirst('.webp', '_thumb.webp'));
+        expect(thumb.existsSync(), isTrue, reason: f.path);
+        expect(thumb.lengthSync(), lessThan(60 * 1024));
+      }
+    });
+  });
 }
+
+/// Репозиторій, у якого свіжий магазин приходить, коли тест скаже (кеш — одразу).
+class SlowShopRepository extends ShopRepository {
+  SlowShopRepository(super.api, MemoryStore store, this.reply) : super(store: store, userId: () => 'u');
+  final Future<FakeResponse> reply;
+
+  @override
+  Future<ShopOverview> shop() async {
+    final r = await reply;
+    return ShopOverview.fromJson((r.body as Map<String, dynamic>)['data'] as Map<String, dynamic>);
+  }
+}
+

@@ -222,7 +222,7 @@ void main() {
     ('19_learn', () => const LearnScreen(), () => [quizOverviewProvider.overrideWith((ref) async => QuizOverview.fromJson(_quizOverview))]),
     ('20_quiz', () => QuizScreen(module: QuizModule.fromJson(_quizOverview['modules'][0]), attempt: QuizAttempt.fromJson(_quizAttempt())), () => []),
     ('21_quiz_result', () => Scaffold(body: QuizResultView(result: QuizResult.fromJson(_quizResult()))), () => []),
-    ('22_shop', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) async => ShopOverview.fromJson(_shopFull()))]),
+    ('22_shop', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopFull())))]),
     ('23_spores', () => const SporesScreen(), () => [sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores))]),
     // Шафа з готової картинки: три полиці за темами, одна полиця (компактно), нічна підсвітка
     ('27_cabinet_three', () => _cabinetPage(_cabinetShelves()), () => []),
@@ -238,7 +238,7 @@ void main() {
           trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
           avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
         ]),
-    ('34_shop_art', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) async => ShopOverview.fromJson(_shopArt()))]),
+    ('34_shop_art', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopArt())))]),
     // Область — на вкладці «Карта» (ADR-016 §16.4): вибір, крок згоди, завантаження з «Змінити».
     ('36_map_region', () => const MapScreen(), () => [
           meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'home_region': null}))),
