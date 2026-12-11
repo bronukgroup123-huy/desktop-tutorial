@@ -1,0 +1,322 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+/// «Жива» стіна магазину (PO 2026-12-11): світлі соснові дошки з сонячними відблисками, що
+/// повільно «дихають», і мотузка із сушеними травами та грибами — від дотику пучок
+/// розгойдується, як справжній, і за мить заспокоюється. Малюнки — PO (`assets/shop/wall/`).
+///
+/// Швидкість: на Impeller будь-яка анімація перемальовує весь кадр, тому відблиски оновлюються
+/// не частіше ніж [kGlintFps] разів на секунду (рух повільний — різниці не видно), а мотузка
+/// анімується лише кілька секунд після дотику. «Зменшити анімацію» — усе нерухоме.
+const kShopWallAsset = 'assets/shop/wall/shop_wall.webp';
+
+/// Колір дошок — поки картинка розкодовується, і під нею.
+const kShopWallColor = Color(0xFFE6C994);
+
+/// Скільки разів на секунду оновлюються відблиски.
+const kGlintFps = 15;
+
+/// Пучок на мотузці: картинка, де петля (точка підвісу) — частка ширини зверху, і пропорції.
+class ShopBundle {
+  const ShopBundle(this.name, {required this.pivotX, required this.aspect});
+
+  final String name;
+  final double pivotX;
+  final double aspect;
+
+  String get asset => 'assets/shop/wall/bundle_$name.webp';
+}
+
+const kShopBundles = [
+  ShopBundle('lavender', pivotX: 0.516, aspect: 202 / 420),
+  ShopBundle('yarrow', pivotX: 0.403, aspect: 188 / 420),
+  ShopBundle('porcini', pivotX: 0.462, aspect: 132 / 420),
+  ShopBundle('mint', pivotX: 0.477, aspect: 179 / 420),
+  ShopBundle('chamomile', pivotX: 0.487, aspect: 207 / 420),
+  ShopBundle('thyme', pivotX: 0.537, aspect: 172 / 420),
+  ShopBundle('chanterelle', pivotX: 0.474, aspect: 180 / 420),
+];
+
+/// Згасаюче коливання: кут (радіани) через [t] с після поштовху з амплітудою [amplitude].
+/// Період ≈ 0,9 с, за ≈ 2 с майже стихає — як легкий пучок на нитці.
+double swingAngle(double amplitude, double t) {
+  if (t < 0) return 0;
+  return amplitude * math.exp(-t / 0.55) * math.sin(2 * math.pi * t / 0.9);
+}
+
+/// Стіна з відблисками — нерухомий фон під прокруткою.
+class ShopWall extends StatelessWidget {
+  const ShopWall({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: kShopWallColor),
+          Image(
+            // не більше пікселів, ніж на екрані (картинка 1024×1536)
+            image: ResizeImage(const AssetImage(kShopWallAsset), width: math.min(1024, (size.width * dpr).ceil()), allowUpscaling: false),
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+            filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true,
+            gaplessPlayback: true,
+          ),
+          const SunGlints(),
+        ],
+      ),
+    );
+  }
+}
+
+/// Сонячні плями на дошках: кілька м'яких косих відблисків повільно дрейфують і «дихають».
+class SunGlints extends StatefulWidget {
+  const SunGlints({super.key});
+
+  @override
+  State<SunGlints> createState() => _SunGlintsState();
+}
+
+class _SunGlintsState extends State<SunGlints> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_onTick);
+  final _time = ValueNotifier<double>(0);
+  Duration _last = Duration.zero;
+
+  void _onTick(Duration elapsed) {
+    if (elapsed - _last < const Duration(microseconds: 1000000 ~/ kGlintFps)) return;
+    _last = elapsed;
+    _time.value = elapsed.inMicroseconds / 1e6;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (still && _ticker.isActive) _ticker.stop();
+    if (!still && !_ticker.isActive) _ticker.start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(child: CustomPaint(painter: GlintPainter(_time)));
+}
+
+/// Малює відблиски на час [time] (с). Окремо від віджета — для тестів.
+class GlintPainter extends CustomPainter {
+  GlintPainter(this.time) : super(repaint: time);
+
+  final ValueListenable<double> time;
+
+  // центр (частки екрана), розмір (частки ширини), фаза, період «дихання» (с)
+  static const _spots = [
+    (0.30, 0.18, 0.55, 0.0, 9.0),
+    (0.78, 0.30, 0.45, 1.7, 11.0),
+    (0.22, 0.55, 0.50, 3.1, 10.0),
+    (0.70, 0.72, 0.60, 4.4, 12.5),
+    (0.45, 0.92, 0.40, 5.6, 8.5),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = time.value;
+    for (final (cx, cy, r, phase, period) in _spots) {
+      final w = 2 * math.pi * t / period + phase;
+      final glow = 0.55 + 0.45 * math.sin(w); // «дихання»
+      // повільний дрейф — як тінь листя від вітерця
+      final dx = math.sin(w * 0.6) * size.width * 0.025;
+      final dy = math.cos(w * 0.45) * size.width * 0.015;
+      final center = Offset(cx * size.width + dx, cy * size.height + dy);
+      final radius = r * size.width;
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.rotate(-0.55); // косі промені, як на малюнку
+      canvas.scale(1.0, 0.38);
+      final rect = Rect.fromCircle(center: Offset.zero, radius: radius);
+      canvas.drawOval(
+        rect,
+        Paint()
+          ..blendMode = BlendMode.screen
+          ..shader = RadialGradient(
+            colors: [const Color(0xFFFFF1C9).withValues(alpha: 0.30 * glow), const Color(0x00FFF1C9)],
+          ).createShader(rect),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(GlintPainter oldDelegate) => oldDelegate.time != time;
+}
+
+/// Мотузка з пучками на всю ширину: дотик розгойдує пучок, сусідні ледь відгукуються.
+class ShopGarland extends StatefulWidget {
+  const ShopGarland({super.key, this.height = 150});
+
+  final double height;
+
+  @override
+  State<ShopGarland> createState() => ShopGarlandState();
+}
+
+class ShopGarlandState extends State<ShopGarland> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_tick);
+
+  /// Час (с) з кадрів тікера: між запусками накопичується в [_offset]. Не Stopwatch —
+  /// щоб у тестах час ішов разом із `pump`.
+  double _offset = 0, _elapsed = 0;
+
+  /// Поштовхи: (пучок, коли, амплітуда).
+  final List<(int, double, double)> _pushes = [];
+
+  double get _now => _offset + _elapsed;
+
+  /// Поточний кут пучка [i] (для тестів).
+  double angleOf(int i) {
+    final now = _now;
+    var a = 0.0;
+    for (final (b, at, amp) in _pushes) {
+      if (b == i) a += swingAngle(amp, now - at);
+    }
+    return a;
+  }
+
+  void _tick(Duration elapsed) {
+    _elapsed = elapsed.inMicroseconds / 1e6;
+    final now = _now;
+    _pushes.removeWhere((p) => now - p.$2 > 3);
+    if (_pushes.isEmpty) {
+      _ticker.stop();
+      _offset = now;
+      _elapsed = 0;
+    }
+    setState(() {});
+  }
+
+  /// Чи анімується зараз мотузка (для тестів).
+  bool get isSwinging => _ticker.isActive;
+
+  /// Торкнулися пучка [i] з боку [fromLeft]: штовхає його в протилежний бік.
+  void push(int i, {required bool fromLeft}) {
+    HapticFeedback.selectionClick();
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    final now = _now;
+    final amp = fromLeft ? -0.26 : 0.26; // кут > 0 — низ пучка йде ліворуч
+    _pushes.add((i, now, amp));
+    // мотузка спільна — сусіди ледь хитаються трохи згодом
+    for (final n in [i - 1, i + 1]) {
+      if (n >= 0 && n < kShopBundles.length) _pushes.add((n, now + 0.12, amp * 0.3));
+    }
+    if (!_ticker.isActive) _ticker.start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: SizedBox(
+        height: widget.height,
+        child: LayoutBuilder(builder: (context, box) {
+          final w = box.maxWidth;
+          const margin = 10.0, sag = 16.0, ropeTop = 10.0;
+          double ropeY(double x) {
+            final u = ((x - margin) / (w - 2 * margin)).clamp(0.0, 1.0);
+            return ropeTop + sag * 4 * u * (1 - u);
+          }
+
+          final n = kShopBundles.length;
+          final bundleH = widget.height - ropeTop - sag - 4;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(child: CustomPaint(painter: _RopePainter(margin: margin, ropeY: ropeY))),
+              for (var i = 0; i < n; i++)
+                () {
+                  final b = kShopBundles[i];
+                  final x = margin + (w - 2 * margin) * (i + 0.5) / n;
+                  final bw = bundleH * b.aspect;
+                  return Positioned(
+                    key: ValueKey('shop-bundle-${b.name}'),
+                    left: x - b.pivotX * bw,
+                    top: ropeY(x) - 3,
+                    width: bw,
+                    height: bundleH,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) => push(i, fromLeft: d.localPosition.dx < b.pivotX * bw),
+                      child: Transform.rotate(
+                        angle: angleOf(i),
+                        alignment: Alignment(b.pivotX * 2 - 1, -1),
+                        child: Image.asset(
+                          b.asset,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                    ),
+                  );
+                }(),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _RopePainter extends CustomPainter {
+  _RopePainter({required this.margin, required this.ropeY});
+
+  final double margin;
+  final double Function(double x) ropeY;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..moveTo(margin, ropeY(margin));
+    for (var x = margin; x <= size.width - margin; x += 6) {
+      path.lineTo(x, ropeY(x));
+    }
+    path.lineTo(size.width - margin, ropeY(size.width - margin));
+    canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = const Color(0x33000000)
+          ..strokeCap = StrokeCap.round);
+    canvas.drawPath(
+        path.shift(const Offset(0, -1)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4
+          ..color = const Color(0xFFB08550)
+          ..strokeCap = StrokeCap.round);
+    // цвяхи на кінцях
+    for (final x in [margin, size.width - margin]) {
+      canvas.drawCircle(Offset(x, ropeY(x)), 4.5, Paint()..color = const Color(0xFF5B3A1E));
+      canvas.drawCircle(Offset(x - 1.2, ropeY(x) - 1.2), 1.6, Paint()..color = const Color(0x88FFFFFF));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RopePainter oldDelegate) => false;
+}

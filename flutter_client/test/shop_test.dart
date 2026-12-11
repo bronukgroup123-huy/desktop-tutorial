@@ -11,6 +11,7 @@ import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/shop_repository.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
+import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 import 'package:flutter_client/features/shop/spores_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -100,6 +101,7 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
+    stillWall(tester);
     final posts = <Map<String, dynamic>>[];
     final (api, adapter) = makeClient((RequestOptions r) {
       if (r.method == 'GET' && r.path.endsWith('/v1-shop')) return FakeResponse(200, {'data': shop ?? shopJson()});
@@ -120,6 +122,31 @@ void main() {
     await tester.pumpAndSettle();
     return (adapter.requests, posts);
   }
+
+  testWidgets('Жива стіна: дошки з відблисками й мотузка з пучками; дотик до пучка нічого не відкриває', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    final (api, _) = makeClient((_) => FakeResponse(200, {'data': shopJson()}));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [shopRepositoryProvider.overrideWithValue(ShopRepository(api))],
+      child: const MaterialApp(home: ShopScreen()),
+    ));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(ShopWall), findsOneWidget);
+    expect(find.byType(SunGlints), findsOneWidget);
+    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isTrue, reason: 'відблиски живуть');
+    await tester.tap(find.byKey(const ValueKey('shop-bundle-porcini')));
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 200));
+    final garland = tester.state<ShopGarlandState>(find.byKey(const ValueKey('shop-garland')));
+    expect(garland.angleOf(kShopBundles.indexWhere((b) => b.name == 'porcini')).abs(), greaterThan(0.05));
+    expect(find.byType(BottomSheet), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('Полиці з товарами й цінниками; гаманець; сезонний — із замком', (tester) async {
     final semantics = tester.ensureSemantics();
@@ -306,6 +333,7 @@ void main() {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.6;
       addTearDown(tester.view.reset);
+      stillWall(tester);
       final store = MemoryStore()..data['shop_u'] = shopJson(balance: 40);
       final reply = Completer<FakeResponse>();
       final (api, _) = makeClient((RequestOptions r) => FakeResponse(200, {'data': shopJson(balance: 95)}));
@@ -328,6 +356,7 @@ void main() {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.6;
       addTearDown(tester.view.reset);
+      stillWall(tester);
       final store = MemoryStore()..data['shop_u'] = shopJson(balance: 40);
       final (api, _) = makeClient((_) => const FakeResponse(500, {'error': {'code': 'internal', 'message': 'ні'}}));
       await tester.pumpWidget(ProviderScope(
@@ -365,3 +394,9 @@ class SlowShopRepository extends ShopRepository {
   }
 }
 
+/// Логіка покупок тестується з «зменшити анімацію»: тоді жива стіна нерухома і `pumpAndSettle`
+/// не чекає вічних відблисків. Саму анімацію перевіряє `shop_wall_test.dart`.
+void stillWall(WidgetTester tester) {
+  tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+}
