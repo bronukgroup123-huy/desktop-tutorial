@@ -561,3 +561,26 @@ smoke workflow.
 
 No production or data workflow was manually dispatched. Python version, permissions, secrets, deployments, releases,
 API, database and B3.0b production mode were not changed; Claude-owned Flutter/map files were untouched.
+
+### CI-004d active setup-node action major — 2026-12-10, PR #243
+
+The blocking dependency-security job now uses setup-node v6 with unchanged Node 24 and explicit npm caching. The
+signed upstream release declares Node 24 and requires runner 2.327.1; this repository uses GitHub-hosted runners.
+The manual AI autonomy workflow is deliberately excluded and remains owner-gated rather than being silently changed.
+
+| Check | Result |
+|---|---|
+| Regression before workflow change | Expected fail: active `test.yml` `setup-node@v4` rejected; 34/35 tests passed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 35/35 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 66/66 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| Active setup-node inventory | Pass: Tests on v6; autonomy v4 recorded as owner-gated |
+| Workflow YAML parse | Pass, 18/18 |
+| Compatibility checks | Pass: no self-hosted runners; no removed `always-auth` input; explicit npm cache retained |
+| Hosted dependency-security jobs | Pass in PR #243 with setup-node v6: push 11 s, pull request 25 s |
+| Current PR checks | Pass: 15 successful, 3 expected skips, 0 failed/pending |
+| `actionlint` | Not run: executable is not installed; hosted Actions remains authoritative |
+| `git diff --check` | Pass |
+
+No autonomous, production or data workflow was manually run or otherwise enabled. Permissions, secrets, deployments,
+releases, API, database and B3.0b production mode were not changed.
