@@ -356,7 +356,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   offset copies, the shelf fade as a plain gradient strip, glints with normal blending.
 - Guard: `test/shop_perf_test.dart` (no tickers at rest, ≤ 15 clock steps/s, clock stops under other screens and
   sheets, no blur/mask in the shop tree and code).
-- Status: in review — branch claude/shop-perf-2. Real fps: device measurement (BLK-010).
+- Status: in review — PR #257. Real fps: device measurement (BLK-010).
 
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,
