@@ -584,3 +584,28 @@ The manual AI autonomy workflow is deliberately excluded and remains owner-gated
 
 No autonomous, production or data workflow was manually run or otherwise enabled. Permissions, secrets, deployments,
 releases, API, database and B3.0b production mode were not changed.
+
+### CI-004e setup-java action major — 2026-12-11, PR #244
+
+All three setup-java sites now use v6. The signed upstream v6 commit declares Node 24; current workflow inputs use
+supported Temurin distributions and JDK 21/25. Explicit `problem-matcher: true` preserves compiler annotations after
+the v6.3 default changed to opt-in. All jobs run on GitHub-hosted runners.
+
+| Check | Result |
+|---|---|
+| Regression before workflow changes | Expected fail: `android-store.yml` `setup-java@v4` rejected; 36/37 passed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 37/37 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 68/68 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| setup-java inventory | Pass: 3 references in 3 workflows, all on v6 |
+| Workflow YAML parse | Pass, 18/18 |
+| Compatibility checks | Pass: Temurin only; no removed Adopt distribution; no self-hosted runners |
+| Hosted Android test APK | Pass in PR #244 with setup-java v6: full job 9m39s, including artifact and cache post-step |
+| Hosted Basemap | Intentionally skipped on PRs; JDK 25/toolchain policy remains blocking |
+| Current PR checks | Pass: 16 successful, 4 expected skips, 0 failed/pending |
+| `npm test` | Existing empty placeholder fails with `Error: no test specified`; actual CI tests passed above |
+| `actionlint` | Not run: executable is not installed; hosted Actions remains authoritative |
+| `git diff --check` | Pass |
+
+No workflow was manually dispatched. JDK versions, Gradle cache paths, permissions, secrets, deployments, releases,
+API, database, B3.0b production mode and Claude-owned Flutter/map files were not changed.
