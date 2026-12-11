@@ -302,6 +302,20 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Residual: confirm the native MapLibre gesture constraint and border balance on the physical Android device.
   Broader frame-time profiling remains PERF-001 and Claude-owned.
 
+### UI-008 — «живий» фон магазину (owner: Claude; direct owner request 2026-12-11)
+- Goal: the shop's dark oak cabinets give way to the owner's light pine wall; hanging herb and mushroom bundles sway
+  when touched, sun glints on the boards slowly breathe.
+- Scope: `assets/shop/wall/` (wall 1024×1536 + 7 bundles with transparency, WebP), `features/shop/shop_wall.dart`
+  (`ShopWallPanel` — every product group is its own wall panel; the wall is drawn at panel width (≈ 1:1 on a phone, owner
+  2026-12-11: «не розтягувати на весь магазин») with leaves on top, moss at the bottom and as many planks in between as
+  needed; `SunGlints` at 15 fps synced across panels; `ShopGarland` — damped swing, neighbours answer weaker, ticker only
+  for 3 s after a touch, on the first panel; `PineWallShelf` — light pine shelves with iron brackets in the wall's tone
+  instead of the dark oak planks), `BurnedTitle` — group names burned into the planks as part of the wall; group descriptions
+  only in the item card — owner 2026-12-11). Next: each group can get
+  its own animated elements. «Зменшити анімацію» — everything still. Tests: `shop_wall_test.dart`, `shop_test.dart`.
+- Status: in_review — branch claude/shop-live-wall (contains PROD-003 and PERF-002; merge those first). Not measured:
+  frame timings on a device (BLK-010).
+
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,
   text, buttons, map basemap, profile header, shop, catalogue, safety screens), with the same AA contrast test as today.

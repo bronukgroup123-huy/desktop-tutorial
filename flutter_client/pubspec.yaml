@@ -63,6 +63,7 @@ flutter:
     - assets/shop/profile_bg/
     - assets/shop/pick_marker/
     - assets/shop/share_card/
+    - assets/shop/wall/
     - assets/catalog/
     - assets/safety/
     - assets/map/glyphs/noto_sans_regular/

@@ -10,12 +10,14 @@ import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
+import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 import 'package:flutter_client/features/shop/spores_screen.dart';
 
 /// «Магазин» (B9.6c, ADR-021 §21.6.1; вигляд — PO 2026-12-02: товари лежать на полицях).
-/// Кожен вид — дубова шафа з полицями (той самий дуб, що й вітрина трофеїв), на полицях — товари
-/// з паперовими цінниками в «спорах». Дотик — картка товару: купити, вибрати або чому ще не можна.
+/// Кожна група товарів — окрема панель «живої» стіни з соснових дощок (PO 2026-12-11,
+/// `shop_wall.dart`): сонячні відблиски, у першої — мотузка із сушеними травами й грибами, що
+/// розгойдуються від дотику. На панелі — дубові полиці з товарами й паперовими цінниками в «спорах». Дотик — картка товару: купити, вибрати або чому ще не можна.
 /// Ціни, статуси й покупка — лише на сервері; гість лише дивиться.
 class ShopScreen extends ConsumerWidget {
   const ShopScreen({super.key});
@@ -61,7 +63,7 @@ class _ShopBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
         key: const ValueKey('shop-list'),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           _Purse(shop: shop),
           if (shop.guestLabel != null) ...[
@@ -72,13 +74,13 @@ class _ShopBody extends StatelessWidget {
               child: Text(shop.guestLabel!, style: const TextStyle(color: AppTheme.darkGreen)),
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (shop.shelves.isEmpty)
             const _EmptyShop()
           else
-            for (final shelf in shop.shelves) ...[
-              // кожна шафа — окремий шар: прокрутка не перемальовує дерево, картинки й тіні щокадру
-              RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
+            for (final (i, shelf) in shop.shelves.indexed) ...[
+              // кожна група — окрема панель і окремий шар: прокрутка не перемальовує дерево й картинки
+              RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf, garland: i == 0)),
               const SizedBox(height: 16),
             ],
           if (shop.note != null)
@@ -89,6 +91,13 @@ class _ShopBody extends StatelessWidget {
         ],
       );
 }
+
+/// Текст на світлих дошках: темно-коричневий зі світлим ореолом (читається й на сонячних плямах).
+const _ink = Color(0xFF3E2410);
+const _halo = [Shadow(color: Color(0xCCFFF3DC), blurRadius: 6)];
+
+/// Мотузка з пучками — живі елементи першої панелі.
+const _garland = ShopGarland(key: ValueKey('shop-garland'), height: 140);
 
 /// Гаманець: скільки «спор» і як заробити.
 class _Purse extends StatelessWidget {
@@ -124,52 +133,52 @@ class _Purse extends StatelessWidget {
       );
 }
 
-/// Ще нічого не продається (товари вмикаються, коли готові картинки) — порожня шафа.
+/// Ще нічого не продається (товари вмикаються, коли готові картинки) — порожня панель стіни.
 class _EmptyShop extends StatelessWidget {
   const _EmptyShop();
 
   @override
-  Widget build(BuildContext context) => TrophyShowcase(
+  Widget build(BuildContext context) => ShopWallPanel(
         key: const ValueKey('shop-empty'),
+        top: _garland,
         child: Column(
           children: [
             const SizedBox(height: 18),
-            const Icon(Icons.storefront_rounded, size: 44, color: heroCream),
+            const Icon(Icons.storefront_rounded, size: 44, color: _ink),
             const SizedBox(height: 10),
             Text(
               'Полиці поки порожні — товари з\'являться незабаром. А спори вже можна заробляти.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: heroCream.withValues(alpha: 0.9)),
+              style: const TextStyle(color: _ink, shadows: _halo),
             ),
             const SizedBox(height: 18),
-            const OakShelfPlank(),
+            const PineWallShelf(),
             const SizedBox(height: 40),
-            const OakShelfPlank(),
+            const PineWallShelf(),
             const SizedBox(height: 6),
           ],
         ),
       );
 }
 
-/// Шафа одного виду: назва, підказка, товари рядами на полицях.
+/// Група одного виду — своя панель стіни: назва, підказка, товари рядами на полицях.
 class _ShelfCabinet extends StatelessWidget {
-  const _ShelfCabinet({required this.shop, required this.shelf});
+  const _ShelfCabinet({required this.shop, required this.shelf, this.garland = false});
 
   final ShopOverview shop;
   final ShopShelf shelf;
+  final bool garland;
 
   @override
-  Widget build(BuildContext context) => TrophyShowcase(
+  Widget build(BuildContext context) => ShopWallPanel(
         key: ValueKey('shop-shelf-${shelf.kindWire}'),
+        top: garland ? _garland : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(shelf.title,
-                style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 16, fontWeight: FontWeight.w800, color: heroCream)),
-            if (shelf.hint.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(shelf.hint, style: TextStyle(fontSize: 12, color: heroCream.withValues(alpha: 0.78))),
-            ],
+            // назва групи випалена на дошках — частина стіни, а не підпис поверх неї
+            BurnedTitle(shelf.title),
+            // опис групи — у картці товару, а не на стіні (PO 2026-12-11)
             const SizedBox(height: 12),
             LayoutBuilder(builder: (context, c) {
               final perRow = math.max(2, (c.maxWidth / 96).floor());
@@ -189,7 +198,7 @@ class _ShelfCabinet extends StatelessWidget {
                           ),
                       ],
                     ),
-                    const OakShelfPlank(),
+                    const PineWallShelf(),
                     const SizedBox(height: 14),
                   ],
                 ],
@@ -235,7 +244,7 @@ class _ShelfItem extends StatelessWidget {
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, height: 1.15, color: heroCream.withValues(alpha: 0.92)),
+                style: const TextStyle(fontSize: 12, height: 1.15, fontWeight: FontWeight.w600, color: _ink, shadows: _halo),
               ),
               const SizedBox(height: 6),
               Stack(
