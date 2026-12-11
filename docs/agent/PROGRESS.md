@@ -1316,3 +1316,18 @@ See docs/agent/BLOCKERS.md.
 - main CI green; no open agent PRs (Codex #241 open). No ready Claude-zone item; waiting for the owner's device check
   (smoothness, blur strength) and decisions (BLK-018) / measurements (BLK-010).
 
+## 2026-12-11 — CI-004e setup-java moved to Node 24 (Codex PR #244)
+- Baseline: CI-004d PR #243 merged as `81da66d`; no open `codex/*` or `claude/*` PR remained. B3.0b still waits for
+  the full-week dry-run review after 2026-12-11 12:46 UTC, so the next independent CI-004 stage was selected.
+- Branch `codex/ci-004e-setup-java-node24` updates Android test APK, manual store AAB and Basemap from setup-java
+  v4/v5 to v6. Temurin JDK 21/25, Gradle cache paths and command order are unchanged. Because v6.3 makes compiler
+  annotations opt-in, every site explicitly sets `problem-matcher: true` to preserve the prior diagnostic behavior.
+- Upstream verification: floating v6 points to signed commit `d1374f8` and declares `node24`; existing Temurin and
+  cache inputs are supported, removed legacy Adopt distributions are not used, and all jobs use hosted runners.
+- Regression-first policy rejected `android-store.yml` v4 as expected (36/37). After the update: focused policy
+  37/37, all Node CI tests 68/68, repository workflow check passed, 18/18 YAML files parsed, all three setup-java
+  references are v6, no self-hosted runner was found and `git diff --check` passed. Root `npm test` is an existing
+  empty placeholder and fails with `Error: no test specified`; it is not the CI test command. Commit `79f826e`;
+  PR #244; hosted validation pending. No workflow dispatch, deploy or auto-merge.
+- Claude-owned Flutter/map files, B3.0b production mode and the owner-gated autonomy workflow were not modified.
+

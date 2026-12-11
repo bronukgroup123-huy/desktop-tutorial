@@ -367,10 +367,13 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   done — PR #241 merged as `f28c5bd` on 2026-12-10.
 - CI-004d setup-node: the blocking Tests workflow uses v6 (Node 24) with unchanged Node 24/npm cache inputs. Policy
   tests reject legacy setup-node in active workflows. `codex-autonomy.yml` remains v4 and owner-gated under the
-  manual-only rule; agents must not change it without a direct owner instruction. Status: in_review — PR #243,
-  commit `ac949f7`; no auto-merge.
-- Remaining stages: owner decision for the autonomy setup-node reference, then setup-java, Supabase CLI setup and
-  release action separately. Do not combine them without action-specific compatibility evidence.
+  manual-only rule; agents must not change it without a direct owner instruction. Status: done — PR #243 merged as
+  `81da66d` on 2026-12-11.
+- CI-004e setup-java: all Android and Basemap references use v6 (Node 24) while retaining Temurin JDK 21/25, Gradle
+  cache inputs and Java compiler annotations (`problem-matcher: true`). A policy mutation test rejects legacy majors.
+  Status: in_review — PR #244, commit `79f826e`; hosted Android/Basemap validation pending; no auto-merge.
+- Remaining stages: owner decision for the autonomy setup-node reference, then Supabase CLI setup and release action
+  separately. Do not combine them without action-specific compatibility evidence.
 
 ### DEP-001 — root production dependency refresh (owner: Codex)
 - `@supabase/supabase-js` 2.120.0, `dotenv` 18.0.10 and `sharp` 0.35.6; unused `@supabase/server` and
