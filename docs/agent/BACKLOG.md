@@ -343,7 +343,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - The group's live element sits beside its burned-in title instead of above it (bundles, lantern, compass, postcards).
 - The wallet is a wooden plaque in the app bar («140 ⊕»), tap → «Як заробити спори»; the white purse card is gone.
 - Shop height on a 412-wide phone: ~1.4 screens instead of ~2.4. Large fonts: rows grow instead of overflowing.
-- Status: in review — branch claude/shop-compact.
+- Status: in review — PR #255.
 
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,
