@@ -43,45 +43,80 @@ ShopItem _item({required bool afford}) => ShopItem.fromJson({
       'status_label': afford ? 'Можна купити' : 'Бракує 50 спор',
     });
 
-/// Фото товару в дерев'яній рамці з паспарту — як картина, прибита до стіни магазину.
+/// Фото товару в дерев'яній рамці з паспарту — як картина на цвяху.
+/// [t] — фаза 0..1 повільного циклу (6 с): рамка ледь гойдається на цвяху,
+/// фото повільно «дихає» (наближення/зсув), по склу раз за цикл пробігає відблиск.
 class _FramedPhoto extends StatelessWidget {
-  const _FramedPhoto();
+  const _FramedPhoto({this.t = 0});
+
+  final double t;
 
   @override
-  Widget build(BuildContext context) => Transform.rotate(
-        angle: -0.025,
+  Widget build(BuildContext context) {
+    final w = 2 * math.pi * t;
+    final sway = -0.022 + 0.010 * math.sin(w);
+    final zoom = 1.07 + 0.035 * math.sin(w);
+    final pan = Offset(4 * math.cos(w), 2.5 * math.sin(w));
+    // відблиск: проходить по склу за 30 % циклу, решту часу його немає
+    final g = ((t - 0.15) / 0.30);
+    return Transform.rotate(
+      angle: sway,
+      alignment: const Alignment(0, -1.15),
+      child: Container(
+        width: 196,
+        height: 152,
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          image: const DecorationImage(image: AssetImage(kShopWallAsset), fit: BoxFit.cover, alignment: Alignment(0, 0.2)),
+          boxShadow: [
+            BoxShadow(color: const Color(0x553E2410), blurRadius: 10, offset: Offset(-sway * 60, 5)),
+          ],
+          border: Border.all(color: _wood.withValues(alpha: 0.55)),
+        ),
         child: Container(
-          width: 164,
-          height: 128,
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            image: const DecorationImage(image: AssetImage(kShopWallAsset), fit: BoxFit.cover, alignment: Alignment(0, 0.2)),
-            boxShadow: const [
-              BoxShadow(color: Color(0x553E2410), blurRadius: 10, offset: Offset(0, 5)),
-            ],
-            border: Border.all(color: _wood.withValues(alpha: 0.55)),
+            color: const Color(0xFFFBF6E8),
+            borderRadius: BorderRadius.circular(7),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 2, offset: Offset(0, 1))],
           ),
-          child: Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFBF6E8),
-              borderRadius: BorderRadius.circular(7),
-              boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 2, offset: Offset(0, 1))],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: const Image(image: AssetImage('assets/shop/profile_bg/bg_birch_grove.webp'), fit: BoxFit.cover),
-            ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: Stack(fit: StackFit.expand, children: [
+              Transform.translate(
+                offset: pan,
+                child: Transform.scale(
+                  scale: zoom,
+                  child: const Image(image: AssetImage('assets/shop/profile_bg/bg_birch_grove.webp'), fit: BoxFit.cover),
+                ),
+              ),
+              if (g > 0 && g < 1)
+                Opacity(
+                  opacity: math.sin(math.pi * g) * 0.55,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment(-1.6 + 3.2 * g - 0.5, -1),
+                        end: Alignment(-1.6 + 3.2 * g + 0.5, 1),
+                        colors: const [Color(0x00FFFFFF), Color(0xAAFFFBEA), Color(0x00FFFFFF)],
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _MockSheet extends StatelessWidget {
-  const _MockSheet({required this.afford});
+  const _MockSheet({required this.afford, this.t = 0});
 
   final bool afford;
+  final double t;
 
   @override
   Widget build(BuildContext context) {
@@ -120,8 +155,8 @@ class _MockSheet extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const _FramedPhoto(),
-                    const SizedBox(width: 18),
+                    _FramedPhoto(t: t),
+                    const SizedBox(width: 16),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,7 +171,7 @@ class _MockSheet extends StatelessWidget {
                           const SizedBox(height: 4),
                           const Text('Березовий гай',
                               style: TextStyle(
-                                  fontFamily: 'Merriweather', fontSize: 21, height: 1.2, fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
+                                  fontFamily: 'Merriweather', fontSize: 20, height: 1.2, fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
                           const SizedBox(height: 12),
                           Transform.scale(scale: 1.35, alignment: Alignment.centerLeft, child: PriceTag(item: item)),
                           const SizedBox(height: 14),
@@ -273,4 +308,37 @@ void main() {
       });
     });
   }
+
+  testWidgets('mock item sheet animation frames', (tester) async {
+    await _fonts();
+    tester.view.physicalSize = const Size(1080, 1400);
+    tester.view.devicePixelRatio = 1080 / 412;
+    addTearDown(tester.view.reset);
+    Widget app(double t) => MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(fontFamily: 'Inter', colorSchemeSeed: AppTheme.darkGreen),
+          home: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: Align(alignment: Alignment.bottomCenter, child: RepaintBoundary(child: _MockSheet(afford: false, t: t))),
+          ),
+        );
+    await tester.pumpWidget(app(0));
+    await tester.runAsync(() async {
+      for (final a in [kShopWallAsset, 'assets/shop/profile_bg/bg_birch_grove.webp']) {
+        await precacheImage(AssetImage(a), tester.element(find.byType(_MockSheet)));
+      }
+    });
+    Directory('tool/screens/out/mock/anim').createSync(recursive: true);
+    const n = 60; // 6 с × 10 кадрів
+    for (var i = 0; i < n; i++) {
+      await tester.pumpWidget(app(i / n));
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.ancestor(of: find.byType(_MockSheet), matching: find.byType(RepaintBoundary)).first);
+      await tester.runAsync(() async {
+        final img = await boundary.toImage(pixelRatio: 1080 / 412);
+        final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+        File('tool/screens/out/mock/anim/f${i.toString().padLeft(2, '0')}.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+      });
+    }
+  });
 }
