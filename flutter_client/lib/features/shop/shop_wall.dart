@@ -6,6 +6,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'package:flutter_client/core/app_theme.dart';
+
 /// «Жива» стіна магазину (PO 2026-12-11): світлі соснові дошки з сонячними відблисками, що
 /// повільно «дихають», і мотузка із сушеними травами та грибами — від дотику пучок
 /// розгойдується, як справжній, і за мить заспокоюється. Малюнки — PO (`assets/shop/wall/`).
@@ -218,6 +220,49 @@ class WallPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(WallPainter oldDelegate) => oldDelegate.image != image;
+}
+
+/// Назва групи, «випалена» на дошках (пірографія), — частина стіни: обпалений м'який ореол,
+/// темні літери з ледь прозорістю (крізь них видно волокна) і світла нижня кромка, як у
+/// заглиблених літер. Статичне: малюється раз і кешується разом із панеллю.
+class BurnedTitle extends StatelessWidget {
+  const BurnedTitle(this.text, {super.key});
+
+  final String text;
+
+  static const _style = TextStyle(
+    fontFamily: AppTheme.serif,
+    fontSize: 19,
+    fontWeight: FontWeight.w900,
+    letterSpacing: 0.6,
+    height: 1.2,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    Widget layer(Paint paint, {Offset shift = Offset.zero}) => Transform.translate(
+          offset: shift,
+          child: Text(text, textAlign: TextAlign.center, style: _style.copyWith(foreground: paint)),
+        );
+    return Semantics(
+      header: true,
+      label: text,
+      excludeSemantics: true,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // обпалене дерево довкола літер
+          layer(Paint()
+            ..color = const Color(0x4D5A2E0C)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.6)),
+          // світла кромка знизу — літери заглиблені в дошку
+          layer(Paint()..color = const Color(0x8CFFF0CF), shift: const Offset(0, 1.1)),
+          // сам напис — темний, але не суцільний: волокна дощок проступають
+          layer(Paint()..color = const Color(0xE0442509)),
+        ],
+      ),
+    );
+  }
 }
 
 /// Полиця на стіні магазину: соснова дошка в тон стіни — світла верхня площина, торець,

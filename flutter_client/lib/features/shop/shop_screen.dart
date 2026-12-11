@@ -176,8 +176,8 @@ class _ShelfCabinet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(shelf.title,
-                style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 16, fontWeight: FontWeight.w800, color: _ink, shadows: _halo)),
+            // назва групи випалена на дошках — частина стіни, а не підпис поверх неї
+            BurnedTitle(shelf.title),
             // опис групи — у картці товару, а не на стіні (PO 2026-12-11)
             const SizedBox(height: 12),
             LayoutBuilder(builder: (context, c) {

@@ -164,7 +164,8 @@ void main() {
     expect(find.text('40 спор'), findsOneWidget);
     expect(find.byKey(const ValueKey('shop-shelf-profile_bg')), findsOneWidget);
     expect(find.byKey(const ValueKey('shop-shelf-pick_marker')), findsOneWidget);
-    expect(find.text('Фон профілю'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is BurnedTitle && w.text == 'Фон профілю'), findsOneWidget);
+    expect(find.bySemanticsLabel('Фон профілю'), findsOneWidget, reason: 'назва читається один раз, хоч і намальована шарами');
     expect(find.text('Вибрано'), findsOneWidget, reason: 'цінник вибраного');
     expect(find.text('Ваше'), findsOneWidget, reason: 'цінник купленого');
     expect(find.text('150'), findsOneWidget);
