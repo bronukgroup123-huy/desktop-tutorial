@@ -309,7 +309,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   (`ShopWallPanel` — every product group is its own wall panel; the wall is drawn at panel width (≈ 1:1 on a phone, owner
   2026-12-11: «не розтягувати на весь магазин») with leaves on top, moss at the bottom and as many planks in between as
   needed; `SunGlints` at 15 fps synced across panels; `ShopGarland` — damped swing, neighbours answer weaker, ticker only
-  for 3 s after a touch, on the first panel), `shop_screen.dart` (dark text with a light halo). Next: each group can get
+  for 3 s after a touch, on the first panel; `PineWallShelf` — light pine shelves with iron brackets in the wall's tone
+  instead of the dark oak planks), `shop_screen.dart` (dark title with a light halo; group descriptions only in the item
+  card, not on the wall — owner 2026-12-11). Next: each group can get
   its own animated elements. «Зменшити анімацію» — everything still. Tests: `shop_wall_test.dart`, `shop_test.dart`.
 - Status: in_review — branch claude/shop-live-wall (contains PROD-003 and PERF-002; merge those first). Not measured:
   frame timings on a device (BLK-010).

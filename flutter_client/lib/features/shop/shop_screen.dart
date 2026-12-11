@@ -152,9 +152,9 @@ class _EmptyShop extends StatelessWidget {
               style: const TextStyle(color: _ink, shadows: _halo),
             ),
             const SizedBox(height: 18),
-            const OakShelfPlank(),
+            const PineWallShelf(),
             const SizedBox(height: 40),
-            const OakShelfPlank(),
+            const PineWallShelf(),
             const SizedBox(height: 6),
           ],
         ),
@@ -178,10 +178,7 @@ class _ShelfCabinet extends StatelessWidget {
           children: [
             Text(shelf.title,
                 style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 16, fontWeight: FontWeight.w800, color: _ink, shadows: _halo)),
-            if (shelf.hint.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(shelf.hint, style: TextStyle(fontSize: 12, color: _ink.withValues(alpha: 0.82), shadows: _halo)),
-            ],
+            // опис групи — у картці товару, а не на стіні (PO 2026-12-11)
             const SizedBox(height: 12),
             LayoutBuilder(builder: (context, c) {
               final perRow = math.max(2, (c.maxWidth / 96).floor());
@@ -201,7 +198,7 @@ class _ShelfCabinet extends StatelessWidget {
                           ),
                       ],
                     ),
-                    const OakShelfPlank(),
+                    const PineWallShelf(),
                     const SizedBox(height: 14),
                   ],
                 ],

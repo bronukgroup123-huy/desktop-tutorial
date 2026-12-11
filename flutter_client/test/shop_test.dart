@@ -148,6 +148,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Опис групи — не на стіні, а в картці товару; полиці — соснові в тон стіни', (tester) async {
+    await pumpShop(tester);
+    const hint = 'Шапка вашого профілю. Рамка рівня лишається за рівень';
+    expect(find.text(hint), findsNothing);
+    expect(find.byType(PineWallShelf), findsWidgets);
+    await tapItem(tester, 'bg_fireflies');
+    await tester.pumpAndSettle();
+    expect(find.text(hint), findsOneWidget);
+  });
+
   testWidgets('Полиці з товарами й цінниками; гаманець; сезонний — із замком', (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpShop(tester);

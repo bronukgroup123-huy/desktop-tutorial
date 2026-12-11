@@ -220,6 +220,94 @@ class WallPainter extends CustomPainter {
   bool shouldRepaint(WallPainter oldDelegate) => oldDelegate.image != image;
 }
 
+/// Полиця на стіні магазину: соснова дошка в тон стіни — світла верхня площина, торець,
+/// два коване кронштейни й м'яка тінь на стіні. Малюється кодом (без картинок і без розмиття —
+/// на Impeller розмиття перемальовується щокадру під час прокрутки).
+class PineWallShelf extends StatelessWidget {
+  const PineWallShelf({super.key});
+
+  static const height = 26.0;
+
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: PineShelfPainter()));
+}
+
+class PineShelfPainter extends CustomPainter {
+  const PineShelfPainter();
+
+  static const top = 5.0; // верхня площина (видно згори)
+  static const front = 8.0; // торець
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    // тінь на стіні під полицею
+    canvas.drawRect(
+      Rect.fromLTWH(2, top + front, w - 4, 12),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x553E2410), Color(0x003E2410)],
+        ).createShader(Rect.fromLTWH(0, top + front, w, 12)),
+    );
+    // кронштейни: темне коване залізо, трикутна косинка
+    for (final x in [w * 0.12, w * 0.88]) {
+      final path = Path()
+        ..moveTo(x - 2, top + front)
+        ..lineTo(x + 2, top + front)
+        ..lineTo(x + 2, top + front + 12)
+        ..lineTo(x - 2, top + front + 12)
+        ..close()
+        ..moveTo(x + 2, top + front)
+        ..lineTo(x + 9, top + front)
+        ..lineTo(x + 2, top + front + 8)
+        ..close();
+      canvas.drawPath(path, Paint()..color = const Color(0xFF4A3526));
+    }
+    // верхня площина — світла, із ледь помітним перспективним звуженням
+    final topPath = Path()
+      ..moveTo(4, 0)
+      ..lineTo(w - 4, 0)
+      ..lineTo(w, top)
+      ..lineTo(0, top)
+      ..close();
+    canvas.drawPath(
+      topPath,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFF3D9A6), Color(0xFFE2BA7C)],
+        ).createShader(Rect.fromLTWH(0, 0, w, top)),
+    );
+    // торець
+    final edge = Rect.fromLTWH(0, top, w, front);
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(edge, bottomLeft: const Radius.circular(2), bottomRight: const Radius.circular(2)),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFBF8A4C), Color(0xFF9A6430)],
+        ).createShader(edge),
+    );
+    // світла кромка між площиною й торцем і тонкі волокна на торці
+    canvas.drawLine(Offset(0, top), Offset(w, top), Paint()
+      ..color = const Color(0xCCFFEBC4)
+      ..strokeWidth = 1);
+    final grain = Paint()
+      ..color = const Color(0x268A5A2B)
+      ..strokeWidth = 0.8;
+    canvas.drawLine(Offset(w * 0.05, top + 3), Offset(w * 0.45, top + 3.4), grain);
+    canvas.drawLine(Offset(w * 0.52, top + 5.2), Offset(w * 0.93, top + 4.8), grain);
+  }
+
+  @override
+  bool shouldRepaint(PineShelfPainter oldDelegate) => false;
+}
+
 /// Сонячні плями на дошках: кілька м'яких косих відблисків повільно дрейфують і «дихають».
 /// Плями — частки розміру панелі.
 class SunGlints extends StatefulWidget {
