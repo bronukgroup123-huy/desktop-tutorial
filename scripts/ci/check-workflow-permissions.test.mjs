@@ -284,6 +284,53 @@ test("Supabase CLI actions use the reviewed action major and fixed CLI", () => {
   assert.doesNotThrow(() => validateSupabaseSetupCliAction("valid.yml", source));
 });
 
+test("Supabase CLI actions accept an equivalent quoted fixed CLI pin", () => {
+  for (const version of ['"2.1.4"', "'2.1.4'"]) {
+    const source = [
+      "      - uses: supabase/setup-cli@v3",
+      "        with:",
+      `          version: ${version}`,
+    ].join("\n");
+    assert.doesNotThrow(() => validateSupabaseSetupCliAction("quoted.yml", source));
+  }
+});
+
+test("Supabase CLI guard supports steps whose name precedes uses", () => {
+  const source = [
+    "      - name: Install Supabase CLI",
+    "        uses: supabase/setup-cli@v3",
+    "        with:",
+    "          version: 2.1.4",
+  ].join("\n");
+  assert.doesNotThrow(() => validateSupabaseSetupCliAction("named.yml", source));
+});
+
+test("Supabase CLI pin cannot be inherited from a following id-first step", () => {
+  const source = [
+    "      - uses: supabase/setup-cli@v3",
+    "      - id: other",
+    "        uses: some/action@v1",
+    "        with:",
+    "          version: 2.1.4",
+  ].join("\n");
+  assert.throws(
+    () => validateSupabaseSetupCliAction("missing-pin.yml", source),
+    /must keep the reviewed CLI 2\.1\.4 pin/,
+  );
+});
+
+test("Supabase CLI pin must be declared under the action with block", () => {
+  const source = [
+    "      - uses: supabase/setup-cli@v3",
+    "        env:",
+    "          version: 2.1.4",
+  ].join("\n");
+  assert.throws(
+    () => validateSupabaseSetupCliAction("wrong-property.yml", source),
+    /must keep the reviewed CLI 2\.1\.4 pin/,
+  );
+});
+
 test("legacy Supabase setup action majors are rejected", () => {
   const source = [
     "      - uses: supabase/setup-cli@v1",
