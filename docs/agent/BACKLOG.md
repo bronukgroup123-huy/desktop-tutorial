@@ -165,6 +165,13 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   soft region shadow; merged 16:25). Test APK rebuilt 16:34 UTC. Device check of smoothness and the blur strength
   (light / medium / strong) — owner.
 
+### PROD-003 — share-card frames on sale (owner: Claude; direct owner request)
+- Goal: the three «Поділитися» postcard styles (forest / autumn / winter) get the owner's frame art and go on sale.
+- Scope: WebP frames + thumbnails (`assets/shop/share_card/`), shop thumbnail as a portrait card, forecast share card drawn
+  inside the equipped frame, migration 20261211090000 enables `card_*`; SQL and Flutter tests.
+- Status: in_review — branch claude/shop-share-frames. Next (owner request): new shop shelf backdrop (owner generates
+  art from prompts) and shop performance.
+
 ### QA-003 — Flutter OpenAPI model compatibility check
 - Goal: models in flutter_client/lib/data/models match openapi/v1.yaml for v1 endpoints.
 - Scope: blocking CI guard for required and undocumented top-level JSON keys in 18 core models; keep the
