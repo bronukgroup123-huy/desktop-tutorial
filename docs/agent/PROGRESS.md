@@ -1352,3 +1352,8 @@ See docs/agent/BLOCKERS.md.
   exact old CLI versions are supported; first post-merge deploy passed. Two guard gaps found and handed to Codex as
   CI-004g (owner request): false pass when the next step starts with a key other than name/uses/run; quoted pin rejected.
 
+## 2026-12-11 — owner request (Claude)
+- UI-010: shop item card redesign from the approved mockup — framed photo on the left with a minimal idle animation,
+  info on the right, description note, wallet progress, «Як заробити спори» as the main action when short.
+  `flutter analyze` clean, `flutter test` 576 passed (new: pose/coverage, decode size, reduce motion, sheet states).
+  Gallery scenes `39_item_sheet_*`. Not measured on a device (BLK-010).

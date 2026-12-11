@@ -324,6 +324,18 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   and spins around it, then settles; no ticker without a touch.
 - Status: done — PR #248 (merged 2026-12-11). Not measured: frame timings on a device (BLK-010).
 
+### UI-010 — shop item card redesign (owner: Claude; direct owner request 2026-12-11, mockup approved)
+- Goal: the item card (bottom sheet) looks like part of the shop wall and reads better.
+- Photo on the left, ~half the card width, in a pine frame with a cream mat; minimal idle animation (6 s loop: the
+  frame barely sways on its nail, the photo slowly «breathes», a soft glint crosses the glass once). Runs only while
+  the card is open; still under «reduce motion». Profile backgrounds show the full picture decoded to the frame size.
+- Pick markers and share cards: no frame, shown larger on their own (owner 2026-12-11) — the marker sways on its tip
+  and floats, the card swings as if on a clothespin.
+- Right column: group in small caps, title (Merriweather 20), price tag, status. Group description as a craft-paper
+  note; wallet line with a honey progress bar; when spores are short the main button is «Як заробити спори» (no grey
+  disabled button). Pine strip with a handle on top of the sheet.
+- Status: in review — PR #252.
+
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,
   text, buttons, map basemap, profile header, shop, catalogue, safety screens), with the same AA contrast test as today.
