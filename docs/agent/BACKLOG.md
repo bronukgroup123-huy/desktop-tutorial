@@ -371,7 +371,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   `81da66d` on 2026-12-11.
 - CI-004e setup-java: all Android and Basemap references use v6 (Node 24) while retaining Temurin JDK 21/25, Gradle
   cache inputs and Java compiler annotations (`problem-matcher: true`). A policy mutation test rejects legacy majors.
-  Status: in_review — PR #244, commit `79f826e`; hosted Android/Basemap validation pending; no auto-merge.
+  Hosted Android built the test APK successfully with v6; Basemap remains protected from PR execution and is covered
+  by the pinned JDK/toolchain policy. Status: in_review — PR #244, commit `79f826e`; no auto-merge.
 - Remaining stages: owner decision for the autonomy setup-node reference, then Supabase CLI setup and release action
   separately. Do not combine them without action-specific compatibility evidence.
 

@@ -1328,6 +1328,8 @@ See docs/agent/BLOCKERS.md.
   37/37, all Node CI tests 68/68, repository workflow check passed, 18/18 YAML files parsed, all three setup-java
   references are v6, no self-hosted runner was found and `git diff --check` passed. Root `npm test` is an existing
   empty placeholder and fails with `Error: no test specified`; it is not the CI test command. Commit `79f826e`;
-  PR #244; hosted validation pending. No workflow dispatch, deploy or auto-merge.
+  PR #244. Hosted Android completed the setup-java v6 step, APK build, artifact upload and cache post-step in 9m39s;
+  the current head completed with 16 successful checks, 4 expected skips and no failures. Basemap is intentionally
+  excluded from PR execution by its data-workflow safety guard. No workflow dispatch, deploy or auto-merge.
 - Claude-owned Flutter/map files, B3.0b production mode and the owner-gated autonomy workflow were not modified.
 

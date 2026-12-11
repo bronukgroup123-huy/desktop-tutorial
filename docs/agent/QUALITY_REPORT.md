@@ -600,7 +600,9 @@ the v6.3 default changed to opt-in. All jobs run on GitHub-hosted runners.
 | setup-java inventory | Pass: 3 references in 3 workflows, all on v6 |
 | Workflow YAML parse | Pass, 18/18 |
 | Compatibility checks | Pass: Temurin only; no removed Adopt distribution; no self-hosted runners |
-| Hosted Android/Basemap jobs | Pending on PR #244 |
+| Hosted Android test APK | Pass in PR #244 with setup-java v6: full job 9m39s, including artifact and cache post-step |
+| Hosted Basemap | Intentionally skipped on PRs; JDK 25/toolchain policy remains blocking |
+| Current PR checks | Pass: 16 successful, 4 expected skips, 0 failed/pending |
 | `npm test` | Existing empty placeholder fails with `Error: no test specified`; actual CI tests passed above |
 | `actionlint` | Not run: executable is not installed; hosted Actions remains authoritative |
 | `git diff --check` | Pass |
