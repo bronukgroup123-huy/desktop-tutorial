@@ -316,6 +316,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Status: in_review — branch claude/shop-live-wall (contains PROD-003 and PERF-002; merge those first). Not measured:
   frame timings on a device (BLK-010).
 
+### UI-009 — own live elements for every shop group (owner: Claude; direct owner request 2026-12-11)
+- Goal: every shop group panel gets its own living element, reacting to a touch (owner art, WebP).
+- Done in branch claude/shop-lantern-cards: «Поличка трофеїв» — wrought-iron lantern on a nail, candle flicker lights the
+  boards (15 fps with the glints), slow heavy swing on touch; «Листівки» — three postcards on clothespins that flutter
+  faster than the herb bundles, neighbours answer. `ShopGarland` generalised (items, `SwingStyle`, grip).
+- Waiting for the owner (BLK-022): «Значок моїх точок» — great tit as a frame-by-frame scene (video clips: perched loop,
+  take-off, flight, landing on chroma green); cut poses already in `flutter_client/design/tit/` (branch claude/shop-tit).
+
 ### UI-007 — light and dark app themes; night-lit trophy showcase (owner: Claude; owner idea 2026-12-03, future)
 - Goal: a theme switch in Settings — «Світла / Темна / Як у системі». In the dark theme every element goes dark (cards,
   text, buttons, map basemap, profile header, shop, catalogue, safety screens), with the same AA contrast test as today.

@@ -137,7 +137,7 @@ void main() {
     }
     expect(find.byType(ShopWall), findsWidgets, reason: 'у кожної групи — своя панель стіни');
     expect(find.byType(SunGlints), findsWidgets);
-    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'мотузка — лише в першої групи');
+    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — лише над фонами профілю');
     expect(tester.binding.hasScheduledFrame, isTrue, reason: 'відблиски живуть');
     await tester.tap(find.byKey(const ValueKey('shop-bundle-porcini')));
     await tester.pump(const Duration(milliseconds: 16));
@@ -146,6 +146,19 @@ void main() {
     expect(garland.angleOf(kShopBundles.indexWhere((b) => b.name == 'porcini')).abs(), greaterThan(0.05));
     expect(find.byType(BottomSheet), findsNothing);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('У кожної групи свої живі елементи: ліхтар над поличками трофеїв, листівки над листівками', (tester) async {
+    await pumpShop(tester, shop: shopJson(groups: [
+      {'kind': 'trophy_shelf', 'title': 'Поличка трофеїв', 'items': [item('shelf_oak', 'Темний дуб', 60)]},
+      {'kind': 'share_card', 'title': 'Листівки', 'items': [item('card_forest', 'Лісова', 40)]},
+    ]));
+    Finder inPanel(String kind, String key) =>
+        find.descendant(of: find.byKey(ValueKey('shop-shelf-$kind')), matching: find.byKey(ValueKey(key)));
+    expect(inPanel('trophy_shelf', 'shop-lantern-scene'), findsOneWidget);
+    expect(find.byKey(const ValueKey('shop-garland')), findsNothing, reason: 'пучки — лише над фонами профілю');
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-postcards')), 300, scrollable: find.byType(Scrollable).first);
+    expect(inPanel('share_card', 'shop-postcards'), findsOneWidget);
   });
 
   testWidgets('Опис групи — не на стіні, а в картці товару; полиці — соснові в тон стіни', (tester) async {

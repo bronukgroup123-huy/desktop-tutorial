@@ -23,15 +23,17 @@ const kShopWallColor = Color(0xFFE6C994);
 /// Скільки разів на секунду оновлюються відблиски.
 const kGlintFps = 15;
 
-/// Пучок на мотузці: картинка, де петля (точка підвісу) — частка ширини зверху, і пропорції.
+/// Річ на мотузці (пучок, листівка): картинка, де точка підвісу (петля, прищіпка) — частка ширини
+/// зверху, і пропорції.
 class ShopBundle {
-  const ShopBundle(this.name, {required this.pivotX, required this.aspect});
+  const ShopBundle(this.name, {required this.pivotX, required this.aspect, String? asset}) : _asset = asset;
 
   final String name;
   final double pivotX;
   final double aspect;
+  final String? _asset;
 
-  String get asset => 'assets/shop/wall/bundle_$name.webp';
+  String get asset => _asset ?? 'assets/shop/wall/bundle_$name.webp';
 }
 
 const kShopBundles = [
@@ -44,11 +46,39 @@ const kShopBundles = [
   ShopBundle('chanterelle', pivotX: 0.474, aspect: 180 / 420),
 ];
 
+/// Листівки на прищіпках — живі елементи панелі «Листівки» (малюнки PO 2026-12-11).
+const kShopPostcards = [
+  ShopBundle('porcini', pivotX: 0.483, aspect: 180 / 293, asset: 'assets/shop/wall/card_porcini.webp'),
+  ShopBundle('forest', pivotX: 0.487, aspect: 182 / 294, asset: 'assets/shop/wall/card_forest.webp'),
+  ShopBundle('oak', pivotX: 0.49, aspect: 182 / 295, asset: 'assets/shop/wall/card_oak.webp'),
+];
+
+/// Як річ розгойдується від дотику: амплітуда (рад), період і час згасання (с), частка для сусідів.
+class SwingStyle {
+  const SwingStyle({required this.amplitude, required this.period, required this.decay, this.neighbour = 0.3});
+
+  final double amplitude;
+  final double period;
+  final double decay;
+  final double neighbour;
+
+  double angle(double amplitude, double t) => swingAngle(amplitude, t, period: period, decay: decay);
+}
+
+/// Легкий пучок трав.
+const kBundleSwing = SwingStyle(amplitude: 0.26, period: 0.9, decay: 0.55);
+
+/// Листівка на прищіпці: легша й ширша — тріпоче швидше, сусідні відгукуються сильніше.
+const kCardSwing = SwingStyle(amplitude: 0.2, period: 0.7, decay: 0.6, neighbour: 0.4);
+
+/// Важкий кований ліхтар: гойдається повільно й довго.
+const kLanternSwing = SwingStyle(amplitude: 0.16, period: 1.35, decay: 1.2, neighbour: 0);
+
 /// Згасаюче коливання: кут (радіани) через [t] с після поштовху з амплітудою [amplitude].
-/// Період ≈ 0,9 с, за ≈ 2 с майже стихає — як легкий пучок на нитці.
-double swingAngle(double amplitude, double t) {
+/// Типово період ≈ 0,9 с, за ≈ 2 с майже стихає — як легкий пучок на нитці.
+double swingAngle(double amplitude, double t, {double period = 0.9, double decay = 0.55}) {
   if (t < 0) return 0;
-  return amplitude * math.exp(-t / 0.55) * math.sin(2 * math.pi * t / 0.9);
+  return amplitude * math.exp(-t / decay) * math.sin(2 * math.pi * t / period);
 }
 
 /// Панель однієї групи товарів: власний шматок стіни (малюнок майже в оригінальному масштабі —
@@ -443,11 +473,27 @@ class GlintPainter extends CustomPainter {
   bool shouldRepaint(GlintPainter oldDelegate) => oldDelegate.time != time;
 }
 
-/// Мотузка з пучками на всю ширину: дотик розгойдує пучок, сусідні ледь відгукуються.
+/// Мотузка з речами на всю ширину (пучки трав, листівки на прищіпках): дотик розгойдує річ,
+/// сусідні ледь відгукуються — мотузка спільна.
 class ShopGarland extends StatefulWidget {
-  const ShopGarland({super.key, this.height = 150});
+  const ShopGarland({
+    super.key,
+    this.height = 150,
+    this.items = kShopBundles,
+    this.style = kBundleSwing,
+    this.grip = 3,
+    this.keyPrefix = 'shop-bundle',
+  });
 
   final double height;
+  final List<ShopBundle> items;
+  final SwingStyle style;
+
+  /// На скільки точка підвісу вище мотузки (прищіпка тримає мотузку серединкою).
+  final double grip;
+
+  /// Ключі речей: `<keyPrefix>-<name>` (для тестів).
+  final String keyPrefix;
 
   @override
   State<ShopGarland> createState() => ShopGarlandState();
@@ -470,7 +516,7 @@ class ShopGarlandState extends State<ShopGarland> with SingleTickerProviderState
     final now = _now;
     var a = 0.0;
     for (final (b, at, amp) in _pushes) {
-      if (b == i) a += swingAngle(amp, now - at);
+      if (b == i) a += widget.style.angle(amp, now - at);
     }
     return a;
   }
@@ -495,11 +541,13 @@ class ShopGarlandState extends State<ShopGarland> with SingleTickerProviderState
     HapticFeedback.selectionClick();
     if (MediaQuery.disableAnimationsOf(context)) return;
     final now = _now;
-    final amp = fromLeft ? -0.26 : 0.26; // кут > 0 — низ пучка йде ліворуч
+    final amp = fromLeft ? -widget.style.amplitude : widget.style.amplitude; // кут > 0 — низ речі йде ліворуч
     _pushes.add((i, now, amp));
     // мотузка спільна — сусіди ледь хитаються трохи згодом
     for (final n in [i - 1, i + 1]) {
-      if (n >= 0 && n < kShopBundles.length) _pushes.add((n, now + 0.12, amp * 0.3));
+      if (n >= 0 && n < widget.items.length && widget.style.neighbour > 0) {
+        _pushes.add((n, now + 0.12, amp * widget.style.neighbour));
+      }
     }
     if (!_ticker.isActive) _ticker.start();
   }
@@ -523,7 +571,7 @@ class ShopGarlandState extends State<ShopGarland> with SingleTickerProviderState
             return ropeTop + sag * 4 * u * (1 - u);
           }
 
-          final n = kShopBundles.length;
+          final n = widget.items.length;
           final bundleH = widget.height - ropeTop - sag - 4;
           return Stack(
             clipBehavior: Clip.none,
@@ -531,13 +579,13 @@ class ShopGarlandState extends State<ShopGarland> with SingleTickerProviderState
               Positioned.fill(child: CustomPaint(painter: _RopePainter(margin: margin, ropeY: ropeY))),
               for (var i = 0; i < n; i++)
                 () {
-                  final b = kShopBundles[i];
+                  final b = widget.items[i];
                   final x = margin + (w - 2 * margin) * (i + 0.5) / n;
                   final bw = bundleH * b.aspect;
                   return Positioned(
-                    key: ValueKey('shop-bundle-${b.name}'),
+                    key: ValueKey('${widget.keyPrefix}-${b.name}'),
                     left: x - b.pivotX * bw,
-                    top: ropeY(x) - 3,
+                    top: ropeY(x) - widget.grip,
                     width: bw,
                     height: bundleH,
                     child: GestureDetector(
@@ -600,4 +648,168 @@ class _RopePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RopePainter oldDelegate) => false;
+}
+
+/// Кований ліхтар на цвяху посередині панелі (малюнок PO 2026-12-11): свічка м'яко мерехтить і
+/// кидає тепле світло на дошки; дотик — ліхтар повільно гойдається, світло ходить разом із ним.
+/// Мерехтіння — 15 разів/с у тих самих кадрах, що й відблиски; гойдання — лише після дотику.
+class ShopLantern extends StatefulWidget {
+  const ShopLantern({super.key, this.height = 130});
+
+  final double height;
+
+  static const asset = 'assets/shop/wall/lantern_lit.webp';
+  static const aspect = 154 / 387;
+
+  /// Де свічка на малюнку (частки ширини й висоти).
+  static const flame = Offset(0.5, 0.66);
+
+  @override
+  State<ShopLantern> createState() => ShopLanternState();
+}
+
+class ShopLanternState extends State<ShopLantern> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_tick);
+  final _flicker = ValueNotifier<double>(0);
+  double? _pushedAt;
+  double _amp = 0;
+  double _now = 0;
+  int _step = -1;
+  bool _still = false;
+
+  /// Поточний кут ліхтаря (для тестів).
+  double get angle => _pushedAt == null ? 0 : kLanternSwing.angle(_amp, _now - _pushedAt!);
+
+  /// Чи гойдається зараз (для тестів).
+  bool get isSwinging => _pushedAt != null;
+
+  void _tick(Duration _) {
+    final us = SchedulerBinding.instance.currentFrameTimeStamp.inMicroseconds;
+    _now = us / 1e6;
+    if (_pushedAt != null) {
+      if (_now - _pushedAt! > 5) _pushedAt = null;
+      setState(() {}); // гойдання — щокадру
+    }
+    final step = us * kGlintFps ~/ 1000000;
+    if (step != _step) {
+      _step = step;
+      final t = step / kGlintFps;
+      // «живе» полум'я: кілька несумірних хвиль, без випадковості (однакове в тестах)
+      _flicker.value = 0.5 + 0.25 * math.sin(t * 7.3) + 0.15 * math.sin(t * 13.1 + 1.3) + 0.1 * math.sin(t * 23.7 + 0.4);
+    }
+  }
+
+  void push({required bool fromLeft}) {
+    HapticFeedback.selectionClick();
+    if (_still) return;
+    _amp = fromLeft ? -kLanternSwing.amplitude : kLanternSwing.amplitude;
+    _pushedAt = _now; // час останнього кадру: тікер іде весь час, поки панель на екрані
+    if (!_ticker.isActive) _ticker.start();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+    if (_still && _ticker.isActive) _ticker.stop();
+    if (!_still && !_ticker.isActive) _ticker.start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _flicker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const nailY = 12.0;
+    final h = widget.height - nailY - 4;
+    final w = h * ShopLantern.aspect;
+    final a = angle;
+    return RepaintBoundary(
+      child: SizedBox(
+        height: widget.height,
+        child: LayoutBuilder(builder: (context, box) {
+          final pivot = Offset(box.maxWidth / 2, nailY);
+          // свічка після повороту навколо цвяха — звідти й світло на дошках
+          final rel = Offset((ShopLantern.flame.dx - 0.5) * w, ShopLantern.flame.dy * h);
+          final flame = pivot +
+              Offset(rel.dx * math.cos(a) - rel.dy * math.sin(a), rel.dx * math.sin(a) + rel.dy * math.cos(a));
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(child: CustomPaint(painter: LanternGlowPainter(flame, _flicker, still: _still))),
+              ),
+              Positioned.fill(child: CustomPaint(painter: _NailPainter(pivot))),
+              Positioned(
+                key: const ValueKey('shop-lantern'),
+                left: pivot.dx - w / 2,
+                top: nailY - 2,
+                width: w,
+                height: h,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => push(fromLeft: d.localPosition.dx < w / 2),
+                  child: Transform.rotate(
+                    angle: a,
+                    alignment: Alignment.topCenter,
+                    child: Image.asset(ShopLantern.asset,
+                        fit: BoxFit.contain, filterQuality: FilterQuality.medium, excludeFromSemantics: true),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}
+
+/// Тепле світло свічки на дошках: м'яка радіальна пляма, що «дихає» з полум'ям.
+class LanternGlowPainter extends CustomPainter {
+  LanternGlowPainter(this.flame, this.flicker, {this.still = false}) : super(repaint: flicker);
+
+  final Offset flame;
+  final ValueListenable<double> flicker;
+  final bool still;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final f = still ? 0.5 : flicker.value.clamp(0.0, 1.0);
+    final r = 64.0 + 8 * f;
+    final rect = Rect.fromCircle(center: flame, radius: r);
+    canvas.drawCircle(
+      flame,
+      r,
+      Paint()
+        ..shader = RadialGradient(colors: [
+          const Color(0xFFFFC46A).withValues(alpha: 0.30 + 0.12 * f),
+          const Color(0xFFFFC46A).withValues(alpha: 0.10 + 0.04 * f),
+          const Color(0x00FFC46A),
+        ], stops: const [0, 0.45, 1]).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(LanternGlowPainter oldDelegate) => oldDelegate.flame != flame || oldDelegate.still != still;
+}
+
+class _NailPainter extends CustomPainter {
+  _NailPainter(this.at);
+
+  final Offset at;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawCircle(at.translate(1, 1.5), 4.5, Paint()..color = const Color(0x33000000));
+    canvas.drawCircle(at, 4.5, Paint()..color = const Color(0xFF5B3A1E));
+    canvas.drawCircle(at.translate(-1.2, -1.2), 1.6, Paint()..color = const Color(0x88FFFFFF));
+  }
+
+  @override
+  bool shouldRepaint(_NailPainter oldDelegate) => oldDelegate.at != at;
 }
