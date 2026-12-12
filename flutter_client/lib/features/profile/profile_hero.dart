@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/shop/shop_wall.dart' show FrameClock;
 
 /// Оформлення вкладки «Профіль» у стилі аватарів (PO 2026-11-21): шапка — ліс у світлі, що
 /// змінюється з рівнем (як рамки аватарів: береза → дуб → мох → камінь → бронза → золото);
@@ -71,11 +73,45 @@ HeroPalette heroPalette(String? levelId) => switch (levelId) {
           badge: [Color(0xFFF3EBD6), Color(0xFFD9CBA6)], badgeText: Color(0xFF4A3B1F)),
     };
 
+/// Тепло-коричневий, до якого приглушується шапка у вкладці «Профіль» (PO 2026-12-12: «насичений зелений сильно
+/// кидається в очі»).
+const _mutedBrown = Color(0xFF5C4634);
+
+extension HeroPaletteMuted on HeroPalette {
+  /// Та сама палітра рівня, але спокійніша: тло наполовину зведене до теплого коричневого, світіння м'якше.
+  HeroPalette muted() => HeroPalette(
+        top: Color.lerp(top, _mutedBrown, 0.55)!,
+        bottom: Color.lerp(bottom, const Color(0xFF2E2117), 0.55)!,
+        glow: Color.lerp(glow, const Color(0xFFF1DDB8), 0.35)!,
+        spore: spore,
+        accent: accent,
+        badge: badge,
+        badgeText: badgeText,
+        rays: rays * 0.7,
+      );
+}
+
+/// Скільки разів на секунду пливуть спори (як відблиски в магазині — PERF-003).
+const kSporesFps = 15;
+
+/// Спільний годинник спор: шапка профілю й профіль друга — у тих самих кадрах.
+final profileSporesClock = FrameClock(kSporesFps);
+
 /// Тло шапки: ліс у світлі рівня, світіння за аватаром, промені; спори в повітрі повільно
 /// пливуть угору й мерехтять (PO 2026-11-21). Анімований лише шар спор — окремим
 /// `RepaintBoundary`, решта малюється раз; у вимкнених анімаціях системи — нерухомо.
 class ProfileHeroBackground extends StatefulWidget {
-  const ProfileHeroBackground({super.key, required this.child, this.levelId, this.glowCenterY = 0.36, this.image});
+  const ProfileHeroBackground({
+    super.key,
+    required this.child,
+    this.levelId,
+    this.glowCenterY = 0.36,
+    this.image,
+    this.muted = false,
+    this.animate = true,
+    this.opacity = 1,
+    this.radius = const BorderRadius.all(Radius.circular(26)),
+  });
 
   final Widget child;
   final String? levelId;
@@ -86,88 +122,107 @@ class ProfileHeroBackground extends StatefulWidget {
   /// Де світіння по вертикалі (0 — верх, 1 — низ), щоб воно стояло за аватаром.
   final double glowCenterY;
 
+  /// Спокійніші кольори ([HeroPaletteMuted.muted]) — шапка вкладки «Профіль».
+  final bool muted;
+
+  /// Чи пливуть спори (шапка зупиняє їх, коли сторінку прогорнуто — під шапкою тоді полиця).
+  final bool animate;
+
+  /// Непрозорість тла (напівпрозора закріплена шапка) — вкладається в кольори, без шару Opacity.
+  final double opacity;
+
+  final BorderRadius radius;
+
   @override
   State<ProfileHeroBackground> createState() => _ProfileHeroBackgroundState();
 }
 
-class _ProfileHeroBackgroundState extends State<ProfileHeroBackground> with SingleTickerProviderStateMixin {
-  late final AnimationController _spores = AnimationController(vsync: this, duration: const Duration(seconds: 14));
+class _ProfileHeroBackgroundState extends State<ProfileHeroBackground> {
+  bool _attached = false;
+  bool _visible = true;
+
+  void _sync() {
+    final run = _visible && widget.animate;
+    if (run == _attached) return;
+    _attached = run;
+    run ? profileSporesClock.attach() : profileSporesClock.detach();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _spores.stop();
-    } else if (!_spores.isAnimating) {
-      _spores.repeat();
-    }
+    // спори пливуть, лише поки екран видимий і зверху нічого не відкрито; у «зменшити анімацію» — нерухомо
+    _visible = TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(ProfileHeroBackground old) {
+    super.didUpdateWidget(old);
+    _sync();
   }
 
   @override
   void dispose() {
-    _spores.dispose();
+    if (_attached) profileSporesClock.detach();
+    _attached = false;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = heroPalette(widget.levelId);
+    final base = heroPalette(widget.levelId);
+    final p = widget.muted ? base.muted() : base;
+    final o = widget.opacity;
     final image = widget.image;
+    final spores = Positioned.fill(
+      child: RepaintBoundary(
+        child: IgnorePointer(child: CustomPaint(painter: _SporesPainter(profileSporesClock, p.spore.withValues(alpha: o)))),
+      ),
+    );
     if (image != null) {
       // Фон-картина: знизу темніше — там ім'я й рівень; світіння за аватаром і спори — як завжди.
       return ClipRRect(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: widget.radius,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: p.bottom,
-            image: DecorationImage(image: AssetImage(image), fit: BoxFit.cover),
+            color: p.bottom.withValues(alpha: o),
+            image: DecorationImage(image: AssetImage(image), fit: BoxFit.cover, opacity: o),
           ),
           child: DecoratedBox(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x14000000), Color(0x33000000), Color(0xB3000000)],
-                stops: [0, 0.45, 1],
+                colors: [
+                  Colors.black.withValues(alpha: 0.08 * o),
+                  Colors.black.withValues(alpha: 0.20 * o),
+                  Colors.black.withValues(alpha: 0.70 * o),
+                ],
+                stops: const [0, 0.45, 1],
               ),
             ),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: IgnorePointer(child: CustomPaint(painter: _SporesPainter(_spores, p.spore))),
-                  ),
-                ),
-                widget.child,
-              ],
-            ),
+            child: Stack(children: [spores, widget.child]),
           ),
         ),
       );
     }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(26),
+      borderRadius: widget.radius,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          // Трохи прозоре (PO 2026-11-26): крізь ліс проступає бежевий фон застосунку; знизу щільніше — там текст.
+          // Трохи прозоре (PO 2026-11-26): крізь ліс проступає фон застосунку; знизу щільніше — там текст.
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [p.top.withValues(alpha: heroOpacityTop), p.bottom.withValues(alpha: heroOpacityBottom)],
+            colors: [p.top.withValues(alpha: heroOpacityTop * o), p.bottom.withValues(alpha: heroOpacityBottom * o)],
           ),
         ),
         child: CustomPaint(
-          painter: _HeroPainter(widget.glowCenterY, p),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: IgnorePointer(child: CustomPaint(painter: _SporesPainter(_spores, p.spore))),
-                ),
-              ),
-              widget.child,
-            ],
-          ),
+          painter: _HeroPainter(widget.glowCenterY, p, o),
+          child: Stack(children: [spores, widget.child]),
         ),
       ),
     );
@@ -175,10 +230,11 @@ class _ProfileHeroBackgroundState extends State<ProfileHeroBackground> with Sing
 }
 
 class _HeroPainter extends CustomPainter {
-  _HeroPainter(this.glowY, this.p);
+  _HeroPainter(this.glowY, this.p, [this.o = 1]);
 
   final double glowY;
   final HeroPalette p;
+  final double o;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -189,8 +245,8 @@ class _HeroPainter extends CustomPainter {
       r,
       Paint()
         ..shader = RadialGradient(colors: [
-          p.glow.withValues(alpha: 0.55),
-          p.glow.withValues(alpha: 0.16),
+          p.glow.withValues(alpha: 0.55 * o),
+          p.glow.withValues(alpha: 0.16 * o),
           Colors.transparent,
         ], stops: const [0, 0.45, 1]).createShader(Rect.fromCircle(center: c, radius: r)),
     );
@@ -209,7 +265,7 @@ class _HeroPainter extends CustomPainter {
       ray.shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [p.glow.withValues(alpha: p.rays), Colors.transparent],
+        colors: [p.glow.withValues(alpha: p.rays * o), Colors.transparent],
       ).createShader(Offset.zero & size);
       canvas.drawPath(path, ray);
     }
@@ -217,12 +273,12 @@ class _HeroPainter extends CustomPainter {
     final low = Rect.fromLTWH(0, size.height * 0.55, size.width, size.height * 0.45);
     canvas.drawRect(
       low,
-      Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, p.bottom.withValues(alpha: 0.7)]).createShader(low),
+      Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, p.bottom.withValues(alpha: 0.7 * o)]).createShader(low),
     );
   }
 
   @override
-  bool shouldRepaint(_HeroPainter old) => old.glowY != glowY || old.p != p;
+  bool shouldRepaint(_HeroPainter old) => old.glowY != glowY || old.p != p || old.o != o;
 }
 
 /// Спори: кожна пливе вгору зі своєю швидкістю, трохи гойдається і мерехтить; за верхнім
@@ -230,7 +286,8 @@ class _HeroPainter extends CustomPainter {
 class _SporesPainter extends CustomPainter {
   _SporesPainter(this.t, this.color) : super(repaint: t);
 
-  final Animation<double> t;
+  /// Секунди спільного годинника; один повний цикл — 14 с.
+  final ValueListenable<double> t;
   final Color color;
 
   static final List<({double x, double y, double r, double speed, double sway, double phase, double a})> _spores = () {
@@ -251,7 +308,7 @@ class _SporesPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final v = t.value;
+    final v = (t.value / 14) % 1.0;
     final dot = Paint();
     final halo = Paint();
     for (final s in _spores) {

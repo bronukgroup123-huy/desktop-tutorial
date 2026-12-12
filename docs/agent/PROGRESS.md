@@ -1394,4 +1394,8 @@ See docs/agent/BLOCKERS.md.
 - UI-012: trophy shelf fills the item-card frame (PR #259, merged).
 - UI-013: sticky profile header with quick background switching (mockup approved). `flutter analyze` clean,
   `flutter test` 588 passed (new header tests: layout, pinned translucent state, quick backgrounds and equip). Not
-  checked on a device.
+  checked on a device. Merged as PR #261.
+- UI-015: profile — muted animated level background in the header (spores on a 15 fps shared clock), photo lowered,
+  fixed points bar, compact cabinet, «Лісова скриня» buttons, light brown tab. `flutter analyze` clean, `flutter test`
+  592 passed (new `profile_chest_test`; header test checks muted animated background, translucency, paused spores and
+  an unchanged bar; spores test counts clock steps). Not checked on a device.

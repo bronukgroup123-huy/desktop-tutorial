@@ -105,6 +105,9 @@ double cabinetMedalWidth(double shelfWidth) {
 
 const kMinBadge = 56.0, kMaxBadge = 76.0;
 
+/// Компактна полиця у вкладці «Профіль» (PO 2026-12-12): шапка з фото й скриня кнопок вміщаються з повною шафою.
+const kProfileCabinetRow = 128.0;
+
 /// Діаметр медальйона: якнайбільший, що влазить у місце на полиці по ширині (з повітрям 4 px)
 /// і по висоті між підписом і дошкою, у межах [kMinBadge]…[kMaxBadge].
 double cabinetBadgeSize({required double slotWidth, required double shelfY, required double textBottom}) {
@@ -530,9 +533,12 @@ class CabinetHeader extends StatelessWidget {
 
 /// Шафа трофеїв у своєму профілі: три полиці за темою; деревина — вибрана в магазині (типово береза).
 class ProfileTrophyCabinet extends ConsumerWidget {
-  const ProfileTrophyCabinet({super.key, this.shelfId});
+  const ProfileTrophyCabinet({super.key, this.shelfId, this.rowHeight = 150});
 
   final String? shelfId;
+
+  /// Висота полиці; у своєму профілі — компактніша ([kProfileCabinetRow]).
+  final double rowHeight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -550,6 +556,7 @@ class ProfileTrophyCabinet extends ConsumerWidget {
         message: data != null ? null : (async.isLoading ? 'Завантажуємо трофеї…' : 'Трофеї покажемо, щойно з\'явиться інтернет'),
       ),
       shelves: data == null ? const [] : shelvesFor(data.trophies, (t) => showTrophySheet(context, t)),
+      rowHeight: rowHeight,
     );
   }
 }

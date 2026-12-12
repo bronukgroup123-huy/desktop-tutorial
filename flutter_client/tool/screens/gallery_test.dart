@@ -230,8 +230,11 @@ void main() {
     ('28_cabinet_one', () => _cabinetPage([(label: 'Найближчі', items: _cabinetShelves().expand((x) => x.items).where((t) => t.earned || t.progressLabel != null).toList())]), () => []),
     ('29_cabinet_night', () => _cabinetPage(_cabinetShelves(), lit: true), () => []),
     // Профіль: стандартний (береза, фон рівня) і з магазину (фон «Нічні світлячки», темний дуб)
+    // стандартний: куплених фонів ще немає (картка «＋»), є запити в друзі (бирка на спилі «Друзі»)
     ('32_profile_default', () => const ProfileScreen(), () => [
           ...profile(),
+          ...friends(),
+          ownedProfileBgsProvider.overrideWith((ref) async => const <String>[]),
           trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
         ]),
     ('33_profile_shop', () => const ProfileScreen(), () => [
