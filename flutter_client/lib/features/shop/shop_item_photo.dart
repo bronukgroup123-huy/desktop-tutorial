@@ -179,6 +179,9 @@ class _ShopItemPhotoState extends State<ShopItemPhoto> with FrameClockUser {
   /// Велике фото товару, якщо воно є в застосунку (фон профілю — повна картинка 1080 px).
   String? _photoAsset() => switch (widget.kind) {
         ShopKind.profileBg => profileBgAsset(widget.itemId),
+        // поличка — уся шафа на всю рамку, як фон профілю (768×512, складена з рамки й секцій шафи)
+        ShopKind.trophyShelf when CabinetStyle.shopIds.contains(widget.itemId) =>
+          'assets/shop/trophy_shelf/${widget.itemId}_photo.webp',
         _ => null,
       };
 
