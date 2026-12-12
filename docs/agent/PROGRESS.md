@@ -1385,6 +1385,7 @@ See docs/agent/BLOCKERS.md.
 - Upstream v3 resolves to verified commit `88b78393`, declares `node24`, and retains every input used by `android.yml`.
   Regression-first policy rejected v2 as expected (45/46); after the update policy tests passed 46/46, all Node CI
   tests 77/77, repository workflow policy passed, YAML parsed 18/18, no self-hosted runner was found and
-  `git diff --check` passed. Commit `dfb7dd5`; PR #260; hosted checks pending.
+  `git diff --check` passed. Commit `dfb7dd5`; PR #260. Hosted head `ab2e23a` completed with 16 successful checks,
+  4 expected skips and no failures; Android test APK built in 7m24s while the release publish job stayed skipped.
 - The publish job is skipped on pull requests because it mutates `android-latest`. No workflow was dispatched, no
   release was published, and no deploy or auto-merge was performed.

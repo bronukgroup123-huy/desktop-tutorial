@@ -671,6 +671,8 @@ unchanged. A repository policy and mutation test prevent a legacy major from ret
 | Workflow YAML parse | Pass, 18/18 with Python/PyYAML; Ruby was unavailable locally |
 | Runner compatibility | Pass: no self-hosted runners; all jobs use GitHub-hosted runners |
 | Release action inventory | Pass: one reference, `softprops/action-gh-release@v3` |
+| Hosted Android test APK on `ab2e23a` | Pass, 7m24s; release publish job skipped as required on PRs |
+| Hosted PR checks on `ab2e23a` | Pass: 16 successful, 4 expected skips, 0 failed/pending |
 | `git diff --check` | Pass |
 
 The release step is intentionally not executed on pull requests. No workflow was dispatched, no GitHub Release was
