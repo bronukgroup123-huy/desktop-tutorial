@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/models/catalog.dart';
 import 'package:flutter_client/data/providers.dart';
-import 'package:flutter_client/features/catalog/catalog_offline.dart';
-import 'package:flutter_client/features/recognize/recognize_banner.dart';
+import 'package:flutter_client/features/recognize/recognize_buttons.dart';
+import 'package:flutter_client/features/shop/shop_widgets.dart' show PineFrame;
 import 'package:flutter_client/features/catalog/catalog_photo.dart';
 
 /// Категорії довідника (чіпи над списком).
@@ -48,8 +48,28 @@ List<CatalogSpecies> filterCatalog(
   ];
 }
 
-/// «Довідник грибів»: пошук, категорії, фільтри «Дерево» / «Сезон», сітка карток.
-/// Картка відкриває сторінку виду `/catalog/<id>`.
+/// Вибрані фільтри довідника.
+class CatalogFilters {
+  const CatalogFilters({this.category = CatalogCategory.all, this.trees = const {}, this.seasons = const {}, this.nowOnly = false});
+
+  final CatalogCategory category;
+  final Set<String> trees;
+  final Set<String> seasons;
+  final bool nowOnly;
+
+  /// Скільки фільтрів увімкнено — стільки грибів у кошику.
+  int get count => (category == CatalogCategory.all ? 0 : 1) + trees.length + seasons.length + (nowOnly ? 1 : 0);
+
+  CatalogFilters copyWith({CatalogCategory? category, Set<String>? trees, Set<String>? seasons, bool? nowOnly}) => CatalogFilters(
+      category: category ?? this.category, trees: trees ?? this.trees, seasons: seasons ?? this.seasons, nowOnly: nowOnly ?? this.nowOnly);
+
+  List<CatalogSpecies> apply(List<CatalogSpecies> all, String query) => filterCatalog(all,
+      query: query, category: category, trees: trees, seasons: seasons, inSeasonMonth: nowOnly ? DateTime.now().month : null);
+}
+
+/// «Довідник грибів» на вкладці «Розпізнати» (PO 2026-12-12): закріплена шапка — пошук, «лісове око» (ШІ),
+/// кошик (категорії й фільтри), рюкзак (усі фото на телефон); під час гортання шапка напівпрозора.
+/// Нижче — сітка карток; картка відкриває сторінку виду `/catalog/<id>`.
 class CatalogBrowser extends ConsumerStatefulWidget {
   const CatalogBrowser({super.key});
 
@@ -59,26 +79,52 @@ class CatalogBrowser extends ConsumerStatefulWidget {
 
 class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
   final _search = TextEditingController();
+  final _focus = FocusNode();
   String _query = '';
-  CatalogCategory _category = CatalogCategory.all;
-  Set<String> _trees = {};
-  Set<String> _seasons = {};
-  bool _nowOnly = false;
+  CatalogFilters _filters = const CatalogFilters();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
     _search.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
-  Future<void> _pick(String title, Map<String, String> options, Set<String> current, ValueChanged<Set<String>> onDone) async {
-    final picked = await showModalBottomSheet<Set<String>>(
+  Future<void> _openFilters(List<CatalogSpecies> all) async {
+    final picked = await showModalBottomSheet<CatalogFilters>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AppTheme.backgroundColor,
-      builder: (_) => _MultiPick(title: title, options: options, initial: current),
+      builder: (_) => CatalogFilterSheet(all: all, initial: _filters, query: _query),
     );
-    if (picked != null) setState(() => onDone(picked));
+    if (picked != null) setState(() => _filters = picked);
+  }
+
+  void _sheet(Widget child) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        backgroundColor: AppTheme.backgroundColor,
+        builder: (_) => child,
+      );
+
+  /// Вибрані фільтри — чіпами під пошуком; ✕ — зняти.
+  List<(String, String, VoidCallback)> _chips() {
+    final f = _filters;
+    return [
+      if (f.category != CatalogCategory.all)
+        ('cat', f.category.label, () => setState(() => _filters = f.copyWith(category: CatalogCategory.all))),
+      for (final t in f.trees) ('tree-$t', kTreeLabels[t] ?? t, () => setState(() => _filters = f.copyWith(trees: {...f.trees}..remove(t)))),
+      for (final k in f.seasons) ('season-$k', kSeasonLabels[k] ?? k, () => setState(() => _filters = f.copyWith(seasons: {...f.seasons}..remove(k)))),
+      if (f.nowOnly) ('now', 'Зараз сезон', () => setState(() => _filters = f.copyWith(nowOnly: false))),
+    ];
   }
 
   @override
@@ -88,114 +134,37 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => const Center(child: Text('Не вдалося відкрити довідник')),
       data: (c) {
-        final trees = {for (final s in c.species) ...s.tree};
-        final seasons = {for (final s in c.species) ...s.seasons};
-        final month = DateTime.now().month;
-        final list = filterCatalog(c.species,
-            query: _query, category: _category, trees: _trees, seasons: _seasons, inSeasonMonth: _nowOnly ? month : null);
+        final list = _filters.apply(c.species, _query);
+        final chips = _chips();
+        final showRow = chips.isNotEmpty || _query.trim().isNotEmpty;
         return CustomScrollView(
           key: const ValueKey('catalog-browser'),
           slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              sliver: SliverList.list(children: [
-                // ШІ-розпізнавання: банер-камера (завантаження моделі — прямо на ньому).
-                const RecognizeBanner(),
-                Text('Довідник грибів',
-                    style: AppTheme.blockTitle),
-                const SizedBox(height: 10),
-                // Фото всіх грибів на телефон — щоб у лісі без зв'язку відкривався будь-який вид.
-                const CatalogOfflineCard(),
-                TextField(
-                  key: const ValueKey('catalog-search'),
-                  controller: _search,
-                  onChanged: (v) => setState(() => _query = v),
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: 'Пошук гриба...',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Очистити пошук',
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () => setState(() {
-                              _search.clear();
-                              _query = '';
-                            }),
-                          ),
-                    filled: true,
-                    fillColor: Colors.white,
-                    isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                  ),
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _CatalogHeaderDelegate(
+                topPadding: MediaQuery.paddingOf(context).top,
+                hasRow: showRow,
+                builder: (t) => _CatalogHeader(
+                  t: t,
+                  search: _search,
+                  focus: _focus,
+                  query: _query,
+                  onQuery: (v) => setState(() => _query = v),
+                  onClear: () => setState(() {
+                    _search.clear();
+                    _query = '';
+                  }),
+                  filterCount: _filters.count,
+                  onEye: () => _sheet(const RecognizeAiSheet()),
+                  onFilters: () => _openFilters(c.species),
+                  onOffline: () => _sheet(const CatalogOfflineSheet()),
+                  chips: showRow ? chips : const [],
+                  countLabel: '${list.length} ${_species(list.length)}',
                 ),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final cat in CatalogCategory.values)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            key: ValueKey('catalog-cat-${cat.name}'),
-                            label: Text(cat.label),
-                            selected: _category == cat,
-                            onSelected: (_) => setState(() => _category = cat),
-                            selectedColor: AppTheme.darkGreen,
-                            labelStyle: TextStyle(color: _category == cat ? Colors.white : AppTheme.darkGreen),
-                            showCheckmark: false,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                // Фільтри переносяться на другий рядок на вузьких телефонах; лічильник — окремо праворуч.
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _FacetChip(
-                      key: const ValueKey('catalog-facet-tree'),
-                      icon: Icons.park_outlined,
-                      label: 'Дерево',
-                      count: _trees.length,
-                      onTap: () => _pick('Дерево', {for (final t in trees) t: kTreeLabels[t] ?? t}, _trees, (v) => _trees = v),
-                    ),
-                    _FacetChip(
-                      key: const ValueKey('catalog-facet-season'),
-                      icon: Icons.calendar_month_outlined,
-                      label: 'Сезон',
-                      count: _seasons.length,
-                      onTap: () => _pick(
-                          'Сезон',
-                          {for (final k in kSeasonLabels.keys) if (seasons.contains(k)) k: kSeasonLabels[k]!},
-                          _seasons,
-                          (v) => _seasons = v),
-                    ),
-                    FilterChip(
-                      key: const ValueKey('catalog-now'),
-                      label: const Text('Зараз сезон'),
-                      selected: _nowOnly,
-                      onSelected: (v) => setState(() => _nowOnly = v),
-                      selectedColor: const Color(0xffcfe8d2),
-                      showCheckmark: false,
-                      avatar: const Text('🍂'),
-                    ),
-                  ],
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text('${list.length} ${_species(list.length)}',
-                      key: const ValueKey('catalog-count'),
-                      style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
-                ),
-                const SizedBox(height: 8),
-              ]),
+              ),
             ),
+            const SliverToBoxAdapter(child: SizedBox(height: 6)),
             if (list.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
@@ -218,6 +187,296 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Тло шапки, коли під нею пропливають картки: напівпрозоре (без розмиття — воно гальмує кожен кадр).
+const kCatalogHeaderScrolledAlpha = 0.72;
+
+class _CatalogHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _CatalogHeaderDelegate({required this.topPadding, required this.hasRow, required this.builder});
+
+  final double topPadding;
+  final bool hasRow;
+  final Widget Function(double t) builder;
+
+  static const _row = 36.0;
+
+  @override
+  double get maxExtent => topPadding + 8 + 58 + 10 + (hasRow ? _row : 0);
+
+  @override
+  double get minExtent => topPadding + 6 + 50 + 6 + (hasRow ? _row : 0);
+
+  @override
+  bool shouldRebuild(_CatalogHeaderDelegate old) => true;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: builder((shrinkOffset / (maxExtent - minExtent)).clamp(0.0, 1.0)));
+}
+
+class _CatalogHeader extends StatelessWidget {
+  const _CatalogHeader({
+    required this.t,
+    required this.search,
+    required this.focus,
+    required this.query,
+    required this.onQuery,
+    required this.onClear,
+    required this.filterCount,
+    required this.onEye,
+    required this.onFilters,
+    required this.onOffline,
+    required this.chips,
+    required this.countLabel,
+  });
+
+  final double t;
+  final TextEditingController search;
+  final FocusNode focus;
+  final String query;
+  final ValueChanged<String> onQuery;
+  final VoidCallback onClear;
+  final int filterCount;
+  final VoidCallback onEye, onFilters, onOffline;
+  final List<(String, String, VoidCallback)> chips;
+  final String countLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final size = 48 - 8 * t;
+    final typing = focus.hasFocus;
+    return DecoratedBox(
+      key: const ValueKey('catalog-header'),
+      decoration: BoxDecoration(
+        color: AppTheme.backgroundColor.withValues(alpha: 1 - (1 - kCatalogHeaderScrolledAlpha) * t),
+        border: Border(bottom: BorderSide(color: AppTheme.darkGreen.withValues(alpha: 0.10 * t))),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, top + 8 - 2 * t, 16, 10 - 4 * t),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            // поле — з рамкою навколо: усередині ≥ 48 px, як і кнопки
+            height: size + 10,
+            child: Row(children: [
+              Expanded(child: _SearchField(controller: search, focus: focus, query: query, onChanged: onQuery, onClear: onClear)),
+              // під час набору — поле на всю ширину й «Скасувати» замість кнопок
+              if (typing)
+                TextButton(
+                  key: const ValueKey('catalog-search-cancel'),
+                  onPressed: () {
+                    onClear();
+                    focus.unfocus();
+                  },
+                  child: const Text('Скасувати'),
+                )
+              else ...[
+                const SizedBox(width: 10),
+                ForestEyeButton(size: size, onTap: onEye),
+                const SizedBox(width: 8),
+                BasketButton(size: size, count: filterCount, onTap: onFilters),
+                const SizedBox(width: 8),
+                BackpackButton(size: size, onTap: onOffline),
+              ],
+            ]),
+          ),
+          if (chips.isNotEmpty || query.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 28,
+              child: Row(children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: [
+                      for (final (key, label, remove) in chips)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Semantics(
+                            button: true,
+                            label: 'Зняти фільтр: $label',
+                            child: InkWell(
+                              key: ValueKey('catalog-chip-$key'),
+                              onTap: remove,
+                              borderRadius: BorderRadius.circular(16),
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+                                decoration: BoxDecoration(color: AppTheme.darkGreen, borderRadius: BorderRadius.circular(16)),
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  Text(label, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                                  const SizedBox(width: 3),
+                                  const Icon(Icons.close_rounded, size: 14, color: Colors.white),
+                                ]),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                DecoratedBox(
+                  decoration: BoxDecoration(color: const Color(0xFFFFFBF0), borderRadius: BorderRadius.circular(10)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(countLabel, key: const ValueKey('catalog-count'), style: const TextStyle(color: AppTheme.darkGreen, fontSize: 12)),
+                  ),
+                ),
+              ]),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// Пошук — смужка паперу в тоненькій сосновій рамці.
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.controller, required this.focus, required this.query, required this.onChanged, required this.onClear});
+
+  final TextEditingController controller;
+  final FocusNode focus;
+  final String query;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) => PineFrame(
+        wood: 3,
+        mat: 0,
+        radius: 14,
+        shadowDy: 3,
+        child: ColoredBox(
+          color: const Color(0xFFFFFBF0),
+          child: TextField(
+            key: const ValueKey('catalog-search'),
+            controller: controller,
+            focusNode: focus,
+            onChanged: onChanged,
+            textInputAction: TextInputAction.search,
+            // поле — на всю висоту рамки (зона дотику ≥ 48 px)
+            expands: true,
+            maxLines: null,
+            textAlignVertical: TextAlignVertical.center,
+            style: const TextStyle(fontSize: 15, color: AppTheme.darkGreen),
+            decoration: InputDecoration(
+              hintText: 'Пошук гриба...',
+              hintStyle: const TextStyle(color: Color(0xFF5E6E62)),
+              prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.darkGreen),
+              suffixIcon: query.isEmpty
+                  ? null
+                  : IconButton(tooltip: 'Очистити пошук', icon: const Icon(Icons.close_rounded), onPressed: onClear),
+              // без теми полів застосунку (біле тло з обведенням) — сам папір у рамці
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              isDense: true,
+              prefixIconConstraints: const BoxConstraints(minWidth: 40),
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Панель з кошика: категорія, дерево, сезон, «зараз сезон»; «Показати N видів» — застосувати.
+class CatalogFilterSheet extends StatefulWidget {
+  const CatalogFilterSheet({super.key, required this.all, required this.initial, this.query = ''});
+
+  final List<CatalogSpecies> all;
+  final CatalogFilters initial;
+  final String query;
+
+  @override
+  State<CatalogFilterSheet> createState() => _CatalogFilterSheetState();
+}
+
+class _CatalogFilterSheetState extends State<CatalogFilterSheet> {
+  late CatalogFilters _f = widget.initial;
+
+  Widget _section(String title) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 6),
+        child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
+      );
+
+  Widget _chip(String key, String label, bool selected, VoidCallback onTap) => FilterChip(
+        key: ValueKey(key),
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => setState(onTap),
+        selectedColor: AppTheme.darkGreen,
+        labelStyle: TextStyle(color: selected ? Colors.white : AppTheme.darkGreen),
+        showCheckmark: false,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final trees = [for (final t in kTreeLabels.keys) if (widget.all.any((s) => s.tree.contains(t))) t];
+    final seasons = [for (final k in kSeasonLabels.keys) if (widget.all.any((s) => s.seasons.contains(k))) k];
+    final n = _f.apply(widget.all, widget.query).length;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Flexible(
+          child: SingleChildScrollView(
+            key: const ValueKey('catalog-filter-sheet'),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text('Кошик грибника', style: AppTheme.sectionTitle)),
+                if (_f.count > 0)
+                  TextButton(
+                    key: const ValueKey('catalog-filter-reset'),
+                    onPressed: () => setState(() => _f = const CatalogFilters()),
+                    child: const Text('Скинути'),
+                  ),
+              ]),
+              _section('Категорія'),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                for (final cat in CatalogCategory.values)
+                  _chip('catalog-cat-${cat.name}', cat.label, _f.category == cat, () => _f = _f.copyWith(category: cat)),
+              ]),
+              _section('Дерево поруч'),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                for (final t in trees)
+                  _chip('catalog-opt-$t', kTreeLabels[t] ?? t, _f.trees.contains(t),
+                      () => _f = _f.copyWith(trees: _f.trees.contains(t) ? ({..._f.trees}..remove(t)) : {..._f.trees, t})),
+              ]),
+              _section('Сезон'),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                for (final k in seasons)
+                  _chip('catalog-season-$k', kSeasonLabels[k]!, _f.seasons.contains(k),
+                      () => _f = _f.copyWith(seasons: _f.seasons.contains(k) ? ({..._f.seasons}..remove(k)) : {..._f.seasons, k})),
+              ]),
+              const SizedBox(height: 6),
+              SwitchListTile(
+                key: const ValueKey('catalog-now'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('🍂 Зараз сезон', style: TextStyle(color: AppTheme.darkGreen, fontWeight: FontWeight.w600)),
+                value: _f.nowOnly,
+                onChanged: (v) => setState(() => _f = _f.copyWith(nowOnly: v)),
+              ),
+            ]),
+          ),
+          ),
+          // «Показати N видів» — завжди видно під списком фільтрів
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: FilledButton(
+              key: const ValueKey('catalog-filter-apply'),
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.darkGreen, minimumSize: const Size.fromHeight(48)),
+              onPressed: () => Navigator.of(context).pop(_f),
+              child: Text('Показати $n ${_species(n)}'),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -306,80 +565,5 @@ class EdibilityBadge extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11)),
-      );
-}
-
-class _FacetChip extends StatelessWidget {
-  const _FacetChip({super.key, required this.icon, required this.label, required this.count, required this.onTap});
-
-  final IconData icon;
-  final String label;
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => ActionChip(
-        avatar: Icon(icon, size: 18, color: count > 0 ? Colors.white : AppTheme.darkGreen),
-        label: Text(count > 0 ? '$label · $count' : label),
-        labelStyle: TextStyle(color: count > 0 ? Colors.white : AppTheme.darkGreen),
-        backgroundColor: count > 0 ? AppTheme.darkGreen : null,
-        onPressed: onTap,
-      );
-}
-
-/// Вибір кількох значень фільтра.
-class _MultiPick extends StatefulWidget {
-  const _MultiPick({required this.title, required this.options, required this.initial});
-
-  final String title;
-  final Map<String, String> options;
-  final Set<String> initial;
-
-  @override
-  State<_MultiPick> createState() => _MultiPickState();
-}
-
-class _MultiPickState extends State<_MultiPick> {
-  late final Set<String> _sel = {...widget.initial};
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final e in widget.options.entries)
-                    FilterChip(
-                      key: ValueKey('catalog-opt-${e.key}'),
-                      label: Text(e.value),
-                      selected: _sel.contains(e.key),
-                      onSelected: (v) => setState(() => v ? _sel.add(e.key) : _sel.remove(e.key)),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  TextButton(onPressed: () => Navigator.pop(context, <String>{}), child: const Text('Скинути')),
-                  const Spacer(),
-                  FilledButton(
-                    key: const ValueKey('catalog-opt-apply'),
-                    onPressed: () => Navigator.pop(context, _sel),
-                    style: FilledButton.styleFrom(backgroundColor: AppTheme.darkGreen),
-                    child: const Text('Показати'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
       );
 }

@@ -1394,4 +1394,8 @@ See docs/agent/BLOCKERS.md.
 - UI-012: trophy shelf fills the item-card frame (PR #259, merged).
 - UI-013: sticky profile header with quick background switching (mockup approved). `flutter analyze` clean,
   `flutter test` 588 passed (new header tests: layout, pinned translucent state, quick backgrounds and equip). Not
-  checked on a device.
+  checked on a device. Merged as PR #261.
+- UI-014: Recognize tab header — search + forest eye / basket / backpack (mockup approved). `flutter analyze` clean,
+  `flutter test` 594 passed (new `recognize_header_test`: buttons and badges, eye → AI panel + history, backpack →
+  offline sheet / percent / check, pinned translucent header on scroll, «Скасувати» while typing, reduce motion;
+  a11y tap targets and contrast pass). Not checked on a device.

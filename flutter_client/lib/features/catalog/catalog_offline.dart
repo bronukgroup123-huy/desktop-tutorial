@@ -215,7 +215,10 @@ String _mb(int bytes) {
 /// після завантаження — рядок «Усі фото збережено» з «Ок» (рішення PO 2026-11-17): натиснув —
 /// рядок зникає назавжди (позначка на телефоні).
 class CatalogOfflineCard extends ConsumerStatefulWidget {
-  const CatalogOfflineCard({super.key});
+  const CatalogOfflineCard({super.key, this.inSheet = false});
+
+  /// У панелі з рюкзака (PO 2026-12-12): «Усі фото збережено» — завжди, без «Ок».
+  final bool inSheet;
 
   /// Позначка в LocalStore: рядок «Усі фото збережено» вже прочитано.
   static const doneKey = 'catalog_offline_done_ack';
@@ -257,7 +260,7 @@ class _CatalogOfflineCardState extends ConsumerState<CatalogOfflineCard> {
     if (!s.checked) return const SizedBox.shrink();
 
     if (s.complete && !s.downloading) {
-      if (_acknowledged) return const SizedBox.shrink();
+      if (_acknowledged && !widget.inSheet) return const SizedBox.shrink();
       return Padding(
         key: const ValueKey('offline-complete'),
         padding: const EdgeInsets.only(bottom: 4),
@@ -266,7 +269,8 @@ class _CatalogOfflineCardState extends ConsumerState<CatalogOfflineCard> {
             const Icon(Icons.offline_pin_rounded, size: 18, color: AppTheme.success),
             const SizedBox(width: 6),
             Expanded(child: Text('Усі фото збережено — довідник працює без інтернету', style: TextStyle(fontSize: 12, color: muted))),
-            TextButton(
+            if (!widget.inSheet)
+              TextButton(
               key: const ValueKey('offline-ok'),
               onPressed: _acknowledge,
               style: TextButton.styleFrom(foregroundColor: AppTheme.darkGreen),
