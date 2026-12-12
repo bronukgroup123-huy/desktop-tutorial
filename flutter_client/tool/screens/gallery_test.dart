@@ -246,6 +246,7 @@ void main() {
       ('bg_birch_grove', 'equipped'),
       ('marker_red', 'marker'),
       ('card_forest', 'card'),
+      ('shelf_pine', 'shelf'),
     ])
       ('39_item_sheet_$label', () => _itemSheetPage(id), () => []),
     // Область — на вкладці «Карта» (ADR-016 §16.4): вибір, крок згоди, завантаження з «Змінити».

@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_client/data/models/shop.dart';
+import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/shop/shop_item_photo.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +39,21 @@ void main() {
     expect((resized.imageProvider as AssetImage).assetName, 'assets/shop/profile_bg/bg_birch_grove.webp');
     expect(resized.width, lessThanOrEqualTo(600), reason: 'не всі 1080 px');
     expect(tester.getSize(find.byType(ShopItemPhoto)), const Size(196, 152));
+  });
+
+  testWidgets('поличка трофеїв — уся шафа на всю рамку, як фон профілю', (tester) async {
+    for (final id in CabinetStyle.shopIds) {
+      await tester.pumpWidget(_host(ShopKind.trophyShelf, id, still: true));
+      expect(find.byType(ShopGoods), findsNothing, reason: '$id: не маленька мініатюра на паспарту');
+      final img = tester.widget<Image>(find.descendant(of: find.byType(ShopItemPhoto), matching: find.byType(Image)));
+      final resized = img.image as ResizeImage;
+      final asset = (resized.imageProvider as AssetImage).assetName;
+      expect(asset, 'assets/shop/trophy_shelf/${id}_photo.webp');
+      expect(File(asset).existsSync(), isTrue, reason: asset);
+      expect(img.fit, BoxFit.cover, reason: 'заповнює рамку');
+    }
+    await tester.pumpWidget(_host(ShopKind.trophyShelf, 'shelf_from_future', still: true));
+    expect(find.byType(ShopGoods), findsOneWidget, reason: 'картинки ще немає — запасна мініатюра');
   });
 
   testWidgets('значок і листівка — без рамки й більші; невідомий товар — мініатюра на паспарту', (tester) async {
