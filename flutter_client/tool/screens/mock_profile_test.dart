@@ -73,6 +73,151 @@ class _MockProfile extends ConsumerWidget {
   }
 }
 
+/// Варіант В (PO 2026-12-12): закріплена панель. Угорі — велике фото з маленькими фонами, рівень, знахідки, бали
+/// й смужка; під час гортання фото відходить, а тло панелі стає напівпрозорим — полиця пропливає під нею, а рівень,
+/// знахідки, бали й смужка лишаються чіткими.
+class _StickyProfile extends ConsumerWidget {
+  const _StickyProfile({this.scroll = 0});
+
+  final double scroll;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(meProvider).valueOrNull;
+    if (me == null) return const SizedBox();
+    final top = MediaQuery.paddingOf(context).top;
+    return Scaffold(
+      body: CustomScrollView(
+        controller: ScrollController(initialScrollOffset: scroll),
+        slivers: [
+          SliverPersistentHeader(pinned: true, delegate: _StickyHeader(me: me, top: top)),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            sliver: SliverList.list(children: [
+              ProfileTrophyCabinet(shelfId: me.equipped['trophy_shelf']),
+              const SizedBox(height: 12),
+              const ShopTile(),
+              const SizedBox(height: 8),
+              const AppTile(leading: BrandIcon('map'), title: 'Точки від друзів', subtitle: 'Місця, якими з вами поділилися друзі'),
+              const SizedBox(height: 8),
+              const AppTile(leading: BrandIcon('learn'), title: 'Навчання', subtitle: 'Тести знань: бали, рівень «Грибознавець», сертифікат'),
+              const SizedBox(height: 8),
+              const AppTile(leading: BrandIcon('settings'), title: 'Налаштування', subtitle: 'Дані без інтернету, область, акаунт'),
+            ]),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StickyHeader extends SliverPersistentHeaderDelegate {
+  _StickyHeader({required this.me, required this.top});
+
+  final Me me;
+  final double top;
+
+  static const _row = 196.0, _bar = 36.0, _collapsedRow = 40.0;
+
+  @override
+  double get maxExtent => top + _row + _bar;
+
+  @override
+  double get minExtent => top + _collapsedRow + _bar;
+
+  @override
+  bool shouldRebuild(_StickyHeader old) => old.me != me || old.top != top;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    final t = (shrinkOffset / (maxExtent - minExtent)).clamp(0.0, 1.0);
+    final level = me.level;
+    final p = heroPalette(level?.id);
+    double lerp(double a, double b) => a + (b - a) * t;
+    const avatar = 150.0;
+    final stacked = (1 - t * 2).clamp(0.0, 1.0), inline = (t * 2 - 1).clamp(0.0, 1.0);
+    final finds = _Stat(icon: Icons.verified_rounded, value: '${me.totalVerifiedPicks}', label: 'знахідок', accent: p.accent);
+    final points = _Stat(icon: Icons.star_rounded, value: '${me.rating}', label: 'балів', accent: p.accent);
+    return DecoratedBox(
+      // тло панелі: угорі — суцільне, під час гортання — напівпрозоре (без розмиття: воно гальмує)
+      decoration: BoxDecoration(
+        color: AppTheme.backgroundColor.withValues(alpha: lerp(1, 0.72)),
+        border: Border(bottom: BorderSide(color: AppTheme.darkGreen.withValues(alpha: 0.10 * t))),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, top + 4, 16, 6),
+        child: Stack(clipBehavior: Clip.none, children: [
+          // фото профілю й маленькі фони — відходять угору й зникають
+          Positioned(
+            left: 98,
+            top: -shrinkOffset * 0.6,
+            width: 220,
+            height: _row,
+            child: Opacity(
+              opacity: (1 - t * 1.6).clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: lerp(1, 0.6),
+                alignment: Alignment.topCenter,
+                child: _BigAvatar(me: me, accent: p.accent, avatar: avatar),
+              ),
+            ),
+          ),
+          Positioned(left: 0, top: lerp(10, 4), child: LevelBadge(levelId: level?.id, label: level?.label ?? '')),
+          if (stacked > 0)
+            Positioned(
+              right: 0,
+              top: 8,
+              child: Opacity(opacity: stacked, child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [finds, const SizedBox(height: 6), points])),
+            ),
+          if (inline > 0)
+            Positioned(right: 0, top: 4, child: Opacity(opacity: inline, child: Row(children: [finds, const SizedBox(width: 6), points]))),
+          if (level != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              // під час гортання смужка з підписом отримує власну щільну підкладку — читається над темною полицею
+              child: Container(
+                padding: EdgeInsets.fromLTRB(lerp(0, 10), lerp(0, 5), lerp(0, 10), lerp(0, 3)),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBF0).withValues(alpha: lerp(0, 0.94)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: _Progress(value: level.progress(me.rating), label: level.progressLabel, accent: p.accent),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Велике фото профілю й чверть-дуга маленьких фонів унизу праворуч від нього.
+class _BigAvatar extends StatelessWidget {
+  const _BigAvatar({required this.me, required this.accent, required this.avatar});
+
+  final Me me;
+  final Color accent;
+  final double avatar;
+
+  @override
+  Widget build(BuildContext context) {
+    final cx = avatar / 2 + 4, cy = avatar / 2 + 4;
+    const fw = 40.0, fh = 31.0;
+    final r = avatar / 2 + 26;
+    const angles = [6.0, 34.0, 62.0, 90.0];
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned(left: cx - avatar / 2, top: cy - avatar / 2, child: UserAvatar(avatar: me.avatar, size: avatar)),
+      for (var i = 0; i < _owned.length; i++)
+        Positioned(
+          left: cx + r * math.cos(angles[i] * math.pi / 180) - fw / 2,
+          top: cy + r * math.sin(angles[i] * math.pi / 180) - fh / 2,
+          child: _MiniBg(id: _owned[i], selected: _owned[i] == me.equipped['profile_bg'], accent: accent, w: fw, h: fh),
+        ),
+    ]);
+  }
+}
+
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.me});
 
@@ -126,7 +271,7 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.7),
+          color: const Color(0xFFFFFBF0),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: accent.withValues(alpha: 0.55)),
         ),
@@ -326,7 +471,10 @@ Map<String, dynamic> _trophiesFull() => {
 void main() {
   setUpAll(_fonts);
 
-  for (final (name, h, topBar) in [('profile_phone', 892.0, false), ('profile_topbar', 892.0, true)]) {
+  for (final (name, h, screen) in [
+    ('profile_sticky_top', 892.0, const _StickyProfile()),
+    ('profile_sticky_scrolled', 892.0, const _StickyProfile()),
+  ]) {
     testWidgets(name, (tester) async {
       tester.view.physicalSize = Size(412, h) * 2;
       tester.view.devicePixelRatio = 2;
@@ -337,11 +485,15 @@ void main() {
           meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies', 'trophy_shelf': 'shelf_birch'}}))),
           trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
         ],
-        child: MaterialApp(debugShowCheckedModeBanner: false, theme: AppTheme.lightTheme, home: _MockProfile(topBar: topBar)),
+        child: MaterialApp(debugShowCheckedModeBanner: false, theme: AppTheme.lightTheme, home: screen),
       ));
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
         await tester.pump(const Duration(milliseconds: 150));
+      }
+      if (name.endsWith('scrolled')) {
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -330));
+        await tester.pumpAndSettle();
       }
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/mock/$name.png'));
     });
