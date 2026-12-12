@@ -73,12 +73,14 @@ void main() {
   testWidgets('Довідник: пошук → картка виду з фото-заглушкою, значками, сезоном і описом', (tester) async {
     await tester.pumpWidget(app('/home'));
     await tester.pump();
-    expect(find.text('Довідник грибів'), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const ValueKey('catalog-count'))).data, startsWith('${catalog.species.length} вид'));
+    // шапка (PO 2026-12-12): пошук і три кнопки — око, кошик, рюкзак; лічильник — лише коли щось відібрано
+    expect(find.byKey(const ValueKey('catalog-count')), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('catalog-search')), 'зимовий оп');
     await tester.pump();
     expect(find.text('1 вид'), findsOneWidget);
-    // над сіткою — картка «Фото без інтернету»: гриб може бути нижче краю тестового екрана
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
     await tester.scrollUntilVisible(find.byKey(const ValueKey('catalog-card-flammulina_velutipes')), 120,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
@@ -105,16 +107,24 @@ void main() {
   testWidgets('Фільтр «Дерево»: вибір береза зменшує список', (tester) async {
     await tester.pumpWidget(app('/home'));
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('catalog-facet-tree')));
+    await tester.tap(find.byKey(const ValueKey('catalog-filters')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('catalog-opt-birch')));
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('catalog-opt-apply')));
-    await tester.pumpAndSettle();
     final n = filterCatalog(catalog.species, trees: {'birch'}).length;
-    expect(find.text('Дерево · 1'), findsOneWidget);
-    expect(find.byKey(const ValueKey('catalog-count')), findsOneWidget);
+    expect(find.text('Показати $n ${n % 10 == 1 && n % 100 != 11 ? 'вид' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'види' : 'видів')}'), findsOneWidget,
+        reason: 'кнопка рахує наперед');
+    await tester.tap(find.byKey(const ValueKey('catalog-filter-apply')));
+    await tester.pumpAndSettle();
+    // кошик: один фільтр — бирка «1»; під пошуком — чіп «Береза ✕» і лічильник
+    expect(find.descendant(of: find.byKey(const ValueKey('catalog-filters-count')), matching: find.text('1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('catalog-chip-tree-birch')), findsOneWidget);
     expect((tester.widget<Text>(find.byKey(const ValueKey('catalog-count')))).data, startsWith('$n '));
+    // ✕ на чіпі — зняти фільтр
+    await tester.tap(find.byKey(const ValueKey('catalog-chip-tree-birch')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('catalog-filters-count')), findsNothing);
+    expect(find.byKey(const ValueKey('catalog-count')), findsNothing);
   });
 
   testWidgets('Отруйний гриб — без сезону плодоношення', (tester) async {
