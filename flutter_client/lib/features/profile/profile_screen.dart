@@ -17,8 +17,8 @@ import 'package:flutter_client/features/profile/settings_screen.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
-import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShadow;
 import 'package:flutter_client/core/ui.dart';
+import 'package:flutter_client/features/profile/profile_cabin.dart';
 import 'package:flutter_client/features/profile/profile_chest.dart';
 
 /// Вкладка «Профіль» (ADR-021 §21.2.1; вигляд — PO 2026-12-12): закріплена шапка ([ProfileHeaderDelegate])
@@ -70,26 +70,19 @@ class ProfileScreen extends ConsumerWidget {
     // Закріплена шапка (PO 2026-12-12): рівень, фото з купленими фонами, знахідки, бали й шкала; під час гортання
     // фото відходить, а тло стає напівпрозорим — полиця трофеїв пропливає під шапкою. Під полицею — «Лісова скриня».
     final requests = ref.watch(friendsProvider).valueOrNull?.incoming.length ?? 0;
-    return DecoratedBox(
+    return Scaffold(
       key: const ValueKey('profile-tab-bg'),
-      // «Хатинка грибника» (PO 2026-12-12): стіна зрубу, прив'язана до екрана — шафа й стіл пропливають над нею
-      decoration: const BoxDecoration(
-        color: kCabinWallColor,
-        image: DecorationImage(image: AssetImage(kCabinWall), fit: BoxFit.cover, alignment: Alignment.topCenter),
-      ),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: CustomScrollView(
-          key: const ValueKey('profile-list'),
-          slivers: [
-            SliverPersistentHeader(pinned: true, delegate: ProfileHeaderDelegate(me: me, topPadding: MediaQuery.paddingOf(context).top)),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-              sliver: SliverList.list(children: [
-                // шафа висить на стіні — чітка тінь на колодах (без розмиття)
-                const DecoratedBox(decoration: BoxDecoration(boxShadow: kCrispShadow), child: _TrophiesCard()),
-                const SizedBox(height: 16),
-                ChestTable(entries: [
+      backgroundColor: kCabinColor,
+      body: CustomScrollView(
+        key: const ValueKey('profile-list'),
+        slivers: [
+          SliverPersistentHeader(pinned: true, delegate: ProfileHeaderDelegate(me: me, topPadding: MediaQuery.paddingOf(context).top)),
+          // «Хатинка грибника» (PO 2026-12-12): шафа трофеїв висить на стіні під ліхтарем, скриня — на столі
+          const SliverToBoxAdapter(child: CabinWall(child: _TrophiesCard())),
+          SliverToBoxAdapter(
+            child: CabinTable(
+              child: ProfileChest(slice: 70, entries: [
+
                   ChestEntry(
                     key: const ValueKey('profile-shop'),
                     item: ChestItem.shop,
@@ -135,20 +128,14 @@ class ProfileScreen extends ConsumerWidget {
                     onTap: () => _openSettings(context),
                   ),
                 ]),
-              ]),
+              ),
             ),
           ],
         ),
-      ),
     );
   }
 }
 
-/// Тло вкладки «Профіль» — стіна зрубу «Хатинки грибника» (PO 2026-12-12); `tool/art/cabin_wall.py`.
-const kCabinWall = 'assets/profile/cabin_wall.webp';
-
-/// Колір колод — поки картинка розкодовується.
-const kCabinWallColor = Color(0xFFB07A48);
 
 /// Вітрина трофеїв-медальйонів (ADR-021 §21.2.2, §21.10): рахує сервер; дотик — за що й скільки.
 class _TrophiesCard extends ConsumerWidget {
