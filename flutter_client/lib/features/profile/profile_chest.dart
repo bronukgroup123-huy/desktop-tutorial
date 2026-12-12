@@ -469,3 +469,102 @@ class ChestPainter extends CustomPainter {
   @override
   bool shouldRepaint(ChestPainter old) => old.item != item;
 }
+
+/// Стіл грибника (PO 2026-12-12, «Хатинка грибника»): стільниця з дощок, вигляд згори, а на ній — спили скрині.
+/// Малюється один раз (без анімації), з чіткою тінню на стіні.
+class ChestTable extends StatelessWidget {
+  const ChestTable({super.key, required this.entries});
+
+  final List<ChestEntry> entries;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        key: const ValueKey('profile-table'),
+        painter: const TableTopPainter(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 14, 10, 26),
+          child: ProfileChest(entries: entries),
+        ),
+      );
+}
+
+/// Стільниця: чотири дошки вздовж, волокна й сучки (однакові щоразу — фіксоване зерно), шпари між дошками,
+/// передній край — темніша планка.
+class TableTopPainter extends CustomPainter {
+  const TableTopPainter();
+
+  static const _planks = [Color(0xFFD9A86C), Color(0xFFCD9A5E), Color(0xFFD6A466), Color(0xFFC99358)];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const edge = 14.0, radius = Radius.circular(10);
+    final top = Rect.fromLTWH(0, 0, size.width, size.height - edge);
+    // тінь столу на стіні
+    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, radius).shift(const Offset(0, 4)), Paint()..color = const Color(0x40000000));
+    // передній край
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(0, size.height - edge - 6, size.width, edge + 6), radius), Paint()..color = const Color(0xFF7A4B28));
+    canvas.drawLine(Offset(8, size.height - edge + 1), Offset(size.width - 8, size.height - edge + 1),
+        Paint()
+          ..color = const Color(0x66F2C98E)
+          ..strokeWidth = 1.2);
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndCorners(top, topLeft: radius, topRight: radius));
+    final rnd = math.Random(21);
+    final n = _planks.length;
+    final h = top.height / n;
+    for (var i = 0; i < n; i++) {
+      final r = Rect.fromLTWH(0, i * h, size.width, h);
+      canvas.drawRect(
+        r,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color.lerp(_planks[i], Colors.white, 0.10)!, _planks[i], Color.lerp(_planks[i], Colors.black, 0.10)!],
+          ).createShader(r),
+      );
+      // волокна: хвилясті тонкі лінії вздовж дошки
+      final grain = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8;
+      for (var g = 0; g < 7; g++) {
+        final y = r.top + h * (0.12 + g * 0.12) + rnd.nextDouble() * 3;
+        final amp = 1 + rnd.nextDouble() * 2.5, freq = 0.012 + rnd.nextDouble() * 0.02, ph = rnd.nextDouble() * 6;
+        final path = Path()..moveTo(0, y);
+        for (var x = 0.0; x <= size.width; x += 8) {
+          path.lineTo(x, y + math.sin(x * freq + ph) * amp);
+        }
+        grain.color = const Color(0xFF8A5A30).withValues(alpha: 0.10 + rnd.nextDouble() * 0.14);
+        canvas.drawPath(path, grain);
+      }
+      // сучок
+      if (rnd.nextBool()) {
+        final c = Offset(size.width * (0.15 + rnd.nextDouble() * 0.7), r.top + h * (0.35 + rnd.nextDouble() * 0.3));
+        for (var k = 3; k >= 1; k--) {
+          canvas.drawOval(Rect.fromCenter(center: c, width: 9.0 * k, height: 4.5 * k),
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 0.9
+                ..color = const Color(0xFF8A5A30).withValues(alpha: 0.25));
+        }
+        canvas.drawOval(Rect.fromCenter(center: c, width: 7, height: 3.5), Paint()..color = const Color(0xAA7A4B28));
+      }
+      // шпара між дошками
+      if (i > 0) {
+        canvas.drawLine(Offset(0, r.top), Offset(size.width, r.top),
+            Paint()
+              ..color = const Color(0xFF6E4424)
+              ..strokeWidth = 1.6);
+        canvas.drawLine(Offset(0, r.top + 1.6), Offset(size.width, r.top + 1.6),
+            Paint()
+              ..color = const Color(0x33FFFFFF)
+              ..strokeWidth = 1);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(TableTopPainter old) => false;
+}

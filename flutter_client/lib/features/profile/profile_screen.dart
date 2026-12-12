@@ -17,6 +17,7 @@ import 'package:flutter_client/features/profile/settings_screen.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
+import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShadow;
 import 'package:flutter_client/core/ui.dart';
 import 'package:flutter_client/features/profile/profile_chest.dart';
 
@@ -71,8 +72,11 @@ class ProfileScreen extends ConsumerWidget {
     final requests = ref.watch(friendsProvider).valueOrNull?.incoming.length ?? 0;
     return DecoratedBox(
       key: const ValueKey('profile-tab-bg'),
-      // світле «грибне» тло вкладки — ближче до коричневого (PO 2026-12-12)
-      decoration: const BoxDecoration(gradient: kProfileTabGradient),
+      // «Хатинка грибника» (PO 2026-12-12): стіна зрубу, прив'язана до екрана — шафа й стіл пропливають над нею
+      decoration: const BoxDecoration(
+        color: kCabinWallColor,
+        image: DecorationImage(image: AssetImage(kCabinWall), fit: BoxFit.cover, alignment: Alignment.topCenter),
+      ),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: CustomScrollView(
@@ -82,9 +86,10 @@ class ProfileScreen extends ConsumerWidget {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
               sliver: SliverList.list(children: [
-                const _TrophiesCard(),
-                const SizedBox(height: 14),
-                ProfileChest(entries: [
+                // шафа висить на стіні — чітка тінь на колодах (без розмиття)
+                const DecoratedBox(decoration: BoxDecoration(boxShadow: kCrispShadow), child: _TrophiesCard()),
+                const SizedBox(height: 16),
+                ChestTable(entries: [
                   ChestEntry(
                     key: const ValueKey('profile-shop'),
                     item: ChestItem.shop,
@@ -139,12 +144,11 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
-/// Тло вкладки «Профіль» — градієнт у коричневих тонах (PO 2026-12-12).
-const kProfileTabGradient = LinearGradient(
-  begin: Alignment.topCenter,
-  end: Alignment.bottomCenter,
-  colors: [Color(0xFF7A5234), Color(0xFFAE8158), Color(0xFFE2C9A4)],
-);
+/// Тло вкладки «Профіль» — стіна зрубу «Хатинки грибника» (PO 2026-12-12); `tool/art/cabin_wall.py`.
+const kCabinWall = 'assets/profile/cabin_wall.webp';
+
+/// Колір колод — поки картинка розкодовується.
+const kCabinWallColor = Color(0xFFB07A48);
 
 /// Вітрина трофеїв-медальйонів (ADR-021 §21.2.2, §21.10): рахує сервер; дотик — за що й скільки.
 class _TrophiesCard extends ConsumerWidget {
