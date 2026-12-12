@@ -72,9 +72,7 @@ class ProfileScreen extends ConsumerWidget {
     return DecoratedBox(
       key: const ValueKey('profile-tab-bg'),
       // світле «грибне» тло вкладки — ближче до коричневого (PO 2026-12-12)
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [kProfileTabTop, kProfileTabBottom]),
-      ),
+      decoration: const BoxDecoration(gradient: kProfileTabGradient),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: CustomScrollView(
@@ -141,9 +139,12 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
-/// Світле «грибне» тло вкладки «Профіль»: від молочно-коричневого вгорі до кремово-бежевого внизу.
-const kProfileTabTop = Color(0xFFBF9A76);
-const kProfileTabBottom = Color(0xFFDCC4A3);
+/// Тло вкладки «Профіль» — градієнт у коричневих тонах (PO 2026-12-12).
+const kProfileTabGradient = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [Color(0xFF7A5234), Color(0xFFAE8158), Color(0xFFE2C9A4)],
+);
 
 /// Вітрина трофеїв-медальйонів (ADR-021 §21.2.2, §21.10): рахує сервер; дотик — за що й скільки.
 class _TrophiesCard extends ConsumerWidget {

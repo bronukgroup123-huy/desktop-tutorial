@@ -371,7 +371,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - The tile list (shop, gifts, friends, shared picks, learn, settings) is replaced by a 3×2 grid of drawn wood slices
   with short tap animations (pouch hops and spills spores, gift lid pops, small mushroom waves its cap, map unrolls,
   book flips a page, knife folds and opens); friend requests show as a badge. Guest profile unchanged.
-- Tab background: light mushroom-brown gradient (#BF9A76 → #DCC4A3).
+- Tab background: brown gradient fixed to the screen (variant A «Какао»: #7A5234 → #AE8158 → #E2C9A4; owner picks
+  from A–D). Chest labels sit on cream plates so they read on any shade.
 - Status: in review — PR (claude/profile-brown).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)

@@ -127,16 +127,25 @@ class _ChestButtonState extends State<ChestButton> with SingleTickerProviderStat
               ]),
             ),
             const SizedBox(height: 4),
-            Text(e.label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5, height: 1.15, fontWeight: FontWeight.w700, color: kChestInk)),
+            // підпис — на кремовій табличці: читається на будь-якому відтінку коричневого тла
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xF2FFF4DF),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: const Color(0x553B2617)),
+              ),
+              child: Text(e.label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, height: 1.15, fontWeight: FontWeight.w700, color: kChestInk)),
+            ),
             if (e.tag != null)
               Container(
                 margin: const EdgeInsets.only(top: 2),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(color: const Color(0x1F3B2617), borderRadius: BorderRadius.circular(8)),
+                decoration: BoxDecoration(color: const Color(0xD9FFF4DF), borderRadius: BorderRadius.circular(8)),
                 child: Text(e.tag!, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: kChestInk)),
               ),
           ]),
