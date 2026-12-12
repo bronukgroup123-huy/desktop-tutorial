@@ -43,7 +43,10 @@ Future<void> _fonts() async {
 const _owned = ['bg_fireflies', 'bg_birch_grove', 'bg_pine_forest', 'bg_autumn'];
 
 class _MockProfile extends ConsumerWidget {
-  const _MockProfile();
+  const _MockProfile({this.topBar = false});
+
+  /// Варіант Б: рівень, знахідки й бали — у верхньому рядку (де були «Профіль» і шестерня), на кремовому тлі.
+  final bool topBar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,7 +56,7 @@ class _MockProfile extends ConsumerWidget {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          _Header(me: me),
+          if (topBar) _TopBar(me: me) else _Header(me: me),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -68,6 +71,91 @@ class _MockProfile extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.me});
+
+  final Me me;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = me.level;
+    final p = heroPalette(level?.id);
+    final top = MediaQuery.paddingOf(context).top;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, top + 4, 16, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          height: 128,
+          child: Stack(children: [
+            // ліворуч угорі — рівень (де був заголовок «Профіль»)
+            Positioned(left: 0, top: 10, child: LevelBadge(levelId: level?.id, label: level?.label ?? '')),
+            // праворуч угорі — знахідки й бали (де була шестерня)
+            Positioned(
+              right: 0,
+              top: 8,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                _Stat(icon: Icons.verified_rounded, value: '${me.totalVerifiedPicks}', label: 'знахідок', accent: p.accent),
+                const SizedBox(height: 6),
+                _Stat(icon: Icons.star_rounded, value: '${me.rating}', label: 'балів', accent: p.accent),
+              ]),
+            ),
+            // між ними — фото профілю трохи лівіше центру й куплені фони біля нього
+            Positioned(left: 112, top: 0, width: 162, height: 128, child: _AvatarWithBackgrounds(me: me, equipped: me.equipped['profile_bg'], accent: p.accent, avatar: 104, cy: 62)),
+          ]),
+        ),
+        if (level != null) ...[
+          const SizedBox(height: 6),
+          _Progress(value: level.progress(me.rating), label: level.progressLabel, accent: p.accent),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Показник на кремовому тлі (у застосунку — світлий варіант [HeroStat]).
+class _Stat extends StatelessWidget {
+  const _Stat({required this.icon, required this.value, required this.label, required this.accent});
+
+  final IconData icon;
+  final String value, label;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: accent.withValues(alpha: 0.55)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 15, color: accent),
+          const SizedBox(width: 5),
+          Text(value, style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
+          const SizedBox(width: 4),
+          Text(label, style: TextStyle(fontSize: 12, color: AppTheme.darkGreen.withValues(alpha: 0.75))),
+        ]),
+      );
+}
+
+class _Progress extends StatelessWidget {
+  const _Progress({required this.value, required this.label, required this.accent});
+
+  final double value;
+  final String label;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(value: value, minHeight: 6, color: accent, backgroundColor: AppTheme.darkGreen.withValues(alpha: 0.12)),
+        ),
+        const SizedBox(height: 3),
+        Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: AppTheme.darkGreen.withValues(alpha: 0.75))),
+      ]);
 }
 
 class _Header extends StatelessWidget {
@@ -147,16 +235,18 @@ class _Header extends StatelessWidget {
 
 /// Фото профілю й маленькі куплені фони в соснових рамках дугою праворуч від нього.
 class _AvatarWithBackgrounds extends StatelessWidget {
-  const _AvatarWithBackgrounds({required this.me, required this.equipped, required this.accent});
+  const _AvatarWithBackgrounds({required this.me, required this.equipped, required this.accent, this.avatar = 108, this.cy = 68});
 
   final Me me;
   final String? equipped;
   final Color accent;
+  final double avatar, cy;
 
   @override
   Widget build(BuildContext context) {
-    const avatar = 108.0, cx = 60.0, cy = 68.0;
-    const fw = 38.0, fh = 29.0, r = 74.0;
+    final cx = avatar / 2 + 6;
+    const fw = 38.0, fh = 29.0;
+    final r = avatar / 2 + 20;
     final angles = [-52.0, -17.0, 17.0, 52.0];
     return Stack(clipBehavior: Clip.none, children: [
       Positioned(left: cx - avatar / 2, top: cy - avatar / 2, child: UserAvatar(avatar: me.avatar, size: avatar)),
@@ -236,7 +326,7 @@ Map<String, dynamic> _trophiesFull() => {
 void main() {
   setUpAll(_fonts);
 
-  for (final (name, h) in [('profile_phone', 892.0), ('profile_full', 1700.0)]) {
+  for (final (name, h, topBar) in [('profile_phone', 892.0, false), ('profile_topbar', 892.0, true)]) {
     testWidgets(name, (tester) async {
       tester.view.physicalSize = Size(412, h) * 2;
       tester.view.devicePixelRatio = 2;
@@ -247,7 +337,7 @@ void main() {
           meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies', 'trophy_shelf': 'shelf_birch'}}))),
           trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
         ],
-        child: MaterialApp(debugShowCheckedModeBanner: false, theme: AppTheme.lightTheme, home: const _MockProfile()),
+        child: MaterialApp(debugShowCheckedModeBanner: false, theme: AppTheme.lightTheme, home: _MockProfile(topBar: topBar)),
       ));
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
