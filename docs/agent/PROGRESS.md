@@ -1389,3 +1389,9 @@ See docs/agent/BLOCKERS.md.
   4 expected skips and no failures; Android test APK built in 7m24s while the release publish job stayed skipped.
 - The publish job is skipped on pull requests because it mutates `android-latest`. No workflow was dispatched, no
   release was published, and no deploy or auto-merge was performed.
+
+## 2026-12-12 — owner requests (Claude)
+- UI-012: trophy shelf fills the item-card frame (PR #259, merged).
+- UI-013: sticky profile header with quick background switching (mockup approved). `flutter analyze` clean,
+  `flutter test` 588 passed (new header tests: layout, pinned translucent state, quick backgrounds and equip). Not
+  checked on a device.

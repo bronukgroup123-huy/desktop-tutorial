@@ -29,7 +29,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../catalog_test.dart' show catalog;
 import '../forecast_test.dart' show areaJson, overview;
 import '../friends_test.dart' show petroId;
-import '../profile_test.dart' show FakeMe, avatarsJson, registered, trophiesJson;
+import '../profile_test.dart' show FakeMe, avatarsJson, ownedBgs, registered, trophiesJson;
 import '../safety_content_test.dart' show FixedContent, bundled;
 import '../safety_test.dart' show FakeDevice;
 import '../support/memory_store.dart';
@@ -68,6 +68,7 @@ void main() {
         meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
         trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(trophiesJson())),
         avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
+        ownedProfileBgsProvider.overrideWith((ref) async => ownedBgs),
       ];
   List<Override> safety() => [
         localStoreProvider.overrideWithValue(MemoryStore()),

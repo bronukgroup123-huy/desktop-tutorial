@@ -182,6 +182,22 @@ final shopProvider = StreamProvider.autoDispose<ShopOverview>((ref) async* {
     if (cached == null) rethrow;
   }
 });
+
+/// Куплені фони профілю — для швидкого перемикання біля фото в шапці профілю (PO 2026-12-12).
+/// Із магазину (спершу збереженого на телефоні); без мережі й без збереженого — порожньо.
+final ownedProfileBgsProvider = FutureProvider.autoDispose<List<String>>((ref) async {
+  try {
+    final shop = await ref.watch(shopProvider.future);
+    return [
+      for (final s in shop.shelves)
+        if (s.kind == ShopKind.profileBg)
+          for (final i in s.items)
+            if (i.owned) i.id,
+    ];
+  } catch (_) {
+    return const [];
+  }
+});
 final sporesProvider = FutureProvider.autoDispose<SporesOverview>((ref) => ref.watch(shopRepositoryProvider).spores());
 
 final analysisRepositoryProvider = Provider(
