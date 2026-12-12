@@ -274,7 +274,7 @@ List<String> quickProfileBgs(List<String> owned, String? equipped) {
   return first;
 }
 
-/// Маленький куплений фон у сосновій рамці; дотик — одразу поставити (як «Вибрати» в магазині).
+/// Маленький куплений фон без рамки; дотик — одразу поставити (як «Вибрати» в магазині).
 class _QuickBg extends ConsumerStatefulWidget {
   const _QuickBg({required this.id, required this.selected, required this.accent, required this.w, required this.h});
 
@@ -283,7 +283,7 @@ class _QuickBg extends ConsumerStatefulWidget {
   final Color accent;
   final double w, h;
 
-  /// Поле дотику навколо маленької рамки — щонайменше 48×48.
+  /// Поле дотику навколо маленької картинки — щонайменше 48×48.
   static const pad = EdgeInsets.symmetric(horizontal: 4, vertical: 8.5);
 
   @override
@@ -316,7 +316,7 @@ class _QuickBgState extends ConsumerState<_QuickBg> {
           key: ValueKey('profile-bg-${widget.id}'),
           behavior: HitTestBehavior.opaque,
           onTap: _pick,
-          // поле дотику більше за рамку — рамка маленька
+          // поле дотику більше за картинку — вона маленька
           child: Padding(
             padding: _QuickBg.pad,
             child: SizedBox(
@@ -324,15 +324,17 @@ class _QuickBgState extends ConsumerState<_QuickBg> {
               height: widget.h,
               child: Stack(clipBehavior: Clip.none, children: [
                 Positioned.fill(
-                  child: PineFrame(
-                    wood: 3,
-                    mat: 1.5,
-                    radius: 6,
-                    shadowDy: 2,
-                    child: Image(
-                      image: ResizeImage(AssetImage(profileBgThumbAsset(widget.id)!), width: 128),
-                      fit: BoxFit.cover,
-                      opacity: _busy ? const AlwaysStoppedAnimation(0.5) : null,
+                  // без рамки (PO 2026-12-12): сама картинка з округленими кутами й чіткою тінню (без розмиття)
+                  child: DecoratedBox(
+                    key: const ValueKey('profile-bg-picture'),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), boxShadow: kCrispShadow),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image(
+                        image: ResizeImage(AssetImage(profileBgThumbAsset(widget.id)!), width: 128),
+                        fit: BoxFit.cover,
+                        opacity: _busy ? const AlwaysStoppedAnimation(0.5) : null,
+                      ),
                     ),
                   ),
                 ),

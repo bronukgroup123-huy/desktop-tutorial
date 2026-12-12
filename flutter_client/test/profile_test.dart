@@ -14,6 +14,7 @@ import 'package:flutter_client/features/profile/profile_screen.dart';
 import 'package:flutter_client/features/profile/settings_screen.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
+import 'package:flutter_client/features/shop/shop_widgets.dart' show PineFrame;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException, AuthState;
@@ -256,6 +257,9 @@ void main() {
     }
     expect(find.byKey(const ValueKey('profile-bg-bg_winter')), findsNothing, reason: 'п\'ятий — у магазині');
     expect(find.descendant(of: find.byKey(const ValueKey('profile-bg-bg_fireflies')), matching: find.byKey(const ValueKey('profile-bg-selected'))), findsOneWidget);
+    // без рамок (PO 2026-12-12): сама картинка
+    expect(find.descendant(of: find.byKey(const ValueKey('profile-bg-bg_autumn')), matching: find.byType(PineFrame)), findsNothing);
+    expect(find.descendant(of: find.byKey(const ValueKey('profile-bg-bg_autumn')), matching: find.byKey(const ValueKey('profile-bg-picture'))), findsOneWidget);
     // маленькі рамки — справа від фото, не на ньому й не на знахідках/балах
     final avatar = tester.getRect(find.byType(UserAvatar).first);
     final stats = tester.getRect(find.byKey(const ValueKey('profile-stats')));

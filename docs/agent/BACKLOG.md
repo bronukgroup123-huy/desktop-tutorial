@@ -353,8 +353,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 ### UI-013 — sticky profile header (owner: Claude; owner approved the mockup on 2026-12-12)
 - The «Профіль» title, gear and green hero card are gone. Top of the tab: level on the left, a large photo slightly left
   of centre, finds and points on the right, the points bar under them.
-- Next to the photo: up to 4 bought profile backgrounds in small pine frames (the equipped one always among them, with a
-  check); tap → equip at once.
+- Next to the photo: up to 4 bought profile backgrounds as small pictures without frames (owner, 2026-12-12; the
+  equipped one always among them, with a check); tap → equip at once.
 - The header is pinned: while scrolling the photo moves away, finds and points join the level in one row, and the
   background turns semi-transparent (72 %, no blur) so the trophy shelf slides under it; level, finds, points and the
   bar sit on solid plates and stay readable.
