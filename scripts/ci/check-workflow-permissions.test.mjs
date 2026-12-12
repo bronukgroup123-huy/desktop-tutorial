@@ -11,6 +11,7 @@ import {
   validateCheckoutActionMajor,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
+  validateReleaseActionMajor,
   validateSupabaseSetupCliAction,
   validateSetupJavaActionMajor,
   validateSetupNodeActionMajor,
@@ -203,6 +204,19 @@ test("legacy upload-artifact majors are rejected", () => {
 test("legacy download-artifact majors are rejected", () => {
   const source = "      - uses: actions/download-artifact@v4";
   assert.throws(() => validateArtifactActionMajors("legacy.yml", source), /download-artifact must use v8, found v4/);
+});
+
+test("release actions stay on the validated Node 24 major", () => {
+  assert.doesNotThrow(() =>
+    validateReleaseActionMajor("android.yml", "      - uses: softprops/action-gh-release@v3"),
+  );
+});
+
+test("legacy release action majors are rejected", () => {
+  assert.throws(
+    () => validateReleaseActionMajor("android.yml", "      - uses: softprops/action-gh-release@v2"),
+    /softprops\/action-gh-release must use v3, found v2/,
+  );
 });
 
 test("workflow checkout actions stay on the validated Node 24 major", () => {

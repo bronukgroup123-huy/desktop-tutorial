@@ -206,6 +206,19 @@ export function validateArtifactActionMajors(name, source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateReleaseActionMajor(name, source) {
+  const errors = [];
+  const pattern = /uses:\s*softprops\/action-gh-release@([^\s#]+)/g;
+  for (const match of source.matchAll(pattern)) {
+    expect(
+      errors,
+      match[1] === "v3",
+      `${name}: softprops/action-gh-release must use v3, found ${match[1]}`,
+    );
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateCheckoutActionMajor(name, source) {
   const errors = [];
   const pattern = /uses:\s*actions\/checkout@([^\s#]+)/g;
@@ -397,6 +410,7 @@ export function checkRepository(root) {
     if (file === "basemap.yml") validateBasemapToolchain(source);
     validateCacheActionMajors(file, source);
     validateCheckoutActionMajor(file, source);
+    validateReleaseActionMajor(file, source);
     validateSupabaseSetupCliAction(file, source);
     validateSetupJavaActionMajor(file, source);
     validateSetupNodeActionMajor(file, source);
