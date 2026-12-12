@@ -7,8 +7,9 @@ import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShado
 /// Дві згенеровані картинки власника, розрізані так, щоб підлаштуватися під будь-яку висоту вмісту:
 /// * стіна з ліхтарем, травами, віконцем і полицею — за шафою трофеїв; нижче шафи стіна подовжується смугою колод
 ///   (від шва до шва, тож повтор не видно);
-/// * стіл — під скринею: верх (стіна й задній край стільниці) і низ (передній край, ніжки, кошик, чоботи, піч,
-///   килимок) — як є, а середина стільниці розтягується на висоту скрині.
+/// * стіл — під скринею: верх столу (стіна й задній край стільниці) підкладено ще під низ шафи — шов зі стіною
+///   ховається за шафою, а з боків верх столу плавно проступає крізь колоди (прозорість запечена в картинку);
+///   низ (передній край, ніжки, кошик, чоботи, піч, килимок) — як є, середина стільниці тягнеться на висоту скрині.
 /// Картинки гортаються разом зі сторінкою й малюються як звичайні зображення — без анімації.
 
 const kCabinWall = 'assets/profile/cabin_wall.webp';
@@ -27,6 +28,11 @@ const _tableW = 1254.0, _tableTopH = 330.0, _tableBottomH = 639.0;
 /// Де під ліхтарем починається шафа (частка ширини) і відступи шафи з боків, щоб виднілися віконце й полиця.
 const kCabinCabinetTop = 0.285, kCabinSide = 0.085;
 
+/// Скільки верху столу видно під шафою (частка висоти верху столу); решта — за шафою, разом зі швом.
+const kCabinTableUnderCabinet = 0.12;
+
+double _tableTop(double w) => _tableTopH * w / _tableW;
+
 Widget _part(String asset, {double? height}) => SizedBox(
       height: height,
       width: double.infinity,
@@ -43,6 +49,7 @@ class CabinWall extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth;
         final wallH = _wallH * w / _wallW;
+        final tableTop = _tableTop(w);
         return Stack(
           key: const ValueKey('profile-cabin-wall'),
           children: [
@@ -60,12 +67,14 @@ class CabinWall extends StatelessWidget {
                     child: SizedBox.expand(),
                   ),
                 ),
+                // верх столу — під низом шафи: шов «колоди → стіл» за шафою
+                _part(kCabinTableTop, height: tableTop),
               ]),
             ),
             ConstrainedBox(
-              constraints: BoxConstraints(minHeight: wallH, minWidth: w),
+              constraints: BoxConstraints(minHeight: wallH + tableTop, minWidth: w),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(w * kCabinSide, w * kCabinCabinetTop, w * kCabinSide, 20),
+                padding: EdgeInsets.fromLTRB(w * kCabinSide, w * kCabinCabinetTop, w * kCabinSide, tableTop * kCabinTableUnderCabinet),
                 // шафа висить на стіні — чітка тінь на колодах (без розмиття)
                 child: DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: child),
               ),
@@ -75,7 +84,8 @@ class CabinWall extends StatelessWidget {
       });
 }
 
-/// Стіл хатинки: [child] (скриня) лежить на стільниці, під столом — кошик, чоботи, піч і килимок.
+/// Стіл хатинки (продовжує [CabinWall], верх столу вже намальований там): [child] (скриня) лежить на стільниці,
+/// під столом — кошик, чоботи, піч і килимок.
 class CabinTable extends StatelessWidget {
   const CabinTable({super.key, required this.child});
 
@@ -85,20 +95,19 @@ class CabinTable extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth;
         final k = w / _tableW;
-        final top = _tableTopH * k, bottom = _tableBottomH * k;
+        final bottom = _tableBottomH * k;
         return Stack(
           key: const ValueKey('profile-cabin-table'),
           children: [
             Positioned.fill(
               child: Column(children: [
-                _part(kCabinTableTop, height: top),
                 Expanded(child: _part(kCabinTableMid)),
                 _part(kCabinTableBottom, height: bottom),
               ]),
             ),
             Padding(
-              // спили — на стільниці: від заднього краю (трохи вище межі частин) до переднього краю
-              padding: EdgeInsets.fromLTRB(w * 0.1, top - 22 * k, w * 0.1, bottom - 8 * k),
+              // спили — на стільниці: від заднього краю до переднього
+              padding: EdgeInsets.fromLTRB(w * 0.1, 4, w * 0.1, bottom - 8 * k),
               child: child,
             ),
           ],

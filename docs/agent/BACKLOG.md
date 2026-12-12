@@ -386,7 +386,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Tab background: «Хатинка грибника» (owner, 2026-12-12) — a cabin interior from two owner-generated images
   (`lib/features/profile/profile_cabin.dart`, `assets/profile/cabin_*.webp`). `CabinWall`: lantern and herbs above the
   trophy cabinet, window on the left and jar shelf on the right peek out at the sides; below the image the wall repeats a
-  seam-to-seam log band. `CabinTable`: the chest lies on the tabletop (middle slice stretched to the chest height),
+  seam-to-seam log band; the table top is tucked under the cabinet bottom (seam hidden, alpha fade baked in at the
+  sides). `CabinTable`: the chest lies on the tabletop (middle slice stretched to the chest height),
   basket, boots, stove and rug under the table. The scene scrolls with the page. Single-word chest labels scale down
   instead of breaking mid-word. Awaiting owner approval of the mockup.
 - Status: in review — PR (claude/profile-brown).
