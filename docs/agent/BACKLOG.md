@@ -358,7 +358,19 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - The header is pinned: while scrolling the photo moves away, finds and points join the level in one row, and the
   background turns semi-transparent (72 %, no blur) so the trophy shelf slides under it; level, finds, points and the
   bar sit on solid plates and stay readable.
-- Status: in review — PR (claude/profile-sticky-header).
+- Status: done — PR #261 (merged 2026-12-12).
+
+### UI-014 — Recognize tab header: search + forest eye, basket, backpack (owner: Claude; mockup approved 2026-12-12)
+- Search replaces the «Розпізнати» title; on the right three drawn buttons with short event-driven animations:
+  forest eye (AI: blinks every ~9 s, shutter on tap, ↓ badge / progress ring while the model is missing or loading;
+  tap opens the AI panel with the old banner and recognition history), basket (filters sheet «Кошик грибника»;
+  bounce on tap, a mushroom drops in and the tag shows the filter count), backpack (all photos offline; arrow bobs
+  once, fills with progress and percent, check + hop when complete; tap opens the offline card in a sheet).
+- The AI banner, «Довідник грибів» title, offline card and the two chip rows are gone from the list; selected filters
+  show as removable chips with the species count under the search.
+- While typing the buttons give way to «Скасувати». The header is pinned and turns semi-transparent (72 %, no blur).
+- Animations stop under other routes / tabs and with «reduce motion»; nothing redraws at rest.
+- Status: in review — PR (claude/recognize-header).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller

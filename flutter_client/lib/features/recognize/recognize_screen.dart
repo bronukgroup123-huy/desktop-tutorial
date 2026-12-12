@@ -8,36 +8,13 @@ import 'package:flutter_client/features/catalog/catalog_browser.dart';
 import 'package:flutter_client/features/recognize/recognition_flow.dart';
 import 'package:flutter_client/features/recognize/recognition_history.dart';
 
-/// Вкладка «Розпізнати»: банер-камера ШІ (локальна модель, ADR-006) і довідник грибів під ним.
-/// Угорі — історія розпізнавань (лише на телефоні).
+/// Вкладка «Розпізнати» (PO 2026-12-12): закріплена шапка довідника — пошук, «лісове око» (ШІ, локальна
+/// модель — ADR-006; там же історія розпізнавань), кошик (категорії й фільтри), рюкзак (усі фото на телефон).
 class RecognizeScreen extends StatelessWidget {
   const RecognizeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Розпізнати', style: AppTheme.appBarTitle),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        actions: [
-          IconButton(
-            key: const ValueKey('history-open'),
-            tooltip: 'Історія розпізнавань',
-            icon: const Icon(Icons.history_rounded, color: AppTheme.darkGreen),
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              showDragHandle: true,
-              backgroundColor: AppTheme.backgroundColor,
-              builder: (_) => const RecognitionHistorySheet(),
-            ),
-          ),
-        ],
-      ),
-      body: const CatalogBrowser(),
-    );
-  }
+  Widget build(BuildContext context) => const Scaffold(body: CatalogBrowser());
 }
 
 /// Історія: мініатюра, час, найімовірніший гриб і його рівень; торкнутися — повний результат.
