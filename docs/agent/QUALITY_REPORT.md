@@ -654,3 +654,26 @@ single-quoted and double-quoted fixed values and supports steps whose `name` pre
 
 No workflow behaviour, action or CLI version, permission, secret, deployment, release, API, database or B3.0b mode
 was changed. BACKLOG/PROGRESS remain untouched in this PR because open Claude PR #252 edits both files.
+
+### CI-004h Android release action major — 2026-12-12, PR #260
+
+The sole `softprops/action-gh-release` step now uses v3, whose current verified upstream commit declares the Node 24
+Actions runtime. The existing main-only publish condition, job-scoped write permission and all release inputs remain
+unchanged. A repository policy and mutation test prevent a legacy major from returning.
+
+| Check | Result |
+|---|---|
+| Upstream qualification | Pass: v3 → verified commit `88b78393`; `runs.using: node24`; all six used inputs retained |
+| Regression before workflow change | Expected fail: 45/46 policy tests; `android.yml` v2 rejected |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 46/46 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 77/77 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| Workflow YAML parse | Pass, 18/18 with Python/PyYAML; Ruby was unavailable locally |
+| Runner compatibility | Pass: no self-hosted runners; all jobs use GitHub-hosted runners |
+| Release action inventory | Pass: one reference, `softprops/action-gh-release@v3` |
+| Hosted Android test APK on `ab2e23a` | Pass, 7m24s; release publish job skipped as required on PRs |
+| Hosted PR checks on `ab2e23a` | Pass: 16 successful, 4 expected skips, 0 failed/pending |
+| `git diff --check` | Pass |
+
+The release step is intentionally not executed on pull requests. No workflow was dispatched, no GitHub Release was
+created or modified, and no permission, secret, deployment, API, database or B3.0b setting changed.

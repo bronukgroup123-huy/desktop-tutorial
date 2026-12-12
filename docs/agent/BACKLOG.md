@@ -456,10 +456,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - CI-004e setup-java: all Android and Basemap references use v6 (Node 24) while retaining Temurin JDK 21/25, Gradle
   cache inputs and Java compiler annotations (`problem-matcher: true`). A policy mutation test rejects legacy majors.
   Hosted Android built the test APK successfully with v6; Basemap remains protected from PR execution and is covered
-  by the pinned JDK/toolchain policy. Status: in_review — PR #244, commit `79f826e`; no auto-merge.
+  by the pinned JDK/toolchain policy. Status: done — PR #244 merged as `39ccc085` on 2026-12-11.
 - CI-004f setup-cli: v3 with CLI pinned to 2.1.4, policy guard added. Status: done — PR #249 merged on 2026-12-11;
   the first post-merge deploy passed. Follow-up: CI-004g.
-- Remaining stages: owner decision for the autonomy setup-node reference, then the release action separately. Do not combine them without action-specific compatibility evidence.
+- CI-004h release action: the only `softprops/action-gh-release` reference moves from v2/Node 20 to v3/Node 24 with
+  unchanged Android release inputs and a repository guard against legacy majors. Status: in_review — PR #260, commit
+  `dfb7dd5`; the mutating publish job remains intentionally skipped on pull requests and no release was published.
+- Remaining stage: owner decision for the autonomy setup-node reference. It remains outside agent changes until the
+  owner gives a direct instruction.
 
 ### CI-004g — tighten the Supabase setup-cli guard (owner: Codex; review of PR #249 by Claude, owner request 2026-12-11)
 - Context: CI-004f (PR #249, merged) moved `supabase/setup-cli` to v3 with CLI pinned to `2.1.4` and added
@@ -476,7 +480,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Optional hardening (owner/Codex decision, consistent repo-wide policy first): v3 is a composite action that installs
   Bun and npm packages at run time; pinning it to the reviewed commit `689adcf` instead of the floating `v3` tag reduces
   supply-chain surface. The repository currently pins action majors everywhere, so do this only as a policy change.
-- Scope: CI guard and its tests only; no workflow behaviour change, no deploy dispatch. Status: ready.
+- Scope: CI guard and its tests only; no workflow behaviour change, no deploy dispatch. Status: done — PR #253 merged
+  as `620a7f9` on 2026-12-11; same-indent step boundaries, exact `with.version` scope and quoted pins are covered.
 
 ### DEP-001 — root production dependency refresh (owner: Codex)
 - `@supabase/supabase-js` 2.120.0, `dotenv` 18.0.10 and `sharp` 0.35.6; unused `@supabase/server` and
