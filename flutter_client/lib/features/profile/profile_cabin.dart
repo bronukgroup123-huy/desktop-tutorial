@@ -5,8 +5,8 @@ import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShado
 /// «Хатинка грибника» (PO 2026-12-12): вкладка «Профіль» — кімната всередині лісової хатинки.
 ///
 /// Дві згенеровані картинки власника, розрізані так, щоб підлаштуватися під будь-яку висоту вмісту:
-/// * стіна з ліхтарем, травами, віконцем і полицею — за шафою трофеїв; нижче шафи стіна подовжується смугою колод
-///   (від шва до шва, тож повтор не видно);
+/// * стіна з ліхтарем, травами, віконцем і полицею — за шафою трофеїв; шафа своєї звичайної висоти, а якщо вона
+///   вища за картинку — стіна подовжується смугою колод (від шва до шва, тож повтор не видно);
 /// * стіл — під скринею: верх столу (стіна й задній край стільниці) підкладено ще під низ шафи — шов зі стіною
 ///   ховається за шафою, а з боків верх столу плавно проступає крізь колоди (прозорість запечена в картинку);
 ///   низ (передній край, ніжки, кошик, чоботи, піч, килимок) — як є, середина стільниці тягнеться на висоту скрині.
@@ -53,31 +53,30 @@ class CabinWall extends StatelessWidget {
         return Stack(
           key: const ValueKey('profile-cabin-wall'),
           children: [
+            // тло кімнати: колоди, поверх — стіна з ліхтарем (зверху), поверх — верх столу (знизу, з прозорим
+            // краєм). Шафа має свою звичайну висоту, стіл підтягується прямо під неї: зайве в картинці стіни
+            // ховається під верхом столу, а якщо шафа вища за стіну — між ними колоди.
             Positioned.fill(
-              child: Column(children: [
-                _part(kCabinWall, height: wallH),
-                // шафа вища за картинку — стіна продовжується колодами
-                const Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: kCabinColor,
-                      image: DecorationImage(
-                          image: AssetImage(kCabinWallBand), fit: BoxFit.fitWidth, repeat: ImageRepeat.repeatY, alignment: Alignment.topCenter),
+              child: ClipRect(
+                child: Stack(children: [
+                  const Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: kCabinColor,
+                        image: DecorationImage(
+                            image: AssetImage(kCabinWallBand), fit: BoxFit.fitWidth, repeat: ImageRepeat.repeatY, alignment: Alignment.topCenter),
+                      ),
                     ),
-                    child: SizedBox.expand(),
                   ),
-                ),
-                // верх столу — під низом шафи: шов «колоди → стіл» за шафою
-                _part(kCabinTableTop, height: tableTop),
-              ]),
-            ),
-            ConstrainedBox(
-              constraints: BoxConstraints(minHeight: wallH + tableTop, minWidth: w),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(w * kCabinSide, w * kCabinCabinetTop, w * kCabinSide, tableTop * kCabinTableUnderCabinet),
-                // шафа висить на стіні — чітка тінь на колодах (без розмиття)
-                child: DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: child),
+                  Positioned(top: 0, left: 0, right: 0, child: _part(kCabinWall, height: wallH)),
+                  Positioned(bottom: 0, left: 0, right: 0, child: _part(kCabinTableTop, height: tableTop)),
+                ]),
               ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(w * kCabinSide, w * kCabinCabinetTop, w * kCabinSide, tableTop * kCabinTableUnderCabinet),
+              // шафа висить на стіні — чітка тінь на колодах (без розмиття)
+              child: DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: child),
             ),
           ],
         );
