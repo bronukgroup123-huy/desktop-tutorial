@@ -1375,3 +1375,16 @@ See docs/agent/BLOCKERS.md.
   main green; test APK on `android-latest` rebuilt 2026-12-11 21:11 UTC with all of them.
 - State: PERF-003 marked done. No open agent PRs; no ready BACKLOG task in Claude's zone (CI-004g is Codex's; the rest
   waits for the owner — BLK-018 — or for device measurements — BLK-010).
+
+## 2026-12-12 — CI-004h release action moved to Node 24 (Codex PR #260)
+- Baseline: CI-004g PR #253 merged as `620a7f9`; current `main` was `ca0d7d1`. No open Claude PR overlapped the Android
+  workflow or CI policy. Dependabot PR #24 still pointed to a 2026-11-22 head whose mutating release job was skipped.
+- Branch `codex/ci-004h-release-action-node24` changes the sole `softprops/action-gh-release` reference from v2 to v3
+  and adds a repository-wide major guard plus a mutation test. Release tag/name/body, prerelease/latest settings,
+  file path, main-only condition and job-scoped `contents: write` permission are unchanged.
+- Upstream v3 resolves to verified commit `88b78393`, declares `node24`, and retains every input used by `android.yml`.
+  Regression-first policy rejected v2 as expected (45/46); after the update policy tests passed 46/46, all Node CI
+  tests 77/77, repository workflow policy passed, YAML parsed 18/18, no self-hosted runner was found and
+  `git diff --check` passed. Commit `dfb7dd5`; PR #260; hosted checks pending.
+- The publish job is skipped on pull requests because it mutates `android-latest`. No workflow was dispatched, no
+  release was published, and no deploy or auto-merge was performed.
