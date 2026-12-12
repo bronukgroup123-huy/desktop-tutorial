@@ -1369,3 +1369,9 @@ See docs/agent/BLOCKERS.md.
   wall stops under sheets / other screens, 30 fps item photo, no blur / masks / advanced blends in the shop.
   `flutter analyze` clean, `flutter test` 585 passed (new `shop_perf_test.dart`). Not measured on a device (BLK-010).
 - Removed the mockup renderer that landed on main via #254 (PR #256).
+
+## 2026-12-12 00:34 UTC — scheduled cycle (Claude)
+- The owner merged #252 (item card), #255 (compact shop), #256 (mockup file removed) and #257 (shop frame budget);
+  main green; test APK on `android-latest` rebuilt 2026-12-11 21:11 UTC with all of them.
+- State: PERF-003 marked done. No open agent PRs; no ready BACKLOG task in Claude's zone (CI-004g is Codex's; the rest
+  waits for the owner — BLK-018 — or for device measurements — BLK-010).
