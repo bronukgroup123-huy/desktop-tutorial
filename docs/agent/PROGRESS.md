@@ -1375,3 +1375,9 @@ See docs/agent/BLOCKERS.md.
   main green; test APK on `android-latest` rebuilt 2026-12-11 21:11 UTC with all of them.
 - State: PERF-003 marked done. No open agent PRs; no ready BACKLOG task in Claude's zone (CI-004g is Codex's; the rest
   waits for the owner — BLK-018 — or for device measurements — BLK-010).
+
+## 2026-12-12 — owner requests (Claude)
+- UI-012: trophy shelf fills the item-card frame (PR #259, merged).
+- UI-013: sticky profile header with quick background switching (mockup approved). `flutter analyze` clean,
+  `flutter test` 588 passed (new header tests: layout, pinned translucent state, quick backgrounds and equip). Not
+  checked on a device.

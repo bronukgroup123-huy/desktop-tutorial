@@ -345,6 +345,21 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Shop height on a 412-wide phone: ~1.4 screens instead of ~2.4. Large fonts: rows grow instead of overflowing.
 - Status: done — PR #255 (merged 2026-12-11).
 
+### UI-012 — trophy shelf fills the item-card frame (owner: Claude; owner request 2026-12-12)
+- In the item card the shelf is a 768×512 composed picture (frame + cabinet bays) in the pine frame, like profile
+  backgrounds, instead of a small thumbnail on a cream mat.
+- Status: done — PR #259 (merged 2026-12-12).
+
+### UI-013 — sticky profile header (owner: Claude; owner approved the mockup on 2026-12-12)
+- The «Профіль» title, gear and green hero card are gone. Top of the tab: level on the left, a large photo slightly left
+  of centre, finds and points on the right, the points bar under them.
+- Next to the photo: up to 4 bought profile backgrounds in small pine frames (the equipped one always among them, with a
+  check); tap → equip at once.
+- The header is pinned: while scrolling the photo moves away, finds and points join the level in one row, and the
+  background turns semi-transparent (72 %, no blur) so the trophy shelf slides under it; level, finds, points and the
+  bar sit on solid plates and stay readable.
+- Status: in review — PR (claude/profile-sticky-header).
+
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
   redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on

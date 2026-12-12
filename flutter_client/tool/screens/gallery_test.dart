@@ -63,7 +63,7 @@ import '../../test/catalog_test.dart' show catalog;
 import '../../test/data/fake_adapter.dart';
 import '../../test/forecast_test.dart' show areaJson, overview;
 import '../../test/friends_test.dart' show petroId;
-import '../../test/profile_test.dart' show FakeMe, avatarsJson, registered, trophiesJson;
+import '../../test/profile_test.dart' show FakeMe, avatarsJson, ownedBgs, registered, trophiesJson;
 import '../../test/safety_content_test.dart' show FixedContent, bundled;
 import '../../test/safety_test.dart' show FakeDevice;
 import '../../test/shop_test.dart' show item, shopJson;
@@ -167,6 +167,7 @@ void main() {
         meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
         trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(trophiesJson())),
         avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
+        ownedProfileBgsProvider.overrideWith((ref) async => ownedBgs),
       ];
   List<Override> safety() => [
         localStoreProvider.overrideWithValue(MemoryStore()),
@@ -237,6 +238,7 @@ void main() {
           meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies', 'trophy_shelf': 'shelf_oak'}}))),
           trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
           avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
+          ownedProfileBgsProvider.overrideWith((ref) async => ownedBgs),
         ]),
     ('34_shop_art', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopArt())))]),
     // Картка товару (PO 2026-12-11): фото в сосновій рамці зліва, опис-записка, гаманець, дія за станом.

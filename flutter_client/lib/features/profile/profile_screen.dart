@@ -9,7 +9,7 @@ import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/friends/friends_screen.dart';
-import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
+import 'package:flutter_client/features/profile/profile_header.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/learn/learn_screen.dart';
 import 'package:flutter_client/features/picks/shared_picks_screen.dart';
@@ -19,8 +19,8 @@ import 'package:flutter_client/features/profile/user_avatar.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
 import 'package:flutter_client/core/ui.dart';
 
-/// Вкладка «Профіль» (ADR-021 §21.2.1; вигляд — PO 2026-11-21): шапка в стилі аватарів
-/// (аватар, ім'я, @нік, рівень, прогрес), вітрина трофеїв, подарунки, друзі й кнопка
+/// Вкладка «Профіль» (ADR-021 §21.2.1; вигляд — PO 2026-12-12): закріплена шапка ([ProfileHeaderDelegate])
+/// (рівень, фото з купленими фонами, знахідки, бали, смужка), вітрина трофеїв, подарунки, друзі й кнопка
 /// «Налаштування» (дані без інтернету, область, акаунт). У гостя — «Створіть профіль».
 /// Автори й ліцензії фото — на картці виду в Довіднику.
 class ProfileScreen extends ConsumerWidget {
@@ -33,152 +33,67 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider).valueOrNull;
     final guest = me == null || me.isGuest;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Профіль', style: AppTheme.appBarTitle),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        actions: [
-          IconButton(
-            key: const ValueKey('profile-settings-icon'),
-            tooltip: 'Налаштування',
-            icon: const Icon(Icons.settings_rounded, color: AppTheme.darkGreen),
-            onPressed: () => _openSettings(context),
-          ),
-        ],
-      ),
-      body: ListView(
-        key: const ValueKey('profile-list'),
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        children: [
-          if (guest) const _GuestCard() else _Header(me: me),
-          if (!guest) ...[
-            const SizedBox(height: 16),
-            const _TrophiesCard(),
-            const SizedBox(height: 12),
-            const ShopTile(),
-            const SizedBox(height: 8),
-            const _GiftsCard(),
-            const SectionTitle('Друзі'),
-            const _FriendsTile(),
-            const SizedBox(height: 8),
-            AppTile(
-              key: const ValueKey('profile-shared-picks'),
-              leading: const BrandIcon('map'),
-              title: 'Точки від друзів',
-              subtitle: 'Місця, якими з вами поділилися друзі',
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SharedPicksScreen())),
-            ),
-          ],
-          const SectionTitle('Ще'),
-          if (guest) ...[const ShopTile(), const SizedBox(height: 8)],
-          AppTile(
-            key: const ValueKey('profile-learn'),
-            leading: const BrandIcon('learn'),
-            title: 'Навчання',
-            subtitle: 'Тести знань: бали, рівень «Грибознавець», сертифікат',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LearnScreen())),
-          ),
-          const SizedBox(height: 8),
-          AppTile(
-            key: const ValueKey('profile-settings'),
-            leading: const BrandIcon('settings'),
-            title: 'Налаштування',
-            subtitle: guest ? 'Дані без інтернету, область' : 'Дані без інтернету, область, акаунт',
-            onTap: () => _openSettings(context),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Шапка профілю в стилі аватарів (PO 2026-11-21): аватар 208, тло й світло — за рівнем (як
-/// рамки аватарів); компактна — ім'я, @нік, рівень, знахідки й бали, прогрес.
-class _Header extends ConsumerWidget {
-  const _Header({required this.me});
-
-  final Me me;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final level = me.level;
-    final p = heroPalette(level?.id);
-    return ProfileHeroBackground(
-      key: const ValueKey('profile-header'),
-      levelId: level?.id,
-      image: profileBgAsset(me.equipped['profile_bg']),
-      glowCenterY: 0.32,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Дотик по аватару — вибір готового аватара.
-            Center(
-              child: GestureDetector(
-                key: const ValueKey('profile-avatar'),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AvatarPickerScreen())),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    UserAvatar(avatar: me.avatar, size: 208),
-                    Positioned(
-                      right: 14,
-                      bottom: 14,
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: AppTheme.darkGreen,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: p.accent, width: 2),
-                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 6)],
-                        ),
-                        child: const Icon(Icons.edit_rounded, size: 15, color: heroCream),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              me.name ?? '',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontFamily: AppTheme.serif, fontSize: 20, fontWeight: FontWeight.bold, color: heroCream, shadows: const [Shadow(color: Colors.black54, blurRadius: 6)]),
-            ),
-            if (me.handle != null)
-              Text('@${me.handle}', key: const ValueKey('profile-handle'), textAlign: TextAlign.center, style: TextStyle(color: heroCream.withValues(alpha: 0.75), fontSize: 13)),
-            const SizedBox(height: 8),
-            // Рівень, підтверджені знахідки й бали — одним рядком.
-            Wrap(
-              key: const ValueKey('profile-stats'),
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                if (level != null) LevelBadge(key: const ValueKey('profile-level'), levelId: level.id, label: level.label),
-                HeroStat(icon: Icons.verified_rounded, value: '${me.totalVerifiedPicks}', label: _plural(me.totalVerifiedPicks, 'знахідка', 'знахідки', 'знахідок'), accent: p.accent),
-                HeroStat(icon: Icons.star_rounded, value: '${me.rating}', label: _plural(me.rating, 'бал', 'бали', 'балів'), accent: p.accent),
-              ],
-            ),
-            if (level != null) ...[
-              const SizedBox(height: 10),
-              HeroProgress(value: level.progress(me.rating), label: level.progressLabel, accent: p.accent),
-            ],
-          ],
+    final rest = <Widget>[
+      if (!guest) ...[
+        const SizedBox(height: 12),
+        const ShopTile(),
+        const SizedBox(height: 8),
+        const _GiftsCard(),
+        const SectionTitle('Друзі'),
+        const _FriendsTile(),
+        const SizedBox(height: 8),
+        AppTile(
+          key: const ValueKey('profile-shared-picks'),
+          leading: const BrandIcon('map'),
+          title: 'Точки від друзів',
+          subtitle: 'Місця, якими з вами поділилися друзі',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SharedPicksScreen())),
         ),
+      ],
+      const SectionTitle('Ще'),
+      if (guest) ...[const ShopTile(), const SizedBox(height: 8)],
+      AppTile(
+        key: const ValueKey('profile-learn'),
+        leading: const BrandIcon('learn'),
+        title: 'Навчання',
+        subtitle: 'Тести знань: бали, рівень «Грибознавець», сертифікат',
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LearnScreen())),
+      ),
+      const SizedBox(height: 8),
+      AppTile(
+        key: const ValueKey('profile-settings'),
+        leading: const BrandIcon('settings'),
+        title: 'Налаштування',
+        subtitle: guest ? 'Дані без інтернету, область' : 'Дані без інтернету, область, акаунт',
+        onTap: () => _openSettings(context),
+      ),
+    ];
+
+    if (guest) {
+      return Scaffold(
+        appBar: AppBar(title: Text('Профіль', style: AppTheme.appBarTitle), backgroundColor: Colors.transparent, elevation: 0),
+        body: ListView(
+          key: const ValueKey('profile-list'),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: [const _GuestCard(), ...rest],
+        ),
+      );
+    }
+    // Закріплена шапка (PO 2026-12-12): рівень, фото з купленими фонами, знахідки, бали й смужка; під час гортання
+    // фото відходить, а тло стає напівпрозорим — полиця трофеїв пропливає під шапкою.
+    return Scaffold(
+      body: CustomScrollView(
+        key: const ValueKey('profile-list'),
+        slivers: [
+          SliverPersistentHeader(pinned: true, delegate: ProfileHeaderDelegate(me: me, topPadding: MediaQuery.paddingOf(context).top)),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            sliver: SliverList.list(children: [const _TrophiesCard(), ...rest]),
+          ),
+        ],
       ),
     );
   }
-}
-
-String _plural(int n, String one, String few, String many) {
-  final m10 = n % 10, m100 = n % 100;
-  if (m10 == 1 && m100 != 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
 }
 
 /// Вітрина трофеїв-медальйонів (ADR-021 §21.2.2, §21.10): рахує сервер; дотик — за що й скільки.

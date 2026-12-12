@@ -1,0 +1,363 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/core/toast.dart';
+import 'package:flutter_client/data/models/me.dart';
+import 'package:flutter_client/data/models/shop.dart';
+import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
+import 'package:flutter_client/features/profile/profile_hero.dart';
+import 'package:flutter_client/features/profile/trophy_cabinet.dart';
+import 'package:flutter_client/features/profile/user_avatar.dart';
+import 'package:flutter_client/features/shop/shop_widgets.dart';
+
+/// Скільки куплених фонів видно біля фото; решта — у магазині.
+const kProfileBgQuick = 4;
+
+/// Тло шапки, коли під нею пропливає полиця: напівпрозоре (без розмиття — воно гальмує кожен кадр).
+const kProfileHeaderScrolledAlpha = 0.72;
+
+/// Закріплена шапка профілю (PO 2026-12-12) замість заголовка «Профіль» і зеленої картки.
+///
+/// Угорі сторінки: рівень ліворуч, велике фото трохи лівіше центру з маленькими купленими фонами (дотик —
+/// поставити), знахідки й бали праворуч, нижче — смужка балів. Під час гортання фото відходить угору, знахідки й
+/// бали стають в один рядок біля рівня, а тло стає напівпрозорим: полиця трофеїв пропливає під шапкою, а рівень,
+/// знахідки, бали й смужка — на щільних підкладках, тож лишаються чіткими.
+class ProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
+  ProfileHeaderDelegate({required this.me, required this.topPadding});
+
+  final Me me;
+  final double topPadding;
+
+  static const _row = 196.0, _collapsedRow = 40.0, _bar = 38.0;
+
+  @override
+  double get maxExtent => topPadding + _row + _bar + 10;
+
+  @override
+  double get minExtent => topPadding + _collapsedRow + _bar + 10;
+
+  @override
+  bool shouldRebuild(ProfileHeaderDelegate old) => old.me != me || old.topPadding != topPadding;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    final t = (shrinkOffset / (maxExtent - minExtent)).clamp(0.0, 1.0);
+    // великий шрифт не ламає шапку фіксованої висоти: значки трохи стискаються (FittedBox), підпис — до 1.3×
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: ProfileHeader(key: const ValueKey('profile-header'), me: me, t: t, shrinkOffset: shrinkOffset, topPadding: topPadding),
+    );
+  }
+}
+
+/// Вміст шапки для кроку згортання [t] (0 — угорі сторінки, 1 — згорнута).
+class ProfileHeader extends StatelessWidget {
+  const ProfileHeader({super.key, required this.me, required this.t, required this.shrinkOffset, required this.topPadding});
+
+  final Me me;
+  final double t;
+  final double shrinkOffset;
+  final double topPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = me.level;
+    final p = heroPalette(level?.id);
+    double lerp(double a, double b) => a + (b - a) * t;
+    final stacked = (1 - t * 2).clamp(0.0, 1.0), inline = (t * 2 - 1).clamp(0.0, 1.0);
+    final photo = (1 - t * 1.6).clamp(0.0, 1.0);
+    final finds = ProfileStat(
+        icon: Icons.verified_rounded, value: '${me.totalVerifiedPicks}', label: profilePlural(me.totalVerifiedPicks, 'знахідка', 'знахідки', 'знахідок'), accent: p.accent);
+    final points = ProfileStat(icon: Icons.star_rounded, value: '${me.rating}', label: profilePlural(me.rating, 'бал', 'бали', 'балів'), accent: p.accent);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.backgroundColor.withValues(alpha: lerp(1, kProfileHeaderScrolledAlpha)),
+        border: Border(bottom: BorderSide(color: AppTheme.darkGreen.withValues(alpha: 0.10 * t))),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, topPadding + 4, 16, 6),
+        child: LayoutBuilder(builder: (context, c) {
+          final w = c.maxWidth;
+          final avatar = (w * 0.40).clamp(120.0, 160.0);
+          // фото — трохи лівіше центру; дуга фонів — справа внизу від нього
+          final block = avatar + 72;
+          final left = (w * 0.47 - avatar / 2 - 4).clamp(0.0, w - block);
+          return Stack(clipBehavior: Clip.none, children: [
+            if (photo > 0)
+              Positioned(
+                left: left,
+                top: -shrinkOffset * 0.6,
+                width: block,
+                height: ProfileHeaderDelegate._row,
+                child: Opacity(
+                  opacity: photo,
+                  child: Transform.scale(
+                    scale: lerp(1, 0.6),
+                    alignment: Alignment.topCenter,
+                    child: _PhotoWithBackgrounds(me: me, avatar: avatar, accent: p.accent),
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              top: lerp(10, 4),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: w * 0.34),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: LevelBadge(key: const ValueKey('profile-level'), levelId: level?.id, label: level?.label ?? ''),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 0,
+              top: lerp(8, 4),
+              child: KeyedSubtree(
+                key: const ValueKey('profile-stats'),
+                child: stacked > 0
+                    ? Opacity(
+                        opacity: stacked,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: w * 0.40),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.topRight,
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [finds, const SizedBox(height: 6), points]),
+                          ),
+                        ),
+                      )
+                    : Opacity(
+                        opacity: inline,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: w * 0.62),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.topRight,
+                            child: Row(children: [finds, const SizedBox(width: 6), points]),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+            if (level != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                // під час гортання смужка з підписом — на власній щільній підкладці, читається над темною полицею
+                child: Container(
+                  padding: EdgeInsets.fromLTRB(lerp(0, 10), lerp(0, 5), lerp(0, 10), lerp(0, 3)),
+                  decoration: BoxDecoration(color: kStatPlate.withValues(alpha: lerp(0, 0.94)), borderRadius: BorderRadius.circular(12)),
+                  child: ProfileLevelBar(value: level.progress(me.rating), label: level.progressLabel, accent: p.accent),
+                ),
+              ),
+          ]);
+        }),
+      ),
+    );
+  }
+}
+
+/// Щільна кремова підкладка значків шапки.
+const kStatPlate = Color(0xFFFFFBF0);
+
+/// Знахідки чи бали на щільній кремовій підкладці — читаються і над світлим, і над темним деревом.
+class ProfileStat extends StatelessWidget {
+  const ProfileStat({super.key, required this.icon, required this.value, required this.label, required this.accent});
+
+  final IconData icon;
+  final String value;
+  final String label;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: kStatPlate,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: accent.withValues(alpha: 0.6)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 15, color: accent),
+          const SizedBox(width: 5),
+          Text(value, style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
+          const SizedBox(width: 4),
+          Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.darkGreen)),
+        ]),
+      );
+}
+
+/// Смужка балів до наступного рівня з підписом.
+class ProfileLevelBar extends StatelessWidget {
+  const ProfileLevelBar({super.key, required this.value, required this.label, required this.accent});
+
+  final double value;
+  final String label;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        key: const ValueKey('profile-level-bar'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+                value: value.clamp(0.0, 1.0), minHeight: 6, color: accent, backgroundColor: AppTheme.darkGreen.withValues(alpha: 0.12)),
+          ),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 11.5, color: Color(0xFF3F5E48))),
+          ),
+        ],
+      );
+}
+
+/// Велике фото профілю (дотик — вибір аватара) і дуга маленьких куплених фонів справа внизу від нього.
+class _PhotoWithBackgrounds extends ConsumerWidget {
+  const _PhotoWithBackgrounds({required this.me, required this.avatar, required this.accent});
+
+  final Me me;
+  final double avatar;
+  final Color accent;
+
+  /// Кути дуги (градуси від горизонталі, за годинниковою): нижче знахідок і балів, повз фото.
+  static const _angles = [22.0, 48.0, 74.0, 100.0];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final owned = ref.watch(ownedProfileBgsProvider).valueOrNull ?? const [];
+    final equipped = me.equipped['profile_bg'];
+    final quick = quickProfileBgs(owned, equipped);
+    final cx = avatar / 2 + 4, cy = avatar / 2 + 4;
+    const fw = 40.0, fh = 31.0;
+    final r = avatar / 2 + 26;
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned(
+        left: cx - avatar / 2,
+        top: cy - avatar / 2,
+        child: Semantics(
+          button: true,
+          label: '${me.name ?? 'Фото профілю'}. Змінити аватар',
+          child: GestureDetector(
+            key: const ValueKey('profile-avatar'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AvatarPickerScreen())),
+            child: UserAvatar(avatar: me.avatar, size: avatar),
+          ),
+        ),
+      ),
+      for (var i = 0; i < quick.length; i++)
+        Positioned(
+          left: cx + r * math.cos(_angles[i] * math.pi / 180) - fw / 2 - _QuickBg.pad.left,
+          top: cy + r * math.sin(_angles[i] * math.pi / 180) - fh / 2 - _QuickBg.pad.top,
+          child: _QuickBg(id: quick[i], selected: quick[i] == equipped, accent: accent, w: fw, h: fh),
+        ),
+    ]);
+  }
+}
+
+/// Які куплені фони показати біля фото: до [kProfileBgQuick], вибраний — завжди серед них.
+List<String> quickProfileBgs(List<String> owned, String? equipped) {
+  final known = [for (final id in owned) if (profileBgThumbAsset(id) != null) id];
+  if (known.length <= kProfileBgQuick) return known;
+  final first = known.take(kProfileBgQuick).toList();
+  if (equipped != null && known.contains(equipped) && !first.contains(equipped)) first[kProfileBgQuick - 1] = equipped;
+  return first;
+}
+
+/// Маленький куплений фон у сосновій рамці; дотик — одразу поставити (як «Вибрати» в магазині).
+class _QuickBg extends ConsumerStatefulWidget {
+  const _QuickBg({required this.id, required this.selected, required this.accent, required this.w, required this.h});
+
+  final String id;
+  final bool selected;
+  final Color accent;
+  final double w, h;
+
+  /// Поле дотику навколо маленької рамки — щонайменше 48×48.
+  static const pad = EdgeInsets.symmetric(horizontal: 4, vertical: 8.5);
+
+  @override
+  ConsumerState<_QuickBg> createState() => _QuickBgState();
+}
+
+class _QuickBgState extends ConsumerState<_QuickBg> {
+  bool _busy = false;
+
+  Future<void> _pick() async {
+    if (_busy || widget.selected) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(shopRepositoryProvider).equip(ShopKind.profileBg.wire, widget.id);
+      ref.invalidate(shopProvider);
+      await ref.read(meProvider.notifier).refresh();
+    } catch (_) {
+      if (mounted) showToast(context, 'Не вдалося змінити фон. Перевірте інтернет.', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: widget.selected,
+        label: widget.selected ? 'Фон профілю вибрано' : 'Поставити цей фон профілю',
+        child: GestureDetector(
+          key: ValueKey('profile-bg-${widget.id}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _pick,
+          // поле дотику більше за рамку — рамка маленька
+          child: Padding(
+            padding: _QuickBg.pad,
+            child: SizedBox(
+              width: widget.w,
+              height: widget.h,
+              child: Stack(clipBehavior: Clip.none, children: [
+                Positioned.fill(
+                  child: PineFrame(
+                    wood: 3,
+                    mat: 1.5,
+                    radius: 6,
+                    shadowDy: 2,
+                    child: Image(
+                      image: ResizeImage(AssetImage(profileBgThumbAsset(widget.id)!), width: 128),
+                      fit: BoxFit.cover,
+                      opacity: _busy ? const AlwaysStoppedAnimation(0.5) : null,
+                    ),
+                  ),
+                ),
+                if (widget.selected)
+                  Positioned(
+                    right: -5,
+                    bottom: -5,
+                    child: Container(
+                      key: const ValueKey('profile-bg-selected'),
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(color: AppTheme.darkGreen, shape: BoxShape.circle, border: Border.all(color: widget.accent, width: 1.5)),
+                      child: const Icon(Icons.check_rounded, size: 11, color: heroCream),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+String profilePlural(int n, String one, String few, String many) {
+  final m10 = n % 10, m100 = n % 100;
+  if (m10 == 1 && m100 != 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}

@@ -6,7 +6,9 @@ import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/trophies.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/me_repository.dart';
+import 'package:flutter_client/data/repositories/shop_repository.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
+import 'package:flutter_client/features/profile/profile_header.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/profile_screen.dart';
 import 'package:flutter_client/features/profile/settings_screen.dart';
@@ -65,6 +67,9 @@ class FakeMe extends MeNotifier {
 
   @override
   Future<void> setAvatar(String id) async => calls.add('avatar:$id');
+
+  @override
+  Future<void> refresh() async => calls.add('refresh');
 }
 
 /// Вибір аватара, як віддає сервер (скорочено): «Слідопит» — два рівні відкриті.
@@ -87,6 +92,9 @@ Map<String, dynamic> avatarsJson({bool canChange = true}) {
 }
 
 /// Трофеї, як віддає сервер (скорочено).
+/// Куплені фони профілю (у застосунку — з магазину): біля фото в шапці.
+const ownedBgs = ['bg_fireflies', 'bg_birch_grove', 'bg_pine_forest', 'bg_autumn', 'bg_winter'];
+
 Map<String, dynamic> trophiesJson() => {
       'trophies': [
         {'id': 'first_find', 'title': 'Перша знахідка', 'tier': 'bronze', 'tier_label': 'Бронза', 'how_label': 'Перша підтверджена знахідка — тук-тук із фото, знятим на місці', 'earned': true, 'earned_at': '2026-09-10T08:00:00Z', 'progress_label': null, 'progress': 1, 'soon': false},
@@ -129,30 +137,35 @@ void main() {
         meRepositoryProvider.overrideWithValue(MeRepository(api)),
         trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(trophiesJson())),
         avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson(canChange: canChangeAvatar))),
+        ownedProfileBgsProvider.overrideWith((ref) async => ownedBgs),
         if (auth != null) authStateProvider.overrideWith((ref) => auth),
       ],
       child: MaterialApp(home: home),
     );
   }
 
-  testWidgets('Профіль: ім\'я, @нік, рівень із прогресом; аватар більший і відкриває вибір', (tester) async {
+  testWidgets('Профіль: шапка — рівень, фото, знахідки, бали й смужка; трофеї; аватар відкриває вибір', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(app(const ProfileScreen(), registered()));
     await frames(tester);
-    expect(find.text('Олена Лісова'), findsOneWidget);
-    expect(find.text('@Олена_лісова'), findsOneWidget);
+    // PO 2026-12-12: замість «Профіль» і шестерні — рівень, знахідки й бали; між ними — фото
+    expect(find.text('Профіль'), findsNothing);
+    expect(find.byKey(const ValueKey('profile-settings-icon')), findsNothing);
     expect(find.text('Слідопит'), findsOneWidget);
     expect(find.text('120 балів · ще 81 бал до рівня «Лісовик»'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-guest')), findsNothing);
-    // Знахідки й бали — коротко під ніком; на місці «Мого сезону» — трофеї й подарунки.
     expect(find.descendant(of: find.byKey(const ValueKey('profile-stats')), matching: find.text('7')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('profile-stats')), matching: find.text('знахідок')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('profile-stats')), matching: find.text('балів')), findsOneWidget);
+    final avatar = tester.getRect(find.byType(UserAvatar).first);
+    expect(avatar.width, greaterThanOrEqualTo(140), reason: 'фото — якнайбільше');
+    expect(tester.getRect(find.byKey(const ValueKey('profile-level'))).center.dx, lessThan(avatar.left), reason: 'рівень — ліворуч від фото');
+    expect(tester.getRect(find.byKey(const ValueKey('profile-stats'))).left, greaterThan(avatar.center.dx), reason: 'знахідки й бали — праворуч');
+    expect(avatar.center.dx, lessThan(tester.view.physicalSize.width / tester.view.devicePixelRatio / 2), reason: 'фото трохи лівіше центру');
     expect(find.byKey(const ValueKey('profile-season')), findsNothing);
     expect(find.byKey(const ValueKey('profile-trophies')), findsOneWidget);
-    expect(find.byKey(const ValueKey('profile-gifts')), findsOneWidget);
     // Трофеї з сервера: «1 з 24», прогрес під закритим; дотик — за що й скільки.
     expect(find.text('1 з 24'), findsOneWidget);
     expect(find.text('7 з 10'), findsOneWidget);
@@ -161,15 +174,14 @@ void main() {
     expect(find.byKey(const ValueKey('trophy-sheet')), findsOneWidget);
     expect(find.text('10 підтверджених знахідок'), findsOneWidget);
     expect(find.text('Срібло'), findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
+    await tester.tapAt(const Offset(10, 300));
     await frames(tester);
-    // Аватар — готова картинка з рамкою рівня, 208; дотик — вибір аватара.
-    expect(tester.getSize(find.byType(UserAvatar).first).width, 208);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('profile-gifts')), 300, scrollable: profileScroll);
+    expect(find.byKey(const ValueKey('profile-gifts')), findsOneWidget);
     // Область, дані без інтернету й акаунт — не на вкладці, а в «Налаштуваннях».
     expect(find.byKey(const ValueKey('profile-region')), findsNothing);
     expect(find.byKey(const ValueKey('profile-offline')), findsNothing);
     await openSettings(tester);
-    // Область — лише мені, у налаштуваннях (у публічному профілі її немає).
     expect(find.text('Житомирська область'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-offline')), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('profile-delete')), 200, scrollable: settingsScroll);
@@ -183,6 +195,84 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('profile-avatar')));
     await frames(tester);
     expect(find.byType(AvatarPickerScreen), findsOneWidget);
+  });
+
+  testWidgets('Шапка закріплена: під час гортання фото відходить, тло напівпрозоре, рівень/знахідки/бали/смужка видно', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(const ProfileScreen(), registered()));
+    await frames(tester);
+    Color headerColor() {
+      final box = tester.widget<DecoratedBox>(find.descendant(of: find.byKey(const ValueKey('profile-header')), matching: find.byType(DecoratedBox)).first);
+      return (box.decoration as BoxDecoration).color!;
+    }
+
+    expect(headerColor().a, 1.0, reason: 'угорі сторінки — суцільне тло');
+    expect(find.byKey(const ValueKey('profile-avatar')), findsOneWidget);
+    await tester.drag(find.byKey(const ValueKey('profile-list')), const Offset(0, -900));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('profile-header')), findsOneWidget, reason: 'шапка лишається зверху');
+    expect(headerColor().a, closeTo(kProfileHeaderScrolledAlpha, 0.01), reason: 'тло — напівпрозоре, не зникає');
+    expect(find.byKey(const ValueKey('profile-avatar')), findsNothing, reason: 'фото відходить');
+    for (final k in ['profile-level', 'profile-stats', 'profile-level-bar']) {
+      final r = tester.getRect(find.byKey(ValueKey(k)));
+      expect(r.top, greaterThanOrEqualTo(0), reason: k);
+      expect(r.bottom, lessThan(200), reason: '$k — у закріпленій шапці');
+    }
+    expect(find.text('Слідопит'), findsOneWidget);
+    expect(find.text('120 балів · ще 81 бал до рівня «Лісовик»'), findsOneWidget);
+    // без розмиття під шапкою (гальмує кожен кадр)
+    expect(find.byType(BackdropFilter), findsNothing);
+  });
+
+  testWidgets('Біля фото — куплені фони (до 4, вибраний серед них); дотик — поставити фон', (tester) async {
+    expect(quickProfileBgs(ownedBgs, 'bg_fireflies'), ['bg_fireflies', 'bg_birch_grove', 'bg_pine_forest', 'bg_autumn']);
+    expect(quickProfileBgs(ownedBgs, 'bg_winter').last, 'bg_winter', reason: 'вибраний — завжди видно');
+    expect(quickProfileBgs(['bg_from_future', 'bg_autumn'], null), ['bg_autumn'], reason: 'без картинки в застосунку — не показуємо');
+
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final equipCalls = <Object?>[];
+    final (shopApi, _) = makeClient((r) {
+      equipCalls.add(r.data);
+      return const FakeResponse(200, {'data': {'ok': true}});
+    });
+    fake = FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies'}}));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        meProvider.overrideWith(() => fake),
+        trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(trophiesJson())),
+        ownedProfileBgsProvider.overrideWith((ref) async => ownedBgs),
+        shopRepositoryProvider.overrideWithValue(ShopRepository(shopApi)),
+        shopProvider.overrideWith((ref) => const Stream.empty()),
+      ],
+      child: const MaterialApp(home: ProfileScreen()),
+    ));
+    await frames(tester);
+    for (final id in ['bg_fireflies', 'bg_birch_grove', 'bg_pine_forest', 'bg_autumn']) {
+      expect(find.byKey(ValueKey('profile-bg-$id')), findsOneWidget, reason: id);
+    }
+    expect(find.byKey(const ValueKey('profile-bg-bg_winter')), findsNothing, reason: 'п\'ятий — у магазині');
+    expect(find.descendant(of: find.byKey(const ValueKey('profile-bg-bg_fireflies')), matching: find.byKey(const ValueKey('profile-bg-selected'))), findsOneWidget);
+    // маленькі рамки — справа від фото, не на ньому й не на знахідках/балах
+    final avatar = tester.getRect(find.byType(UserAvatar).first);
+    final stats = tester.getRect(find.byKey(const ValueKey('profile-stats')));
+    for (final id in ['bg_fireflies', 'bg_birch_grove', 'bg_pine_forest', 'bg_autumn']) {
+      final r = tester.getRect(find.byKey(ValueKey('profile-bg-$id')));
+      expect(r.overlaps(stats), isFalse, reason: id);
+      expect((r.center - avatar.center).distance, greaterThan(avatar.width / 2), reason: '$id — поза фото');
+    }
+
+    await tester.tap(find.byKey(const ValueKey('profile-bg-bg_pine_forest')));
+    await frames(tester);
+    expect(equipCalls.single, {'action': 'equip', 'kind': 'profile_bg', 'item_id': 'bg_pine_forest'});
+    expect(fake.calls, contains('refresh'), reason: 'профіль оновлено — новий фон видно');
+    // дотик по вже вибраному — нічого не робить
+    await tester.tap(find.byKey(const ValueKey('profile-bg-bg_fireflies')));
+    await frames(tester);
+    expect(equipCalls, hasLength(1));
   });
 
   testWidgets('Шапка профілю: фон і значок рівня — за рівнем (як рамки аватарів)', (tester) async {

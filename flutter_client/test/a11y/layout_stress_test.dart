@@ -15,7 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../profile_test.dart' show FakeMe, avatarsJson, registered, trophiesJson;
+import '../profile_test.dart' show FakeMe, avatarsJson, ownedBgs, registered, trophiesJson;
 
 /// Умови, в яких екран має лишатися цілим і придатним до користування.
 const stressCases = <({String name, Size size, double text})>[
@@ -66,6 +66,7 @@ void main() {
         meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
         trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(trophiesJson())),
         avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
+        ownedProfileBgsProvider.overrideWith((ref) async => ownedBgs),
       ];
 
   for (final c in stressCases) {
