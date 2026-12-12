@@ -1398,4 +1398,8 @@ See docs/agent/BLOCKERS.md.
 - UI-014: Recognize tab header — search + forest eye / basket / backpack (mockup approved). `flutter analyze` clean,
   `flutter test` 594 passed (new `recognize_header_test`: buttons and badges, eye → AI panel + history, backpack →
   offline sheet / percent / check, pinned translucent header on scroll, «Скасувати» while typing, reduce motion;
-  a11y tap targets and contrast pass). Not checked on a device.
+  a11y tap targets and contrast pass). Not checked on a device. Merged as PR #262.
+- UI-015: profile — muted animated level background in the header (spores on a 15 fps shared clock), photo lowered,
+  fixed points bar, compact cabinet, «Лісова скриня» buttons, light brown tab. `flutter analyze` clean, `flutter test`
+  592 passed (new `profile_chest_test`; header test checks muted animated background, translucency, paused spores and
+  an unchanged bar; spores test counts clock steps). Not checked on a device.

@@ -100,9 +100,17 @@ void main() {
     await tester.pumpWidget(hero(true));
     await tester.pump(const Duration(seconds: 1));
     expect(tester.binding.hasScheduledFrame, isFalse);
-    // без налаштування — анімація йде
+    expect(profileSporesClock.isRunning, isFalse);
+    // без налаштування — спори пливуть на спільному годиннику (15 кадрів/с, не 60)
     await tester.pumpWidget(hero(false));
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(tester.binding.hasScheduledFrame, isTrue);
+    expect(profileSporesClock.isRunning, isTrue);
+    var steps = 0;
+    void count() => steps++;
+    profileSporesClock.addListener(count);
+    await tester.pump(const Duration(seconds: 1));
+    profileSporesClock.removeListener(count);
+    expect(steps, inInclusiveRange(kSporesFps - 1, kSporesFps), reason: 'кадр спор — лише на крок годинника');
+    await tester.pumpWidget(const SizedBox());
+    expect(profileSporesClock.isRunning, isFalse);
   });
 }

@@ -370,7 +370,27 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   show as removable chips with the species count under the search.
 - While typing the buttons give way to «Скасувати». The header is pinned and turns semi-transparent (72 %, no blur).
 - Animations stop under other routes / tabs and with «reduce motion»; nothing redraws at rest.
-- Status: in review — PR (claude/recognize-header).
+- Status: done — PR #262 (merged 2026-12-12).
+
+### UI-015 — profile: animated level background, brown tab, compact cabinet, «Лісова скриня» (owner: Claude; owner request 2026-12-12)
+- Header background is the standard level forest again (glow, rays, floating spores) — muted towards warm brown
+  (owner: «насичений зелений сильно кидається в очі»); a bought background shows instead when equipped. Spores run on
+  a shared 15 fps clock (`profileSporesClock`), stop when the page is scrolled, under other routes/tabs and with
+  «reduce motion»; the scrolled header is semi-transparent through colour alpha (no Opacity layer, no blur).
+- Photo sits in the middle of the header height; with no bought backgrounds a small «＋» card opens the shop.
+- The points bar is always on the same solid plate — same size before and while scrolling.
+- Trophy cabinet rows are compact (`kProfileCabinetRow` = 128).
+- The tile list (shop, gifts, friends, shared picks, learn, settings) is replaced by a 3×2 grid of drawn wood slices
+  with short tap animations (pouch hops and spills spores, gift lid pops, small mushroom waves its cap, map unrolls,
+  book flips a page, knife folds and opens); friend requests show as a badge. Guest profile unchanged.
+- Tab background: «Хатинка грибника» (owner, 2026-12-12) — a cabin interior from two owner-generated images
+  (`lib/features/profile/profile_cabin.dart`, `assets/profile/cabin_*.webp`). `CabinWall`: lantern and herbs above the
+  trophy cabinet, window on the left and jar shelf on the right peek out at the sides; below the image the wall repeats a
+  seam-to-seam log band; the table top is tucked under the cabinet bottom (seam hidden, alpha fade baked in at the
+  sides). `CabinTable`: the chest lies on the tabletop (middle slice stretched to the chest height),
+  basket, boots, stove and rug under the table. The scene scrolls with the page. Single-word chest labels scale down
+  instead of breaking mid-word. Awaiting owner approval of the mockup.
+- Status: in review — PR (claude/profile-brown).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller

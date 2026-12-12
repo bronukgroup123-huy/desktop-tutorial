@@ -18,6 +18,8 @@ import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
 import 'package:flutter_client/core/ui.dart';
+import 'package:flutter_client/features/profile/profile_cabin.dart';
+import 'package:flutter_client/features/profile/profile_chest.dart';
 
 /// Вкладка «Профіль» (ADR-021 §21.2.1; вигляд — PO 2026-12-12): закріплена шапка ([ProfileHeaderDelegate])
 /// (рівень, фото з купленими фонами, знахідки, бали, смужка), вітрина трофеїв, подарунки, друзі й кнопка
@@ -33,38 +35,24 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider).valueOrNull;
     final guest = me == null || me.isGuest;
+    void open(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
     final rest = <Widget>[
-      if (!guest) ...[
-        const SizedBox(height: 12),
-        const ShopTile(),
-        const SizedBox(height: 8),
-        const _GiftsCard(),
-        const SectionTitle('Друзі'),
-        const _FriendsTile(),
-        const SizedBox(height: 8),
-        AppTile(
-          key: const ValueKey('profile-shared-picks'),
-          leading: const BrandIcon('map'),
-          title: 'Точки від друзів',
-          subtitle: 'Місця, якими з вами поділилися друзі',
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SharedPicksScreen())),
-        ),
-      ],
       const SectionTitle('Ще'),
-      if (guest) ...[const ShopTile(), const SizedBox(height: 8)],
+      const ShopTile(),
+      const SizedBox(height: 8),
       AppTile(
         key: const ValueKey('profile-learn'),
         leading: const BrandIcon('learn'),
         title: 'Навчання',
         subtitle: 'Тести знань: бали, рівень «Грибознавець», сертифікат',
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LearnScreen())),
+        onTap: () => open(const LearnScreen()),
       ),
       const SizedBox(height: 8),
       AppTile(
         key: const ValueKey('profile-settings'),
         leading: const BrandIcon('settings'),
         title: 'Налаштування',
-        subtitle: guest ? 'Дані без інтернету, область' : 'Дані без інтернету, область, акаунт',
+        subtitle: 'Дані без інтернету, область',
         onTap: () => _openSettings(context),
       ),
     ];
@@ -79,22 +67,75 @@ class ProfileScreen extends ConsumerWidget {
         ),
       );
     }
-    // Закріплена шапка (PO 2026-12-12): рівень, фото з купленими фонами, знахідки, бали й смужка; під час гортання
-    // фото відходить, а тло стає напівпрозорим — полиця трофеїв пропливає під шапкою.
+    // Закріплена шапка (PO 2026-12-12): рівень, фото з купленими фонами, знахідки, бали й шкала; під час гортання
+    // фото відходить, а тло стає напівпрозорим — полиця трофеїв пропливає під шапкою. Під полицею — «Лісова скриня».
+    final requests = ref.watch(friendsProvider).valueOrNull?.incoming.length ?? 0;
     return Scaffold(
+      key: const ValueKey('profile-tab-bg'),
+      backgroundColor: kCabinColor,
       body: CustomScrollView(
         key: const ValueKey('profile-list'),
         slivers: [
           SliverPersistentHeader(pinned: true, delegate: ProfileHeaderDelegate(me: me, topPadding: MediaQuery.paddingOf(context).top)),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            sliver: SliverList.list(children: [const _TrophiesCard(), ...rest]),
-          ),
-        ],
-      ),
+          // «Хатинка грибника» (PO 2026-12-12): шафа трофеїв висить на стіні під ліхтарем, скриня — на столі
+          const SliverToBoxAdapter(child: CabinWall(child: _TrophiesCard())),
+          SliverToBoxAdapter(
+            child: CabinTable(
+              child: ProfileChest(slice: 70, entries: [
+
+                  ChestEntry(
+                    key: const ValueKey('profile-shop'),
+                    item: ChestItem.shop,
+                    label: 'Магазин',
+                    semantics: 'Магазин: фони, полички, значки й листівки за спори',
+                    onTap: () => open(const ShopScreen()),
+                  ),
+                  ChestEntry(
+                    key: const ValueKey('profile-gifts'),
+                    item: ChestItem.gifts,
+                    label: 'Подарунки',
+                    tag: 'скоро',
+                    semantics: 'Подарунки від друзів — скоро',
+                    onTap: () => showToast(context, 'Подарунки від друзів з\'являться згодом'),
+                  ),
+                  ChestEntry(
+                    key: const ValueKey('profile-friends'),
+                    item: ChestItem.friends,
+                    label: 'Друзі',
+                    badge: requests,
+                    semantics: requests > 0 ? 'Друзі. Нових запитів: $requests' : 'Друзі: пошук за @ніком, запити в друзі',
+                    onTap: () => open(const FriendsScreen()),
+                  ),
+                  ChestEntry(
+                    key: const ValueKey('profile-shared-picks'),
+                    item: ChestItem.sharedPicks,
+                    label: 'Точки від друзів',
+                    semantics: 'Точки від друзів: місця, якими з вами поділилися',
+                    onTap: () => open(const SharedPicksScreen()),
+                  ),
+                  ChestEntry(
+                    key: const ValueKey('profile-learn'),
+                    item: ChestItem.learn,
+                    label: 'Навчання',
+                    semantics: 'Навчання: тести знань, бали, сертифікат',
+                    onTap: () => open(const LearnScreen()),
+                  ),
+                  ChestEntry(
+                    key: const ValueKey('profile-settings'),
+                    item: ChestItem.settings,
+                    label: 'Налаштування',
+                    semantics: 'Налаштування: дані без інтернету, область, акаунт',
+                    onTap: () => _openSettings(context),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
     );
   }
 }
+
 
 /// Вітрина трофеїв-медальйонів (ADR-021 §21.2.2, §21.10): рахує сервер; дотик — за що й скільки.
 class _TrophiesCard extends ConsumerWidget {
@@ -104,53 +145,8 @@ class _TrophiesCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => ProfileTrophyCabinet(
         key: const ValueKey('profile-trophies'),
         shelfId: ref.watch(meProvider).valueOrNull?.equipped['trophy_shelf'],
+        rowHeight: kProfileCabinetRow,
       );
-}
-
-/// Подарунки від друзів — B9.6 (поки «скоро»).
-class _GiftsCard extends StatelessWidget {
-  const _GiftsCard();
-
-  @override
-  Widget build(BuildContext context) => AppTile(
-        key: const ValueKey('profile-gifts'),
-        leading: const BrandIcon('gift'),
-        title: 'Подарунки',
-        subtitle: 'Тут будуть подарунки від друзів',
-        trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: AppTheme.darkGreen.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppTheme.darkGreen.withValues(alpha: 0.2)),
-          ),
-          child: const Text('скоро', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.darkGreen)),
-        ),
-      );
-}
-
-/// «Друзі» — скільки друзів і нових запитів (із сервера); без інтернету — просто вхід.
-class _FriendsTile extends ConsumerWidget {
-  const _FriendsTile();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final f = ref.watch(friendsProvider).valueOrNull;
-    final subtitle = f == null
-        ? 'Пошук за @ніком, запити в друзі'
-        : [
-            if (f.incoming.isNotEmpty) 'Нових запитів: ${f.incoming.length}',
-            f.friends.isEmpty ? 'Знайдіть друзів за @ніком' : 'Друзів: ${f.friends.length}',
-          ].join(' · ');
-    return AppTile(
-      key: const ValueKey('profile-friends'),
-      leading: const BrandIcon('friends'),
-      title: 'Друзі',
-      subtitle: subtitle,
-      badge: f?.incoming.length,
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendsScreen())),
-    );
-  }
 }
 
 /// Гість: що дає акаунт і вхід через Google / Apple (дані гостя переносяться).
