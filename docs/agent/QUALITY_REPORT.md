@@ -741,8 +741,9 @@ the two publication steps. Checkout credentials are not persisted in either job.
 | Gitleaks v8.21.2 on generated patch | Pass, no leaks |
 | Binary patch round trip | Pass: check/apply/index and exact file comparison in a clean minimal repository |
 | `node --check` on both changed JS files | Pass |
+| Hosted PR checks on `fefa3cb` | Pass: 15 successful, 3 expected skips, 0 failed/pending |
 | `git diff --check` | Pass |
 
 `CODEX_AUTONOMY_ENABLED` remains unchanged; the workflow was not dispatched. Its schedule and review-only PR purpose
 remain intact. No deploy, release, production data, secret setting, Supabase/API/database, B3.0b, or product code was
-changed. Hosted PR checks are pending.
+changed.

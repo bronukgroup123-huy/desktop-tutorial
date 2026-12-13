@@ -1467,6 +1467,7 @@ See docs/agent/BLOCKERS.md.
 - Regression-first evidence: on the old workflow, 49/52 focused policy tests passed and the repository permission
   plus isolation contracts failed as expected. After the fix: focused policy 53/53; all Node CI tests 84/84;
   repository policy 18 explicit workflows / 3 reviewed top-level write scopes; YAML 18/18; JS syntax, Gitleaks patch
-  scan, clean binary-patch round trip and `git diff --check` passed. Hosted PR checks are pending.
+  scan, clean binary-patch round trip and `git diff --check` passed. Hosted head `fefa3cb` completed with 15
+  successful checks, 3 expected skips and no failures.
 - Safety: `CODEX_AUTONOMY_ENABLED` was not changed, the workflow was not dispatched, auto-merge remains absent, and
   no deploy/release, Supabase, database, API, B3.0b or Claude-owned Flutter/product code changed.
