@@ -11,7 +11,7 @@ void main() {
 
   late List<String> taps;
 
-  Widget scene({double cabinet = 492, bool reduce = false, double width = 412}) {
+  Widget scene({double cabinet = 492, bool reduce = false, double width = 412, bool hidden = false}) {
     taps = [];
     ChestEntry e(String key, ChestItem item, String label, {int? badge, String? tag}) => ChestEntry(
         key: ValueKey(key), item: item, label: label, semantics: label, badge: badge, tag: tag, onTap: () => taps.add(key));
@@ -24,6 +24,7 @@ void main() {
               width: width,
               child: CabinScene(
                 onCabinetSettings: () => taps.add('cabinet-settings'),
+                cabinetHidden: hidden,
                 cabinet: SizedBox(key: const ValueKey('cabinet'), width: double.infinity, height: cabinet),
                 entries: [
                   e('profile-shop', ChestItem.shop, 'Магазин'),
@@ -65,21 +66,36 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  testWidgets('Шафа вужча за екран (видно віконце й полицю), але вміщає чотири медальйони; кнопка на рамі', (tester) async {
+  testWidgets('Шафа на всю стіну; кнопка на рамі', (tester) async {
     for (final w in [360.0, 412.0, 430.0]) {
       tester.view.physicalSize = Size(w, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(scene(width: w));
       final cab = tester.getRect(find.byKey(const ValueKey('cabinet')));
-      expect(cab.width, greaterThanOrEqualTo(kCabinCabinetMinWidth - 0.5), reason: '$w');
-      expect(cab.left, greaterThanOrEqualTo(w * 0.04 - 0.5), reason: '$w');
+      // шафа на всю стіну (PO 2026-12-13): закриває віконце й полицю з консервацією
+      expect(cab.width, closeTo(w * 0.96, 0.5), reason: '$w');
+      expect(cab.left, closeTo(w * 0.02, 0.5), reason: '$w');
       final gear = tester.getRect(find.byKey(const ValueKey('cabinet-settings-button')));
       expect(gear.size, const Size(48, 48));
       expect(gear.right, closeTo(cab.right, 0.5));
     }
     await tester.tap(find.byKey(const ValueKey('cabinet-settings-button')));
     expect(taps, ['cabinet-settings']);
+  });
+
+  testWidgets('«Прибрати трофеї»: шафи немає, стіл на тому самому місці, кнопка налаштувань і ліхтар лишаються', (tester) async {
+    tall(tester);
+    await tester.pumpWidget(scene(cabinet: 200));
+    final table = tester.getTopLeft(find.byKey(const ValueKey('profile-shop'))).dy;
+    expect(find.byKey(const ValueKey('cabin-lantern')), findsOneWidget, reason: 'ліхтар на рамі шафи');
+    await tester.pumpWidget(scene(cabinet: 200, hidden: true));
+    expect(find.byKey(const ValueKey('cabinet')), findsNothing);
+    expect(tester.getTopLeft(find.byKey(const ValueKey('profile-shop'))).dy, closeTo(table, 0.5), reason: 'стіна тієї самої висоти');
+    expect(find.byKey(const ValueKey('cabin-lantern')), findsOneWidget, reason: 'ліхтар біля віконця');
+    await tester.tap(find.byKey(const ValueKey('cabinet-settings-button')));
+    expect(taps, ['cabinet-settings']);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Шафа нижча за стіну на картині — щілини над столом немає', (tester) async {

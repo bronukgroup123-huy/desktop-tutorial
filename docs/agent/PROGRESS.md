@@ -1479,3 +1479,6 @@ See docs/agent/BLOCKERS.md.
 - UI-019: trophy cabinet with two themed shelves of four medals (finds & seasons / trips, friends & knowledge), wider
   cabinet in the cabin. `flutter analyze` clean, `flutter test` 609 passed (updated shelf grouping, four-per-shelf
   width and cabin width tests). Rendered own and friend profile at 412 dp; not checked on a device.
+- UI-019 (cont.): full-wall cabinet with up to five medals per shelf, progress tag on the medal (lower shelves),
+  lantern on the frame, «Прибрати трофеї» switch (phone only). `flutter analyze` clean, `flutter test` 611 passed
+  (new: hidden-cabinet scene, hide switch persisted; updated width tests). Rendered at 412 dp; not checked on a device.

@@ -89,6 +89,8 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
       ),
       // У чужому профілі — тематичні полиці, лише ті, де є отримані трофеї (PO 2026-12-06)
       shelves: p == null ? const [] : publicShelvesFor(p.trophies),
+      // у хатинці — така сама компактна шафа, як у власному профілі
+      rowHeight: cabin ? kProfileCabinetRow : 150,
     );
     return PopScope(
       canPop: false,

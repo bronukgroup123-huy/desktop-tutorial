@@ -78,12 +78,14 @@ void main() {
   });
 
   test('Медальйони вміщаються в полицю цілими: жоден видимий не обрізаний краєм', () {
+    expect(((311 - 2 * kMedalPad + kMedalGap) / (cabinetMedalWidth(311) + kMedalGap)).round(), 4);
+    expect(((361 - 2 * kMedalPad + kMedalGap) / (cabinetMedalWidth(361) + kMedalGap)).round(), 5);
     for (final shelf in [200.0, 278.0, 300.0, 340.0, 345.0, 360.0, 420.0, 600.0]) {
       final w = cabinetMedalWidth(shelf);
       final n = ((shelf - 2 * kMedalPad + kMedalGap) / (w + kMedalGap)).round();
       expect(w, greaterThanOrEqualTo(kMinMedal), reason: '$shelf');
-      // від 278 (шафа в хатинці на найвужчому телефоні) — рівно чотири, ширше — не більше чотирьох
-      expect(n, shelf >= 278 ? kShelfMedals : lessThan(kShelfMedals), reason: '$shelf');
+      // скільки влазить по 60, але не більше п'яти: 360-dp телефон (полиця ~311) — чотири, 412 (~361) — пʼять
+      expect(n, ((shelf - 2 * kMedalPad + kMedalGap) / (kMinMedal + kMedalGap)).floor().clamp(1, kShelfMedals), reason: '$shelf');
       expect(2 * kMedalPad + n * w + (n - 1) * kMedalGap, closeTo(shelf, 0.001), reason: '$shelf: $n по $w');
     }
   });

@@ -243,6 +243,14 @@ void main() {
           avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
           ownedProfileBgsProvider.overrideWith((ref) async => ownedBgs),
         ]),
+    // «Прибрати трофеї» (PO 2026-12-13): шафи немає — видно віконце й полицю з консервацією
+    ('33_profile_hidden', () => const ProfileScreen(), () => [
+          meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies', 'trophy_shelf': 'shelf_oak'}}))),
+          trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
+          avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
+          ownedProfileBgsProvider.overrideWith((ref) async => ownedBgs),
+          cabinetHiddenProvider.overrideWith(() => LocalFlag('gallery_cabinet_hidden', initial: true)),
+        ]),
     ('34_shop_art', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopArt())))]),
     // Картка товару (PO 2026-12-11): фото в сосновій рамці зліва, опис-записка, гаманець, дія за станом.
     for (final (id, label) in [
@@ -287,7 +295,7 @@ void main() {
     ],
   ];
   // Довгі екрани — висока «сторінка», щоб побачити все.
-  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop', '32_profile_default', '33_profile_shop', '34_shop_art', '14_friend_profile'};
+  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop', '32_profile_default', '33_profile_shop', '33_profile_hidden', '34_shop_art', '14_friend_profile'};
 
   for (final (name, screen, overrides) in screens) {
     testWidgets(name, (tester) async {

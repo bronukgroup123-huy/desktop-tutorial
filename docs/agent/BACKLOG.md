@@ -460,12 +460,16 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   profile list gets the bar height as bottom padding. Other tabs: white at ~88% for now (colour to be chosen later).
 - Status: done — PR #269 (merged 2026-12-13).
 
-### UI-019 — trophy cabinet: two shelves of four medals (owner: Claude; owner request 2026-12-13)
+### UI-019 — trophy cabinet: two shelves, full wall width, «Прибрати трофеї» (owner: Claude; owner request 2026-12-13)
 - Three themed shelves → two: «ЗНАХІДКИ Й СЕЗОНИ» (finds, species, seasons) and «ПОХОДИ, ДРУЗІ Й ЗНАННЯ» (hikes,
-  friends, knowledge); unknown groups go to the last shelf. Four medals visible per shelf (`kShelfMedals`), the rest
-  scroll sideways; on narrow shelves as many whole medals as fit (slot ≥ 60). In the cabin the cabinet is wider
-  (`kCabinCabinetMinWidth` 328, side ≥ 4% of the width) so four medals fit on a 360 dp phone. Applies to own,
-  friend and stranger profiles.
+  friends, knowledge); unknown groups go to the last shelf. Up to five medals visible per shelf (`kShelfMedals`; four
+  on a 360 dp phone), the rest scroll sideways. Progress («3 з 10») is a small tag on the medal's top edge instead of
+  a separate line, so shelves are lower (`kProfileCabinetRow` 112, real height ≈126 instead of ≈145).
+- In the cabin the cabinet spans the whole wall (side 2%), covering the window and the jar shelf; the wall lantern
+  hangs on the frame's top-left corner. Friend cabin uses the same compact rows.
+- Cabinet settings: new switch «Прибрати трофеї» (`cabinetHiddenProvider`, phone only, generic `LocalFlag`): the
+  cabinet disappears, the whole wall with the window and jars is visible, the lantern hangs by the window and the
+  settings button stays on the wall. Friends always see the cabinet.
 - Status: in review — PR (claude/cabinet-two-shelves).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
