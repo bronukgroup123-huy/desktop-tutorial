@@ -422,8 +422,11 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   «Груповий похід» — «скоро» (B8 not built, BLK-023); gift «скоро». Strangers see only the gift.
 - Photo 168 dp and the name, level and relation centred; background full width under a transparent app bar.
 - Existing server endpoints only; no server or database change. Backpack art from the owner (WebP, halo removed);
-  the lantern object is a temporary crop of the cabin lantern — the owner asked for a different lantern.
-- Status: in review — PR (claude/friend-actions).
+  the Guardian lantern is the owner's standing lantern (WebP, halo removed).
+- Owner 2026-12-13: strangers see only the header and the trophy cabinet, no cabin; the header is compact (photo 118,
+  nick, level and relation in one row) and fades into the cabin logs; the wall lantern lost its leftover white areas
+  (enclosed white regions removed, the flame kept).
+- Status: in review — PR #266 (claude/friend-actions).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller

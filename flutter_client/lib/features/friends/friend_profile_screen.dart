@@ -15,7 +15,7 @@ import 'package:flutter_client/features/profile/user_avatar.dart';
 /// Публічний профіль грибника (ADR-021 §21.2; PO 2026-11-21): лише блок аватара (аватар,
 /// ім'я, @нік, рівень, дії), трофеї й подарунки. Трофеї — у шафі на стіні «Хатинки грибника», як у власному
 /// профілі (PO 2026-12-13, варіант А): та сама сцена, шафа завжди із задньою стінкою, без кнопки налаштувань,
-/// на столі — лише подарунок («скоро»). Ніколи — балів, прогресу,
+/// на столі — дії з другом (`friend_table.dart`). Чужа людина бачить лише шапку й шафу трофеїв, без хатинки. Ніколи — балів, прогресу,
 /// кількості друзів, координат, області, телефону, email, точок. Кнопки дій — із сервера.
 /// Повертає (через `Navigator.pop`) оновлену картку, якщо стан змінився.
 class FriendProfileScreen extends ConsumerStatefulWidget {
@@ -77,13 +77,25 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
     // жодних світлих полів навколо (PO 2026-12-13)
     final scene = _error == null && card != null;
     final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    // хатинка зі столом — лише в профілі друга; чужа людина (і власний профіль тут) — без хатинки
+    final cabin = scene && card.relation == 'friends' && !(p?.isMe ?? false);
+    final trophies = TrophyCabinet(
+      key: const ValueKey('friend-trophies'),
+      style: cabinetFor(p?.equipped['trophy_shelf']),
+      header: CabinetHeader(
+        title: p == null || p.trophies.isEmpty ? 'Трофеї' : 'Трофеї · ${p.trophies.length}',
+        message: p == null || p.trophies.isEmpty ? 'Трофеїв поки немає' : null,
+      ),
+      // У чужому профілі — тематичні полиці, лише ті, де є отримані трофеї (PO 2026-12-06)
+      shelves: p == null ? const [] : publicShelvesFor(p.trophies),
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) Navigator.of(context).pop(_changed);
       },
       child: Scaffold(
-        backgroundColor: scene ? kCabinColor : AppTheme.backgroundColor,
+        backgroundColor: cabin ? kCabinColor : AppTheme.backgroundColor,
         extendBodyBehindAppBar: scene,
         appBar: AppBar(
           title: Text(
@@ -118,65 +130,81 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
             else if (card == null)
               const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
             else ...[
-              Padding(
-                padding: EdgeInsets.zero,
-                child: ProfileHeroBackground(
-                key: const ValueKey('friend-profile'),
-                levelId: card.levelId,
-                image: profileBgAsset(p?.equipped['profile_bg']),
-                glowCenterY: 0.4,
-                radius: BorderRadius.zero,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(14, top + 4, 14, 18),
-                  child: Column(
-                    // фото й підписи — точно по центру екрана (PO 2026-12-13)
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      const SizedBox(width: double.infinity),
-                      UserAvatar(avatar: card.avatar, size: 168),
-                      const SizedBox(height: 2),
-                      Text(
-                        card.name != null && card.name!.isNotEmpty ? card.name! : '@${card.handle}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontFamily: AppTheme.serif, fontSize: 20, fontWeight: FontWeight.bold, color: heroCream, shadows: const [Shadow(color: Colors.black54, blurRadius: 6)]),
-                      ),
-                      if (card.name != null && card.name!.isNotEmpty)
-                        Text('@${card.handle}', style: TextStyle(color: heroCream.withValues(alpha: 0.75), fontSize: 13)),
-                      if (card.levelLabel.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        LevelBadge(levelId: card.levelId, label: card.levelLabel),
-                      ],
-                      if (card.relationLabel != null) ...[
-                        const SizedBox(height: 10),
-                        Text(card.relationLabel!, key: const ValueKey('friend-relation'), style: const TextStyle(color: heroGold, fontWeight: FontWeight.w700)),
-                      ],
-                      if (p != null && !p.isMe && p.card.buttons.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          children: [for (final a in p.card.buttons) FriendActionChip(button: a, busy: _busy, onDark: true, onTap: () => _run(a))],
+              Stack(children: [
+                ProfileHeroBackground(
+                  key: const ValueKey('friend-profile'),
+                  levelId: card.levelId,
+                  image: profileBgAsset(p?.equipped['profile_bg']),
+                  glowCenterY: 0.42,
+                  radius: BorderRadius.zero,
+                  child: Padding(
+                    // компактна шапка (PO 2026-12-13): фото 118, підписи щільно під ним, усе точно по центру
+                    padding: EdgeInsets.fromLTRB(14, top - 6, 14, cabin ? 24 : 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const SizedBox(width: double.infinity),
+                        UserAvatar(avatar: card.avatar, size: 118),
+                        const SizedBox(height: 4),
+                        Text(
+                          card.name != null && card.name!.isNotEmpty ? card.name! : '@${card.handle}',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontFamily: AppTheme.serif, fontSize: 18, fontWeight: FontWeight.bold, color: heroCream, shadows: const [Shadow(color: Colors.black54, blurRadius: 6)]),
                         ),
+                        if (card.name != null && card.name!.isNotEmpty)
+                          Text('@${card.handle}', style: TextStyle(color: heroCream.withValues(alpha: 0.75), fontSize: 12.5)),
+                        if (card.levelLabel.isNotEmpty || card.relationLabel != null) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 10,
+                            runSpacing: 4,
+                            children: [
+                              if (card.levelLabel.isNotEmpty) LevelBadge(levelId: card.levelId, label: card.levelLabel),
+                              if (card.relationLabel != null)
+                                Text(card.relationLabel!, key: const ValueKey('friend-relation'), style: const TextStyle(color: heroGold, fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ],
+                        if (p != null && !p.isMe && p.card.buttons.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.center,
+                            children: [for (final a in p.card.buttons) FriendActionChip(button: a, busy: _busy, onDark: true, onTap: () => _run(a))],
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              ),
-              CabinScene(
-                cabinet: TrophyCabinet(
-                  key: const ValueKey('friend-trophies'),
-                  style: cabinetFor(p?.equipped['trophy_shelf']),
-                  header: CabinetHeader(
-                    title: p == null || p.trophies.isEmpty ? 'Трофеї' : 'Трофеї · ${p.trophies.length}',
-                    message: p == null || p.trophies.isEmpty ? 'Трофеїв поки немає' : null,
+                // шапка м'яко переходить у темні колоди хатинки — без різкого шва
+                if (cabin)
+                  const Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 22,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x005A2E12), Color(0xE65A2E12)],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  // У чужому профілі — тематичні полиці, лише ті, де є отримані трофеї (PO 2026-12-06)
-                  shelves: p == null ? const [] : publicShelvesFor(p.trophies),
-                ),
-                entries: friendTableEntries(context, ref, card, isFriend: card.relation == 'friends' && !(p?.isMe ?? false)),
-              ),
+              ]),
+              // хатинка — лише для друзів; чужа людина бачить профіль і шафу трофеїв (PO 2026-12-13)
+              if (cabin)
+                CabinScene(cabinet: trophies, entries: friendTableEntries(context, ref, card, isFriend: true))
+              else
+                Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), child: trophies),
             ],
           ],
         ),

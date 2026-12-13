@@ -1417,3 +1417,5 @@ See docs/agent/BLOCKERS.md.
   background (re-applied, it missed the #264 merge). `flutter analyze` clean, `flutter test` 607 passed (new
   `friend_table_test`: objects for friends only, centred, own-private-picks sheet → share request, empty sheet,
   Guardian invite with confirmation and no request when already asked or accepted). Not checked on a device.
+- UI-017 follow-up: owner's standing lantern for «Наглядач», wall lantern without white leftovers, compact friend
+  header fading into the cabin, strangers without the cabin. `flutter test` 607 passed. Not checked on a device.

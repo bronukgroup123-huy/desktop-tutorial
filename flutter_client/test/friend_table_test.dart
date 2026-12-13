@@ -89,16 +89,18 @@ void main() {
     final xs = [for (final k in ['friend-share-pick', 'friend-guardian', 'friend-trip', 'friend-gifts']) tester.getCenter(find.byKey(ValueKey(k))).dx];
     expect((xs.first + xs.last) / 2, closeTo(206, 2));
     await tester.scrollUntilVisible(find.byKey(const ValueKey('friend-profile')), -300, scrollable: find.byType(Scrollable).first);
-    expect(tester.getCenter(find.byType(LevelBadge)).dx, closeTo(206, 1));
+    expect(tester.getCenter(find.ancestor(of: find.byType(LevelBadge), matching: find.byType(Wrap)).first).dx, closeTo(206, 1));
     expect(tester.getCenter(find.byType(UserAvatar).first).dx, closeTo(206, 1));
   });
 
-  testWidgets('не друг: на столі лише подарунок', (tester) async {
+  testWidgets('не друг: лише шапка й шафа трофеїв, без хатинки', (tester) async {
     tall(tester);
     await tester.pumpWidget(app(relation: 'none'));
     await settle(tester);
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('friend-gifts')), 300, scrollable: find.byType(Scrollable).first);
-    for (final k in ['friend-share-pick', 'friend-guardian', 'friend-trip']) {
+    expect(find.byKey(const ValueKey('friend-profile')), findsOneWidget);
+    expect(find.byKey(const ValueKey('friend-trophies')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-cabin')), findsNothing);
+    for (final k in ['friend-share-pick', 'friend-guardian', 'friend-trip', 'friend-gifts']) {
       expect(find.byKey(ValueKey(k)), findsNothing, reason: k);
     }
   });
