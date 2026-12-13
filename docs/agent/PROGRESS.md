@@ -1403,3 +1403,10 @@ See docs/agent/BLOCKERS.md.
   fixed points bar, compact cabinet, «Лісова скриня» buttons, light brown tab. `flutter analyze` clean, `flutter test`
   592 passed (new `profile_chest_test`; header test checks muted animated background, translucency, paused spores and
   an unchanged bar; spores test counts clock steps). Not checked on a device.
+
+## 2026-12-13 — owner requests (Claude)
+- UI-015: profile «Хатинка грибника» — one seamless owner-generated cabin picture (WebP, ≈770 KB with details), the
+  profile buttons are owner objects on the tabletop in a checkerboard with kraft-paper tags, tap-only live lantern and
+  cat, narrower trophy cabinet with a gear → «Задня стінка» switch stored only on this phone, wooden level bar. Removed
+  the unused wooden-slice chest widgets and their test. `flutter analyze` clean; `flutter test` 601 passed (4 old chest tests removed with the widgets).
+  Not checked on a device. PR #263.

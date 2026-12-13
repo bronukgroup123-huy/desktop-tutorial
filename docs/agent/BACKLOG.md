@@ -398,8 +398,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   by the stove (top edge of the rug). Objects lie strictly on the tabletop in a checkerboard (back/front in turn, so they
   are bigger), with kraft-paper tags (hole, serif text, slight tilt) resting on the
   object's lower edge). The level bar sits on a honey-wood plank with a dark groove filled with honey.
-  Awaiting owner approval of the mockup.
-- Status: in review — PR (claude/profile-brown).
+  The old «Лісова скриня» wooden slices (`ProfileChest`, `ChestPainter`) were removed; `profile_chest.dart` keeps only
+  `ChestItem`, `ChestEntry` and the tap timings. Owner approved the mockup and asked for the PR (2026-12-13).
+- Status: in review — PR #263 (claude/profile-brown).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
