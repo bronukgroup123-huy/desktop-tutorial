@@ -536,9 +536,11 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   `2dd9e168` on 2026-12-12; the mutating publish job remained skipped on the PR and no release was published.
 - CI-004i setup-deno guard: all seven active references already use `denoland/setup-deno@v2`, whose current v2.0.5
   release declares the Node 24 runtime. A repository policy and mutation test now reject a legacy major without
-  changing any workflow. Status: in_review — PR #265, implementation commit `eb823ee`.
-- Remaining stage: owner decision for the autonomy setup-node reference. It remains outside agent changes until the
-  owner gives a direct instruction.
+  changing any workflow. Status: done — PR #265 merged as `5dc792e` on 2026-12-13; all hosted checks passed.
+- CI-004j autonomy setup-node: the owner directly authorized this previously gated stage on 2026-12-13. The sole
+  remaining v4 reference moves to the reviewed v6 without changing the disabled-by-default gate, triggers, Node 22
+  toolchain or workflow commands; the repository guard now covers it. Status: in_review — PR #267, implementation
+  commit `4b972fe`; the workflow was not enabled or dispatched. CI-004 has no remaining Node 20 action references.
 
 ### CI-004g — tighten the Supabase setup-cli guard (owner: Codex; review of PR #249 by Claude, owner request 2026-12-11)
 - Context: CI-004f (PR #249, merged) moved `supabase/setup-cli` to v3 with CLI pinned to `2.1.4` and added

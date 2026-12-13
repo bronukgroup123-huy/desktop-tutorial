@@ -693,7 +693,31 @@ prevent a legacy major from returning; workflow files themselves are unchanged.
 | `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
 | Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
 | `node --check` on both changed JS files | Pass |
+| Hosted PR checks on head `d1ea1ae` | Pass: 15 successful, 3 expected skips, 0 failed/pending |
+| Post-merge checks on `5dc792e` | Pass: Tests, Security, real-v1 integration |
 | `git diff --check` | Pass |
 
 No workflow action, runtime selection, permission, secret, deployment, release, API, database or B3.0b setting was
-changed. Hosted PR checks are pending.
+changed. PR #265 merged as `5dc792e` on 2026-12-13.
+
+### CI-004j autonomy setup-node action major — 2026-12-13, PR #267
+
+With direct owner authorization, the previously exempt owner-gated workflow now uses the same reviewed
+`actions/setup-node@v6` major as the blocking Tests workflow. The action runtime moves from Node 20 to Node 24 while
+the configured Node 22 toolchain and npm cache remain unchanged. The workflow remains disabled unless the owner sets
+`CODEX_AUTONOMY_ENABLED=true`; it was not enabled or dispatched by this task.
+
+| Check | Result |
+|---|---|
+| Upstream qualification | Pass: v6 → verified commit `2499707` (v6.5.0); `runs.using: node24`; used inputs retained |
+| Regression before fix | Expected fail: new autonomy mutation test reported `Missing expected exception` |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 48/48 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 79/79 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
+| Setup Node inventory | Pass: 2/2 references use `actions/setup-node@v6` |
+| `node --check` on both changed JS files | Pass |
+| `git diff --check` | Pass |
+
+No autonomy run, deploy or release was dispatched. Triggers, permissions, secrets, API, database, B3.0b mode and
+Claude-owned Flutter/product files were not changed. Hosted PR checks are pending.

@@ -288,8 +288,11 @@ test("legacy setup-node majors are rejected in active workflows", () => {
   );
 });
 
-test("manual AI autonomy action versions remain owner-gated", () => {
-  assert.doesNotThrow(() => validateSetupNodeActionMajor("codex-autonomy.yml", "      - uses: actions/setup-node@v4"));
+test("legacy setup-node is rejected in the owner-authorized autonomy workflow", () => {
+  assert.throws(
+    () => validateSetupNodeActionMajor("codex-autonomy.yml", "      - uses: actions/setup-node@v4"),
+    /actions\/setup-node must use v6, found v4/,
+  );
 });
 
 test("workflow setup-java actions stay on the validated Node 24 major", () => {

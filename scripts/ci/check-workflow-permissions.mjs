@@ -280,9 +280,6 @@ export function validateSetupPythonActionMajor(name, source) {
 }
 
 export function validateSetupNodeActionMajor(name, source) {
-  // The owner keeps the manual AI autonomy workflow outside agent changes. Its action versions remain owner-gated.
-  if (name === "codex-autonomy.yml") return;
-
   const errors = [];
   const pattern = /uses:\s*actions\/setup-node@([^\s#]+)/g;
   for (const match of source.matchAll(pattern)) {
