@@ -717,7 +717,32 @@ the configured Node 22 toolchain and npm cache remain unchanged. The workflow re
 | Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
 | Setup Node inventory | Pass: 2/2 references use `actions/setup-node@v6` |
 | `node --check` on both changed JS files | Pass |
+| Hosted PR checks on `4b972fe` | Pass: 15 successful, 3 expected skips, 0 failed/pending |
+| Post-merge checks on `a701c74` | Pass: Tests, Security and real-v1 integration |
 | `git diff --check` | Pass |
 
 No autonomy run, deploy or release was dispatched. Triggers, permissions, secrets, API, database, B3.0b mode and
-Claude-owned Flutter/product files were not changed. Hosted PR checks are pending.
+Claude-owned Flutter/product files were not changed. PR #267 merged as `a701c74` on 2026-12-13.
+
+### SEC-011 autonomy credential isolation — 2026-12-13, PR #270
+
+The owner-gated workflow now separates untrusted maintenance from repository publication. The maintenance job is
+read-only, cannot access `github.token`/`GH_TOKEN`, and hands a binary patch to a distinct publisher. The publisher
+cannot access `OPENAI_API_KEY`, never executes generated code, scans the patch, and receives its write token only in
+the two publication steps. Checkout credentials are not persisted in either job.
+
+| Check | Result |
+|---|---|
+| Regression against old workflow | Expected fail: 49/52 focused policy tests passed; permission/isolation contracts failed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 53/53 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 84/84 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 3 reviewed top-level write-scoped |
+| Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
+| Gitleaks v8.21.2 on generated patch | Pass, no leaks |
+| Binary patch round trip | Pass: check/apply/index and exact file comparison in a clean minimal repository |
+| `node --check` on both changed JS files | Pass |
+| `git diff --check` | Pass |
+
+`CODEX_AUTONOMY_ENABLED` remains unchanged; the workflow was not dispatched. Its schedule and review-only PR purpose
+remain intact. No deploy, release, production data, secret setting, Supabase/API/database, B3.0b, or product code was
+changed. Hosted PR checks are pending.

@@ -120,9 +120,23 @@ checking, fresh-database SQL/RLS/security tests, Flutter analyze/tests and produ
 
 The same audit found no npm advisories and the Edge Function authentication matrix remains complete. GitHub
 Dependabot alerts are disabled, while code-scanning and secret-scanning alert APIs are not visible to the current
-integration; those are visibility gaps rather than clean security signals. The owner-gated autonomy workflow also
-remains disabled: before any future activation, its job-wide third-party secret/write-token exposure and persisted
-checkout credentials require a separately authorized hardening task.
+integration; those are visibility gaps rather than clean security signals.
+
+## Autonomy workflow credential isolation
+
+SEC-011 (PR #270) addresses the separately authorized hardening identified by SEC-010. Previously, the owner-gated
+maintenance job inherited both the OpenAI key and a write-capable GitHub token, and checkout persisted that token.
+If the paused workflow were ever enabled, an AI-controlled command would therefore share the publisher's authority.
+
+The maintenance job is now read-only and has no GitHub write credential; checkout persistence is disabled and the
+OpenAI key exists only during configuration validation and Codex execution. Generated changes cross jobs only as a
+binary patch artifact. A separate publisher applies the patch without executing generated code, scans it with
+Gitleaks, then uses a step-scoped GitHub token to push an isolated branch and open a review-only PR. The publisher
+cannot access the OpenAI key. Repository policy and mutation tests reject reintroducing the combined credentials,
+persisted checkout tokens, missing patch scan, or OpenAI exposure in the publisher.
+
+The `CODEX_AUTONOMY_ENABLED` owner gate remains unchanged and the workflow was not enabled or dispatched. AUT-001
+and BLK-005 still govern whether it may ever run.
 
 ## Privacy controls observed
 

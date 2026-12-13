@@ -1447,6 +1447,26 @@ See docs/agent/BLOCKERS.md.
   retains the used `node-version` and `cache` inputs. The policy exemption for the owner-gated workflow is removed;
   a mutation test rejects a legacy major there. Before the fix that new test failed with `Missing expected exception`.
 - Local checks: policy 48/48, all Node CI tests 79/79, repository policy passed, workflow YAML 18/18 parsed,
-  setup-node inventory 2/2 on v6, `node --check` and `git diff --check` passed. Hosted checks pending.
+  setup-node inventory 2/2 on v6, `node --check` and `git diff --check` passed. Hosted head `4b972fe` completed
+  with 15 successful checks, 3 expected skips and no failures; PR #267 merged as `a701c74`, and the post-merge
+  Tests, Security and real-handler integration workflows passed.
 - Documentation was first reconciled for merged CI-004i PR #265 (`5dc792e`). Supabase, database, API, B3.0b,
   deploy/release behavior and Claude-owned Flutter/product files were not changed.
+
+## 2026-12-13 — SEC-011 autonomy credential isolation (Codex PR #270)
+- Baseline: CI-004j PR #267 merged as `a701c74` and SEC-010 PR #268 merged as `0b29597`; their `main` Tests,
+  Security and real-handler integration passed, as did the #268 deploy. No open `codex/*` or `claude/*` PR
+  overlapped this work.
+- Found: `codex-autonomy.yml` gave the AI-controlled maintenance job both `OPENAI_API_KEY` and a write-capable
+  `github.token` at job scope, while checkout persisted the repository credential. If the owner ever enabled the
+  workflow, generated commands could push or create a PR directly instead of crossing a reviewable trust boundary.
+- Done: PR #270 makes the workflow token read-only by default; the maintenance job has only `contents: read`, receives
+  the OpenAI key only in the two required steps, checks out without persisted credentials and emits a binary patch.
+  A separate publisher downloads and applies (but does not execute) that patch, scans it with Gitleaks, then receives
+  step-scoped `GH_TOKEN` only for push/PR creation. Both jobs retain the owner gate and now require the `main` ref.
+- Regression-first evidence: on the old workflow, 49/52 focused policy tests passed and the repository permission
+  plus isolation contracts failed as expected. After the fix: focused policy 53/53; all Node CI tests 84/84;
+  repository policy 18 explicit workflows / 3 reviewed top-level write scopes; YAML 18/18; JS syntax, Gitleaks patch
+  scan, clean binary-patch round trip and `git diff --check` passed. Hosted PR checks are pending.
+- Safety: `CODEX_AUTONOMY_ENABLED` was not changed, the workflow was not dispatched, auto-merge remains absent, and
+  no deploy/release, Supabase, database, API, B3.0b or Claude-owned Flutter/product code changed.
