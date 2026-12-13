@@ -62,7 +62,8 @@ class ProfileScreen extends ConsumerWidget {
         appBar: AppBar(title: Text('Профіль', style: AppTheme.appBarTitle), backgroundColor: Colors.transparent, elevation: 0),
         body: ListView(
           key: const ValueKey('profile-list'),
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          // навігаційна панель напівпрозора й лежить поверх сторінки — останній блок гостя над нею
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
           children: [const _GuestCard(), ...rest],
         ),
       );

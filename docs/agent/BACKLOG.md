@@ -449,7 +449,16 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   shown. Table tags lie level, parallel to the table edge (no tilt; one line per row). Smooth seam between the header
   and the cabin in both profiles (`CabinSeamFade`): the header bottom (square corners) darkens into the cabin logs and
   the cabin top fades out of the same colour; in the own sticky header the fade weakens while scrolling.
-- Status: in review — PR #266 (claude/friend-actions).
+- Status: done — PR #266 (merged 2026-12-13).
+
+### UI-018 — translucent navigation bar (owner: Claude; owner request 2026-12-13)
+- Buttons untouched (icons, labels, colours, sizes). Profile tab and every screen opened in it: warm matte parchment
+  (`0xE6F3E3C4` → `0xE0EBD6B0`) with a thin dark-wood top edge — light enough that the green and orange labels stay
+  readable over the dark cabin logs (a darker brown would make them unreadable without changing the buttons). Only
+  on the profile root the page runs under the bar (`extendBody`), so the cabin rug shows through; on screens opened in
+  the tab (`PageDepthObserver` on the profile branch) pages end above the bar with the log colour under it. Guest
+  profile list gets the bar height as bottom padding. Other tabs: white at ~88% for now (colour to be chosen later).
+- Status: in review — PR (claude/nav-translucent).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller

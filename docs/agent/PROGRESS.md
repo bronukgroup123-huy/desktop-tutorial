@@ -1453,6 +1453,11 @@ See docs/agent/BLOCKERS.md.
 - Documentation was first reconciled for merged CI-004i PR #265 (`5dc792e`). Supabase, database, API, B3.0b,
   deploy/release behavior and Claude-owned Flutter/product files were not changed.
 
+- UI-018: translucent navigation bar — parchment matte in Profile (cabin shows through on the tab root only), slightly
+  transparent white elsewhere, buttons untouched. `flutter analyze` clean, `flutter test` 609 passed (new
+  `nav_bar_test`: profile decoration and extendBody only at the root, pushed screen not extended, other tabs). Not
+  checked on a device.
+
 ## 2026-12-13 — SEC-011 autonomy credential isolation (Codex PR #270)
 - Baseline: CI-004j PR #267 merged as `a701c74` and SEC-010 PR #268 merged as `0b29597`; their `main` Tests,
   Security and real-handler integration passed, as did the #268 deploy. No open `codex/*` or `claude/*` PR
