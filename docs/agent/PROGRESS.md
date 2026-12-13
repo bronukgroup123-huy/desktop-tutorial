@@ -1482,3 +1482,11 @@ See docs/agent/BLOCKERS.md.
 - UI-019 (cont., PR #271 was merged before this commit — moved to claude/cabinet-full-wall): full-wall cabinet with up to five medals per shelf, progress tag on the medal (lower shelves),
   lantern on the frame, «Прибрати трофеї» switch (phone only). `flutter analyze` clean, `flutter test` 611 passed
   (new: hidden-cabinet scene, hide switch persisted; updated width tests). Rendered at 412 dp; not checked on a device.
+- UI-020: cabin window by season/time of day (owner's 12 pictures → WebP), lantern lit from evening, unlit lantern
+  made from the lit one. `flutter analyze` clean, `flutter test` 615 passed (new `cabin_window_test`: season, day
+  part, assets exist, scene picks the window and lantern by clock). Rendered winter evening/day and summer night;
+  not checked on a device.
+- UI-020 (cont.): cabinet hangs higher (top of the wall) and fully covers the window (window drawn only with
+  «Прибрати трофеї»). `flutter test` 615 passed; rendered own and friend profile.
+- UI-020 (cont.): level bar 6 dp lower in the own-profile header — closer to the trophy cabinet, not touching.
+  `flutter test` 615 passed; rendered.

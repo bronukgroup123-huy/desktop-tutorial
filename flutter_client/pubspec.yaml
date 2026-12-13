@@ -65,6 +65,7 @@ flutter:
     - assets/shop/share_card/
     - assets/shop/wall/
     - assets/profile/
+    - assets/profile/window/
     - assets/catalog/
     - assets/safety/
     - assets/map/glyphs/noto_sans_regular/

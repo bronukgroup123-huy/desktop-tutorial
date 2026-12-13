@@ -91,7 +91,8 @@ class ProfileHeader extends StatelessWidget {
         if (t < 1)
           Positioned(left: 0, right: 0, bottom: 0, height: kCabinSeam + 18, child: CabinSeamFade(strength: 1 - t)),
         Padding(
-        padding: EdgeInsets.fromLTRB(16, topPadding + 6, 16, 8),
+        // шкала рівня — ближче до шафи трофеїв, але не впритул (PO 2026-12-13)
+        padding: EdgeInsets.fromLTRB(16, topPadding + 6, 16, 2),
         child: LayoutBuilder(builder: (context, c) {
           final w = c.maxWidth;
           final avatar = (w * 0.40).clamp(120.0, 160.0);

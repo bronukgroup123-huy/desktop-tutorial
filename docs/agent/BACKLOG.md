@@ -472,6 +472,18 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   settings button stays on the wall. Friends always see the cabinet.
 - Status: two shelves done — PR #271 (merged 2026-12-13, without the full-wall part); full-wall cabinet and «Прибрати трофеї» in review — PR (claude/cabinet-full-wall).
 
+### UI-020 — cabin window by season and time of day, lantern lit from evening (owner: Claude; owner request 2026-12-13)
+- Owner's 12 window pictures (winter/spring/summer/autumn × day/evening/night) cleaned (alpha fringe), normalised to
+  372×500 and converted to WebP (`assets/profile/window/`, 610 KB). The old window painted into the wall picture is
+  covered with logs; the new window hangs on the left of the wall (`CabinWindow`) and shows the season and time of
+  day of the viewer's phone clock (own and friend profile). `cabinDayPartOf`: evening = ±1 h around sunset (and
+  dawn), night after that, by a per-month sunrise/sunset table for Ukraine.
+- Lantern is lit from evening to morning and unlit in the day (`lantern_unlit.webp`, made from the lit one — owner
+  may generate a better one). `CabinClock` re-checks every 5 min while the cabin is on screen.
+- The cabinet hangs at the top of the wall (top-aligned, 6 dp) and covers the window fully: the window is drawn only
+  with «Прибрати трофеї»; under a short cabinet (friend with few trophies) plain logs show.
+- Status: in review — PR (claude/cabin-window), stacked on claude/cabinet-full-wall.
+
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
   redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on

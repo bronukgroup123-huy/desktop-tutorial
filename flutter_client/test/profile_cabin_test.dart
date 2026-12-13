@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_client/features/profile/cabin_window.dart';
 import 'package:flutter_client/features/profile/profile_cabin.dart';
 import 'package:flutter_client/features/profile/profile_chest.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,9 +99,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Шафа нижча за стіну на картині — щілини над столом немає', (tester) async {
+  testWidgets('Коротка шафа висить угорі стіни й закриває віконце: віконця за шафою не малюємо', (tester) async {
     tall(tester);
     await tester.pumpWidget(scene(cabinet: 120));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('cabinet'))).dy, closeTo(kCabinCabinetTop, 0.5));
+    expect(find.byType(CabinWindow), findsNothing);
+    await tester.pumpWidget(scene(cabinet: 120, hidden: true));
+    expect(find.byType(CabinWindow), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
