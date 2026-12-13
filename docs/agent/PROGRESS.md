@@ -1428,3 +1428,15 @@ See docs/agent/BLOCKERS.md.
   post-merge Tests, Security and real-v1 integration workflows passed.
 - Claude-owned Flutter/product work, production configuration, deploy/release workflows and the owner-gated
   autonomy workflow were not modified.
+
+## 2026-12-13 — CI-004j autonomy setup-node moved to Node 24 (Codex PR #267)
+- The owner directly authorized proceeding to the remaining CI-004 stage. PR #267 changes only the setup action in
+  `codex-autonomy.yml` from v4 to v6; Node 22, the `CODEX_AUTONOMY_ENABLED == 'true'` job gate, schedule, permissions,
+  secrets and every workflow command are unchanged. The workflow was not enabled or dispatched.
+- Current `actions/setup-node@v6` resolves to verified upstream commit `2499707` (v6.5.0), declares `node24` and
+  retains the used `node-version` and `cache` inputs. The policy exemption for the owner-gated workflow is removed;
+  a mutation test rejects a legacy major there. Before the fix that new test failed with `Missing expected exception`.
+- Local checks: policy 48/48, all Node CI tests 79/79, repository policy passed, workflow YAML 18/18 parsed,
+  setup-node inventory 2/2 on v6, `node --check` and `git diff --check` passed. Hosted checks pending.
+- Documentation was first reconciled for merged CI-004i PR #265 (`5dc792e`). Supabase, database, API, B3.0b,
+  deploy/release behavior and Claude-owned Flutter/product files were not changed.
