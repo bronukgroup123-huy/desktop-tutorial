@@ -229,3 +229,8 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Prepared: the cut and aligned poses and the branch in `flutter_client/design/tit/` (branch claude/shop-tit).
 - Needed (owner): the clips (at least clip 1), in chat or uploaded to `flutter_client/design/tit/` on GitHub.
 - 2026-12-11: the owner cancelled the bird («затратна анімація»). The cut poses stay only in branch claude/shop-tit.
+
+## BLK-023 — group trips (B8) need the owner's scope
+- Raised 2026-12-13 (Claude). The friend's table shows «Груповий похід — скоро». Before building: meeting point, who
+  sees whom on the map, whether the organiser is everyone's Guardian, invites and limits, what happens offline.
+- Needs: the owner's description of how a group trip works.

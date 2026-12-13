@@ -1413,6 +1413,16 @@ See docs/agent/BLOCKERS.md.
 - UI-016: friend profile shows the trophies in the same cabin scene (option A, owner 2026-12-13). `flutter analyze`
   clean, `flutter test` 601 passed (friend profile test checks the cabin, no gear, none of the owner's buttons, the
   gift snackbar without any request). Not checked on a device.
+- UI-017: friend's table — share a pick, ask to be Guardian, group trip «скоро», gift; centred photo; full-width
+  background (re-applied, it missed the #264 merge). `flutter analyze` clean, `flutter test` 607 passed (new
+  `friend_table_test`: objects for friends only, centred, own-private-picks sheet → share request, empty sheet,
+  Guardian invite with confirmation and no request when already asked or accepted). Not checked on a device.
+- UI-017 follow-up: owner's standing lantern for «Наглядач», wall lantern without white leftovers, compact friend
+  header fading into the cabin, strangers without the cabin. `flutter test` 607 passed. Not checked on a device.
+- UI-017 follow-up: wooden name plate and kraft nick tag, no app-bar nick, level table tags, smooth header→cabin seam
+  in own and friend profiles. `flutter test` 607 passed (friend table test checks level tags in two rows). Not checked
+  on a device.
+
 
 ## 2026-12-13 — CI-004i setup-deno downgrade guard (Codex)
 - Baseline: CI-004h PR #260 merged as `2dd9e168`; Claude UI PRs through #264 are also in current `main` `a82b96b`.

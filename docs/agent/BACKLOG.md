@@ -409,7 +409,28 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   profile buttons. No server or database change, no new assets; the privacy rules of ADR-021 §21.2 are unchanged
   (no points, progress bar, friend count, points, coordinates, region, phone, email).
 - `CabinScene` puts a single entry in the middle of the front row.
-- Status: in review — PR (claude/friend-cabin).
+- No light margins (owner, 2026-12-13): the friend's background runs full width from the very top, under a transparent
+  app bar with cream title and menu, straight into the cabin; the page background is the cabin brown.
+- Status: done — PR #264 (merged 2026-12-13); the full-width background commit landed after the merge and goes in
+  with UI-017.
+
+### UI-017 — friend's table: share a pick, ask to be Guardian, group trip, centred photo (owner: Claude; owner 2026-12-13)
+- Friends only (`relation == friends`): objects on the friend's table in a centred checkerboard (`slotsFor(n)`):
+  map «Поділитися точкою» → sheet of own private picks (`fetchMap(mine)`, own + private + not shared with me) →
+  `POST v1-picks/{id}/shares` with this friend; lantern «Наглядач» → confirm → `v1-guardian` `invite` (or
+  `accept_invite` when the friend asks me), tags «запит надіслано» / «ваш Наглядач» / «просить вас»; backpack
+  «Груповий похід» — «скоро» (B8 not built, BLK-023); gift «скоро». Strangers see only the gift.
+- Photo 168 dp and the name, level and relation centred; background full width under a transparent app bar.
+- Existing server endpoints only; no server or database change. Backpack art from the owner (WebP, halo removed);
+  the Guardian lantern is the owner's standing lantern (WebP, halo removed).
+- Owner 2026-12-13: strangers see only the header and the trophy cabinet, no cabin; the header is compact (photo 118,
+  nick, level and relation in one row) and fades into the cabin logs; the wall lantern lost its leftover white areas
+  (enclosed white regions removed, the flame kept). Name burned into a honey-wood plate with brass nails
+  (`FriendNamePlate`), @nick on a kraft-paper tag (`CabinTag`) under it; no @nick in the app bar once the profile is
+  shown. Table tags lie level, parallel to the table edge (no tilt; one line per row). Smooth seam between the header
+  and the cabin in both profiles (`CabinSeamFade`): the header bottom (square corners) darkens into the cabin logs and
+  the cabin top fades out of the same colour; in the own sticky header the fade weakens while scrolling.
+- Status: in review — PR #266 (claude/friend-actions).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller

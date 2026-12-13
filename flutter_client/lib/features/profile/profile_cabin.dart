@@ -64,7 +64,13 @@ const _slots = [
   (x: 0.85, back: false),
 ];
 
-const _single = [(x: 0.5, back: false)];
+/// Місця для [n] речей: шість — [_slots]; менше — по центру з тим самим кроком, задній і передній ряд по черзі
+/// (одна річ — у передньому ряду).
+List<({double x, bool back})> slotsFor(int n) {
+  if (n >= _slots.length) return _slots;
+  final step = n <= 4 ? 0.21 : 0.17;
+  return [for (var i = 0; i < n; i++) (x: 0.5 + (i - (n - 1) / 2) * step, back: n > 1 && i.isEven)];
+}
 
 /// Ширина місця під річ і бирку (частка ширини): між сусідами одного ряду — 0.28.
 const _slotBox = 0.27;
@@ -89,8 +95,8 @@ class CabinScene extends StatelessWidget {
         final side = cabinSide(w);
         final bottomH = _bottomH * k;
         final lowerH = bottomH - _tableBack * k;
-        // одна річ (профіль друга) — посередині стільниці, ближче до краю столу
-        final slots = entries.length == 1 ? _single : _slots;
+        // шість речей — шахові місця; менше (стіл друга) — по центру стільниці, теж у шаховому порядку
+        final slots = slotsFor(entries.length);
         return Stack(
           key: const ValueKey('profile-cabin'),
           children: [
@@ -111,6 +117,8 @@ class CabinScene extends StatelessWidget {
                 _img(kCabinSceneBottom, bottomH),
               ]),
             ),
+            // верх стіни м'яко виходить із темних колод — плавний перехід від шапки профілю до хатинки
+            const Positioned(left: 0, right: 0, top: 0, height: kCabinSeam, child: CabinSeamFade(down: false)),
             // ліхтар біля віконця — за шафою, у смужці стіни зліва
             Positioned(left: 4, top: 4, width: math.min(side - 8, 40), child: const CabinLantern()),
             Column(children: [
@@ -156,7 +164,7 @@ class CabinScene extends StatelessWidget {
       left: w * slot.x - box / 2,
       top: (row.top - _tableBack) * k,
       width: box,
-      child: CabinObject(key: e.key, entry: e, size: row.size * k, tilt: i.isEven ? -0.03 : 0.03),
+      child: CabinObject(key: e.key, entry: e, size: row.size * k),
     );
   }
 }
@@ -208,7 +216,7 @@ class CabinObject extends StatefulWidget {
   final ChestEntry entry;
   final double size;
 
-  /// Легкий нахил бирки (радіани) — щоб бирки лежали природно, не по лінійці.
+  /// Нахил бирки (радіани). На столі бирки лежать рівно, паралельно краю стільниці (PO 2026-12-13).
   final double tilt;
 
   @override
@@ -324,6 +332,10 @@ class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStat
       return (dy: -0.06 * hop, angle: -0.1 * wave, sx: 1, sy: 1);
     case ChestItem.settings: // ніж повертається
       return (dy: 0, angle: 0.28 * wave, sx: 1, sy: 1);
+    case ChestItem.guardian: // ліхтар гойдається
+      return (dy: -0.04 * hop, angle: 0.12 * wave, sx: 1, sy: 1);
+    case ChestItem.trip: // рюкзак підстрибує й присідає
+      return (dy: -0.12 * hop * fade, angle: 0.05 * wave, sx: 1 + 0.05 * wave, sy: 1 - 0.05 * wave);
   }
 }
 
@@ -436,13 +448,16 @@ class _CabinCatState extends State<CabinCat> with SingleTickerProviderStateMixin
       );
 }
 
-/// Бирка з крафтового паперу: тепла коричнева, з темнішою кромкою, дірочкою й шматочком мотузки, трохи нахилена.
+/// Бирка з крафтового паперу: тепла коричнева, з темнішою кромкою, дірочкою й шматочком мотузки; лежить рівно.
 /// Підпис — шрифтом із засічками, як від руки на старій бирці.
 class CabinTag extends StatelessWidget {
-  const CabinTag({super.key, required this.label, this.tilt = 0});
+  const CabinTag({super.key, required this.label, this.tilt = 0, this.fontSize = 10.5});
 
   final String label;
   final double tilt;
+
+  /// Розмір підпису (бирка з @ніком у шапці друга — більша).
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) => Transform.rotate(
@@ -472,10 +487,40 @@ class CabinTag extends StatelessWidget {
               ),
             ),
             // один рядок; довге — трохи зменшується, а не рветься
-            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: _labelStyle))),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: _labelStyle.copyWith(fontSize: fontSize)))),
           ]),
         ),
       );
 }
 
 const _labelStyle = TextStyle(fontFamily: AppTheme.serif, fontSize: 10.5, height: 1.2, fontWeight: FontWeight.w700, color: Color(0xFF3E2512));
+
+/// Висота плавного переходу між шапкою профілю й хатинкою.
+const kCabinSeam = 26.0;
+
+/// Градієнт шва між шапкою профілю й хатинкою: [down] — низ шапки темніє до колод хатинки; інакше — верх хатинки
+/// виходить із того самого кольору. Обидва профілі (власний і друга) з'єднуються без різкої межі.
+class CabinSeamFade extends StatelessWidget {
+  const CabinSeamFade({super.key, this.down = true, this.strength = 1});
+
+  final bool down;
+
+  /// 0..1 — наскільки щільний перехід (у власній шапці слабшає під час гортання).
+  final double strength;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = kCabinColor.withValues(alpha: 0.92 * strength);
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: down ? [c.withValues(alpha: 0), c] : [c, c.withValues(alpha: 0)],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -9,6 +9,7 @@ import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
+import 'package:flutter_client/features/profile/profile_cabin.dart' show CabinSeamFade, kCabinSeam;
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
@@ -84,8 +85,12 @@ class ProfileHeader extends StatelessWidget {
       animate: t < 0.02,
       opacity: lerp(1, kProfileHeaderScrolledAlpha),
       glowCenterY: 0.42,
-      radius: const BorderRadius.vertical(bottom: Radius.circular(24)),
-      child: Padding(
+      // низ шапки без заокруглень і м'яко темніє до колод хатинки — плавний перехід (PO 2026-12-13)
+      radius: BorderRadius.zero,
+      child: Stack(children: [
+        if (t < 1)
+          Positioned(left: 0, right: 0, bottom: 0, height: kCabinSeam + 18, child: CabinSeamFade(strength: 1 - t)),
+        Padding(
         padding: EdgeInsets.fromLTRB(16, topPadding + 6, 16, 8),
         child: LayoutBuilder(builder: (context, c) {
           final w = c.maxWidth;
@@ -169,6 +174,7 @@ class ProfileHeader extends StatelessWidget {
           ]);
         }),
       ),
+      ]),
     );
   }
 }
