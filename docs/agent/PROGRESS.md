@@ -1413,3 +1413,16 @@ See docs/agent/BLOCKERS.md.
 - UI-016: friend profile shows the trophies in the same cabin scene (option A, owner 2026-12-13). `flutter analyze`
   clean, `flutter test` 601 passed (friend profile test checks the cabin, no gear, none of the owner's buttons, the
   gift snackbar without any request). Not checked on a device.
+
+## 2026-12-13 — CI-004i setup-deno downgrade guard (Codex)
+- Baseline: CI-004h PR #260 merged as `2dd9e168`; Claude UI PRs through #264 are also in current `main` `a82b96b`.
+  No open `codex/*` or `claude/*` PR overlaps the CI policy or agent journals. B3.0b has completed its required
+  observation interval, but the connected Supabase account still does not expose project `wrukmuxdbkbmkygfasai`,
+  so production aggregates cannot be reviewed and delete mode remains disabled (BLK-017).
+- Qualified `denoland/setup-deno@v2`: the current v2.0.5 tag resolves to verified commit `22d081ff` and declares
+  `node24`. All seven active references already use v2; no workflow version or behaviour changes in this task.
+- PR #265 from branch `codex/ci-004i-setup-deno-guard` adds a repository-wide major guard and a mutation test
+  rejecting v1. Local checks: policy 48/48, all Node CI tests 79/79, repository policy passed, 18/18 workflow YAML
+  files parsed, action inventory 7/7 on v2, `node --check` and `git diff --check` passed. Hosted results pending.
+- Claude-owned Flutter/product work, production configuration, deploy/release workflows and the owner-gated
+  autonomy workflow were not modified.

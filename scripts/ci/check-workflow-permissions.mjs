@@ -219,6 +219,19 @@ export function validateReleaseActionMajor(name, source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateSetupDenoActionMajor(name, source) {
+  const errors = [];
+  const pattern = /uses:\s*denoland\/setup-deno@([^\s#]+)/g;
+  for (const match of source.matchAll(pattern)) {
+    expect(
+      errors,
+      match[1] === "v2",
+      `${name}: denoland/setup-deno must use v2, found ${match[1]}`,
+    );
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateCheckoutActionMajor(name, source) {
   const errors = [];
   const pattern = /uses:\s*actions\/checkout@([^\s#]+)/g;
@@ -411,6 +424,7 @@ export function checkRepository(root) {
     validateCacheActionMajors(file, source);
     validateCheckoutActionMajor(file, source);
     validateReleaseActionMajor(file, source);
+    validateSetupDenoActionMajor(file, source);
     validateSupabaseSetupCliAction(file, source);
     validateSetupJavaActionMajor(file, source);
     validateSetupNodeActionMajor(file, source);
