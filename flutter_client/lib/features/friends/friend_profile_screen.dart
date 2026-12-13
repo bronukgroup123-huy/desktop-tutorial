@@ -73,22 +73,32 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
   Widget build(BuildContext context) {
     final p = _profile;
     final card = p?.card ?? widget.initial;
+    // завантажений профіль — фон друга на всю ширину від самого верху (під заголовком), далі одразу хатинка;
+    // жодних світлих полів навколо (PO 2026-12-13)
+    final scene = _error == null && card != null;
+    final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) Navigator.of(context).pop(_changed);
       },
       child: Scaffold(
-        backgroundColor: AppTheme.backgroundColor,
+        backgroundColor: scene ? kCabinColor : AppTheme.backgroundColor,
+        extendBodyBehindAppBar: scene,
         appBar: AppBar(
-          title: Text(card == null ? 'Профіль' : '@${card.handle}', style: AppTheme.appBarTitle),
+          title: Text(
+            card == null ? 'Профіль' : '@${card.handle}',
+            style: scene ? AppTheme.appBarTitle.copyWith(color: heroCream, shadows: const [Shadow(color: Colors.black54, blurRadius: 6)]) : AppTheme.appBarTitle,
+          ),
           backgroundColor: Colors.transparent,
+          foregroundColor: scene ? heroCream : AppTheme.darkGreen,
+          surfaceTintColor: Colors.transparent,
           elevation: 0,
           actions: [
             if (p != null && p.card.menu.isNotEmpty)
               PopupMenuButton<FriendActionButton>(
                 key: const ValueKey('profile-menu'),
-                icon: const Icon(Icons.more_vert_rounded, color: AppTheme.darkGreen),
+                icon: Icon(Icons.more_vert_rounded, color: scene ? heroCream : AppTheme.darkGreen),
                 onSelected: _run,
                 itemBuilder: (_) => [
                   for (final a in p.card.menu)
@@ -109,14 +119,15 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
               const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
             else ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: EdgeInsets.zero,
                 child: ProfileHeroBackground(
                 key: const ValueKey('friend-profile'),
                 levelId: card.levelId,
                 image: profileBgAsset(p?.equipped['profile_bg']),
-                glowCenterY: 0.32,
+                glowCenterY: 0.4,
+                radius: BorderRadius.zero,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                  padding: EdgeInsets.fromLTRB(14, top + 4, 14, 18),
                   child: Column(
                     children: [
                       UserAvatar(avatar: card.avatar, size: 208),
