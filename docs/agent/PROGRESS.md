@@ -1410,3 +1410,6 @@ See docs/agent/BLOCKERS.md.
   cat, narrower trophy cabinet with a gear → «Задня стінка» switch stored only on this phone, wooden level bar. Removed
   the unused wooden-slice chest widgets and their test. `flutter analyze` clean; `flutter test` 601 passed (4 old chest tests removed with the widgets).
   Not checked on a device. PR #263.
+- UI-016: friend profile shows the trophies in the same cabin scene (option A, owner 2026-12-13). `flutter analyze`
+  clean, `flutter test` 601 passed (friend profile test checks the cabin, no gear, none of the owner's buttons, the
+  gift snackbar without any request). Not checked on a device.

@@ -287,7 +287,7 @@ void main() {
     ],
   ];
   // Довгі екрани — висока «сторінка», щоб побачити все.
-  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop', '32_profile_default', '33_profile_shop', '34_shop_art'};
+  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop', '32_profile_default', '33_profile_shop', '34_shop_art', '14_friend_profile'};
 
   for (final (name, screen, overrides) in screens) {
     testWidgets(name, (tester) async {
