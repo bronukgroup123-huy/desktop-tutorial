@@ -383,13 +383,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - The tile list (shop, gifts, friends, shared picks, learn, settings) is replaced by a 3×2 grid of drawn wood slices
   with short tap animations (pouch hops and spills spores, gift lid pops, small mushroom waves its cap, map unrolls,
   book flips a page, knife folds and opens); friend requests show as a badge. Guest profile unchanged.
-- Tab background: «Хатинка грибника» (owner, 2026-12-12) — a cabin interior from two owner-generated images
-  (`lib/features/profile/profile_cabin.dart`, `assets/profile/cabin_*.webp`). `CabinWall`: lantern and herbs above the
-  trophy cabinet, window on the left and jar shelf on the right peek out at the sides; below the image the wall repeats a
-  seam-to-seam log band; the table top is tucked under the cabinet bottom (seam hidden, alpha fade baked in at the
-  sides). `CabinTable`: the chest lies on the tabletop (middle slice stretched to the chest height),
-  basket, boots, stove and rug under the table. The scene scrolls with the page. Single-word chest labels scale down
-  instead of breaking mid-word. Awaiting owner approval of the mockup.
+- Tab background: «Хатинка грибника» (owner, 2026-12-12) — one seamless owner-generated cabin picture
+  (`lib/features/profile/profile_cabin.dart` `CabinScene`, `assets/profile/cabin_scene_*.webp`): log wall with a window
+  and a jar shelf behind the trophy cabinet (a seam-to-seam log band stretches the wall when the cabinet is taller), the
+  table right under the cabinet, basket, boots and stove under it, a rug at the bottom. The lantern band was cut. The
+  profile buttons are owner-generated objects lying on the tabletop in two perspective rows (pouch, gift, porcini, map,
+  field guide, knife) with paper labels; tap → short motion, then the screen opens. Live details: a lantern by the
+  window (sways and flares on tap) and a ginger cat on the rug (wakes up on tap). Tap-only animations, reduce-motion
+  aware; decorations are excluded from semantics. Awaiting owner approval of the mockup.
 - Status: in review — PR (claude/profile-brown).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)

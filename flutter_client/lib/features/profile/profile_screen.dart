@@ -77,11 +77,11 @@ class ProfileScreen extends ConsumerWidget {
         key: const ValueKey('profile-list'),
         slivers: [
           SliverPersistentHeader(pinned: true, delegate: ProfileHeaderDelegate(me: me, topPadding: MediaQuery.paddingOf(context).top)),
-          // «Хатинка грибника» (PO 2026-12-12): шафа трофеїв висить на стіні під ліхтарем, скриня — на столі
-          const SliverToBoxAdapter(child: CabinWall(child: _TrophiesCard())),
+          // «Хатинка грибника» (PO 2026-12-12): шафа трофеїв висить на стіні, кнопки — речі на столі
           SliverToBoxAdapter(
-            child: CabinTable(
-              child: ProfileChest(slice: 70, entries: [
+            child: CabinScene(
+              cabinet: const _TrophiesCard(),
+              entries: [
 
                   ChestEntry(
                     key: const ValueKey('profile-shop'),
@@ -127,7 +127,7 @@ class ProfileScreen extends ConsumerWidget {
                     semantics: 'Налаштування: дані без інтернету, область, акаунт',
                     onTap: () => _openSettings(context),
                   ),
-                ]),
+                ],
               ),
             ),
           ],

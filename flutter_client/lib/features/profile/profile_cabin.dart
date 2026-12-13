@@ -1,117 +1,374 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/profile/profile_chest.dart' show ChestEntry, ChestItem, kChestInk, kChestNavDelay, kChestTapAnim;
 import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShadow;
 
-/// «Хатинка грибника» (PO 2026-12-12): вкладка «Профіль» — кімната всередині лісової хатинки.
+/// «Хатинка грибника» (PO 2026-12-12): вкладка «Профіль» — одна цілісна картина кімнати (згенерована власником):
+/// стіна з колод з віконцем і полицею, стіл, під столом кошик, чоботи й піч, унизу килимок.
 ///
-/// Дві згенеровані картинки власника, розрізані так, щоб підлаштуватися під будь-яку висоту вмісту:
-/// * стіна з віконцем і полицею — за шафою трофеїв (верх із балкою й ліхтарем зрізаний); шафа своєї звичайної висоти, а якщо вона
-///   вища за картинку — стіна подовжується смугою колод (від шва до шва, тож повтор не видно);
-/// * стіл — під скринею: верх столу (стіна й задній край стільниці) підкладено ще під низ шафи — шов зі стіною
-///   ховається за шафою, а з боків верх столу плавно проступає крізь колоди (прозорість запечена в картинку);
-///   низ (передній край, ніжки, кошик, чоботи, піч, килимок) — як є, середина стільниці тягнеться на висоту скрині.
-/// Картинки гортаються разом зі сторінкою й малюються як звичайні зображення — без анімації.
+/// * Картина підганяється за шириною екрана. Шафа трофеїв висить на стіні: якщо шафа вища за стіну на картині,
+///   стіна подовжується смугою колод (від шва до шва, за шафою — тож повтор не видно, з боків лише колоди).
+/// * Кнопки профілю — справжні речі грибника, що лежать на стільниці у два ряди (задній ряд трохи менший —
+///   перспектива): торбинка спор, подарунок, боровики, карта, визначник, ніж. Під кожною — паперова бирка.
+/// * Поверх картини — живі деталі: ліхтар біля віконця (від дотику гойдається, полум'я спалахує) і рудий кіт
+///   на килимку (від дотику прокидається й дивиться, потім знову засинає).
+/// Анімації — лише після дотику; у спокої нічого не малюється заново, у «зменшити анімацію» — без руху.
 
-const kCabinWall = 'assets/profile/cabin_wall.webp';
-const kCabinWallBand = 'assets/profile/cabin_wall_band.webp';
-const kCabinTableTop = 'assets/profile/cabin_table_top.webp';
-const kCabinTableMid = 'assets/profile/cabin_table_mid.webp';
-const kCabinTableBottom = 'assets/profile/cabin_table_bottom.webp';
+const kCabinSceneTop = 'assets/profile/cabin_scene_top.webp';
+const kCabinSceneBand = 'assets/profile/cabin_scene_band.webp';
+const kCabinSceneBottom = 'assets/profile/cabin_scene_bottom.webp';
+const kCabinLantern = 'assets/profile/lantern_lit.webp';
+const kCabinCatSleep = 'assets/profile/cat_sleep.webp';
+const kCabinCatAwake = 'assets/profile/cat_awake.webp';
 
-/// Колір колод — поки картинки розкодовуються, і за межами сторінки.
+String cabinObjectAsset(ChestItem item) => 'assets/profile/obj_${item.name}.webp';
+
+/// Колір колод — поки картинки розкодовуються.
 const kCabinColor = Color(0xFF5A2E12);
 
-// розміри частин у пікселях картинок — для пропорцій
-const _wallW = 941.0, _wallH = 1563.0;
-const _tableW = 1254.0, _tableTopH = 330.0, _tableBottomH = 639.0;
+// Розміри частин картини в її пікселях (ширина 941): верх стіни (до 642), низ — стіл і підлога (з 730); між ними
+// смуга колод 642–730 повторюється стільки, скільки треба.
+const _w = 941.0, _topH = 642.0, _bottomH = 942.0;
 
-/// Верх картинки стіни (балка, трави й ліхтар) зрізаний (PO 2026-12-12): шафа починається одразу під шапкою.
-/// [kCabinWallCut] — скільки верху картинки сховано (частка ширини), [kCabinCabinetTop] — відступ шафи від верху;
-/// [kCabinSide] — відступи шафи з боків, щоб виднілися віконце й полиця.
-const kCabinWallCut = 0.26, kCabinCabinetTop = 0.025, kCabinSide = 0.085;
+/// Задній край стільниці — на скільки рядків нижче початку нижньої частини: тут закінчується шафа.
+const _tableBack = 12.0;
 
-/// Скільки верху столу видно під шафою (частка висоти верху столу); решта — за шафою, разом зі швом.
-const kCabinTableUnderCabinet = 0.12;
+/// Відступ шафи від верху та з боків (частка ширини) — щоб виднілися віконце й полиця.
+const kCabinCabinetTop = 10.0, kCabinSide = 0.085;
 
-double _tableTop(double w) => _tableTopH * w / _tableW;
+/// Скільки триває «прокидання» кота.
+const kCabinCatAwakeFor = Duration(milliseconds: 2600);
 
-Widget _part(String asset, {double? height}) => SizedBox(
-      height: height,
-      width: double.infinity,
-      child: Image.asset(asset, fit: BoxFit.fill, gaplessPlayback: true),
-    );
+/// Де лежать речі (у рядках нижньої частини картини й частках ширини): центр і розмір.
+const _rows = [
+  (y: 64.0, size: 104.0, xs: [0.27, 0.5, 0.73], box: 0.22), // задній ряд
+  (y: 224.0, size: 132.0, xs: [0.2, 0.5, 0.8], box: 0.28), // передній ряд
+];
 
-/// Стіна хатинки, на якій висить [child] (шафа трофеїв).
-class CabinWall extends StatelessWidget {
-  const CabinWall({super.key, required this.child});
+/// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
+class CabinScene extends StatelessWidget {
+  const CabinScene({super.key, required this.cabinet, required this.entries});
 
-  final Widget child;
+  final Widget cabinet;
+  final List<ChestEntry> entries;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth;
-        final wallH = _wallH * w / _wallW;
-        final tableTop = _tableTop(w);
+        final k = w / _w;
+        final bottomH = _bottomH * k;
+        final lowerH = bottomH - _tableBack * k;
         return Stack(
-          key: const ValueKey('profile-cabin-wall'),
+          key: const ValueKey('profile-cabin'),
           children: [
-            // тло кімнати: колоди, поверх — стіна (зверху), поверх — верх столу (знизу, з прозорим
-            // краєм). Шафа має свою звичайну висоту, стіл підтягується прямо під неї: зайве в картинці стіни
-            // ховається під верхом столу, а якщо шафа вища за стіну — між ними колоди.
+            // тло: верх стіни, смуга колод (скільки треба), низ — стіл і підлога
             Positioned.fill(
-              child: ClipRect(
-                child: Stack(children: [
-                  const Positioned.fill(
+              child: Column(children: [
+                _img(kCabinSceneTop, _topH * k),
+                const Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: kCabinColor,
+                      image: DecorationImage(
+                          image: AssetImage(kCabinSceneBand), fit: BoxFit.fitWidth, repeat: ImageRepeat.repeatY, alignment: Alignment.topCenter),
+                    ),
+                    child: SizedBox.expand(),
+                  ),
+                ),
+                _img(kCabinSceneBottom, bottomH),
+              ]),
+            ),
+            // ліхтар біля віконця — за шафою, у смужці стіни зліва
+            Positioned(left: w * 0.004, top: 4, width: w * kCabinSide - 3, child: const CabinLantern()),
+            Column(children: [
+              SizedBox(height: kCabinCabinetTop, width: w),
+              ConstrainedBox(
+                // шафа не нижча за стіну на картині — інакше між шафою й столом лишилася б щілина
+                constraints: BoxConstraints(minHeight: math.max(0, _topH * k + _tableBack * k - kCabinCabinetTop)),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: w * kCabinSide),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    // шафа висить на стіні — чітка тінь на колодах (без розмиття)
+                    child: DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: cabinet),
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: lowerH,
+                width: w,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  // кіт на килимку, праворуч від чобіт
+                  Positioned(left: w * 0.6, width: w * 0.27, bottom: (_bottomH - 905) * k, child: const CabinCat()),
+                  for (var r = _rows.length - 1; r >= 0; r--)
+                    for (var i = 0; i < _rows[r].xs.length && r * 3 + i < entries.length; i++)
+                      _placed(entries[r * 3 + i], k, w, r, i),
+                ]),
+              ),
+            ]),
+          ],
+        );
+      });
+
+  Widget _placed(ChestEntry e, double k, double w, int r, int i) {
+    final row = _rows[r];
+    final size = row.size * k;
+    final box = math.max(w * row.box, 56.0);
+    final cy = (row.y - _tableBack) * k;
+    return Positioned(
+      left: w * row.xs[i] - box / 2,
+      top: cy - size / 2,
+      width: box,
+      child: CabinObject(key: e.key, entry: e, size: size),
+    );
+  }
+}
+
+Widget _img(String asset, double h) =>
+    SizedBox(height: h, width: double.infinity, child: Image.asset(asset, fit: BoxFit.fill, gaplessPlayback: true));
+
+/// Річ на столі — кнопка профілю: від дотику коротко оживає, потім відкривається екран.
+class CabinObject extends StatefulWidget {
+  const CabinObject({super.key, required this.entry, required this.size});
+
+  final ChestEntry entry;
+  final double size;
+
+  @override
+  State<CabinObject> createState() => _CabinObjectState();
+}
+
+class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: kChestTapAnim);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  Future<void> _tap() async {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      widget.entry.onTap();
+      return;
+    }
+    _a.forward(from: 0);
+    await Future<void>.delayed(kChestNavDelay);
+    if (mounted) widget.entry.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.entry;
+    final s = widget.size;
+    return Semantics(
+      button: true,
+      label: e.semantics,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tap,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+            height: s,
+            child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+              AnimatedBuilder(
+                animation: _a,
+                builder: (context, child) {
+                  final m = _motion(e.item, _a.value);
+                  return Transform.translate(
+                    offset: Offset(0, m.dy * s),
+                    child: Transform.rotate(angle: m.angle, child: Transform.scale(scaleX: m.sx, scaleY: m.sy, child: child)),
+                  );
+                },
+                child: Image.asset(cabinObjectAsset(e.item), height: s, fit: BoxFit.contain, gaplessPlayback: true),
+              ),
+              if (e.tag != null)
+                Positioned(
+                  right: -6,
+                  top: -2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF4DF),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0x663B2617)),
+                    ),
+                    child: Text(e.tag!, style: const TextStyle(fontSize: 9.5, height: 1.1, fontWeight: FontWeight.w800, color: Color(0xFF8A5A2B))),
+                  ),
+                ),
+              if ((e.badge ?? 0) > 0)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Container(
+                    key: ValueKey('chest-badge-${e.item.name}'),
+                    constraints: const BoxConstraints(minWidth: 22),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.errorRed,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: const Color(0xFFFFF4DF), width: 1.5),
+                    ),
+                    child: Text('${e.badge}',
+                        textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                  ),
+                ),
+            ]),
+          ),
+          // паперова бирка з підписом
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(
+              color: const Color(0xF2FFF4DF),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: const Color(0x663B2617)),
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              // одне довге слово не рвемо посеред слова — трохи зменшуємо
+              e.label.contains(' ')
+                  ? Text(e.label, textAlign: TextAlign.center, maxLines: 2, style: _labelStyle)
+                  : FittedBox(fit: BoxFit.scaleDown, child: Text(e.label, maxLines: 1, style: _labelStyle)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Рух речі у фазі оживання [t] (0..1): зсув (частка розміру), поворот, масштаб.
+({double dy, double angle, double sx, double sy}) _motion(ChestItem item, double t) {
+  if (t <= 0 || t >= 1) return (dy: 0, angle: 0, sx: 1, sy: 1);
+  final fade = 1 - t;
+  final wave = math.sin(t * math.pi * 4) * fade;
+  final hop = math.sin(t * math.pi);
+  switch (item) {
+    case ChestItem.shop: // торбинка підстрибує
+      return (dy: -0.18 * hop * fade, angle: 0.08 * wave, sx: 1 + 0.06 * wave, sy: 1 - 0.06 * wave);
+    case ChestItem.gifts: // коробка підскакує
+      return (dy: -0.14 * hop, angle: 0, sx: 1 - 0.05 * wave, sy: 1 + 0.07 * wave);
+    case ChestItem.friends: // гриби хитаються
+      return (dy: 0, angle: 0.14 * wave, sx: 1, sy: 1);
+    case ChestItem.sharedPicks: // карта розгортається
+      return (dy: 0, angle: 0, sx: 1 + 0.1 * hop * fade, sy: 1);
+    case ChestItem.learn: // книга нахиляється
+      return (dy: -0.06 * hop, angle: -0.1 * wave, sx: 1, sy: 1);
+    case ChestItem.settings: // ніж повертається
+      return (dy: 0, angle: 0.28 * wave, sx: 1, sy: 1);
+  }
+}
+
+/// Ліхтар на ланцюжку: від дотику гойдається, полум'я на мить спалахує яскравіше.
+class CabinLantern extends StatefulWidget {
+  const CabinLantern({super.key});
+
+  @override
+  State<CabinLantern> createState() => _CabinLanternState();
+}
+
+class _CabinLanternState extends State<CabinLantern> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  // прикраса — для екранного читача її немає (кнопки профілю — речі на столі)
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: GestureDetector(
+          key: const ValueKey('cabin-lantern'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (!MediaQuery.disableAnimationsOf(context)) _a.forward(from: 0);
+          },
+          child: AnimatedBuilder(
+            animation: _a,
+            builder: (context, child) {
+              final t = _a.value;
+              final swing = (t <= 0 || t >= 1) ? 0.0 : math.sin(t * math.pi * 5) * (1 - t) * 0.22;
+              final flare = (t <= 0 || t >= 1) ? 0.0 : math.sin(t * math.pi) * 0.5;
+              return Transform.rotate(
+                angle: swing,
+                alignment: Alignment.topCenter,
+                child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                  // тепле світло довкола скла — дешевий радіальний градієнт, без розмиття
+                  Positioned(
+                    left: -14,
+                    right: -14,
+                    top: null,
+                    bottom: -6,
+                    height: 74,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: kCabinColor,
-                        image: DecorationImage(
-                            image: AssetImage(kCabinWallBand), fit: BoxFit.fitWidth, repeat: ImageRepeat.repeatY, alignment: Alignment.topCenter),
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(colors: [
+                          Color.fromRGBO(255, 196, 92, 0.30 + flare * 0.4),
+                          const Color.fromRGBO(255, 170, 60, 0),
+                        ]),
                       ),
                     ),
                   ),
-                  Positioned(top: -w * kCabinWallCut, left: 0, right: 0, child: _part(kCabinWall, height: wallH)),
-                  Positioned(bottom: 0, left: 0, right: 0, child: _part(kCabinTableTop, height: tableTop)),
+                  child!,
                 ]),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(w * kCabinSide, w * kCabinCabinetTop, w * kCabinSide, tableTop * kCabinTableUnderCabinet),
-              // шафа висить на стіні — чітка тінь на колодах (без розмиття)
-              child: DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: child),
-            ),
-          ],
-        );
-      });
+              );
+            },
+            // пропорції картинки — щоб ліхтар мав розмір ще до розкодування
+            child: AspectRatio(aspectRatio: 175 / 420, child: Image.asset(kCabinLantern, fit: BoxFit.contain, gaplessPlayback: true)),
+          ),
+        ),
+      );
 }
 
-/// Стіл хатинки (продовжує [CabinWall], верх столу вже намальований там): [child] (скриня) лежить на стільниці,
-/// під столом — кошик, чоботи, піч і килимок.
-class CabinTable extends StatelessWidget {
-  const CabinTable({super.key, required this.child});
-
-  final Widget child;
+/// Рудий кіт на килимку: спить; від дотику підводить голову й дивиться, потім знову засинає.
+class CabinCat extends StatefulWidget {
+  const CabinCat({super.key});
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        final w = c.maxWidth;
-        final k = w / _tableW;
-        final bottom = _tableBottomH * k;
-        return Stack(
-          key: const ValueKey('profile-cabin-table'),
-          children: [
-            Positioned.fill(
-              child: Column(children: [
-                Expanded(child: _part(kCabinTableMid)),
-                _part(kCabinTableBottom, height: bottom),
-              ]),
-            ),
-            Padding(
-              // спили — на стільниці: від заднього краю до переднього
-              padding: EdgeInsets.fromLTRB(w * 0.1, 4, w * 0.1, bottom - 8 * k),
-              child: child,
-            ),
-          ],
-        );
-      });
+  State<CabinCat> createState() => _CabinCatState();
 }
+
+class _CabinCatState extends State<CabinCat> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: kCabinCatAwakeFor);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: GestureDetector(
+          key: const ValueKey('cabin-cat'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (!MediaQuery.disableAnimationsOf(context) && !_a.isAnimating) _a.forward(from: 0);
+          },
+          child: AnimatedBuilder(
+            animation: _a,
+            builder: (context, _) {
+              final t = _a.value;
+              final awake = t > 0 && t < 1;
+              final pop = awake && t < 0.15 ? math.sin(t / 0.15 * math.pi) * 0.04 : 0.0;
+              return AspectRatio(
+                aspectRatio: 396 / 293,
+                child: Transform.scale(
+                scale: 1 + pop,
+                alignment: Alignment.bottomCenter,
+                child: Image.asset(awake ? kCabinCatAwake : kCabinCatSleep, fit: BoxFit.contain, alignment: Alignment.bottomCenter, gaplessPlayback: true),
+              ),
+              );
+            },
+          ),
+        ),
+      );
+}
+
+const _labelStyle = TextStyle(fontSize: 11, height: 1.15, fontWeight: FontWeight.w700, color: kChestInk);

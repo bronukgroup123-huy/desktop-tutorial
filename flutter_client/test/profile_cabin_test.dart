@@ -1,0 +1,110 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_client/features/profile/profile_cabin.dart';
+import 'package:flutter_client/features/profile/profile_chest.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+/// «Хатинка грибника» (PO 2026-12-12): одна картина кімнати, шафа на стіні, кнопки — речі на столі, ліхтар і кіт.
+
+void main() {
+  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+
+  late List<String> taps;
+
+  Widget scene({double cabinet = 492, bool reduce = false, double width = 412}) {
+    taps = [];
+    ChestEntry e(String key, ChestItem item, String label, {int? badge, String? tag}) => ChestEntry(
+        key: ValueKey(key), item: item, label: label, semantics: label, badge: badge, tag: tag, onTap: () => taps.add(key));
+    return MediaQuery(
+      data: MediaQueryData(size: Size(width, 900), disableAnimations: reduce),
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SizedBox(
+              width: width,
+              child: CabinScene(
+                cabinet: SizedBox(key: const ValueKey('cabinet'), height: cabinet),
+                entries: [
+                  e('profile-shop', ChestItem.shop, 'Магазин'),
+                  e('profile-gifts', ChestItem.gifts, 'Подарунки', tag: 'скоро'),
+                  e('profile-friends', ChestItem.friends, 'Друзі', badge: 2),
+                  e('profile-shared-picks', ChestItem.sharedPicks, 'Точки від друзів'),
+                  e('profile-learn', ChestItem.learn, 'Навчання'),
+                  e('profile-settings', ChestItem.settings, 'Налаштування'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('Речі лежать на столі під шафою у два ряди; задній ряд вищий і менший', (tester) async {
+    for (final w in [360.0, 412.0, 430.0]) {
+      tester.view.physicalSize = Size(w, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(scene(width: w));
+      final cabinetBottom = tester.getBottomLeft(find.byKey(const ValueKey('cabinet'))).dy;
+      final shop = tester.getRect(find.byKey(const ValueKey('profile-shop')));
+      final picks = tester.getRect(find.byKey(const ValueKey('profile-shared-picks')));
+      expect(shop.top, greaterThan(cabinetBottom - 30), reason: 'речі — на столі, не на шафі ($w)');
+      expect(picks.top, greaterThan(shop.top), reason: 'передній ряд нижче ($w)');
+      expect(tester.getRect(find.byKey(const ValueKey('profile-friends'))).top, shop.top);
+      expect(find.descendant(of: find.byKey(const ValueKey('chest-badge-friends')), matching: find.text('2')), findsOneWidget);
+      expect(find.text('скоро'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  void tall(WidgetTester tester) {
+    tester.view.physicalSize = const Size(412, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  testWidgets('Шафа нижча за стіну на картині — щілини над столом немає', (tester) async {
+    tall(tester);
+    await tester.pumpWidget(scene(cabinet: 120));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Дотик до речі: оживає, екран — трохи згодом; ліхтар і кіт оживають і знову стихають', (tester) async {
+    tall(tester);
+    await tester.pumpWidget(scene());
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: 'у спокої нічого не малюється заново');
+    await tester.tap(find.byKey(const ValueKey('profile-learn')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(taps, isEmpty);
+    await tester.pump(kChestNavDelay);
+    expect(taps, ['profile-learn']);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('cabin-cat')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.image(const AssetImage(kCabinCatAwake)), findsOneWidget, reason: 'кіт прокинувся');
+    await tester.pumpAndSettle();
+    expect(find.image(const AssetImage(kCabinCatSleep)), findsOneWidget, reason: 'і знову спить');
+
+    await tester.tap(find.byKey(const ValueKey('cabin-lantern')));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.binding.hasScheduledFrame, isTrue, reason: 'ліхтар гойдається');
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('«Зменшити анімацію» — одразу перехід; кіт і ліхтар не рухаються', (tester) async {
+    tall(tester);
+    await tester.pumpWidget(scene(reduce: true));
+    await tester.tap(find.byKey(const ValueKey('profile-settings')));
+    expect(taps, ['profile-settings']);
+    await tester.tap(find.byKey(const ValueKey('cabin-cat')));
+    await tester.tap(find.byKey(const ValueKey('cabin-lantern')));
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(find.image(const AssetImage(kCabinCatSleep)), findsOneWidget);
+  });
+}
