@@ -693,7 +693,9 @@ prevent a legacy major from returning; workflow files themselves are unchanged.
 | `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
 | Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
 | `node --check` on both changed JS files | Pass |
+| Hosted PR checks on head `d1ea1ae` | Pass: 15 successful, 3 expected skips, 0 failed/pending |
+| Post-merge checks on `5dc792e` | Pass: Tests, Security, real-v1 integration |
 | `git diff --check` | Pass |
 
 No workflow action, runtime selection, permission, secret, deployment, release, API, database or B3.0b setting was
-changed. Hosted PR checks are pending.
+changed. PR #265 merged as `5dc792e` on 2026-12-13.

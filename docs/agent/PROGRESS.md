@@ -1423,6 +1423,8 @@ See docs/agent/BLOCKERS.md.
   `node24`. All seven active references already use v2; no workflow version or behaviour changes in this task.
 - PR #265 from branch `codex/ci-004i-setup-deno-guard` adds a repository-wide major guard and a mutation test
   rejecting v1. Local checks: policy 48/48, all Node CI tests 79/79, repository policy passed, 18/18 workflow YAML
-  files parsed, action inventory 7/7 on v2, `node --check` and `git diff --check` passed. Hosted results pending.
+  files parsed, action inventory 7/7 on v2, `node --check` and `git diff --check` passed. Hosted head `d1ea1ae`
+  completed with 15 successful checks, 3 expected skips and no failures; PR #265 merged as `5dc792e` and the
+  post-merge Tests, Security and real-v1 integration workflows passed.
 - Claude-owned Flutter/product work, production configuration, deploy/release workflows and the owner-gated
   autonomy workflow were not modified.
