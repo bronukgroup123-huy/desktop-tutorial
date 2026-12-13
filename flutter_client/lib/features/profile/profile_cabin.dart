@@ -39,10 +39,9 @@ const _tableBack = 12.0;
 /// Відступ шафи від верху.
 const kCabinCabinetTop = 10.0;
 
-/// Відступ шафи з боків: з боків видно раму віконця й полицю з консервацією, але на полиці вміщаються чотири
-/// медальйони (PO 2026-12-13: дві полиці по чотири; шафа не вужча за [kCabinCabinetMinWidth]).
-const kCabinCabinetMinWidth = 328.0;
-double cabinSide(double w) => math.max(w * 0.04, math.min(w * 0.16, (w - kCabinCabinetMinWidth) / 2));
+/// Відступ шафи з боків (PO 2026-12-13): шафа на всю стіну — закриває віконце й полицю з консервацією, зате нижча
+/// (до п'яти медальйонів на полиці). Побачити віконце — «Прибрати трофеї» в налаштуваннях шафи.
+double cabinSide(double w) => w * 0.02;
 
 /// Місце в заголовку шафи під кнопку налаштувань на рамі.
 const kCabinSettingsInset = 26.0;
@@ -80,10 +79,14 @@ const kCabinLabelDrop = 13.0;
 
 /// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
 class CabinScene extends StatelessWidget {
-  const CabinScene({super.key, required this.cabinet, required this.entries, this.onCabinetSettings});
+  const CabinScene({super.key, required this.cabinet, required this.entries, this.onCabinetSettings, this.cabinetHidden = false});
 
   final Widget cabinet;
   final List<ChestEntry> entries;
+
+  /// «Прибрати трофеї» (PO 2026-12-13): шафи на стіні немає — видно віконце й полицю з консервацією;
+  /// лишається лише кнопка налаштувань, щоб шафу можна було повернути.
+  final bool cabinetHidden;
 
   /// Кнопка налаштувань шафи на правому верхньому куті рами.
   final VoidCallback? onCabinetSettings;
@@ -120,7 +123,8 @@ class CabinScene extends StatelessWidget {
             // верх стіни м'яко виходить із темних колод — плавний перехід від шапки профілю до хатинки
             const Positioned(left: 0, right: 0, top: 0, height: kCabinSeam, child: CabinSeamFade(down: false)),
             // ліхтар біля віконця — за шафою, у смужці стіни зліва
-            Positioned(left: 4, top: 4, width: math.min(side - 8, 40), child: const CabinLantern()),
+            // без шафи — біля віконця; із шафою на всю стіну — на гачку лівого верхнього кута рами
+            if (cabinetHidden) const Positioned(left: 4, top: 4, width: 40, child: CabinLantern()),
             Column(children: [
               SizedBox(height: kCabinCabinetTop, width: w),
               ConstrainedBox(
@@ -128,15 +132,22 @@ class CabinScene extends StatelessWidget {
                 constraints: BoxConstraints(minHeight: math.max(0, _topH * k + _tableBack * k - kCabinCabinetTop)),
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: side),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Stack(children: [
-                      // шафа висить на стіні — чітка тінь на колодах (без розмиття)
-                      DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: cabinet),
-                      if (onCabinetSettings != null)
-                        Positioned(right: 0, top: 0, child: _CabinetSettingsButton(onTap: onCabinetSettings!)),
-                    ]),
-                  ),
+                  child: cabinetHidden
+                      ? Align(
+                          alignment: Alignment.topRight,
+                          child: onCabinetSettings == null ? const SizedBox.shrink() : _CabinetSettingsButton(onTap: onCabinetSettings!),
+                        )
+                      : Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Stack(clipBehavior: Clip.none, children: [
+                            // шафа висить на стіні — чітка тінь на колодах (без розмиття)
+                            DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: cabinet),
+                            if (onCabinetSettings != null)
+                              Positioned(right: 0, top: 0, child: _CabinetSettingsButton(onTap: onCabinetSettings!)),
+                            // ліхтар на гачку лівого верхнього кута рами
+                            const Positioned(left: -4, top: -6, width: 24, child: CabinLantern()),
+                          ]),
+                        ),
                 ),
               ),
               SizedBox(
