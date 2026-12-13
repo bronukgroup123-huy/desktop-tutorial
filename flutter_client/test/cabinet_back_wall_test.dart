@@ -41,6 +41,28 @@ void main() {
     expect(c.read(cabinetBackWallProvider), isFalse);
   });
 
+  testWidgets('«Прибрати трофеї» — у тих самих налаштуваннях, типово вимкнено, запам\'ятовується на телефоні', (tester) async {
+    final store = MemoryStore();
+    late WidgetRef r;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [localStoreProvider.overrideWithValue(store)],
+      child: MaterialApp(
+        home: Consumer(builder: (context, ref, _) {
+          r = ref;
+          return Scaffold(body: Center(child: ElevatedButton(onPressed: () => showCabinetSettings(context), child: const Text('open'))));
+        }),
+      ),
+    ));
+    expect(r.read(cabinetHiddenProvider), isFalse, reason: 'типово шафа на стіні');
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('cabinet-hidden')));
+    await tester.pumpAndSettle();
+    expect(r.read(cabinetHiddenProvider), isTrue);
+    expect(r.read(cabinetBackWallProvider), isTrue, reason: 'інше налаштування не зачепило');
+    expect((await store.read(cabinetHiddenKey))?.data, true);
+  });
+
   testWidgets('Шафа без задньої стінки малюється без винятків', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(

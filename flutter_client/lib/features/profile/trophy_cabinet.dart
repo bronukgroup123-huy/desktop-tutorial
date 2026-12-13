@@ -99,8 +99,9 @@ const kMedalPad = 10.0, kMedalGap = 6.0;
 /// Найменше місце під медальйон: найменший медальйон і 4 px повітря.
 const kMinMedal = 60.0;
 
-/// Скільки медальйонів видно на полиці (PO 2026-12-13: дві полиці по чотири); решта — гортати.
-const kShelfMedals = 4;
+/// Скільки медальйонів видно на полиці (PO 2026-12-13: дві полиці, шафа на всю стіну — до п'яти; на вузькому
+/// телефоні — чотири); решта — гортати.
+const kShelfMedals = 5;
 
 /// Ширина місця під медальйон на полиці: [kShelfMedals] у ряд (а якщо полиця вузька — стільки цілих, скільки
 /// влазить, щонайменше [kMinMedal]), щоб останній видимий не обрізався краєм шафи; решта — гортати.
@@ -112,8 +113,8 @@ double cabinetMedalWidth(double shelfWidth) {
 
 const kMinBadge = 56.0, kMaxBadge = 76.0;
 
-/// Компактна полиця у вкладці «Профіль» (PO 2026-12-12): шапка з фото й скриня кнопок вміщаються з повною шафою.
-const kProfileCabinetRow = 128.0;
+/// Компактна полиця в хатинці (PO 2026-12-12, 2026-12-13): висота — скільки треба на підпис і медальйон.
+const kProfileCabinetRow = 112.0;
 
 /// Діаметр медальйона: якнайбільший, що влазить у місце на полиці по ширині (з повітрям 4 px)
 /// і по висоті між підписом і дошкою, у межах [kMinBadge]…[kMaxBadge].
@@ -252,8 +253,8 @@ class _Bay extends StatelessWidget {
   Widget build(BuildContext context) {
     // Висота секції росте з розміром шрифту: підпис (до 2 рядків) і прогрес не налазять на медальйон.
     final scaler = MediaQuery.textScalerOf(context);
-    final hasProgress = shelf.items.any((t) => !t.earned && t.progressLabel != null);
-    final textBottom = 8 + scaler.scale(11) * 1.15 * 2 + (hasProgress ? scaler.scale(11) * 1.3 : 0) + 4;
+    // прогрес («3 з 10») — бирочкою на верхньому краї медальйона, окремого рядка під нього не треба
+    final textBottom = 8 + scaler.scale(11) * 1.15 * 2 + 4;
     final height = math.max(this.height, (textBottom + _badge + 4) / style.shelfTop);
     final shelfY = style.shelfTop * height;
     return SizedBox(
@@ -420,9 +421,6 @@ class _Medal extends StatelessWidget {
                         fontWeight: t.earned ? FontWeight.w700 : FontWeight.w500,
                         color: ink,
                         shadows: shadow)),
-                    if (!t.earned && t.progressLabel != null)
-                      Text(t.progressLabel!,
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFFFD98A), shadows: shadow)),
                   ],
                 ),
               ),
@@ -438,6 +436,27 @@ class _Medal extends StatelessWidget {
                   child: Opacity(opacity: !t.earned && lit ? 0.6 : 1, child: TrophyBadge(id: t.id, earned: t.earned, size: badge)),
                 ),
               ),
+              if (!t.earned && t.progressLabel != null)
+                // прогрес — бирочка на верхньому краї медальйона (шафа нижча — PO 2026-12-13)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: shelfY - badge - 4,
+                  child: Center(
+                    child: Container(
+                      key: ValueKey('trophy-progress-${t.id}'),
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: const Color(0xE63B2617),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: const Color(0x99FFD98A), width: 0.8),
+                      ),
+                      child: Text(t.progressLabel!,
+                          maxLines: 1,
+                          style: const TextStyle(fontSize: 10, height: 1.2, fontWeight: FontWeight.w800, color: Color(0xFFFFD98A))),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -577,14 +596,27 @@ class CabinetHeader extends StatelessWidget {
 /// Ключ локального налаштування «задня стінка шафи» (лише на цьому телефоні, PO 2026-12-13).
 const cabinetBackWallKey = 'cabinet_back_wall';
 
-/// Чи показувати задню стінку своєї шафи (типово — так). Зберігається на телефоні; друзі бачать шафу як завжди.
-final cabinetBackWallProvider = NotifierProvider<CabinetBackWall, bool>(CabinetBackWall.new);
+/// Ключ локального налаштування «прибрати трофеї» (лише на цьому телефоні, PO 2026-12-13).
+const cabinetHiddenKey = 'cabinet_hidden';
 
-class CabinetBackWall extends Notifier<bool> {
+/// Чи показувати задню стінку своєї шафи (типово — так). Зберігається на телефоні; друзі бачать шафу як завжди.
+final cabinetBackWallProvider = NotifierProvider<LocalFlag, bool>(() => LocalFlag(cabinetBackWallKey, initial: true));
+
+/// Чи прибрано шафу з трофеями зі стіни (типово — ні): тоді видно всю стіну хатинки з віконцем і консервацією.
+/// Зберігається на телефоні; друзі бачать шафу як завжди.
+final cabinetHiddenProvider = NotifierProvider<LocalFlag, bool>(() => LocalFlag(cabinetHiddenKey, initial: false));
+
+/// Налаштування-перемикач, що живе лише на цьому телефоні.
+class LocalFlag extends Notifier<bool> {
+  LocalFlag(this.key, {required this.initial});
+
+  final String key;
+  final bool initial;
+
   @override
   bool build() {
     _load();
-    return true;
+    return initial;
   }
 
   LocalStore? get _store {
@@ -597,7 +629,7 @@ class CabinetBackWall extends Notifier<bool> {
 
   Future<void> _load() async {
     try {
-      final v = (await _store?.read(cabinetBackWallKey))?.data;
+      final v = (await _store?.read(key))?.data;
       if (v is bool) state = v;
     } catch (_) {}
   }
@@ -605,7 +637,7 @@ class CabinetBackWall extends Notifier<bool> {
   Future<void> set(bool value) async {
     state = value;
     try {
-      await _store?.write(cabinetBackWallKey, value);
+      await _store?.write(key, value);
     } catch (_) {}
   }
 }
@@ -625,6 +657,13 @@ Future<void> showCabinetSettings(BuildContext context) => showModalBottomSheet<v
                 child: Text('Шафа трофеїв', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
               ),
               SwitchListTile(
+                key: const ValueKey('cabinet-hidden'),
+                title: const Text('Прибрати трофеї'),
+                subtitle: const Text('Шафа зникає зі стіни — видно віконце й полицю з консервацією. Лише на цьому телефоні — друзі бачать шафу як завжди.'),
+                value: ref.watch(cabinetHiddenProvider),
+                onChanged: (v) => ref.read(cabinetHiddenProvider.notifier).set(v),
+              ),
+              SwitchListTile(
                 key: const ValueKey('cabinet-back-wall'),
                 title: const Text('Задня стінка'),
                 subtitle: const Text('Без неї за трофеями видно стіну хатинки. Лише на цьому телефоні — друзі бачать шафу як завжди.'),
@@ -637,7 +676,7 @@ Future<void> showCabinetSettings(BuildContext context) => showModalBottomSheet<v
       ),
     );
 
-/// Шафа трофеїв у своєму профілі: три полиці за темою; деревина — вибрана в магазині (типово береза).
+/// Шафа трофеїв у своєму профілі: дві полиці за темою; деревина — вибрана в магазині (типово береза).
 class ProfileTrophyCabinet extends ConsumerWidget {
   const ProfileTrophyCabinet({super.key, this.shelfId, this.rowHeight = 150, this.backWall = true, this.headerEndPadding = 0});
 
