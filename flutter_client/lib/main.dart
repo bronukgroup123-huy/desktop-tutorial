@@ -21,6 +21,7 @@ import 'package:flutter_client/features/catalog/catalog_detail_screen.dart';
 import 'package:flutter_client/features/forecast/forecast_screen.dart';
 import 'package:flutter_client/features/map/map_screen.dart';
 import 'package:flutter_client/features/navigation/main_navigation_screen.dart';
+import 'package:flutter_client/features/navigation/nav_bar_style.dart';
 import 'package:flutter_client/features/profile/profile_screen.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/recognize/recognize_screen.dart';
@@ -74,6 +75,7 @@ class _RouterRefresh extends ChangeNotifier {
 }
 
 final goRouterProvider = Provider<GoRouter>((ref) {
+  final profileStack = ref.watch(profileStackObserverProvider);
   final refresh = _RouterRefresh(ref);
   ref.onDispose(refresh.dispose);
 
@@ -106,7 +108,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [GoRoute(path: Routes.map, builder: (c, s) => const MapScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/recognize', builder: (c, s) => const RecognizeScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/safety', builder: (c, s) => const SafetyScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (c, s) => const ProfileScreen())]),
+          // Спостерігач глибини — щоб хатинка просвічувала крізь навігаційну панель лише на самій вкладці.
+          StatefulShellBranch(
+            observers: [profileStack],
+            routes: [GoRoute(path: '/profile', builder: (c, s) => const ProfileScreen())],
+          ),
         ],
       ),
     ],
