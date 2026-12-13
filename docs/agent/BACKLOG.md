@@ -409,6 +409,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   profile buttons. No server or database change, no new assets; the privacy rules of ADR-021 §21.2 are unchanged
   (no points, progress bar, friend count, points, coordinates, region, phone, email).
 - `CabinScene` puts a single entry in the middle of the front row.
+- No light margins (owner, 2026-12-13): the friend's background runs full width from the very top, under a transparent
+  app bar with cream title and menu, straight into the cabin; the page background is the cabin brown.
 - Status: in review — PR (claude/friend-cabin).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
