@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/profile/cabin_window.dart';
 import 'package:flutter_client/features/profile/profile_chest.dart' show ChestEntry, ChestItem, kChestInk, kChestNavDelay, kChestTapAnim;
 import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShadow;
 
@@ -21,6 +22,9 @@ const kCabinSceneTop = 'assets/profile/cabin_scene_top.webp';
 const kCabinSceneBand = 'assets/profile/cabin_scene_band.webp';
 const kCabinSceneBottom = 'assets/profile/cabin_scene_bottom.webp';
 const kCabinLantern = 'assets/profile/lantern_lit.webp';
+
+/// Погашений ліхтар — удень (PO 2026-12-13: світить, щойно вечір).
+const kCabinLanternOff = 'assets/profile/lantern_unlit.webp';
 const kCabinCatSleep = 'assets/profile/cat_sleep.webp';
 const kCabinCatAwake = 'assets/profile/cat_awake.webp';
 
@@ -32,6 +36,9 @@ const kCabinColor = Color(0xFF5A2E12);
 // Розміри частин картини в її пікселях (ширина 941): верх стіни (до 642), низ — стіл і підлога (з 730); між ними
 // смуга колод 642–730 повторюється стільки, скільки треба.
 const _w = 941.0, _topH = 642.0, _bottomH = 942.0;
+
+/// Місце віконця на стіні (у пікселях картини стіни шириною [_w]).
+const _winLeft = 30.0, _winTop = 64.0, _winW = 330.0;
 
 /// Задній край стільниці — на скільки рядків нижче початку нижньої частини: тут закінчується шафа.
 const _tableBack = 12.0;
@@ -79,7 +86,8 @@ const kCabinLabelDrop = 13.0;
 
 /// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
 class CabinScene extends StatelessWidget {
-  const CabinScene({super.key, required this.cabinet, required this.entries, this.onCabinetSettings, this.cabinetHidden = false});
+  const CabinScene(
+      {super.key, required this.cabinet, required this.entries, this.onCabinetSettings, this.cabinetHidden = false, this.clock});
 
   final Widget cabinet;
   final List<ChestEntry> entries;
@@ -88,12 +96,16 @@ class CabinScene extends StatelessWidget {
   /// лишається лише кнопка налаштувань, щоб шафу можна було повернути.
   final bool cabinetHidden;
 
+  /// Годинник для віконця й ліхтаря (типово — телефона); для тестів і вітрини.
+  final DateTime Function()? clock;
+
   /// Кнопка налаштувань шафи на правому верхньому куті рами.
   final VoidCallback? onCabinetSettings;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+  Widget build(BuildContext context) => CabinClock(clock: clock, builder: (context, now) => LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth;
+        final lit = cabinLanternLit(now);
         final k = w / _w;
         final side = cabinSide(w);
         final bottomH = _bottomH * k;
@@ -123,8 +135,10 @@ class CabinScene extends StatelessWidget {
             // верх стіни м'яко виходить із темних колод — плавний перехід від шапки профілю до хатинки
             const Positioned(left: 0, right: 0, top: 0, height: kCabinSeam, child: CabinSeamFade(down: false)),
             // ліхтар біля віконця — за шафою, у смужці стіни зліва
+            // віконце з краєвидом за порою року й доби (за шафою; видно без шафи або над низькою шафою)
+            Positioned(left: _winLeft * k, top: _winTop * k, width: _winW * k, child: CabinWindow(now: now)),
             // без шафи — біля віконця; із шафою на всю стіну — на гачку лівого верхнього кута рами
-            if (cabinetHidden) const Positioned(left: 4, top: 4, width: 40, child: CabinLantern()),
+            if (cabinetHidden) Positioned(left: (_winLeft + _winW + 10) * k, top: 4, width: 40, child: CabinLantern(lit: lit)),
             Column(children: [
               SizedBox(height: kCabinCabinetTop, width: w),
               ConstrainedBox(
@@ -145,7 +159,7 @@ class CabinScene extends StatelessWidget {
                             if (onCabinetSettings != null)
                               Positioned(right: 0, top: 0, child: _CabinetSettingsButton(onTap: onCabinetSettings!)),
                             // ліхтар на гачку лівого верхнього кута рами
-                            const Positioned(left: -4, top: -6, width: 24, child: CabinLantern()),
+                            Positioned(left: -4, top: -6, width: 24, child: CabinLantern(lit: lit)),
                           ]),
                         ),
                 ),
@@ -166,7 +180,7 @@ class CabinScene extends StatelessWidget {
             ]),
           ],
         );
-      });
+      }));
 
   Widget _placed(ChestEntry e, ({double x, bool back}) slot, double k, double w, int i) {
     final row = slot.back ? _back : _front;
@@ -352,7 +366,10 @@ class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStat
 
 /// Ліхтар на ланцюжку: від дотику гойдається, полум'я на мить спалахує яскравіше.
 class CabinLantern extends StatefulWidget {
-  const CabinLantern({super.key});
+  const CabinLantern({super.key, this.lit = true});
+
+  /// Удень ліхтар погашений: без полум'я й теплого світла (PO 2026-12-13).
+  final bool lit;
 
   @override
   State<CabinLantern> createState() => _CabinLanternState();
@@ -382,6 +399,7 @@ class _CabinLanternState extends State<CabinLantern> with SingleTickerProviderSt
               final t = _a.value;
               final swing = (t <= 0 || t >= 1) ? 0.0 : math.sin(t * math.pi * 5) * (1 - t) * 0.22;
               final flare = (t <= 0 || t >= 1) ? 0.0 : math.sin(t * math.pi) * 0.5;
+              if (!widget.lit) return Transform.rotate(angle: swing, alignment: Alignment.topCenter, child: child);
               return Transform.rotate(
                 angle: swing,
                 alignment: Alignment.topCenter,
@@ -408,7 +426,7 @@ class _CabinLanternState extends State<CabinLantern> with SingleTickerProviderSt
               );
             },
             // пропорції картинки — щоб ліхтар мав розмір ще до розкодування
-            child: AspectRatio(aspectRatio: 175 / 420, child: Image.asset(kCabinLantern, fit: BoxFit.contain, gaplessPlayback: true)),
+            child: AspectRatio(aspectRatio: 175 / 420, child: Image.asset(widget.lit ? kCabinLantern : kCabinLanternOff, fit: BoxFit.contain, gaplessPlayback: true)),
           ),
         ),
       );
