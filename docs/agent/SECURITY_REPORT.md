@@ -107,6 +107,23 @@ JSON and XML OSM conversion regression tests pass, the forest generator remains 
 production dependency audit reports zero vulnerabilities. CI now installs with lifecycle scripts disabled,
 runs the conversion compatibility tests, and blocks new production dependency advisories.
 
+## Storage cleanup log privacy
+
+SEC-010 (PR #268) found that `v1-picks` best-effort Storage cleanup logged the complete object path and the raw
+Storage error. Draft paths contain the authenticated user UUID plus a client UUID; provider errors may repeat those
+identifiers. Cleanup failures now emit only a static event name, while the API still succeeds or fails exactly as
+before. A regression test supplies an error containing path/user identifiers and proves that none reach the log.
+
+Regression-first evidence: hosted test-only run `49134974201` passed strict type checking but failed the new privacy
+test (632 passed, 1 failed). After the fix, run `49135101805` passed the Deno suite, shifted-clock tests, full type
+checking, fresh-database SQL/RLS/security tests, Flutter analyze/tests and production dependency audit.
+
+The same audit found no npm advisories and the Edge Function authentication matrix remains complete. GitHub
+Dependabot alerts are disabled, while code-scanning and secret-scanning alert APIs are not visible to the current
+integration; those are visibility gaps rather than clean security signals. The owner-gated autonomy workflow also
+remains disabled: before any future activation, its job-wide third-party secret/write-token exposure and persisted
+checkout credentials require a separately authorized hardening task.
+
 ## Privacy controls observed
 
 - Public mushroom picks use server-derived display geometry while owners receive exact coordinates.

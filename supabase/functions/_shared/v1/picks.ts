@@ -471,9 +471,9 @@ async function loadAndCheckPhoto(deps: PicksDeps, input: CreatePickInput): Promi
 async function removeQuietly(storage: PicksStorage, path: string): Promise<void> {
   try {
     const { error } = await storage.remove([path]);
-    if (error) console.warn(`[v1-picks] could not remove ${path}:`, error);
-  } catch (err) {
-    console.warn(`[v1-picks] could not remove ${path}:`, err);
+    if (error) console.warn("[v1-picks] storage cleanup failed");
+  } catch {
+    console.warn("[v1-picks] storage cleanup failed");
   }
 }
 
