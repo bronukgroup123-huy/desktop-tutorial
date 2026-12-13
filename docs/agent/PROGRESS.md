@@ -1419,3 +1419,6 @@ See docs/agent/BLOCKERS.md.
   Guardian invite with confirmation and no request when already asked or accepted). Not checked on a device.
 - UI-017 follow-up: owner's standing lantern for «Наглядач», wall lantern without white leftovers, compact friend
   header fading into the cabin, strangers without the cabin. `flutter test` 607 passed. Not checked on a device.
+- UI-017 follow-up: wooden name plate and kraft nick tag, no app-bar nick, level table tags, smooth header→cabin seam
+  in own and friend profiles. `flutter test` 607 passed (friend table test checks level tags in two rows). Not checked
+  on a device.

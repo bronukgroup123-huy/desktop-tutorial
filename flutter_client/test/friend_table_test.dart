@@ -12,6 +12,7 @@ import 'package:flutter_client/data/repositories/guardian_repository.dart';
 import 'package:flutter_client/data/repositories/picks_repository.dart';
 import 'package:flutter_client/features/friends/friend_profile_screen.dart';
 import 'package:flutter_client/features/friends/friend_table.dart';
+import 'package:flutter_client/features/profile/profile_cabin.dart' show CabinTag;
 import 'package:flutter_client/features/profile/profile_hero.dart' show LevelBadge;
 import 'package:flutter_client/features/profile/user_avatar.dart';
 
@@ -88,6 +89,17 @@ void main() {
     // шахові місця по центру стільниці: симетрично відносно середини
     final xs = [for (final k in ['friend-share-pick', 'friend-guardian', 'friend-trip', 'friend-gifts']) tester.getCenter(find.byKey(ValueKey(k))).dx];
     expect((xs.first + xs.last) / 2, closeTo(206, 2));
+    // підписи лежать рівно, паралельно краю стільниці; бирки одного ряду — на одній висоті
+    final tags = find.descendant(of: find.byKey(const ValueKey('profile-cabin')), matching: find.byType(CabinTag));
+    expect(tags, findsNWidgets(4));
+    for (final t in tester.widgetList<CabinTag>(tags)) {
+      expect(t.tilt, 0);
+    }
+    // нижній край бирок одного ряду — на одній лінії (±1 px: довгий підпис трохи зменшується)
+    final bottoms = [for (final e in tags.evaluate()) tester.getRect(find.byWidget(e.widget)).bottom]..sort();
+    expect(bottoms[1] - bottoms[0], lessThan(1.5));
+    expect(bottoms[3] - bottoms[2], lessThan(1.5));
+    expect(bottoms[2] - bottoms[1], greaterThan(10));
     await tester.scrollUntilVisible(find.byKey(const ValueKey('friend-profile')), -300, scrollable: find.byType(Scrollable).first);
     expect(tester.getCenter(find.ancestor(of: find.byType(LevelBadge), matching: find.byType(Wrap)).first).dx, closeTo(206, 1));
     expect(tester.getCenter(find.byType(UserAvatar).first).dx, closeTo(206, 1));

@@ -426,7 +426,10 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Owner 2026-12-13: strangers see only the header and the trophy cabinet, no cabin; the header is compact (photo 118,
   nick, level and relation in one row) and fades into the cabin logs; the wall lantern lost its leftover white areas
   (enclosed white regions removed, the flame kept). Name burned into a honey-wood plate with brass nails
-  (`FriendNamePlate`), @nick on a kraft-paper tag (`CabinTag`) under it.
+  (`FriendNamePlate`), @nick on a kraft-paper tag (`CabinTag`) under it; no @nick in the app bar once the profile is
+  shown. Table tags lie level, parallel to the table edge (no tilt; one line per row). Smooth seam between the header
+  and the cabin in both profiles (`CabinSeamFade`): the header bottom (square corners) darkens into the cabin logs and
+  the cabin top fades out of the same colour; in the own sticky header the fade weakens while scrolling.
 - Status: in review — PR #266 (claude/friend-actions).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)

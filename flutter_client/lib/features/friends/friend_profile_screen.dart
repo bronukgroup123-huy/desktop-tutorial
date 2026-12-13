@@ -99,10 +99,8 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
         backgroundColor: cabin ? kCabinColor : AppTheme.backgroundColor,
         extendBodyBehindAppBar: scene,
         appBar: AppBar(
-          title: Text(
-            card == null ? 'Профіль' : '@${card.handle}',
-            style: scene ? AppTheme.appBarTitle.copyWith(color: heroCream, shadows: const [Shadow(color: Colors.black54, blurRadius: 6)]) : AppTheme.appBarTitle,
-          ),
+          // коли профіль показано, @нік уже на бирці під ім'ям — у заголовку не повторюємо (PO 2026-12-13)
+          title: scene ? null : Text(card == null ? 'Профіль' : '@${card.handle}', style: AppTheme.appBarTitle),
           backgroundColor: Colors.transparent,
           foregroundColor: scene ? heroCream : AppTheme.darkGreen,
           surfaceTintColor: Colors.transparent,
@@ -152,7 +150,7 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
                         FriendNamePlate(name: card.name != null && card.name!.isNotEmpty ? card.name! : '@${card.handle}'),
                         if (card.name != null && card.name!.isNotEmpty) ...[
                           const SizedBox(height: 3),
-                          CabinTag(key: const ValueKey('friend-nick-tag'), label: '@${card.handle}', tilt: -0.025, fontSize: 12),
+                          CabinTag(key: const ValueKey('friend-nick-tag'), label: '@${card.handle}', fontSize: 12),
                         ],
                         if (card.levelLabel.isNotEmpty || card.relationLabel != null) ...[
                           const SizedBox(height: 6),
@@ -182,24 +180,7 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
                   ),
                 ),
                 // шапка м'яко переходить у темні колоди хатинки — без різкого шва
-                if (cabin)
-                  const Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 22,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Color(0x005A2E12), Color(0xE65A2E12)],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                if (cabin) const Positioned(left: 0, right: 0, bottom: 0, height: kCabinSeam + 6, child: CabinSeamFade()),
               ]),
               // хатинка — лише для друзів; чужа людина бачить профіль і шафу трофеїв (PO 2026-12-13)
               if (cabin)

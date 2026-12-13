@@ -117,6 +117,8 @@ class CabinScene extends StatelessWidget {
                 _img(kCabinSceneBottom, bottomH),
               ]),
             ),
+            // верх стіни м'яко виходить із темних колод — плавний перехід від шапки профілю до хатинки
+            const Positioned(left: 0, right: 0, top: 0, height: kCabinSeam, child: CabinSeamFade(down: false)),
             // ліхтар біля віконця — за шафою, у смужці стіни зліва
             Positioned(left: 4, top: 4, width: math.min(side - 8, 40), child: const CabinLantern()),
             Column(children: [
@@ -162,7 +164,7 @@ class CabinScene extends StatelessWidget {
       left: w * slot.x - box / 2,
       top: (row.top - _tableBack) * k,
       width: box,
-      child: CabinObject(key: e.key, entry: e, size: row.size * k, tilt: i.isEven ? -0.03 : 0.03),
+      child: CabinObject(key: e.key, entry: e, size: row.size * k),
     );
   }
 }
@@ -214,7 +216,7 @@ class CabinObject extends StatefulWidget {
   final ChestEntry entry;
   final double size;
 
-  /// Легкий нахил бирки (радіани) — щоб бирки лежали природно, не по лінійці.
+  /// Нахил бирки (радіани). На столі бирки лежать рівно, паралельно краю стільниці (PO 2026-12-13).
   final double tilt;
 
   @override
@@ -446,7 +448,7 @@ class _CabinCatState extends State<CabinCat> with SingleTickerProviderStateMixin
       );
 }
 
-/// Бирка з крафтового паперу: тепла коричнева, з темнішою кромкою, дірочкою й шматочком мотузки, трохи нахилена.
+/// Бирка з крафтового паперу: тепла коричнева, з темнішою кромкою, дірочкою й шматочком мотузки; лежить рівно.
 /// Підпис — шрифтом із засічками, як від руки на старій бирці.
 class CabinTag extends StatelessWidget {
   const CabinTag({super.key, required this.label, this.tilt = 0, this.fontSize = 10.5});
@@ -492,3 +494,33 @@ class CabinTag extends StatelessWidget {
 }
 
 const _labelStyle = TextStyle(fontFamily: AppTheme.serif, fontSize: 10.5, height: 1.2, fontWeight: FontWeight.w700, color: Color(0xFF3E2512));
+
+/// Висота плавного переходу між шапкою профілю й хатинкою.
+const kCabinSeam = 26.0;
+
+/// Градієнт шва між шапкою профілю й хатинкою: [down] — низ шапки темніє до колод хатинки; інакше — верх хатинки
+/// виходить із того самого кольору. Обидва профілі (власний і друга) з'єднуються без різкої межі.
+class CabinSeamFade extends StatelessWidget {
+  const CabinSeamFade({super.key, this.down = true, this.strength = 1});
+
+  final bool down;
+
+  /// 0..1 — наскільки щільний перехід (у власній шапці слабшає під час гортання).
+  final double strength;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = kCabinColor.withValues(alpha: 0.92 * strength);
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: down ? [c.withValues(alpha: 0), c] : [c, c.withValues(alpha: 0)],
+          ),
+        ),
+      ),
+    );
+  }
+}
