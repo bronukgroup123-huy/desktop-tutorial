@@ -449,10 +449,13 @@ class _CabinCatState extends State<CabinCat> with SingleTickerProviderStateMixin
 /// Бирка з крафтового паперу: тепла коричнева, з темнішою кромкою, дірочкою й шматочком мотузки, трохи нахилена.
 /// Підпис — шрифтом із засічками, як від руки на старій бирці.
 class CabinTag extends StatelessWidget {
-  const CabinTag({super.key, required this.label, this.tilt = 0});
+  const CabinTag({super.key, required this.label, this.tilt = 0, this.fontSize = 10.5});
 
   final String label;
   final double tilt;
+
+  /// Розмір підпису (бирка з @ніком у шапці друга — більша).
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) => Transform.rotate(
@@ -482,7 +485,7 @@ class CabinTag extends StatelessWidget {
               ),
             ),
             // один рядок; довге — трохи зменшується, а не рветься
-            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: _labelStyle))),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: _labelStyle.copyWith(fontSize: fontSize)))),
           ]),
         ),
       );

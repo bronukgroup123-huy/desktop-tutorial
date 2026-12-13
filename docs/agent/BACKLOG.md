@@ -425,7 +425,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   the Guardian lantern is the owner's standing lantern (WebP, halo removed).
 - Owner 2026-12-13: strangers see only the header and the trophy cabinet, no cabin; the header is compact (photo 118,
   nick, level and relation in one row) and fades into the cabin logs; the wall lantern lost its leftover white areas
-  (enclosed white regions removed, the flame kept).
+  (enclosed white regions removed, the flame kept). Name burned into a honey-wood plate with brass nails
+  (`FriendNamePlate`), @nick on a kraft-paper tag (`CabinTag`) under it.
 - Status: in review — PR #266 (claude/friend-actions).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)

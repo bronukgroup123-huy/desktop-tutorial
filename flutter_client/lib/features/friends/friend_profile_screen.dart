@@ -8,6 +8,7 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/friends/friend_table.dart';
 import 'package:flutter_client/features/friends/friends_screen.dart';
 import 'package:flutter_client/features/profile/profile_cabin.dart';
+import 'package:flutter_client/features/profile/profile_header.dart' show kLevelPlank, kLevelInk;
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
@@ -145,14 +146,14 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
                       children: [
                         const SizedBox(width: double.infinity),
                         UserAvatar(avatar: card.avatar, size: 118),
-                        const SizedBox(height: 4),
-                        Text(
-                          card.name != null && card.name!.isNotEmpty ? card.name! : '@${card.handle}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontFamily: AppTheme.serif, fontSize: 18, fontWeight: FontWeight.bold, color: heroCream, shadows: const [Shadow(color: Colors.black54, blurRadius: 6)]),
-                        ),
-                        if (card.name != null && card.name!.isNotEmpty)
-                          Text('@${card.handle}', style: TextStyle(color: heroCream.withValues(alpha: 0.75), fontSize: 12.5)),
+                        const SizedBox(height: 6),
+                        // ім'я — випалене на дерев'яній табличці з латунними цвяшками, @нік — крафтова бирка під нею
+                        // (у стилі хатинки, PO 2026-12-13)
+                        FriendNamePlate(name: card.name != null && card.name!.isNotEmpty ? card.name! : '@${card.handle}'),
+                        if (card.name != null && card.name!.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          CabinTag(key: const ValueKey('friend-nick-tag'), label: '@${card.handle}', tilt: -0.025, fontSize: 12),
+                        ],
                         if (card.levelLabel.isNotEmpty || card.relationLabel != null) ...[
                           const SizedBox(height: 6),
                           Wrap(
@@ -211,4 +212,64 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
       ),
     );
   }
+}
+
+/// Ім'я друга на дерев'яній табличці: медове дерево, темна кромка, латунні цвяшки з боків, світлі «випалені» літери
+/// із засічками. Довге ім'я трохи зменшується, а не переноситься. Без розмиття — лише чіткі тіні.
+class FriendNamePlate extends StatelessWidget {
+  const FriendNamePlate({super.key, required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: DecoratedBox(
+          key: const ValueKey('friend-name-plate'),
+          decoration: kLevelPlank.copyWith(borderRadius: const BorderRadius.all(Radius.circular(6))),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const _Nail(),
+              const SizedBox(width: 10),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontFamily: AppTheme.serif,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.3,
+                      color: kLevelInk,
+                      // літери ніби вибиті в дереві: темний край зверху, світла кромка знизу
+                      shadows: [Shadow(color: Color(0xCC2A160A), offset: Offset(0, -1)), Shadow(color: Color(0x40FFE9C2), offset: Offset(0, 1))],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              const _Nail(),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Латунний цвяшок на табличці.
+class _Nail extends StatelessWidget {
+  const _Nail();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const RadialGradient(center: Alignment(-0.35, -0.35), colors: [Color(0xFFF3D98C), Color(0xFF8A6526)]),
+          border: Border.all(color: const Color(0xFF3B2213), width: 0.7),
+        ),
+      );
 }
