@@ -87,6 +87,25 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Status: done — PR #181 merged 2026-11-28 (taken by Claude 2026-11-27 after ~48 h untouched)
   (BACKLOG rule for the other agent's items); migration 20261128160000 + SQL test rls_every_public_table.sql.
 
+### SEC-009 — production dependency vulnerability (owner: Codex)
+- Goal: remove the critical `@xmldom/xmldom` advisory inherited through `osmtogeojson` without replacing it with
+  the obsolete unscoped parser package.
+- Status: done — PR #201 merged 2026-12-04 as `37210c3`; the compatible parser override, JSON/XML conversion
+  regressions and blocking production dependency audit are in `main`.
+
+### SEC-010 — redact Storage cleanup failures (owner: Codex)
+- Goal: keep draft photo paths (user/client UUIDs) and provider error payloads out of application logs.
+- Status: done — PR #268 merged 2026-12-13 as `0b29597`; the cleanup path now emits only a static event and a
+  regression test proves path/user identifiers cannot reach the log.
+
+### SEC-011 — isolate autonomy workflow credentials (owner: Codex)
+- Goal: ensure generated/AI-controlled commands never receive repository write credentials, and the publisher never
+  receives the OpenAI key or executes generated code.
+- Scope: read-only maintenance job with non-persisted checkout; binary patch artifact; separate scoped publisher;
+  patch secret scan before push; policy and mutation tests for the trust boundary.
+- Status: in_review — PR #270, implementation commit `8cc00fb`. `CODEX_AUTONOMY_ENABLED` remains unchanged and
+  disabled by owner policy (AUT-001 / BLK-005); the workflow was not dispatched.
+
 ### OPS-002 — production outage: every v1 request answered 503 rate_limit_unavailable (fixed)
 - Cause: `ip_rate_limit.endpoint` CHECK allowed only ('forecast','picks','regions','catalog'); every v1-*
   endpoint failed the limiter insert. Fail-open hid it until SEC-003 made the limiter fail closed
@@ -548,8 +567,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   changing any workflow. Status: done — PR #265 merged as `5dc792e` on 2026-12-13; all hosted checks passed.
 - CI-004j autonomy setup-node: the owner directly authorized this previously gated stage on 2026-12-13. The sole
   remaining v4 reference moves to the reviewed v6 without changing the disabled-by-default gate, triggers, Node 22
-  toolchain or workflow commands; the repository guard now covers it. Status: in_review — PR #267, implementation
-  commit `4b972fe`; the workflow was not enabled or dispatched. CI-004 has no remaining Node 20 action references.
+  toolchain or workflow commands; the repository guard now covers it. Status: done — PR #267 merged as `a701c74`
+  on 2026-12-13; all hosted checks passed and the workflow was not enabled or dispatched. CI-004 has no remaining
+  Node 20 action references.
 
 ### CI-004g — tighten the Supabase setup-cli guard (owner: Codex; review of PR #249 by Claude, owner request 2026-12-11)
 - Context: CI-004f (PR #249, merged) moved `supabase/setup-cli` to v3 with CLI pinned to `2.1.4` and added
