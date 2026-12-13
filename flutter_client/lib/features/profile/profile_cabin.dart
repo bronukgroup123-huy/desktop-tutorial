@@ -44,7 +44,7 @@ const _winLeft = 30.0, _winTop = 64.0, _winW = 330.0;
 const _tableBack = 12.0;
 
 /// Відступ шафи від верху.
-const kCabinCabinetTop = 10.0;
+const kCabinCabinetTop = 6.0;
 
 /// Відступ шафи з боків (PO 2026-12-13): шафа на всю стіну — закриває віконце й полицю з консервацією, зате нижча
 /// (до п'яти медальйонів на полиці). Побачити віконце — «Прибрати трофеї» в налаштуваннях шафи.
@@ -135,14 +135,14 @@ class CabinScene extends StatelessWidget {
             // верх стіни м'яко виходить із темних колод — плавний перехід від шапки профілю до хатинки
             const Positioned(left: 0, right: 0, top: 0, height: kCabinSeam, child: CabinSeamFade(down: false)),
             // ліхтар біля віконця — за шафою, у смужці стіни зліва
-            // віконце з краєвидом за порою року й доби (за шафою; видно без шафи або над низькою шафою)
-            Positioned(left: _winLeft * k, top: _winTop * k, width: _winW * k, child: CabinWindow(now: now)),
+            // віконце з краєвидом за порою року й доби — лише без шафи: шафа закриває його повністю (PO 2026-12-13)
+            if (cabinetHidden) Positioned(left: _winLeft * k, top: _winTop * k, width: _winW * k, child: CabinWindow(now: now)),
             // без шафи — біля віконця; із шафою на всю стіну — на гачку лівого верхнього кута рами
             if (cabinetHidden) Positioned(left: (_winLeft + _winW + 10) * k, top: 4, width: 40, child: CabinLantern(lit: lit)),
             Column(children: [
               SizedBox(height: kCabinCabinetTop, width: w),
               ConstrainedBox(
-                // шафа не нижча за стіну на картині — інакше між шафою й столом лишилася б щілина
+                // стіна на всю висоту картини — стіл завжди на своєму місці; шафа — угорі стіни
                 constraints: BoxConstraints(minHeight: math.max(0, _topH * k + _tableBack * k - kCabinCabinetTop)),
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: side),
@@ -152,7 +152,8 @@ class CabinScene extends StatelessWidget {
                           child: onCabinetSettings == null ? const SizedBox.shrink() : _CabinetSettingsButton(onTap: onCabinetSettings!),
                         )
                       : Align(
-                          alignment: Alignment.bottomCenter,
+                          // шафа висить угорі стіни (PO 2026-12-13: вище); коротка — під нею видно колоди
+                          alignment: Alignment.topCenter,
                           child: Stack(clipBehavior: Clip.none, children: [
                             // шафа висить на стіні — чітка тінь на колодах (без розмиття)
                             DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: cabinet),

@@ -480,7 +480,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   dawn), night after that, by a per-month sunrise/sunset table for Ukraine.
 - Lantern is lit from evening to morning and unlit in the day (`lantern_unlit.webp`, made from the lit one — owner
   may generate a better one). `CabinClock` re-checks every 5 min while the cabin is on screen.
-- With the full-wall cabinet the window is behind it; it shows with «Прибрати трофеї» or above a short cabinet.
+- The cabinet hangs at the top of the wall (top-aligned, 6 dp) and covers the window fully: the window is drawn only
+  with «Прибрати трофеї»; under a short cabinet (friend with few trophies) plain logs show.
 - Status: in review — PR (claude/cabin-window), stacked on claude/cabinet-full-wall.
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)

@@ -1486,3 +1486,5 @@ See docs/agent/BLOCKERS.md.
   made from the lit one. `flutter analyze` clean, `flutter test` 615 passed (new `cabin_window_test`: season, day
   part, assets exist, scene picks the window and lantern by clock). Rendered winter evening/day and summer night;
   not checked on a device.
+- UI-020 (cont.): cabinet hangs higher (top of the wall) and fully covers the window (window drawn only with
+  «Прибрати трофеї»). `flutter test` 615 passed; rendered own and friend profile.
