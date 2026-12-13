@@ -158,9 +158,8 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(const ValueKey('trophy-first_find')), 200, scrollable: scroll);
     expect(find.byKey(const ValueKey('friend-trophies')), findsOneWidget);
     // лише полиці з отриманими трофеями (PO 2026-12-06)
-    expect(find.text('ЗНАХІДКИ Й КОЛЕКЦІЇ'), findsOneWidget);
-    expect(find.text('ПОХОДИ Й ДРУЗІ'), findsOneWidget);
-    expect(find.text('ЗНАННЯ Й СЕЗОНИ'), findsNothing);
+    expect(find.text('ЗНАХІДКИ Й СЕЗОНИ'), findsOneWidget);
+    expect(find.text('ПОХОДИ, ДРУЗІ Й ЗНАННЯ'), findsOneWidget);
     // трофеї — у шафі «Хатинки грибника», як у власному профілі (PO 2026-12-13): без кнопки налаштувань шафи,
     // на столі лише подарунок; жодних кнопок власного профілю
     expect(find.byKey(const ValueKey('profile-cabin')), findsOneWidget);

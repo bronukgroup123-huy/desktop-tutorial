@@ -1454,3 +1454,6 @@ See docs/agent/BLOCKERS.md.
   transparent white elsewhere, buttons untouched. `flutter analyze` clean, `flutter test` 609 passed (new
   `nav_bar_test`: profile decoration and extendBody only at the root, pushed screen not extended, other tabs). Not
   checked on a device.
+- UI-019: trophy cabinet with two themed shelves of four medals (finds & seasons / trips, friends & knowledge), wider
+  cabinet in the cabin. `flutter analyze` clean, `flutter test` 609 passed (updated shelf grouping, four-per-shelf
+  width and cabin width tests). Rendered own and friend profile at 412 dp; not checked on a device.

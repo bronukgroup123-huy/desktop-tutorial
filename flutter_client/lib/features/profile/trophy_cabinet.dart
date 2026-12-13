@@ -94,13 +94,19 @@ Rect frameCenterSlice(CabinetStyle style) {
   return Rect.fromLTRB(s.left / k, s.top / k, s.right / k, s.bottom / k);
 }
 
-const kMedalPad = 10.0, kMedalGap = 6.0, kMinMedal = 72.0;
+const kMedalPad = 10.0, kMedalGap = 6.0;
 
-/// Ширина місця під медальйон на полиці: стільки цілих, скільки влазить (щонайменше [kMinMedal]), щоб останній
-/// видимий не обрізався краєм шафи; решта — гортати.
+/// Найменше місце під медальйон: найменший медальйон і 4 px повітря.
+const kMinMedal = 60.0;
+
+/// Скільки медальйонів видно на полиці (PO 2026-12-13: дві полиці по чотири); решта — гортати.
+const kShelfMedals = 4;
+
+/// Ширина місця під медальйон на полиці: [kShelfMedals] у ряд (а якщо полиця вузька — стільки цілих, скільки
+/// влазить, щонайменше [kMinMedal]), щоб останній видимий не обрізався краєм шафи; решта — гортати.
 double cabinetMedalWidth(double shelfWidth) {
   final inner = shelfWidth - kMedalPad * 2;
-  final n = math.max(1, ((inner + kMedalGap) / (kMinMedal + kMedalGap)).floor());
+  final n = ((inner + kMedalGap) / (kMinMedal + kMedalGap)).floor().clamp(1, kShelfMedals);
   return (inner - kMedalGap * (n - 1)) / n;
 }
 
@@ -465,10 +471,10 @@ class _Plaque extends StatelessWidget {
       );
 }
 
+/// Дві тематичні полиці (PO 2026-12-13: шафа менша — дві полиці по чотири медальйони).
 const _shelves = [
-  ('ЗНАХІДКИ Й КОЛЕКЦІЇ', {'finds', 'species'}),
-  ('ПОХОДИ Й ДРУЗІ', {'hikes', 'friends'}),
-  ('ЗНАННЯ Й СЕЗОНИ', {'knowledge', 'seasons'}),
+  ('ЗНАХІДКИ Й СЕЗОНИ', {'finds', 'species', 'seasons'}),
+  ('ПОХОДИ, ДРУЗІ Й ЗНАННЯ', {'hikes', 'friends', 'knowledge'}),
 ];
 
 /// Шафа в чужому профілі (PO 2026-12-06): ті самі тематичні полиці, але лише ті, де є хоча б один
@@ -499,7 +505,7 @@ List<CabinetShelf> publicShelvesFor(List<({String id, String title, String group
   ];
 }
 
-/// Трофеї розкладені по трьох полицях за темою (порядок усередині — як із сервера: отримані, найближчі).
+/// Трофеї розкладені по двох полицях за темою (порядок усередині — як із сервера: отримані, найближчі).
 List<CabinetShelf> shelvesFor(List<Trophy> trophies, void Function(Trophy) onTap) {
   TrophyShelfItem item(Trophy t) => (id: t.id, title: t.title, earned: t.earned, progressLabel: t.progressLabel, onTap: () => onTap(t));
   // Старий сервер без полиці — усе на одній.

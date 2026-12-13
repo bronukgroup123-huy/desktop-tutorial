@@ -439,7 +439,15 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   on the profile root the page runs under the bar (`extendBody`), so the cabin rug shows through; on screens opened in
   the tab (`PageDepthObserver` on the profile branch) pages end above the bar with the log colour under it. Guest
   profile list gets the bar height as bottom padding. Other tabs: white at ~88% for now (colour to be chosen later).
-- Status: in review — PR (claude/nav-translucent).
+- Status: done — PR #269 (merged 2026-12-13).
+
+### UI-019 — trophy cabinet: two shelves of four medals (owner: Claude; owner request 2026-12-13)
+- Three themed shelves → two: «ЗНАХІДКИ Й СЕЗОНИ» (finds, species, seasons) and «ПОХОДИ, ДРУЗІ Й ЗНАННЯ» (hikes,
+  friends, knowledge); unknown groups go to the last shelf. Four medals visible per shelf (`kShelfMedals`), the rest
+  scroll sideways; on narrow shelves as many whole medals as fit (slot ≥ 60). In the cabin the cabinet is wider
+  (`kCabinCabinetMinWidth` 328, side ≥ 4% of the width) so four medals fit on a 360 dp phone. Applies to own,
+  friend and stranger profiles.
+- Status: in review — PR (claude/cabinet-two-shelves).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller

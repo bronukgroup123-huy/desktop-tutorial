@@ -39,10 +39,10 @@ const _tableBack = 12.0;
 /// Відступ шафи від верху.
 const kCabinCabinetTop = 10.0;
 
-/// Відступ шафи з боків (PO 2026-12-13: шафа вужча — видно раму віконця й полицю з консервацією), але так, щоб на
-/// полиці вміщалися три медальйони (шафа не вужча за [kCabinCabinetMinWidth]).
-const kCabinCabinetMinWidth = 284.0;
-double cabinSide(double w) => math.max(w * 0.085, math.min(w * 0.16, (w - kCabinCabinetMinWidth) / 2));
+/// Відступ шафи з боків: з боків видно раму віконця й полицю з консервацією, але на полиці вміщаються чотири
+/// медальйони (PO 2026-12-13: дві полиці по чотири; шафа не вужча за [kCabinCabinetMinWidth]).
+const kCabinCabinetMinWidth = 328.0;
+double cabinSide(double w) => math.max(w * 0.04, math.min(w * 0.16, (w - kCabinCabinetMinWidth) / 2));
 
 /// Місце в заголовку шафи під кнопку налаштувань на рамі.
 const kCabinSettingsInset = 26.0;
