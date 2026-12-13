@@ -36,8 +36,16 @@ const _w = 941.0, _topH = 642.0, _bottomH = 942.0;
 /// Задній край стільниці — на скільки рядків нижче початку нижньої частини: тут закінчується шафа.
 const _tableBack = 12.0;
 
-/// Відступ шафи від верху та з боків (частка ширини) — щоб виднілися віконце й полиця.
-const kCabinCabinetTop = 10.0, kCabinSide = 0.085;
+/// Відступ шафи від верху.
+const kCabinCabinetTop = 10.0;
+
+/// Відступ шафи з боків (PO 2026-12-13: шафа вужча — видно раму віконця й полицю з консервацією), але так, щоб на
+/// полиці вміщалися три медальйони (шафа не вужча за [kCabinCabinetMinWidth]).
+const kCabinCabinetMinWidth = 284.0;
+double cabinSide(double w) => math.max(w * 0.085, math.min(w * 0.16, (w - kCabinCabinetMinWidth) / 2));
+
+/// Місце в заголовку шафи під кнопку налаштувань на рамі.
+const kCabinSettingsInset = 26.0;
 
 /// Скільки триває «прокидання» кота.
 const kCabinCatAwakeFor = Duration(milliseconds: 2600);
@@ -50,15 +58,19 @@ const _rows = [
 
 /// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
 class CabinScene extends StatelessWidget {
-  const CabinScene({super.key, required this.cabinet, required this.entries});
+  const CabinScene({super.key, required this.cabinet, required this.entries, this.onCabinetSettings});
 
   final Widget cabinet;
   final List<ChestEntry> entries;
+
+  /// Кнопка налаштувань шафи на правому верхньому куті рами.
+  final VoidCallback? onCabinetSettings;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth;
         final k = w / _w;
+        final side = cabinSide(w);
         final bottomH = _bottomH * k;
         final lowerH = bottomH - _tableBack * k;
         return Stack(
@@ -82,18 +94,22 @@ class CabinScene extends StatelessWidget {
               ]),
             ),
             // ліхтар біля віконця — за шафою, у смужці стіни зліва
-            Positioned(left: w * 0.004, top: 4, width: w * kCabinSide - 3, child: const CabinLantern()),
+            Positioned(left: 4, top: 4, width: math.min(side - 8, 40), child: const CabinLantern()),
             Column(children: [
               SizedBox(height: kCabinCabinetTop, width: w),
               ConstrainedBox(
                 // шафа не нижча за стіну на картині — інакше між шафою й столом лишилася б щілина
                 constraints: BoxConstraints(minHeight: math.max(0, _topH * k + _tableBack * k - kCabinCabinetTop)),
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: w * kCabinSide),
+                  padding: EdgeInsets.symmetric(horizontal: side),
                   child: Align(
                     alignment: Alignment.bottomCenter,
-                    // шафа висить на стіні — чітка тінь на колодах (без розмиття)
-                    child: DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: cabinet),
+                    child: Stack(children: [
+                      // шафа висить на стіні — чітка тінь на колодах (без розмиття)
+                      DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: cabinet),
+                      if (onCabinetSettings != null)
+                        Positioned(right: 0, top: 0, child: _CabinetSettingsButton(onTap: onCabinetSettings!)),
+                    ]),
                   ),
                 ),
               ),
@@ -102,7 +118,7 @@ class CabinScene extends StatelessWidget {
                 width: w,
                 child: Stack(clipBehavior: Clip.none, children: [
                   // кіт на килимку, праворуч від чобіт
-                  Positioned(left: w * 0.6, width: w * 0.27, bottom: (_bottomH - 905) * k, child: const CabinCat()),
+                  Positioned(left: w * 0.69, width: w * 0.27, bottom: (_bottomH - 905) * k, child: const CabinCat()),
                   for (var r = _rows.length - 1; r >= 0; r--)
                     for (var i = 0; i < _rows[r].xs.length && r * 3 + i < entries.length; i++)
                       _placed(entries[r * 3 + i], k, w, r, i),
@@ -125,6 +141,43 @@ class CabinScene extends StatelessWidget {
       child: CabinObject(key: e.key, entry: e, size: size),
     );
   }
+}
+
+/// Шестерня на куті рами шафи: зона дотику 48×48, сама кнопка — маленька кругла бляшка.
+class _CabinetSettingsButton extends StatelessWidget {
+  const _CabinetSettingsButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Налаштування шафи трофеїв',
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const ValueKey('cabinet-settings-button'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Align(
+              alignment: const Alignment(0.35, -0.35),
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xF2FFF4DF),
+                  border: Border.all(color: const Color(0x993B2617)),
+                  boxShadow: kCrispShadow,
+                ),
+                child: const Icon(Icons.tune_rounded, size: 16, color: kChestInk),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 Widget _img(String asset, double h) =>

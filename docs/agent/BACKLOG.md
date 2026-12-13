@@ -390,7 +390,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   profile buttons are owner-generated objects lying on the tabletop in two perspective rows (pouch, gift, porcini, map,
   field guide, knife) with paper labels; tap → short motion, then the screen opens. Live details: a lantern by the
   window (sways and flares on tap) and a ginger cat on the rug (wakes up on tap). Tap-only animations, reduce-motion
-  aware; decorations are excluded from semantics. Awaiting owner approval of the mockup.
+  aware; decorations are excluded from semantics.
+- Trophy cabinet in the cabin (owner, 2026-12-13): narrower (window frame and jar shelf visible; never narrower than
+  three medals, `kCabinCabinetMinWidth`), a gear on the frame corner opens «Шафа трофеїв» settings with a «Задня
+  стінка» switch — off leaves the frame and shelf planks with a light shade, the cabin logs show through. Stored only on
+  this phone (`LocalStore` key `cabinet_back_wall`); friends always see the cabinet with its back wall. The cat sleeps
+  by the stove. Awaiting owner approval of the mockup.
 - Status: in review — PR (claude/profile-brown).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)

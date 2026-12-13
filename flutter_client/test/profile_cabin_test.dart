@@ -23,7 +23,8 @@ void main() {
             child: SizedBox(
               width: width,
               child: CabinScene(
-                cabinet: SizedBox(key: const ValueKey('cabinet'), height: cabinet),
+                onCabinetSettings: () => taps.add('cabinet-settings'),
+                cabinet: SizedBox(key: const ValueKey('cabinet'), width: double.infinity, height: cabinet),
                 entries: [
                   e('profile-shop', ChestItem.shop, 'Магазин'),
                   e('profile-gifts', ChestItem.gifts, 'Подарунки', tag: 'скоро'),
@@ -63,6 +64,23 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
   }
+
+  testWidgets('Шафа вужча за екран (видно віконце й полицю), але не вужча за три медальйони; кнопка на рамі', (tester) async {
+    for (final w in [360.0, 412.0, 430.0]) {
+      tester.view.physicalSize = Size(w, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(scene(width: w));
+      final cab = tester.getRect(find.byKey(const ValueKey('cabinet')));
+      expect(cab.width, greaterThanOrEqualTo(kCabinCabinetMinWidth - 0.5), reason: '$w');
+      expect(cab.left, greaterThanOrEqualTo(w * 0.085 - 0.5), reason: '$w');
+      final gear = tester.getRect(find.byKey(const ValueKey('cabinet-settings-button')));
+      expect(gear.size, const Size(48, 48));
+      expect(gear.right, closeTo(cab.right, 0.5));
+    }
+    await tester.tap(find.byKey(const ValueKey('cabinet-settings-button')));
+    expect(taps, ['cabinet-settings']);
+  });
 
   testWidgets('Шафа нижча за стіну на картині — щілини над столом немає', (tester) async {
     tall(tester);

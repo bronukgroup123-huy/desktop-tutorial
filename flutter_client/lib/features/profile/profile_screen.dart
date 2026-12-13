@@ -81,6 +81,7 @@ class ProfileScreen extends ConsumerWidget {
           SliverToBoxAdapter(
             child: CabinScene(
               cabinet: const _TrophiesCard(),
+              onCabinetSettings: () => showCabinetSettings(context),
               entries: [
 
                   ChestEntry(
@@ -146,6 +147,8 @@ class _TrophiesCard extends ConsumerWidget {
         key: const ValueKey('profile-trophies'),
         shelfId: ref.watch(meProvider).valueOrNull?.equipped['trophy_shelf'],
         rowHeight: kProfileCabinetRow,
+        backWall: ref.watch(cabinetBackWallProvider),
+        headerEndPadding: kCabinSettingsInset,
       );
 }
 
