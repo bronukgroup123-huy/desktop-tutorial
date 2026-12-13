@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkRepository,
+  validateAutonomyCredentialIsolation,
   validateArtifactActionMajors,
   validateBasemapToolchain,
   validateCacheActionMajors,
@@ -28,8 +29,45 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 test("all repository workflows declare reviewed top-level permissions", () => {
   assert.deepEqual(checkRepository(root), {
     workflows: 18,
-    writeScoped: ["ai-model.yml", "catalog.yml", "codex-autonomy.yml", "twin-photos.yml"],
+    writeScoped: ["ai-model.yml", "catalog.yml", "twin-photos.yml"],
   });
+});
+
+test("autonomy workflow isolates the untrusted maintenance job from repository write credentials", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8");
+  assert.doesNotThrow(() => validateAutonomyCredentialIsolation(source));
+});
+
+test("autonomy maintenance job cannot receive the publisher token", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8").replace(
+    "    permissions:\n      contents: read\n    outputs:",
+    "    permissions:\n      contents: read\n    env:\n      GH_TOKEN: ${{ github.token }}\n    outputs:",
+  );
+  assert.throws(() => validateAutonomyCredentialIsolation(source), /maintain job cannot receive a GitHub write token/);
+});
+
+test("autonomy checkout credentials cannot be persisted", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8").replace(
+    "          persist-credentials: false",
+    "          persist-credentials: true",
+  );
+  assert.throws(() => validateAutonomyCredentialIsolation(source), /every checkout must disable persisted credentials/);
+});
+
+test("autonomy publisher cannot receive the OpenAI key", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8").replace(
+    "  publish:\n",
+    "  publish:\n    env:\n      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}\n",
+  );
+  assert.throws(() => validateAutonomyCredentialIsolation(source), /publish job cannot receive the OpenAI key/);
+});
+
+test("autonomy publisher cannot push before scanning the generated patch", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8").replace(
+    "            dir /patch/autonomy.patch --no-banner --redact --verbose",
+    "            version",
+  );
+  assert.throws(() => validateAutonomyCredentialIsolation(source), /generated patch must be scanned for secrets/);
 });
 
 test("missing top-level permissions fail closed", () => {

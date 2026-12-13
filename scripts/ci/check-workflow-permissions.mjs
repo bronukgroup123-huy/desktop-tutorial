@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 const REVIEWED_TOP_LEVEL_WRITE = new Map([
   ["ai-model.yml", new Set(["contents"])],
   ["catalog.yml", new Set(["contents"])],
-  ["codex-autonomy.yml", new Set(["contents", "pull-requests"])],
   ["twin-photos.yml", new Set(["contents"])],
 ]);
 
@@ -98,6 +97,56 @@ function jobBlock(source, jobName) {
   if (start < 0) return "";
   const end = lines.findIndex((line, index) => index > start && /^ {2}[a-zA-Z0-9_-]+:\s*$/.test(line));
   return lines.slice(start, end < 0 ? undefined : end).join("\n");
+}
+
+export function validateAutonomyCredentialIsolation(source) {
+  const errors = [];
+  const maintain = jobBlock(source, "maintain");
+  const publish = jobBlock(source, "publish");
+
+  expect(errors, maintain.length > 0, "codex-autonomy.yml: maintain job is missing");
+  expect(errors, publish.length > 0, "codex-autonomy.yml: isolated publish job is missing");
+  expect(errors, maintain.includes("permissions:\n      contents: read"), "codex-autonomy.yml: maintain job must be read-only");
+  expect(errors, !maintain.includes("contents: write"), "codex-autonomy.yml: maintain job cannot write repository contents");
+  expect(errors, !maintain.includes("pull-requests: write"), "codex-autonomy.yml: maintain job cannot write pull requests");
+  expect(errors, !maintain.includes("GH_TOKEN"), "codex-autonomy.yml: maintain job cannot receive a GitHub write token");
+  expect(errors, !maintain.includes("github.token"), "codex-autonomy.yml: maintain job cannot receive github.token");
+  expect(errors, !publish.includes("OPENAI_API_KEY"), "codex-autonomy.yml: publish job cannot receive the OpenAI key");
+  expect(errors, publish.includes("needs: maintain"), "codex-autonomy.yml: publish job must depend on maintain");
+  expect(errors, publish.includes("contents: write"), "codex-autonomy.yml: publish job needs scoped contents write");
+  expect(errors, publish.includes("pull-requests: write"), "codex-autonomy.yml: publish job needs scoped pull-request write");
+  expect(
+    errors,
+    publish.includes("vars.CODEX_AUTONOMY_ENABLED == 'true'"),
+    "codex-autonomy.yml: publish job must retain the owner gate",
+  );
+  expect(errors, maintain.includes("github.ref == 'refs/heads/main'"), "codex-autonomy.yml: maintain job must run only from main");
+  expect(errors, publish.includes("github.ref == 'refs/heads/main'"), "codex-autonomy.yml: publish job must run only from main");
+
+  const checkoutCount = [...source.matchAll(/uses:\s*actions\/checkout@v7/g)].length;
+  const nonPersistingCheckoutCount = [...source.matchAll(/persist-credentials:\s*false/g)].length;
+  expect(errors, checkoutCount === 2, "codex-autonomy.yml: maintain and publish must each use one checkout");
+  expect(
+    errors,
+    nonPersistingCheckoutCount === checkoutCount,
+    "codex-autonomy.yml: every checkout must disable persisted credentials",
+  );
+  expect(
+    errors,
+    maintain.includes('git diff --cached --binary --full-index "$AUTONOMY_BASE"'),
+    "codex-autonomy.yml: maintain job must package a binary-safe patch",
+  );
+  expect(errors, maintain.includes("actions/upload-artifact@v7"), "codex-autonomy.yml: maintain job must upload the patch artifact");
+  expect(errors, publish.includes("actions/download-artifact@v8"), "codex-autonomy.yml: publish job must download the patch artifact");
+  expect(errors, publish.includes("git apply --index --binary"), "codex-autonomy.yml: publish job must apply the patch without executing it");
+  const secretScan = publish.indexOf("dir /patch/autonomy.patch --no-banner --redact --verbose");
+  const push = publish.indexOf("git push");
+  expect(errors, secretScan >= 0, "codex-autonomy.yml: generated patch must be scanned for secrets");
+  expect(errors, push >= 0 && secretScan < push, "codex-autonomy.yml: secret scan must complete before push");
+  expect(errors, !maintain.includes("git push"), "codex-autonomy.yml: maintain job cannot push branches");
+  expect(errors, !maintain.includes("gh pr create"), "codex-autonomy.yml: maintain job cannot open pull requests");
+
+  if (errors.length) throw new Error(errors.join("\n"));
 }
 
 export function validateDataWorkflowSafety(name, source) {
@@ -416,6 +465,7 @@ export function checkRepository(root) {
     if (result.writes.length) writeScoped.push(file);
     if (file === "smoke-test.yml") validateSmokeSecretMasking(source);
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
+    if (file === "codex-autonomy.yml") validateAutonomyCredentialIsolation(source);
     if (file === "test.yml") validateShiftedClockDeno(source);
     if (file === "basemap.yml") validateBasemapToolchain(source);
     validateCacheActionMajors(file, source);
@@ -427,7 +477,13 @@ export function checkRepository(root) {
     validateSetupNodeActionMajor(file, source);
     validateSetupPythonActionMajor(file, source);
     validateArtifactActionMajors(file, source);
-    if (file === "deploy.yml" || file === "smoke-test.yml" || file === "wave-alerts.yml" || DATA_WORKFLOWS.has(file)) {
+    if (
+      file === "codex-autonomy.yml" ||
+      file === "deploy.yml" ||
+      file === "smoke-test.yml" ||
+      file === "wave-alerts.yml" ||
+      DATA_WORKFLOWS.has(file)
+    ) {
       validateProductionSecretScope(file, source);
     }
     if (DATA_WORKFLOWS.has(file)) validateDataWorkflowSafety(file, source);
