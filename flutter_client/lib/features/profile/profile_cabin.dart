@@ -64,6 +64,8 @@ const _slots = [
   (x: 0.85, back: false),
 ];
 
+const _single = [(x: 0.5, back: false)];
+
 /// Ширина місця під річ і бирку (частка ширини): між сусідами одного ряду — 0.28.
 const _slotBox = 0.27;
 
@@ -87,6 +89,8 @@ class CabinScene extends StatelessWidget {
         final side = cabinSide(w);
         final bottomH = _bottomH * k;
         final lowerH = bottomH - _tableBack * k;
+        // одна річ (профіль друга) — посередині стільниці, ближче до краю столу
+        final slots = entries.length == 1 ? _single : _slots;
         return Stack(
           key: const ValueKey('profile-cabin'),
           children: [
@@ -136,8 +140,8 @@ class CabinScene extends StatelessWidget {
                   Positioned(left: w * 0.69, width: w * 0.27, bottom: (_bottomH - 790) * k, child: const CabinCat()),
                   // спершу передній ряд, потім задній — бирки задніх речей завжди зверху
                   for (final back in [false, true])
-                    for (var i = 0; i < _slots.length && i < entries.length; i++)
-                      if (_slots[i].back == back) _placed(entries[i], k, w, i),
+                    for (var i = 0; i < slots.length && i < entries.length; i++)
+                      if (slots[i].back == back) _placed(entries[i], slots[i], k, w, i),
                 ]),
               ),
             ]),
@@ -145,8 +149,7 @@ class CabinScene extends StatelessWidget {
         );
       });
 
-  Widget _placed(ChestEntry e, double k, double w, int i) {
-    final slot = _slots[i];
+  Widget _placed(ChestEntry e, ({double x, bool back}) slot, double k, double w, int i) {
     final row = slot.back ? _back : _front;
     final box = math.max(w * _slotBox, 56.0);
     return Positioned(

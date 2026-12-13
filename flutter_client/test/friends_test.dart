@@ -161,7 +161,21 @@ void main() {
     expect(find.text('ЗНАХІДКИ Й КОЛЕКЦІЇ'), findsOneWidget);
     expect(find.text('ПОХОДИ Й ДРУЗІ'), findsOneWidget);
     expect(find.text('ЗНАННЯ Й СЕЗОНИ'), findsNothing);
+    // трофеї — у шафі «Хатинки грибника», як у власному профілі (PO 2026-12-13): без кнопки налаштувань шафи,
+    // на столі лише подарунок; жодних кнопок власного профілю
+    expect(find.byKey(const ValueKey('profile-cabin')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cabinet-settings-button')), findsNothing);
+    for (final k in ['profile-shop', 'profile-friends', 'profile-shared-picks', 'profile-learn', 'profile-settings']) {
+      expect(find.byKey(ValueKey(k)), findsNothing, reason: k);
+    }
     await tester.scrollUntilVisible(find.byKey(const ValueKey('friend-gifts')), 200, scrollable: scroll);
+    await tester.ensureVisible(find.byKey(const ValueKey('friend-gifts')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('friend-gifts')));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Подарунки від друзів — скоро'), findsOneWidget);
+    expect(posted, isEmpty);
     expect(find.textContaining('бал'), findsNothing);
     expect(find.textContaining(RegExp(r'\d+ друз')), findsNothing);
     await tester.scrollUntilVisible(find.text('У друзях'), -200, scrollable: scroll);

@@ -6,13 +6,16 @@ import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/friends/friends_screen.dart';
+import 'package:flutter_client/features/profile/profile_cabin.dart';
+import 'package:flutter_client/features/profile/profile_chest.dart' show ChestEntry, ChestItem;
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
-import 'package:flutter_client/core/ui.dart';
 
 /// Публічний профіль грибника (ADR-021 §21.2; PO 2026-11-21): лише блок аватара (аватар,
-/// ім'я, @нік, рівень, дії), трофеї на дубовій поличці й подарунки. Ніколи — балів, прогресу,
+/// ім'я, @нік, рівень, дії), трофеї й подарунки. Трофеї — у шафі на стіні «Хатинки грибника», як у власному
+/// профілі (PO 2026-12-13, варіант А): та сама сцена, шафа завжди із задньою стінкою, без кнопки налаштувань,
+/// на столі — лише подарунок («скоро»). Ніколи — балів, прогресу,
 /// кількості друзів, координат, області, телефону, email, точок. Кнопки дій — із сервера.
 /// Повертає (через `Navigator.pop`) оновлену картку, якщо стан змінився.
 class FriendProfileScreen extends ConsumerStatefulWidget {
@@ -95,7 +98,7 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
           ],
         ),
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: EdgeInsets.zero,
           children: [
             if (_error != null)
               Padding(
@@ -105,7 +108,9 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
             else if (card == null)
               const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
             else ...[
-              ProfileHeroBackground(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: ProfileHeroBackground(
                 key: const ValueKey('friend-profile'),
                 levelId: card.levelId,
                 image: profileBgAsset(p?.equipped['profile_bg']),
@@ -144,23 +149,30 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              TrophyCabinet(
-                key: const ValueKey('friend-trophies'),
-                style: cabinetFor(p?.equipped['trophy_shelf']),
-                header: CabinetHeader(
-                  title: p == null || p.trophies.isEmpty ? 'Трофеї' : 'Трофеї · ${p.trophies.length}',
-                  message: p == null || p.trophies.isEmpty ? 'Трофеїв поки немає' : null,
-                ),
-                // У чужому профілі — тематичні полиці, лише ті, де є отримані трофеї (PO 2026-12-06)
-                shelves: p == null ? const [] : publicShelvesFor(p.trophies),
               ),
-              const SizedBox(height: 12),
-              AppTile(
-                key: const ValueKey('friend-gifts'),
-                leading: const BrandIcon('gift'),
-                title: 'Подарунки',
-                subtitle: 'Подарунки від друзів — скоро',
+              CabinScene(
+                cabinet: TrophyCabinet(
+                  key: const ValueKey('friend-trophies'),
+                  style: cabinetFor(p?.equipped['trophy_shelf']),
+                  header: CabinetHeader(
+                    title: p == null || p.trophies.isEmpty ? 'Трофеї' : 'Трофеї · ${p.trophies.length}',
+                    message: p == null || p.trophies.isEmpty ? 'Трофеїв поки немає' : null,
+                  ),
+                  // У чужому профілі — тематичні полиці, лише ті, де є отримані трофеї (PO 2026-12-06)
+                  shelves: p == null ? const [] : publicShelvesFor(p.trophies),
+                ),
+                entries: [
+                  ChestEntry(
+                    key: const ValueKey('friend-gifts'),
+                    item: ChestItem.gifts,
+                    label: 'Подарунки',
+                    tag: 'скоро',
+                    semantics: 'Подарунки від друзів — скоро',
+                    onTap: () => ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(const SnackBar(content: Text('Подарунки від друзів — скоро'))),
+                  ),
+                ],
               ),
             ],
           ],

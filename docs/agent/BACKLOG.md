@@ -400,7 +400,16 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   object's lower edge). The level bar sits on a honey-wood plank with a dark groove filled with honey.
   The old «Лісова скриня» wooden slices (`ProfileChest`, `ChestPainter`) were removed; `profile_chest.dart` keeps only
   `ChestItem`, `ChestEntry` and the tap timings. Owner approved the mockup and asked for the PR (2026-12-13).
-- Status: in review — PR #263 (claude/profile-brown).
+- Status: done — PR #263 (merged 2026-12-13).
+
+### UI-016 — friend profile in the same «Хатинка грибника» (owner: Claude; owner request 2026-12-13, option A)
+- `FriendProfileScreen` keeps its avatar card (friend's `profile_bg`, avatar, name, @nick, level, relation, server
+  action buttons) and shows the trophies in the same `CabinScene`: the friend's `trophy_shelf` cabinet always with its
+  back wall, no settings gear, only a gift object on the table («Подарунки», «скоро» → snackbar). None of the owner's
+  profile buttons. No server or database change, no new assets; the privacy rules of ADR-021 §21.2 are unchanged
+  (no points, progress bar, friend count, points, coordinates, region, phone, email).
+- `CabinScene` puts a single entry in the middle of the front row.
+- Status: in review — PR (claude/friend-cabin).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
