@@ -395,7 +395,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   three medals, `kCabinCabinetMinWidth`), a gear on the frame corner opens «Шафа трофеїв» settings with a «Задня
   стінка» switch — off leaves the frame and shelf planks with a light shade, the cabin logs show through. Stored only on
   this phone (`LocalStore` key `cabinet_back_wall`); friends always see the cabinet with its back wall. The cat sleeps
-  by the stove (top edge of the rug). Objects and their labels lie strictly on the tabletop (labels rest on the
+  by the stove (top edge of the rug). Objects lie strictly on the tabletop in a checkerboard (back/front in turn, so they
+  are bigger), with kraft-paper tags (hole, serif text, slight tilt) resting on the
   object's lower edge). The level bar sits on a honey-wood plank with a dark groove filled with honey.
   Awaiting owner approval of the mockup.
 - Status: in review — PR (claude/profile-brown).

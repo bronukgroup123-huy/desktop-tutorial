@@ -12,7 +12,7 @@ import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShado
 /// * Картина підганяється за шириною екрана. Шафа трофеїв висить на стіні: якщо шафа вища за стіну на картині,
 ///   стіна подовжується смугою колод (від шва до шва, за шафою — тож повтор не видно, з боків лише колоди).
 /// * Кнопки профілю — справжні речі грибника, що лежать на стільниці у два ряди (задній ряд трохи менший —
-///   перспектива): торбинка спор, подарунок, боровики, карта, визначник, ніж. Під кожною — паперова бирка.
+///   перспектива): торбинка спор, подарунок, боровики, карта, визначник, ніж. Під кожною — бирка з крафтового паперу.
 /// * Поверх картини — живі деталі: ліхтар біля віконця (від дотику гойдається, полум'я спалахує) і рудий кіт
 ///   на килимку (від дотику прокидається й дивиться, потім знову засинає).
 /// Анімації — лише після дотику; у спокої нічого не малюється заново, у «зменшити анімацію» — без руху.
@@ -50,15 +50,25 @@ const kCabinSettingsInset = 26.0;
 /// Скільки триває «прокидання» кота.
 const kCabinCatAwakeFor = Duration(milliseconds: 2600);
 
-/// Де лежать речі (у рядках нижньої частини картини від 730 і частках ширини): верх речі й розмір. Річ разом із
-/// биркою — лише на стільниці (рядки 742…995 картини): нічого не визирає з-за столу й не звисає з краю.
-const _rows = [
-  (top: 14.0, size: 90.0, xs: [0.28, 0.5, 0.72], box: 0.21), // задній ряд
-  (top: 136.0, size: 101.0, xs: [0.21, 0.5, 0.79], box: 0.27), // передній ряд
+/// Речі лежать на стільниці в шаховому порядку (PO 2026-12-13): зліва направо по черзі задній і передній ряд —
+/// сусіди зсунуті, тож речі можна зробити більшими. Верх речі й розмір — у рядках нижньої частини картини (від 730),
+/// x — частка ширини. Річ разом із биркою — лише на стільниці (рядки 742…995 картини): нічого не визирає з-за
+/// столу й не звисає з краю; задні речі — не ближче до кутів, ніж задній край стільниці.
+const _back = (top: 10.0, size: 123.0), _front = (top: 110.0, size: 123.0);
+const _slots = [
+  (x: 0.15, back: true),
+  (x: 0.29, back: false),
+  (x: 0.43, back: true),
+  (x: 0.57, back: false),
+  (x: 0.71, back: true),
+  (x: 0.85, back: false),
 ];
 
+/// Ширина місця під річ і бирку (частка ширини): між сусідами одного ряду — 0.28.
+const _slotBox = 0.27;
+
 /// На скільки бирка з підписом опускається нижче речі (решта бирки лежить на нижньому краї речі).
-const kCabinLabelDrop = 12.0;
+const kCabinLabelDrop = 13.0;
 
 /// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
 class CabinScene extends StatelessWidget {
@@ -124,9 +134,10 @@ class CabinScene extends StatelessWidget {
                   // кіт на килимку, праворуч від чобіт
                   // кіт біля буржуйки, на верхньому краї килимка
                   Positioned(left: w * 0.69, width: w * 0.27, bottom: (_bottomH - 790) * k, child: const CabinCat()),
-                  for (var r = _rows.length - 1; r >= 0; r--)
-                    for (var i = 0; i < _rows[r].xs.length && r * 3 + i < entries.length; i++)
-                      _placed(entries[r * 3 + i], k, w, r, i),
+                  // спершу передній ряд, потім задній — бирки задніх речей завжди зверху
+                  for (final back in [false, true])
+                    for (var i = 0; i < _slots.length && i < entries.length; i++)
+                      if (_slots[i].back == back) _placed(entries[i], k, w, i),
                 ]),
               ),
             ]),
@@ -134,15 +145,15 @@ class CabinScene extends StatelessWidget {
         );
       });
 
-  Widget _placed(ChestEntry e, double k, double w, int r, int i) {
-    final row = _rows[r];
-    final size = row.size * k;
-    final box = math.max(w * row.box, 56.0);
+  Widget _placed(ChestEntry e, double k, double w, int i) {
+    final slot = _slots[i];
+    final row = slot.back ? _back : _front;
+    final box = math.max(w * _slotBox, 56.0);
     return Positioned(
-      left: w * row.xs[i] - box / 2,
+      left: w * slot.x - box / 2,
       top: (row.top - _tableBack) * k,
       width: box,
-      child: CabinObject(key: e.key, entry: e, size: size),
+      child: CabinObject(key: e.key, entry: e, size: row.size * k, tilt: i.isEven ? -0.03 : 0.03),
     );
   }
 }
@@ -189,10 +200,13 @@ Widget _img(String asset, double h) =>
 
 /// Річ на столі — кнопка профілю: від дотику коротко оживає, потім відкривається екран.
 class CabinObject extends StatefulWidget {
-  const CabinObject({super.key, required this.entry, required this.size});
+  const CabinObject({super.key, required this.entry, required this.size, this.tilt = 0});
 
   final ChestEntry entry;
   final double size;
+
+  /// Легкий нахил бирки (радіани) — щоб бирки лежали природно, не по лінійці.
+  final double tilt;
 
   @override
   State<CabinObject> createState() => _CabinObjectState();
@@ -279,24 +293,8 @@ class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStat
                 ),
             ]),
           ),
-          // паперова бирка з підписом
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Center(
-              child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: const Color(0xF2FFF4DF),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: const Color(0x663B2617)),
-            ),
-            // один рядок; довге — трохи зменшується, а не рветься
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text(e.label, maxLines: 1, style: _labelStyle)),
-          ),
-            ),
-          ),
+          // бирка з крафтового паперу на мотузку
+          Positioned(left: 0, right: 0, bottom: 0, child: Center(child: CabinTag(label: e.label, tilt: widget.tilt))),
         ]),
         ),
       ),
@@ -435,4 +433,46 @@ class _CabinCatState extends State<CabinCat> with SingleTickerProviderStateMixin
       );
 }
 
-const _labelStyle = TextStyle(fontSize: 10.5, height: 1.15, fontWeight: FontWeight.w700, color: kChestInk);
+/// Бирка з крафтового паперу: тепла коричнева, з темнішою кромкою, дірочкою й шматочком мотузки, трохи нахилена.
+/// Підпис — шрифтом із засічками, як від руки на старій бирці.
+class CabinTag extends StatelessWidget {
+  const CabinTag({super.key, required this.label, this.tilt = 0});
+
+  final String label;
+  final double tilt;
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+        angle: tilt,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(4, 2, 7, 2),
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.horizontal(left: Radius.circular(8), right: Radius.circular(3)),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFEBD3A6), Color(0xFFD7B47F)],
+            ),
+            border: Border.all(color: const Color(0xFF7A5530), width: 0.8),
+            boxShadow: const [BoxShadow(color: Color(0x59000000), offset: Offset(0, 1.5))],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            // дірочка з мотузком
+            Container(
+              width: 6,
+              height: 6,
+              margin: const EdgeInsets.only(right: 4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF6B4423),
+                border: Border.all(color: const Color(0xFFF3E2BF), width: 1),
+              ),
+            ),
+            // один рядок; довге — трохи зменшується, а не рветься
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: _labelStyle))),
+          ]),
+        ),
+      );
+}
+
+const _labelStyle = TextStyle(fontFamily: AppTheme.serif, fontSize: 10.5, height: 1.2, fontWeight: FontWeight.w700, color: Color(0xFF3E2512));
