@@ -28,7 +28,10 @@ const includesAscii = (bytes: Uint8Array, text: string) => new TextDecoder("lati
 
 // ─── Моки ───────────────────────────────────────────────────────────────────
 
-function mockStorage(files: Record<string, Uint8Array> = {}, fail: { download?: unknown; upload?: unknown } = {}) {
+function mockStorage(
+  files: Record<string, Uint8Array> = {},
+  fail: { download?: unknown; upload?: unknown; remove?: unknown } = {},
+) {
   const store = new Map(Object.entries(files));
   const calls: Array<{ op: string; path: string; options?: unknown }> = [];
   let tokens = 0;
@@ -64,8 +67,9 @@ function mockStorage(files: Record<string, Uint8Array> = {}, fail: { download?: 
     remove(paths) {
       for (const path of paths) {
         calls.push({ op: "remove", path });
-        store.delete(path);
       }
+      if (fail.remove) return Promise.resolve({ data: null, error: fail.remove });
+      for (const path of paths) store.delete(path);
       return Promise.resolve({ data: [], error: null });
     },
     createSignedUrl(path, expiresIn) {
@@ -633,6 +637,28 @@ Deno.test("create: файл більший за 5 МіБ → 400 photo_too_large
   assertEquals(json.error, "photo_too_large");
   assertEquals(store.size, 0);
   assertEquals(find(d, "rpc.create_pick"), undefined);
+});
+
+Deno.test("create: збій очищення Storage не записує object path або user id у лог", async () => {
+  const s = mockStorage(
+    { [DRAFT]: buildJpeg() },
+    { remove: { message: "remove failed", path: DRAFT, user_id: USER } },
+  );
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => warnings.push(args.map(String).join(" "));
+  try {
+    const { res } = await run(db(), req("POST", CREATE, body()), { storage: s });
+    assertEquals(res.status, 201);
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  assertEquals(warnings.length, 1);
+  const output = warnings.join(" ");
+  assertEquals(output.includes(DRAFT), false);
+  assertEquals(output.includes(USER), false);
+  assertEquals(output.includes(CLIENT), false);
 });
 
 Deno.test("create: помилка БД під час вставки → 500, записане фото прибрано", async () => {
