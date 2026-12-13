@@ -470,7 +470,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Cabinet settings: new switch «Прибрати трофеї» (`cabinetHiddenProvider`, phone only, generic `LocalFlag`): the
   cabinet disappears, the whole wall with the window and jars is visible, the lantern hangs by the window and the
   settings button stays on the wall. Friends always see the cabinet.
-- Status: in review — PR (claude/cabinet-two-shelves).
+- Status: two shelves done — PR #271 (merged 2026-12-13, without the full-wall part); full-wall cabinet and «Прибрати трофеї» in review — PR (claude/cabinet-full-wall).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
