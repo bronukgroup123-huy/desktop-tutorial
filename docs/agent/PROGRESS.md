@@ -1450,3 +1450,7 @@ See docs/agent/BLOCKERS.md.
   setup-node inventory 2/2 on v6, `node --check` and `git diff --check` passed. Hosted checks pending.
 - Documentation was first reconciled for merged CI-004i PR #265 (`5dc792e`). Supabase, database, API, B3.0b,
   deploy/release behavior and Claude-owned Flutter/product files were not changed.
+- UI-018: translucent navigation bar — parchment matte in Profile (cabin shows through on the tab root only), slightly
+  transparent white elsewhere, buttons untouched. `flutter analyze` clean, `flutter test` 609 passed (new
+  `nav_bar_test`: profile decoration and extendBody only at the root, pushed screen not extended, other tabs). Not
+  checked on a device.

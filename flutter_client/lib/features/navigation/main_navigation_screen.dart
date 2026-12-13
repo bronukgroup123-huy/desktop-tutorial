@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/download_bonus.dart';
 import 'package:flutter_client/features/friends/referral.dart';
+import 'package:flutter_client/features/navigation/nav_bar_style.dart';
 
 class MainNavigationScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -50,21 +51,24 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       );
       ref.read(downloadBonusProvider.notifier).shown();
     });
-    return Scaffold(
-      body: navigationShell,
-      bottomNavigationBar: Container(
+    const profileIndex = 4;
+    return ValueListenableBuilder<int>(
+      valueListenable: ref.watch(profileStackObserverProvider).depth,
+      builder: (context, depth, child) {
+        final profile = navigationShell.currentIndex == profileIndex;
+        // хатинка просвічує крізь панель лише на самій вкладці «Профіль»; на екранах, відкритих у ній, сторінка
+        // закінчується над панеллю (нічого не ховається), а під панеллю — колір колод
+        return Scaffold(
+          extendBody: profile && depth <= 1,
+          backgroundColor: profile ? kProfileNavUnderlay : null,
+          body: navigationShell,
+          bottomNavigationBar: child,
+        );
+      },
+      child: Container(
+        key: const ValueKey('main-nav-bar'),
         height: 72 + MediaQuery.of(context).padding.bottom,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: AppTheme.backgroundColor, width: 1)),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.darkGreen.withValues(alpha: 0.06),
-              blurRadius: 8,
-              offset: const Offset(0, -2),
-            ),
-          ],
-        ),
+        decoration: navBarDecoration(profile: navigationShell.currentIndex == profileIndex),
         child: SafeArea(
           top: false,
           child: Row(
