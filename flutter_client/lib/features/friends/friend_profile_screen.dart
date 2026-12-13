@@ -5,9 +5,9 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/friends/friend_table.dart';
 import 'package:flutter_client/features/friends/friends_screen.dart';
 import 'package:flutter_client/features/profile/profile_cabin.dart';
-import 'package:flutter_client/features/profile/profile_chest.dart' show ChestEntry, ChestItem;
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
@@ -66,7 +66,7 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
     final p = _profile;
     setState(() => _profile = p == null
         ? null
-        : FriendProfile(card: updated, isMe: p.isMe, trophies: p.trophies));
+        : FriendProfile(card: updated, isMe: p.isMe, trophies: p.trophies, equipped: p.equipped));
   }
 
   @override
@@ -129,8 +129,11 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(14, top + 4, 14, 18),
                   child: Column(
+                    // фото й підписи — точно по центру екрана (PO 2026-12-13)
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      UserAvatar(avatar: card.avatar, size: 208),
+                      const SizedBox(width: double.infinity),
+                      UserAvatar(avatar: card.avatar, size: 168),
                       const SizedBox(height: 2),
                       Text(
                         card.name != null && card.name!.isNotEmpty ? card.name! : '@${card.handle}',
@@ -172,18 +175,7 @@ class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
                   // У чужому профілі — тематичні полиці, лише ті, де є отримані трофеї (PO 2026-12-06)
                   shelves: p == null ? const [] : publicShelvesFor(p.trophies),
                 ),
-                entries: [
-                  ChestEntry(
-                    key: const ValueKey('friend-gifts'),
-                    item: ChestItem.gifts,
-                    label: 'Подарунки',
-                    tag: 'скоро',
-                    semantics: 'Подарунки від друзів — скоро',
-                    onTap: () => ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(const SnackBar(content: Text('Подарунки від друзів — скоро'))),
-                  ),
-                ],
+                entries: friendTableEntries(context, ref, card, isFriend: card.relation == 'friends' && !(p?.isMe ?? false)),
               ),
             ],
           ],

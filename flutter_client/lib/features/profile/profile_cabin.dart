@@ -64,7 +64,13 @@ const _slots = [
   (x: 0.85, back: false),
 ];
 
-const _single = [(x: 0.5, back: false)];
+/// Місця для [n] речей: шість — [_slots]; менше — по центру з тим самим кроком, задній і передній ряд по черзі
+/// (одна річ — у передньому ряду).
+List<({double x, bool back})> slotsFor(int n) {
+  if (n >= _slots.length) return _slots;
+  final step = n <= 4 ? 0.21 : 0.17;
+  return [for (var i = 0; i < n; i++) (x: 0.5 + (i - (n - 1) / 2) * step, back: n > 1 && i.isEven)];
+}
 
 /// Ширина місця під річ і бирку (частка ширини): між сусідами одного ряду — 0.28.
 const _slotBox = 0.27;
@@ -89,8 +95,8 @@ class CabinScene extends StatelessWidget {
         final side = cabinSide(w);
         final bottomH = _bottomH * k;
         final lowerH = bottomH - _tableBack * k;
-        // одна річ (профіль друга) — посередині стільниці, ближче до краю столу
-        final slots = entries.length == 1 ? _single : _slots;
+        // шість речей — шахові місця; менше (стіл друга) — по центру стільниці, теж у шаховому порядку
+        final slots = slotsFor(entries.length);
         return Stack(
           key: const ValueKey('profile-cabin'),
           children: [
@@ -324,6 +330,10 @@ class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStat
       return (dy: -0.06 * hop, angle: -0.1 * wave, sx: 1, sy: 1);
     case ChestItem.settings: // ніж повертається
       return (dy: 0, angle: 0.28 * wave, sx: 1, sy: 1);
+    case ChestItem.guardian: // ліхтар гойдається
+      return (dy: -0.04 * hop, angle: 0.12 * wave, sx: 1, sy: 1);
+    case ChestItem.trip: // рюкзак підстрибує й присідає
+      return (dy: -0.12 * hop * fade, angle: 0.05 * wave, sx: 1 + 0.05 * wave, sy: 1 - 0.05 * wave);
   }
 }
 

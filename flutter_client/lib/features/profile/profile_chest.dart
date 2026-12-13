@@ -4,7 +4,12 @@ import 'package:flutter/material.dart';
 /// (див. `profile_cabin.dart`). Тут — лише спільний опис кнопки та сталі анімації.
 
 /// Яка річ лежить на столі.
-enum ChestItem { shop, gifts, friends, sharedPicks, learn, settings }
+enum ChestItem {
+  shop, gifts, friends, sharedPicks, learn, settings,
+
+  /// Лише на столі друга (PO 2026-12-13): ліхтар — «Наглядач», рюкзак — груповий похід.
+  guardian, trip,
+}
 
 /// Темний колір підписів і значків.
 const kChestInk = Color(0xFF3B2617);
