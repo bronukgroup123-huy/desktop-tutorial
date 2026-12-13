@@ -1488,3 +1488,5 @@ See docs/agent/BLOCKERS.md.
   not checked on a device.
 - UI-020 (cont.): cabinet hangs higher (top of the wall) and fully covers the window (window drawn only with
   «Прибрати трофеї»). `flutter test` 615 passed; rendered own and friend profile.
+- UI-020 (cont.): level bar 6 dp lower in the own-profile header — closer to the trophy cabinet, not touching.
+  `flutter test` 615 passed; rendered.
