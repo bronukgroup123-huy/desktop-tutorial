@@ -41,7 +41,7 @@ void main() {
 
   test('Полиці за темою: знахідки й колекції, походи й друзі, знання й сезони; порожні — не показуємо', () {
     final shelves = shelvesFor([t('a', 'finds', earned: true), t('b', 'hikes'), t('c', 'species'), t('d', 'friends')], (_) {});
-    expect([for (final s in shelves) s.label], ['ЗНАХІДКИ Й КОЛЕКЦІЇ', 'ПОХОДИ Й ДРУЗІ']);
+    expect([for (final s in shelves) s.label], ['ЗНАХІДКИ Й СЕЗОНИ', 'ПОХОДИ, ДРУЗІ Й ЗНАННЯ']);
     expect([for (final i in shelves.first.items) i.id], ['a', 'c']);
     // старий сервер без полиці — одна полиця
     final old = shelvesFor([t('a', ''), t('b', '')], (_) {});
@@ -78,10 +78,12 @@ void main() {
   });
 
   test('Медальйони вміщаються в полицю цілими: жоден видимий не обрізаний краєм', () {
-    for (final shelf in [300.0, 340.0, 345.0, 360.0, 420.0, 600.0]) {
+    for (final shelf in [200.0, 278.0, 300.0, 340.0, 345.0, 360.0, 420.0, 600.0]) {
       final w = cabinetMedalWidth(shelf);
       final n = ((shelf - 2 * kMedalPad + kMedalGap) / (w + kMedalGap)).round();
       expect(w, greaterThanOrEqualTo(kMinMedal), reason: '$shelf');
+      // від 278 (шафа в хатинці на найвужчому телефоні) — рівно чотири, ширше — не більше чотирьох
+      expect(n, shelf >= 278 ? kShelfMedals : lessThan(kShelfMedals), reason: '$shelf');
       expect(2 * kMedalPad + n * w + (n - 1) * kMedalGap, closeTo(shelf, 0.001), reason: '$shelf: $n по $w');
     }
   });
@@ -105,19 +107,20 @@ void main() {
 
     test('видно лише полиці, де є отриманий трофей; на них — лише отримані, без замків і прогресу', () {
       final shelves = publicShelvesFor([t('first_hike', 'hikes'), t('first_find', 'finds'), t('collection_5', 'species')]);
-      expect(shelves.map((s) => s.label), ['ЗНАХІДКИ Й КОЛЕКЦІЇ', 'ПОХОДИ Й ДРУЗІ']);
+      expect(shelves.map((s) => s.label), ['ЗНАХІДКИ Й СЕЗОНИ', 'ПОХОДИ, ДРУЗІ Й ЗНАННЯ']);
       expect(shelves.first.items.map((i) => i.id), ['first_find', 'collection_5']);
       expect(shelves.expand((s) => s.items).every((i) => i.earned && i.progressLabel == null && i.onTap == null), isTrue);
     });
 
     test('трофей лише з «Знань і сезонів» — одна ця полиця', () {
-      expect(publicShelvesFor([t('mycologist', 'knowledge')]).map((s) => s.label), ['ЗНАННЯ Й СЕЗОНИ']);
+      expect(publicShelvesFor([t('mycologist', 'knowledge')]).map((s) => s.label), ['ПОХОДИ, ДРУЗІ Й ЗНАННЯ']);
+      expect(publicShelvesFor([t('autumn', 'seasons')]).map((s) => s.label), ['ЗНАХІДКИ Й СЕЗОНИ']);
     });
 
     test('без трофеїв — без полиць; старий сервер без полиць — одна «ОТРИМАНІ»; невідома полиця — на останню', () {
       expect(publicShelvesFor(const []), isEmpty);
       expect(publicShelvesFor([t('first_find', '')]).single.label, 'ОТРИМАНІ');
-      expect(publicShelvesFor([t('new_one', 'future')]).single.label, 'ЗНАННЯ Й СЕЗОНИ');
+      expect(publicShelvesFor([t('new_one', 'future')]).single.label, 'ПОХОДИ, ДРУЗІ Й ЗНАННЯ');
     });
   });
 }

@@ -1476,3 +1476,6 @@ See docs/agent/BLOCKERS.md.
   successful checks, 3 expected skips and no failures.
 - Safety: `CODEX_AUTONOMY_ENABLED` was not changed, the workflow was not dispatched, auto-merge remains absent, and
   no deploy/release, Supabase, database, API, B3.0b or Claude-owned Flutter/product code changed.
+- UI-019: trophy cabinet with two themed shelves of four medals (finds & seasons / trips, friends & knowledge), wider
+  cabinet in the cabin. `flutter analyze` clean, `flutter test` 609 passed (updated shelf grouping, four-per-shelf
+  width and cabin width tests). Rendered own and friend profile at 412 dp; not checked on a device.

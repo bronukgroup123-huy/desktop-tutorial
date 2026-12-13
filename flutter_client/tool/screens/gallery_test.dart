@@ -488,9 +488,8 @@ List<CabinetShelf> _cabinetShelves() {
           if (groups.contains(t.$3)) (id: t.$1, title: t.$2, earned: t.$4, progressLabel: t.$5, onTap: null),
       ];
   return [
-    (label: 'ЗНАХІДКИ Й КОЛЕКЦІЇ', items: of({'finds', 'species'})),
-    (label: 'ПОХОДИ Й ДРУЗІ', items: of({'hikes', 'friends'})),
-    (label: 'ЗНАННЯ Й СЕЗОНИ', items: of({'knowledge', 'seasons'})),
+    (label: 'ЗНАХІДКИ Й СЕЗОНИ', items: of({'finds', 'species', 'seasons'})),
+    (label: 'ПОХОДИ, ДРУЗІ Й ЗНАННЯ', items: of({'hikes', 'friends', 'knowledge'})),
   ];
 }
 
