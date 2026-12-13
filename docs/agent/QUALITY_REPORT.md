@@ -677,3 +677,23 @@ unchanged. A repository policy and mutation test prevent a legacy major from ret
 
 The release step is intentionally not executed on pull requests. No workflow was dispatched, no GitHub Release was
 created or modified, and no permission, secret, deployment, API, database or B3.0b setting changed.
+
+### CI-004i Deno setup action guard — 2026-12-13
+
+All seven active `denoland/setup-deno` references already use v2. The current v2.0.5 tag resolves to a verified
+upstream commit and its action metadata declares the Node 24 runtime. A repository policy and mutation test now
+prevent a legacy major from returning; workflow files themselves are unchanged.
+
+| Check | Result |
+|---|---|
+| Upstream qualification | Pass: v2.0.5 → verified commit `22d081ff`; `runs.using: node24` |
+| Setup Deno inventory | Pass: 7/7 references use `denoland/setup-deno@v2` |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 48/48 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 79/79 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 4 reviewed write-scoped |
+| Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
+| `node --check` on both changed JS files | Pass |
+| `git diff --check` | Pass |
+
+No workflow action, runtime selection, permission, secret, deployment, release, API, database or B3.0b setting was
+changed. Hosted PR checks are pending.

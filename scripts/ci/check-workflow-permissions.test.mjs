@@ -12,6 +12,7 @@ import {
   validateDataWorkflowSafety,
   validateProductionSecretScope,
   validateReleaseActionMajor,
+  validateSetupDenoActionMajor,
   validateSupabaseSetupCliAction,
   validateSetupJavaActionMajor,
   validateSetupNodeActionMajor,
@@ -216,6 +217,19 @@ test("legacy release action majors are rejected", () => {
   assert.throws(
     () => validateReleaseActionMajor("android.yml", "      - uses: softprops/action-gh-release@v2"),
     /softprops\/action-gh-release must use v3, found v2/,
+  );
+});
+
+test("Deno setup actions stay on the reviewed Node 24 major", () => {
+  assert.doesNotThrow(() =>
+    validateSetupDenoActionMajor("test.yml", "      - uses: denoland/setup-deno@v2"),
+  );
+});
+
+test("legacy Deno setup action majors are rejected", () => {
+  assert.throws(
+    () => validateSetupDenoActionMajor("legacy.yml", "      - uses: denoland/setup-deno@v1"),
+    /denoland\/setup-deno must use v2, found v1/,
   );
 });
 

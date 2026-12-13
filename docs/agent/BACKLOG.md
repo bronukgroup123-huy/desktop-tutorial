@@ -532,8 +532,11 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - CI-004f setup-cli: v3 with CLI pinned to 2.1.4, policy guard added. Status: done — PR #249 merged on 2026-12-11;
   the first post-merge deploy passed. Follow-up: CI-004g.
 - CI-004h release action: the only `softprops/action-gh-release` reference moves from v2/Node 20 to v3/Node 24 with
-  unchanged Android release inputs and a repository guard against legacy majors. Status: in_review — PR #260, commit
-  `dfb7dd5`; the mutating publish job remains intentionally skipped on pull requests and no release was published.
+  unchanged Android release inputs and a repository guard against legacy majors. Status: done — PR #260 merged as
+  `2dd9e168` on 2026-12-12; the mutating publish job remained skipped on the PR and no release was published.
+- CI-004i setup-deno guard: all seven active references already use `denoland/setup-deno@v2`, whose current v2.0.5
+  release declares the Node 24 runtime. A repository policy and mutation test now reject a legacy major without
+  changing any workflow. Status: in_review — PR #265, implementation commit `eb823ee`.
 - Remaining stage: owner decision for the autonomy setup-node reference. It remains outside agent changes until the
   owner gives a direct instruction.
 
