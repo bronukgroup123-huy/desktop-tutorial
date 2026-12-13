@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/toast.dart';
+import 'package:flutter_client/data/local/local_store.dart';
 import 'package:flutter_client/data/models/trophies.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/profile/trophies_view.dart';
@@ -105,6 +106,9 @@ double cabinetMedalWidth(double shelfWidth) {
 
 const kMinBadge = 56.0, kMaxBadge = 76.0;
 
+/// Компактна полиця у вкладці «Профіль» (PO 2026-12-12): шапка з фото й скриня кнопок вміщаються з повною шафою.
+const kProfileCabinetRow = 128.0;
+
 /// Діаметр медальйона: якнайбільший, що влазить у місце на полиці по ширині (з повітрям 4 px)
 /// і по висоті між підписом і дошкою, у межах [kMinBadge]…[kMaxBadge].
 double cabinetBadgeSize({required double slotWidth, required double shelfY, required double textBottom}) {
@@ -120,13 +124,17 @@ typedef CabinetShelf = ({String label, List<TrophyShelfItem> items});
 /// світло по задній стінці, сяйво отриманих медальйонів, відблиск скла.
 class TrophyCabinet extends StatelessWidget {
   const TrophyCabinet(
-      {super.key, required this.style, required this.header, required this.shelves, this.lit = false, this.rowHeight = 150});
+      {super.key, required this.style, required this.header, required this.shelves, this.lit = false, this.rowHeight = 150, this.backWall = true});
 
   final CabinetStyle style;
   final Widget header;
   final List<CabinetShelf> shelves;
   final bool lit;
   final double rowHeight;
+
+  /// Задня стінка (PO 2026-12-13): без неї лишаються рама й дошки полиць, а за трофеями видно стіну, на якій
+  /// висить шафа (у своєму профілі — колоди хатинки). Перемикач — на рамі шафи, зберігається на телефоні.
+  final bool backWall;
 
   @override
   Widget build(BuildContext context) {
@@ -150,8 +158,8 @@ class TrophyCabinet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Wall(image: style.wall, lit: lit, child: header),
-            for (final shelf in shelves) _Bay(style: style, shelf: shelf, height: rowHeight, lit: lit),
+            _Wall(image: style.wall, lit: lit, backWall: backWall, child: header),
+            for (final shelf in shelves) _Bay(style: style, shelf: shelf, height: rowHeight, lit: lit, backWall: backWall),
           ],
         ),
       ),
@@ -180,17 +188,37 @@ class TrophyCabinet extends StatelessWidget {
   }
 }
 
+/// Легка тінь там, де без задньої стінки: світлі підписи читаються, а стіну за шафою видно.
+const kCabinetGlassShade = Color(0x73201006);
+
+/// Лишає тільки те, що нижче [top] (дошку полиці).
+class _BelowClipper extends CustomClipper<Rect> {
+  const _BelowClipper(this.top);
+
+  final double top;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, top.clamp(0, size.height), size.width, size.height);
+
+  @override
+  bool shouldReclip(_BelowClipper old) => old.top != top;
+}
+
 /// Смуга стіни під заголовок.
 class _Wall extends StatelessWidget {
-  const _Wall({required this.image, required this.lit, required this.child});
+  const _Wall({required this.image, required this.lit, required this.child, this.backWall = true});
 
   final String image;
   final bool lit;
+  final bool backWall;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
+        // без задньої стінки — лише легка тінь, щоб світлий заголовок читався на будь-якій стіні
+        decoration: !backWall
+            ? const BoxDecoration(color: kCabinetGlassShade)
+            : BoxDecoration(
           image: DecorationImage(
             image: AssetImage(image),
             fit: BoxFit.cover,
@@ -203,12 +231,13 @@ class _Wall extends StatelessWidget {
 
 /// Секція: стіна з полицею; медальйони стоять на полиці, підписи — на стіні над ними; табличка — на передній грані.
 class _Bay extends StatelessWidget {
-  const _Bay({required this.style, required this.shelf, required this.height, required this.lit});
+  const _Bay({required this.style, required this.shelf, required this.height, required this.lit, this.backWall = true});
 
   final CabinetStyle style;
   final CabinetShelf shelf;
   final double height;
   final bool lit;
+  final bool backWall;
 
   static const _badge = kMinBadge;
   static const _pad = kMedalPad, _gap = kMedalGap;
@@ -226,9 +255,16 @@ class _Bay extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.hardEdge,
         children: [
+          if (!backWall)
+            // над полицею — легка тінь замість стінки: підписи читаються, стіну за шафою видно
+            Positioned(left: 0, right: 0, top: 0, height: shelfY, child: const ColoredBox(color: kCabinetGlassShade)),
           Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(image: DecorationImage(image: AssetImage(style.bay), fit: BoxFit.cover)),
+            child: ClipRect(
+              // без задньої стінки — лише дошка полиці (низ тієї самої картинки секції)
+              clipper: backWall ? null : _BelowClipper(shelfY - 3),
+              child: DecoratedBox(
+                decoration: BoxDecoration(image: DecorationImage(image: AssetImage(style.bay), fit: BoxFit.cover)),
+              ),
             ),
           ),
           if (lit) ...[
@@ -498,11 +534,14 @@ const _gold = Color(0xFFF9C66B);
 
 /// Шапка шафи: «Трофеї» і лічильник.
 class CabinetHeader extends StatelessWidget {
-  const CabinetHeader({super.key, required this.title, this.count, this.message});
+  const CabinetHeader({super.key, required this.title, this.count, this.message, this.endPadding = 0});
 
   final String title;
   final String? count;
   final String? message;
+
+  /// Місце праворуч (під кнопку налаштувань на рамі).
+  final double endPadding;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -518,6 +557,7 @@ class CabinetHeader extends StatelessWidget {
                 Text(count!,
                     key: const ValueKey('profile-trophies-count'),
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _gold)),
+              SizedBox(width: endPadding),
             ],
           ),
           if (message != null) ...[
@@ -528,11 +568,79 @@ class CabinetHeader extends StatelessWidget {
       );
 }
 
+/// Ключ локального налаштування «задня стінка шафи» (лише на цьому телефоні, PO 2026-12-13).
+const cabinetBackWallKey = 'cabinet_back_wall';
+
+/// Чи показувати задню стінку своєї шафи (типово — так). Зберігається на телефоні; друзі бачать шафу як завжди.
+final cabinetBackWallProvider = NotifierProvider<CabinetBackWall, bool>(CabinetBackWall.new);
+
+class CabinetBackWall extends Notifier<bool> {
+  @override
+  bool build() {
+    _load();
+    return true;
+  }
+
+  LocalStore? get _store {
+    try {
+      return ref.read(localStoreProvider);
+    } catch (_) {
+      return null; // сховища немає (тести, вітрина) — лишається типове
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final v = (await _store?.read(cabinetBackWallKey))?.data;
+      if (v is bool) state = v;
+    } catch (_) {}
+  }
+
+  Future<void> set(bool value) async {
+    state = value;
+    try {
+      await _store?.write(cabinetBackWallKey, value);
+    } catch (_) {}
+  }
+}
+
+/// Налаштування своєї шафи — знизу, з кнопки на рамі.
+Future<void> showCabinetSettings(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => Consumer(
+        builder: (context, ref, _) => SafeArea(
+          key: const ValueKey('cabinet-settings'),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Text('Шафа трофеїв', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              ),
+              SwitchListTile(
+                key: const ValueKey('cabinet-back-wall'),
+                title: const Text('Задня стінка'),
+                subtitle: const Text('Без неї за трофеями видно стіну хатинки. Лише на цьому телефоні — друзі бачать шафу як завжди.'),
+                value: ref.watch(cabinetBackWallProvider),
+                onChanged: (v) => ref.read(cabinetBackWallProvider.notifier).set(v),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+
 /// Шафа трофеїв у своєму профілі: три полиці за темою; деревина — вибрана в магазині (типово береза).
 class ProfileTrophyCabinet extends ConsumerWidget {
-  const ProfileTrophyCabinet({super.key, this.shelfId});
+  const ProfileTrophyCabinet({super.key, this.shelfId, this.rowHeight = 150, this.backWall = true, this.headerEndPadding = 0});
 
   final String? shelfId;
+  final bool backWall;
+  final double headerEndPadding;
+
+  /// Висота полиці; у своєму профілі — компактніша ([kProfileCabinetRow]).
+  final double rowHeight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -548,8 +656,11 @@ class ProfileTrophyCabinet extends ConsumerWidget {
         title: 'Трофеї',
         count: data == null ? null : '${data.earnedCount} з ${data.total}',
         message: data != null ? null : (async.isLoading ? 'Завантажуємо трофеї…' : 'Трофеї покажемо, щойно з\'явиться інтернет'),
+        endPadding: headerEndPadding,
       ),
       shelves: data == null ? const [] : shelvesFor(data.trophies, (t) => showTrophySheet(context, t)),
+      rowHeight: rowHeight,
+      backWall: backWall,
     );
   }
 }

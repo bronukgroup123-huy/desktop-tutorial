@@ -370,7 +370,37 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   show as removable chips with the species count under the search.
 - While typing the buttons give way to «Скасувати». The header is pinned and turns semi-transparent (72 %, no blur).
 - Animations stop under other routes / tabs and with «reduce motion»; nothing redraws at rest.
-- Status: in review — PR (claude/recognize-header).
+- Status: done — PR #262 (merged 2026-12-12).
+
+### UI-015 — profile: animated level background, brown tab, compact cabinet, «Лісова скриня» (owner: Claude; owner request 2026-12-12)
+- Header background is the standard level forest again (glow, rays, floating spores) — muted towards warm brown
+  (owner: «насичений зелений сильно кидається в очі»); a bought background shows instead when equipped. Spores run on
+  a shared 15 fps clock (`profileSporesClock`), stop when the page is scrolled, under other routes/tabs and with
+  «reduce motion»; the scrolled header is semi-transparent through colour alpha (no Opacity layer, no blur).
+- Photo sits in the middle of the header height; with no bought backgrounds a small «＋» card opens the shop.
+- The points bar is always on the same solid plate — same size before and while scrolling.
+- Trophy cabinet rows are compact (`kProfileCabinetRow` = 128).
+- The tile list (shop, gifts, friends, shared picks, learn, settings) is replaced by a 3×2 grid of drawn wood slices
+  with short tap animations (pouch hops and spills spores, gift lid pops, small mushroom waves its cap, map unrolls,
+  book flips a page, knife folds and opens); friend requests show as a badge. Guest profile unchanged.
+- Tab background: «Хатинка грибника» (owner, 2026-12-12) — one seamless owner-generated cabin picture
+  (`lib/features/profile/profile_cabin.dart` `CabinScene`, `assets/profile/cabin_scene_*.webp`): log wall with a window
+  and a jar shelf behind the trophy cabinet (a seam-to-seam log band stretches the wall when the cabinet is taller), the
+  table right under the cabinet, basket, boots and stove under it, a rug at the bottom. The lantern band was cut. The
+  profile buttons are owner-generated objects lying on the tabletop in two perspective rows (pouch, gift, porcini, map,
+  field guide, knife) with paper labels; tap → short motion, then the screen opens. Live details: a lantern by the
+  window (sways and flares on tap) and a ginger cat on the rug (wakes up on tap). Tap-only animations, reduce-motion
+  aware; decorations are excluded from semantics.
+- Trophy cabinet in the cabin (owner, 2026-12-13): narrower (window frame and jar shelf visible; never narrower than
+  three medals, `kCabinCabinetMinWidth`), a gear on the frame corner opens «Шафа трофеїв» settings with a «Задня
+  стінка» switch — off leaves the frame and shelf planks with a light shade, the cabin logs show through. Stored only on
+  this phone (`LocalStore` key `cabinet_back_wall`); friends always see the cabinet with its back wall. The cat sleeps
+  by the stove (top edge of the rug). Objects lie strictly on the tabletop in a checkerboard (back/front in turn, so they
+  are bigger), with kraft-paper tags (hole, serif text, slight tilt) resting on the
+  object's lower edge). The level bar sits on a honey-wood plank with a dark groove filled with honey.
+  The old «Лісова скриня» wooden slices (`ProfileChest`, `ChestPainter`) were removed; `profile_chest.dart` keeps only
+  `ChestItem`, `ChestEntry` and the tap timings. Owner approved the mockup and asked for the PR (2026-12-13).
+- Status: in review — PR #263 (claude/profile-brown).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller

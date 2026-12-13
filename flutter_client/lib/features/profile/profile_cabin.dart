@@ -1,0 +1,478 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/profile/profile_chest.dart' show ChestEntry, ChestItem, kChestInk, kChestNavDelay, kChestTapAnim;
+import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShadow;
+
+/// «Хатинка грибника» (PO 2026-12-12): вкладка «Профіль» — одна цілісна картина кімнати (згенерована власником):
+/// стіна з колод з віконцем і полицею, стіл, під столом кошик, чоботи й піч, унизу килимок.
+///
+/// * Картина підганяється за шириною екрана. Шафа трофеїв висить на стіні: якщо шафа вища за стіну на картині,
+///   стіна подовжується смугою колод (від шва до шва, за шафою — тож повтор не видно, з боків лише колоди).
+/// * Кнопки профілю — справжні речі грибника, що лежать на стільниці у два ряди (задній ряд трохи менший —
+///   перспектива): торбинка спор, подарунок, боровики, карта, визначник, ніж. Під кожною — бирка з крафтового паперу.
+/// * Поверх картини — живі деталі: ліхтар біля віконця (від дотику гойдається, полум'я спалахує) і рудий кіт
+///   на килимку (від дотику прокидається й дивиться, потім знову засинає).
+/// Анімації — лише після дотику; у спокої нічого не малюється заново, у «зменшити анімацію» — без руху.
+
+const kCabinSceneTop = 'assets/profile/cabin_scene_top.webp';
+const kCabinSceneBand = 'assets/profile/cabin_scene_band.webp';
+const kCabinSceneBottom = 'assets/profile/cabin_scene_bottom.webp';
+const kCabinLantern = 'assets/profile/lantern_lit.webp';
+const kCabinCatSleep = 'assets/profile/cat_sleep.webp';
+const kCabinCatAwake = 'assets/profile/cat_awake.webp';
+
+String cabinObjectAsset(ChestItem item) => 'assets/profile/obj_${item.name}.webp';
+
+/// Колір колод — поки картинки розкодовуються.
+const kCabinColor = Color(0xFF5A2E12);
+
+// Розміри частин картини в її пікселях (ширина 941): верх стіни (до 642), низ — стіл і підлога (з 730); між ними
+// смуга колод 642–730 повторюється стільки, скільки треба.
+const _w = 941.0, _topH = 642.0, _bottomH = 942.0;
+
+/// Задній край стільниці — на скільки рядків нижче початку нижньої частини: тут закінчується шафа.
+const _tableBack = 12.0;
+
+/// Відступ шафи від верху.
+const kCabinCabinetTop = 10.0;
+
+/// Відступ шафи з боків (PO 2026-12-13: шафа вужча — видно раму віконця й полицю з консервацією), але так, щоб на
+/// полиці вміщалися три медальйони (шафа не вужча за [kCabinCabinetMinWidth]).
+const kCabinCabinetMinWidth = 284.0;
+double cabinSide(double w) => math.max(w * 0.085, math.min(w * 0.16, (w - kCabinCabinetMinWidth) / 2));
+
+/// Місце в заголовку шафи під кнопку налаштувань на рамі.
+const kCabinSettingsInset = 26.0;
+
+/// Скільки триває «прокидання» кота.
+const kCabinCatAwakeFor = Duration(milliseconds: 2600);
+
+/// Речі лежать на стільниці в шаховому порядку (PO 2026-12-13): зліва направо по черзі задній і передній ряд —
+/// сусіди зсунуті, тож речі можна зробити більшими. Верх речі й розмір — у рядках нижньої частини картини (від 730),
+/// x — частка ширини. Річ разом із биркою — лише на стільниці (рядки 742…995 картини): нічого не визирає з-за
+/// столу й не звисає з краю; задні речі — не ближче до кутів, ніж задній край стільниці.
+const _back = (top: 10.0, size: 123.0), _front = (top: 110.0, size: 123.0);
+const _slots = [
+  (x: 0.15, back: true),
+  (x: 0.29, back: false),
+  (x: 0.43, back: true),
+  (x: 0.57, back: false),
+  (x: 0.71, back: true),
+  (x: 0.85, back: false),
+];
+
+/// Ширина місця під річ і бирку (частка ширини): між сусідами одного ряду — 0.28.
+const _slotBox = 0.27;
+
+/// На скільки бирка з підписом опускається нижче речі (решта бирки лежить на нижньому краї речі).
+const kCabinLabelDrop = 13.0;
+
+/// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
+class CabinScene extends StatelessWidget {
+  const CabinScene({super.key, required this.cabinet, required this.entries, this.onCabinetSettings});
+
+  final Widget cabinet;
+  final List<ChestEntry> entries;
+
+  /// Кнопка налаштувань шафи на правому верхньому куті рами.
+  final VoidCallback? onCabinetSettings;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        final k = w / _w;
+        final side = cabinSide(w);
+        final bottomH = _bottomH * k;
+        final lowerH = bottomH - _tableBack * k;
+        return Stack(
+          key: const ValueKey('profile-cabin'),
+          children: [
+            // тло: верх стіни, смуга колод (скільки треба), низ — стіл і підлога
+            Positioned.fill(
+              child: Column(children: [
+                _img(kCabinSceneTop, _topH * k),
+                const Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: kCabinColor,
+                      image: DecorationImage(
+                          image: AssetImage(kCabinSceneBand), fit: BoxFit.fitWidth, repeat: ImageRepeat.repeatY, alignment: Alignment.topCenter),
+                    ),
+                    child: SizedBox.expand(),
+                  ),
+                ),
+                _img(kCabinSceneBottom, bottomH),
+              ]),
+            ),
+            // ліхтар біля віконця — за шафою, у смужці стіни зліва
+            Positioned(left: 4, top: 4, width: math.min(side - 8, 40), child: const CabinLantern()),
+            Column(children: [
+              SizedBox(height: kCabinCabinetTop, width: w),
+              ConstrainedBox(
+                // шафа не нижча за стіну на картині — інакше між шафою й столом лишилася б щілина
+                constraints: BoxConstraints(minHeight: math.max(0, _topH * k + _tableBack * k - kCabinCabinetTop)),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: side),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Stack(children: [
+                      // шафа висить на стіні — чітка тінь на колодах (без розмиття)
+                      DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: cabinet),
+                      if (onCabinetSettings != null)
+                        Positioned(right: 0, top: 0, child: _CabinetSettingsButton(onTap: onCabinetSettings!)),
+                    ]),
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: lowerH,
+                width: w,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  // кіт на килимку, праворуч від чобіт
+                  // кіт біля буржуйки, на верхньому краї килимка
+                  Positioned(left: w * 0.69, width: w * 0.27, bottom: (_bottomH - 790) * k, child: const CabinCat()),
+                  // спершу передній ряд, потім задній — бирки задніх речей завжди зверху
+                  for (final back in [false, true])
+                    for (var i = 0; i < _slots.length && i < entries.length; i++)
+                      if (_slots[i].back == back) _placed(entries[i], k, w, i),
+                ]),
+              ),
+            ]),
+          ],
+        );
+      });
+
+  Widget _placed(ChestEntry e, double k, double w, int i) {
+    final slot = _slots[i];
+    final row = slot.back ? _back : _front;
+    final box = math.max(w * _slotBox, 56.0);
+    return Positioned(
+      left: w * slot.x - box / 2,
+      top: (row.top - _tableBack) * k,
+      width: box,
+      child: CabinObject(key: e.key, entry: e, size: row.size * k, tilt: i.isEven ? -0.03 : 0.03),
+    );
+  }
+}
+
+/// Шестерня на куті рами шафи: зона дотику 48×48, сама кнопка — маленька кругла бляшка.
+class _CabinetSettingsButton extends StatelessWidget {
+  const _CabinetSettingsButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Налаштування шафи трофеїв',
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const ValueKey('cabinet-settings-button'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Align(
+              alignment: const Alignment(0.35, -0.35),
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xF2FFF4DF),
+                  border: Border.all(color: const Color(0x993B2617)),
+                  boxShadow: kCrispShadow,
+                ),
+                child: const Icon(Icons.tune_rounded, size: 16, color: kChestInk),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+Widget _img(String asset, double h) =>
+    SizedBox(height: h, width: double.infinity, child: Image.asset(asset, fit: BoxFit.fill, gaplessPlayback: true));
+
+/// Річ на столі — кнопка профілю: від дотику коротко оживає, потім відкривається екран.
+class CabinObject extends StatefulWidget {
+  const CabinObject({super.key, required this.entry, required this.size, this.tilt = 0});
+
+  final ChestEntry entry;
+  final double size;
+
+  /// Легкий нахил бирки (радіани) — щоб бирки лежали природно, не по лінійці.
+  final double tilt;
+
+  @override
+  State<CabinObject> createState() => _CabinObjectState();
+}
+
+class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: kChestTapAnim);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  Future<void> _tap() async {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      widget.entry.onTap();
+      return;
+    }
+    _a.forward(from: 0);
+    await Future<void>.delayed(kChestNavDelay);
+    if (mounted) widget.entry.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.entry;
+    final s = widget.size;
+    return Semantics(
+      button: true,
+      label: e.semantics,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tap,
+        // бирка лежить на нижньому краї речі — так обидві вміщаються на стільниці
+        child: SizedBox(
+          height: s + kCabinLabelDrop,
+          child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+          SizedBox(
+            height: s,
+            child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+              AnimatedBuilder(
+                animation: _a,
+                builder: (context, child) {
+                  final m = _motion(e.item, _a.value);
+                  return Transform.translate(
+                    offset: Offset(0, m.dy * s),
+                    child: Transform.rotate(angle: m.angle, child: Transform.scale(scaleX: m.sx, scaleY: m.sy, child: child)),
+                  );
+                },
+                child: Image.asset(cabinObjectAsset(e.item), height: s, fit: BoxFit.contain, gaplessPlayback: true),
+              ),
+              if (e.tag != null)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF4DF),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0x663B2617)),
+                    ),
+                    child: Text(e.tag!, style: const TextStyle(fontSize: 9.5, height: 1.1, fontWeight: FontWeight.w800, color: Color(0xFF8A5A2B))),
+                  ),
+                ),
+              if ((e.badge ?? 0) > 0)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Container(
+                    key: ValueKey('chest-badge-${e.item.name}'),
+                    constraints: const BoxConstraints(minWidth: 22),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.errorRed,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: const Color(0xFFFFF4DF), width: 1.5),
+                    ),
+                    child: Text('${e.badge}',
+                        textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                  ),
+                ),
+            ]),
+          ),
+          // бирка з крафтового паперу на мотузку
+          Positioned(left: 0, right: 0, bottom: 0, child: Center(child: CabinTag(label: e.label, tilt: widget.tilt))),
+        ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Рух речі у фазі оживання [t] (0..1): зсув (частка розміру), поворот, масштаб.
+({double dy, double angle, double sx, double sy}) _motion(ChestItem item, double t) {
+  if (t <= 0 || t >= 1) return (dy: 0, angle: 0, sx: 1, sy: 1);
+  final fade = 1 - t;
+  final wave = math.sin(t * math.pi * 4) * fade;
+  final hop = math.sin(t * math.pi);
+  switch (item) {
+    case ChestItem.shop: // торбинка підстрибує
+      return (dy: -0.18 * hop * fade, angle: 0.08 * wave, sx: 1 + 0.06 * wave, sy: 1 - 0.06 * wave);
+    case ChestItem.gifts: // коробка підскакує
+      return (dy: -0.14 * hop, angle: 0, sx: 1 - 0.05 * wave, sy: 1 + 0.07 * wave);
+    case ChestItem.friends: // гриби хитаються
+      return (dy: 0, angle: 0.14 * wave, sx: 1, sy: 1);
+    case ChestItem.sharedPicks: // карта розгортається
+      return (dy: 0, angle: 0, sx: 1 + 0.1 * hop * fade, sy: 1);
+    case ChestItem.learn: // книга нахиляється
+      return (dy: -0.06 * hop, angle: -0.1 * wave, sx: 1, sy: 1);
+    case ChestItem.settings: // ніж повертається
+      return (dy: 0, angle: 0.28 * wave, sx: 1, sy: 1);
+  }
+}
+
+/// Ліхтар на ланцюжку: від дотику гойдається, полум'я на мить спалахує яскравіше.
+class CabinLantern extends StatefulWidget {
+  const CabinLantern({super.key});
+
+  @override
+  State<CabinLantern> createState() => _CabinLanternState();
+}
+
+class _CabinLanternState extends State<CabinLantern> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  // прикраса — для екранного читача її немає (кнопки профілю — речі на столі)
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: GestureDetector(
+          key: const ValueKey('cabin-lantern'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (!MediaQuery.disableAnimationsOf(context)) _a.forward(from: 0);
+          },
+          child: AnimatedBuilder(
+            animation: _a,
+            builder: (context, child) {
+              final t = _a.value;
+              final swing = (t <= 0 || t >= 1) ? 0.0 : math.sin(t * math.pi * 5) * (1 - t) * 0.22;
+              final flare = (t <= 0 || t >= 1) ? 0.0 : math.sin(t * math.pi) * 0.5;
+              return Transform.rotate(
+                angle: swing,
+                alignment: Alignment.topCenter,
+                child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                  // тепле світло довкола скла — дешевий радіальний градієнт, без розмиття
+                  Positioned(
+                    left: -14,
+                    right: -14,
+                    top: null,
+                    bottom: -6,
+                    height: 74,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(colors: [
+                          Color.fromRGBO(255, 196, 92, 0.30 + flare * 0.4),
+                          const Color.fromRGBO(255, 170, 60, 0),
+                        ]),
+                      ),
+                    ),
+                  ),
+                  child!,
+                ]),
+              );
+            },
+            // пропорції картинки — щоб ліхтар мав розмір ще до розкодування
+            child: AspectRatio(aspectRatio: 175 / 420, child: Image.asset(kCabinLantern, fit: BoxFit.contain, gaplessPlayback: true)),
+          ),
+        ),
+      );
+}
+
+/// Рудий кіт на килимку: спить; від дотику підводить голову й дивиться, потім знову засинає.
+class CabinCat extends StatefulWidget {
+  const CabinCat({super.key});
+
+  @override
+  State<CabinCat> createState() => _CabinCatState();
+}
+
+class _CabinCatState extends State<CabinCat> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: kCabinCatAwakeFor);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: GestureDetector(
+          key: const ValueKey('cabin-cat'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (!MediaQuery.disableAnimationsOf(context) && !_a.isAnimating) _a.forward(from: 0);
+          },
+          child: AnimatedBuilder(
+            animation: _a,
+            builder: (context, _) {
+              final t = _a.value;
+              final awake = t > 0 && t < 1;
+              final pop = awake && t < 0.15 ? math.sin(t / 0.15 * math.pi) * 0.04 : 0.0;
+              return AspectRatio(
+                aspectRatio: 396 / 293,
+                child: Transform.scale(
+                scale: 1 + pop,
+                alignment: Alignment.bottomCenter,
+                child: Image.asset(awake ? kCabinCatAwake : kCabinCatSleep, fit: BoxFit.contain, alignment: Alignment.bottomCenter, gaplessPlayback: true),
+              ),
+              );
+            },
+          ),
+        ),
+      );
+}
+
+/// Бирка з крафтового паперу: тепла коричнева, з темнішою кромкою, дірочкою й шматочком мотузки, трохи нахилена.
+/// Підпис — шрифтом із засічками, як від руки на старій бирці.
+class CabinTag extends StatelessWidget {
+  const CabinTag({super.key, required this.label, this.tilt = 0});
+
+  final String label;
+  final double tilt;
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+        angle: tilt,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(4, 2, 7, 2),
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.horizontal(left: Radius.circular(8), right: Radius.circular(3)),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFEBD3A6), Color(0xFFD7B47F)],
+            ),
+            border: Border.all(color: const Color(0xFF7A5530), width: 0.8),
+            boxShadow: const [BoxShadow(color: Color(0x59000000), offset: Offset(0, 1.5))],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            // дірочка з мотузком
+            Container(
+              width: 6,
+              height: 6,
+              margin: const EdgeInsets.only(right: 4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF6B4423),
+                border: Border.all(color: const Color(0xFFF3E2BF), width: 1),
+              ),
+            ),
+            // один рядок; довге — трохи зменшується, а не рветься
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: _labelStyle))),
+          ]),
+        ),
+      );
+}
+
+const _labelStyle = TextStyle(fontFamily: AppTheme.serif, fontSize: 10.5, height: 1.2, fontWeight: FontWeight.w700, color: Color(0xFF3E2512));

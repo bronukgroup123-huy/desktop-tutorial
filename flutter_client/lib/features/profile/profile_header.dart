@@ -12,6 +12,7 @@ import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
+import 'package:flutter_client/features/shop/shop_screen.dart' show ShopScreen;
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 
 /// Скільки куплених фонів видно біля фото; решта — у магазині.
@@ -32,13 +33,13 @@ class ProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
   final Me me;
   final double topPadding;
 
-  static const _row = 196.0, _collapsedRow = 40.0, _bar = 38.0;
+  static const _row = 196.0, _collapsedRow = 40.0, _bar = 44.0;
 
   @override
-  double get maxExtent => topPadding + _row + _bar + 10;
+  double get maxExtent => topPadding + _row + _bar + 14;
 
   @override
-  double get minExtent => topPadding + _collapsedRow + _bar + 10;
+  double get minExtent => topPadding + _collapsedRow + _bar + 14;
 
   @override
   bool shouldRebuild(ProfileHeaderDelegate old) => old.me != me || old.topPadding != topPadding;
@@ -74,13 +75,18 @@ class ProfileHeader extends StatelessWidget {
         icon: Icons.verified_rounded, value: '${me.totalVerifiedPicks}', label: profilePlural(me.totalVerifiedPicks, 'знахідка', 'знахідки', 'знахідок'), accent: p.accent);
     final points = ProfileStat(icon: Icons.star_rounded, value: '${me.rating}', label: profilePlural(me.rating, 'бал', 'бали', 'балів'), accent: p.accent);
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppTheme.backgroundColor.withValues(alpha: lerp(1, kProfileHeaderScrolledAlpha)),
-        border: Border(bottom: BorderSide(color: AppTheme.darkGreen.withValues(alpha: 0.10 * t))),
-      ),
+    // Тло — стандартний ліс рівня (зі спорами) або куплений фон; спокійніші кольори (PO 2026-12-12). Під час
+    // гортання — напівпрозоре (у кольорах, без шару Opacity чи розмиття), спори стоять.
+    return ProfileHeroBackground(
+      levelId: level?.id,
+      image: profileBgAsset(me.equipped['profile_bg']),
+      muted: true,
+      animate: t < 0.02,
+      opacity: lerp(1, kProfileHeaderScrolledAlpha),
+      glowCenterY: 0.42,
+      radius: const BorderRadius.vertical(bottom: Radius.circular(24)),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, topPadding + 4, 16, 6),
+        padding: EdgeInsets.fromLTRB(16, topPadding + 6, 16, 8),
         child: LayoutBuilder(builder: (context, c) {
           final w = c.maxWidth;
           final avatar = (w * 0.40).clamp(120.0, 160.0);
@@ -91,7 +97,8 @@ class ProfileHeader extends StatelessWidget {
             if (photo > 0)
               Positioned(
                 left: left,
-                top: -shrinkOffset * 0.6,
+                // фото посередині висоти шапки, між рівнем і знахідками з балами (PO 2026-12-12: «трохи опустити»)
+                top: (ProfileHeaderDelegate._row - avatar) / 2 - 6 - shrinkOffset * 0.6,
                 width: block,
                 height: ProfileHeaderDelegate._row,
                 child: Opacity(
@@ -150,10 +157,12 @@ class ProfileHeader extends StatelessWidget {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                // під час гортання смужка з підписом — на власній щільній підкладці, читається над темною полицею
+                // шкала балів — завжди та сама, на щільній підкладці: не змінюється й не стрибає під час гортання
+                // дерев'яна дощечка з медовою шкалою — у стилі хатинки (PO 2026-12-13)
                 child: Container(
-                  padding: EdgeInsets.fromLTRB(lerp(0, 10), lerp(0, 5), lerp(0, 10), lerp(0, 3)),
-                  decoration: BoxDecoration(color: kStatPlate.withValues(alpha: lerp(0, 0.94)), borderRadius: BorderRadius.circular(12)),
+                  key: const ValueKey('profile-level-plate'),
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+                  decoration: kLevelPlank,
                   child: ProfileLevelBar(value: level.progress(me.rating), label: level.progressLabel, accent: p.accent),
                 ),
               ),
@@ -194,7 +203,23 @@ class ProfileStat extends StatelessWidget {
       );
 }
 
-/// Смужка балів до наступного рівня з підписом.
+/// Дощечка під шкалою рівня: медове дерево з темною кромкою й світлим відблиском зверху, чітка тінь.
+const kLevelPlank = BoxDecoration(
+  borderRadius: BorderRadius.all(Radius.circular(10)),
+  gradient: LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF9A6233), Color(0xFF7A4622), Color(0xFF64381A)],
+    stops: [0, 0.55, 1],
+  ),
+  border: Border.fromBorderSide(BorderSide(color: Color(0xFF3B2213))),
+  boxShadow: [BoxShadow(color: Color(0x66000000), offset: Offset(0, 2))],
+);
+
+/// Підпис на дощечці — світлий, як випалений на дереві.
+const kLevelInk = Color(0xFFFFF1D6);
+
+/// Смужка балів до наступного рівня з підписом: темний жолобок у дощечці, налитий медом.
 class ProfileLevelBar extends StatelessWidget {
   const ProfileLevelBar({super.key, required this.value, required this.label, required this.accent});
 
@@ -208,15 +233,39 @@ class ProfileLevelBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-                value: value.clamp(0.0, 1.0), minHeight: 6, color: accent, backgroundColor: AppTheme.darkGreen.withValues(alpha: 0.12)),
+          Semantics(
+            value: '${(value.clamp(0.0, 1.0) * 100).round()}%',
+            child: Container(
+              height: 8,
+              padding: const EdgeInsets.all(1),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2B170B),
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: const Color(0x55FFD9A0), width: 0.6),
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: value.clamp(0.0, 1.0),
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFFFFDB8A), Color(0xFFF2A93B), Color(0xFFD9842A)],
+                      ),
+                    ),
+                    child: SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 3),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 11.5, color: Color(0xFF3F5E48))),
+            child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: kLevelInk)),
           ),
         ],
       );
@@ -255,6 +304,35 @@ class _PhotoWithBackgrounds extends ConsumerWidget {
           ),
         ),
       ),
+      // куплених фонів ще немає — одна маленька картка «＋», що веде до фонів у магазині (замість порожнечі)
+      if (quick.isEmpty)
+        Positioned(
+          left: cx + r * math.cos(_angles[1] * math.pi / 180) - fw / 2 - _QuickBg.pad.left,
+          top: cy + r * math.sin(_angles[1] * math.pi / 180) - fh / 2 - _QuickBg.pad.top,
+          child: Semantics(
+            button: true,
+            label: 'Фони профілю в магазині',
+            child: GestureDetector(
+              key: const ValueKey('profile-bg-more'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopScreen())),
+              child: Padding(
+                padding: _QuickBg.pad,
+                child: Container(
+                  width: fw,
+                  height: fh,
+                  decoration: BoxDecoration(
+                    color: kStatPlate.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: accent, width: 1.2),
+                    boxShadow: kCrispShadow,
+                  ),
+                  child: const Icon(Icons.add_rounded, size: 20, color: AppTheme.darkGreen),
+                ),
+              ),
+            ),
+          ),
+        ),
       for (var i = 0; i < quick.length; i++)
         Positioned(
           left: cx + r * math.cos(_angles[i] * math.pi / 180) - fw / 2 - _QuickBg.pad.left,

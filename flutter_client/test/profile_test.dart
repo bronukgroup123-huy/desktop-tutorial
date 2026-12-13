@@ -199,22 +199,27 @@ void main() {
   });
 
   testWidgets('Шапка закріплена: під час гортання фото відходить, тло напівпрозоре, рівень/знахідки/бали/смужка видно', (tester) async {
-    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.physicalSize = const Size(1080, 1650); // сторінка з компактною шафою й скринею — коротка: екран нижчий, щоб було що гортати
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(app(const ProfileScreen(), registered()));
     await frames(tester);
-    Color headerColor() {
-      final box = tester.widget<DecoratedBox>(find.descendant(of: find.byKey(const ValueKey('profile-header')), matching: find.byType(DecoratedBox)).first);
-      return (box.decoration as BoxDecoration).color!;
-    }
+    ProfileHeroBackground bg() =>
+        tester.widget<ProfileHeroBackground>(find.descendant(of: find.byKey(const ValueKey('profile-header')), matching: find.byType(ProfileHeroBackground)));
 
-    expect(headerColor().a, 1.0, reason: 'угорі сторінки — суцільне тло');
+    // тло шапки — стандартний ліс рівня зі спорами, спокійніші кольори (PO 2026-12-12)
+    expect(bg().opacity, 1.0, reason: 'угорі сторінки — повне тло');
+    expect(bg().muted, isTrue);
+    expect(bg().animate, isTrue, reason: 'угорі сторінки спори пливуть');
+    expect(bg().image, isNull, reason: 'фон не куплено — стандартний фон рівня');
+    final barTop = tester.getRect(find.byKey(const ValueKey('profile-level-plate'))).height;
     expect(find.byKey(const ValueKey('profile-avatar')), findsOneWidget);
     await tester.drag(find.byKey(const ValueKey('profile-list')), const Offset(0, -900));
     await frames(tester);
     expect(find.byKey(const ValueKey('profile-header')), findsOneWidget, reason: 'шапка лишається зверху');
-    expect(headerColor().a, closeTo(kProfileHeaderScrolledAlpha, 0.01), reason: 'тло — напівпрозоре, не зникає');
+    expect(bg().opacity, closeTo(kProfileHeaderScrolledAlpha, 0.01), reason: 'тло — напівпрозоре, не зникає');
+    expect(bg().animate, isFalse, reason: 'під шапкою полиця — спори стоять');
+    expect(tester.getRect(find.byKey(const ValueKey('profile-level-plate'))).height, closeTo(barTop, 0.01), reason: 'шкала балів не змінюється');
     expect(find.byKey(const ValueKey('profile-avatar')), findsNothing, reason: 'фото відходить');
     for (final k in ['profile-level', 'profile-stats', 'profile-level-bar']) {
       final r = tester.getRect(find.byKey(ValueKey(k)));
