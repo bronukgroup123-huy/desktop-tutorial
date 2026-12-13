@@ -50,11 +50,15 @@ const kCabinSettingsInset = 26.0;
 /// Скільки триває «прокидання» кота.
 const kCabinCatAwakeFor = Duration(milliseconds: 2600);
 
-/// Де лежать речі (у рядках нижньої частини картини й частках ширини): центр і розмір.
+/// Де лежать речі (у рядках нижньої частини картини від 730 і частках ширини): верх речі й розмір. Річ разом із
+/// биркою — лише на стільниці (рядки 742…995 картини): нічого не визирає з-за столу й не звисає з краю.
 const _rows = [
-  (y: 64.0, size: 104.0, xs: [0.27, 0.5, 0.73], box: 0.22), // задній ряд
-  (y: 224.0, size: 132.0, xs: [0.2, 0.5, 0.8], box: 0.28), // передній ряд
+  (top: 14.0, size: 90.0, xs: [0.28, 0.5, 0.72], box: 0.21), // задній ряд
+  (top: 136.0, size: 101.0, xs: [0.21, 0.5, 0.79], box: 0.27), // передній ряд
 ];
+
+/// На скільки бирка з підписом опускається нижче речі (решта бирки лежить на нижньому краї речі).
+const kCabinLabelDrop = 12.0;
 
 /// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
 class CabinScene extends StatelessWidget {
@@ -118,7 +122,8 @@ class CabinScene extends StatelessWidget {
                 width: w,
                 child: Stack(clipBehavior: Clip.none, children: [
                   // кіт на килимку, праворуч від чобіт
-                  Positioned(left: w * 0.69, width: w * 0.27, bottom: (_bottomH - 905) * k, child: const CabinCat()),
+                  // кіт біля буржуйки, на верхньому краї килимка
+                  Positioned(left: w * 0.69, width: w * 0.27, bottom: (_bottomH - 790) * k, child: const CabinCat()),
                   for (var r = _rows.length - 1; r >= 0; r--)
                     for (var i = 0; i < _rows[r].xs.length && r * 3 + i < entries.length; i++)
                       _placed(entries[r * 3 + i], k, w, r, i),
@@ -133,10 +138,9 @@ class CabinScene extends StatelessWidget {
     final row = _rows[r];
     final size = row.size * k;
     final box = math.max(w * row.box, 56.0);
-    final cy = (row.y - _tableBack) * k;
     return Positioned(
       left: w * row.xs[i] - box / 2,
-      top: cy - size / 2,
+      top: (row.top - _tableBack) * k,
       width: box,
       child: CabinObject(key: e.key, entry: e, size: size),
     );
@@ -224,7 +228,10 @@ class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStat
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _tap,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        // бирка лежить на нижньому краї речі — так обидві вміщаються на стільниці
+        child: SizedBox(
+          height: s + kCabinLabelDrop,
+          child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
           SizedBox(
             height: s,
             child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
@@ -241,8 +248,8 @@ class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStat
               ),
               if (e.tag != null)
                 Positioned(
-                  right: -6,
-                  top: -2,
+                  right: 0,
+                  top: 0,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                     decoration: BoxDecoration(
@@ -273,21 +280,25 @@ class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStat
             ]),
           ),
           // паперова бирка з підписом
-          Container(
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Center(
+              child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
             decoration: BoxDecoration(
               color: const Color(0xF2FFF4DF),
               borderRadius: BorderRadius.circular(6),
               border: Border.all(color: const Color(0x663B2617)),
             ),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              // одне довге слово не рвемо посеред слова — трохи зменшуємо
-              e.label.contains(' ')
-                  ? Text(e.label, textAlign: TextAlign.center, maxLines: 2, style: _labelStyle)
-                  : FittedBox(fit: BoxFit.scaleDown, child: Text(e.label, maxLines: 1, style: _labelStyle)),
-            ]),
+            // один рядок; довге — трохи зменшується, а не рветься
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(e.label, maxLines: 1, style: _labelStyle)),
+          ),
+            ),
           ),
         ]),
+        ),
       ),
     );
   }
@@ -424,4 +435,4 @@ class _CabinCatState extends State<CabinCat> with SingleTickerProviderStateMixin
       );
 }
 
-const _labelStyle = TextStyle(fontSize: 11, height: 1.15, fontWeight: FontWeight.w700, color: kChestInk);
+const _labelStyle = TextStyle(fontSize: 10.5, height: 1.15, fontWeight: FontWeight.w700, color: kChestInk);

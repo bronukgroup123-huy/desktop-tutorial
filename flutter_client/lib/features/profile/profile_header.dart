@@ -158,10 +158,11 @@ class ProfileHeader extends StatelessWidget {
                 right: 0,
                 bottom: 0,
                 // шкала балів — завжди та сама, на щільній підкладці: не змінюється й не стрибає під час гортання
+                // дерев'яна дощечка з медовою шкалою — у стилі хатинки (PO 2026-12-13)
                 child: Container(
                   key: const ValueKey('profile-level-plate'),
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-                  decoration: BoxDecoration(color: kStatPlate.withValues(alpha: 0.94), borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+                  decoration: kLevelPlank,
                   child: ProfileLevelBar(value: level.progress(me.rating), label: level.progressLabel, accent: p.accent),
                 ),
               ),
@@ -202,7 +203,23 @@ class ProfileStat extends StatelessWidget {
       );
 }
 
-/// Смужка балів до наступного рівня з підписом.
+/// Дощечка під шкалою рівня: медове дерево з темною кромкою й світлим відблиском зверху, чітка тінь.
+const kLevelPlank = BoxDecoration(
+  borderRadius: BorderRadius.all(Radius.circular(10)),
+  gradient: LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF9A6233), Color(0xFF7A4622), Color(0xFF64381A)],
+    stops: [0, 0.55, 1],
+  ),
+  border: Border.fromBorderSide(BorderSide(color: Color(0xFF3B2213))),
+  boxShadow: [BoxShadow(color: Color(0x66000000), offset: Offset(0, 2))],
+);
+
+/// Підпис на дощечці — світлий, як випалений на дереві.
+const kLevelInk = Color(0xFFFFF1D6);
+
+/// Смужка балів до наступного рівня з підписом: темний жолобок у дощечці, налитий медом.
 class ProfileLevelBar extends StatelessWidget {
   const ProfileLevelBar({super.key, required this.value, required this.label, required this.accent});
 
@@ -216,15 +233,39 @@ class ProfileLevelBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-                value: value.clamp(0.0, 1.0), minHeight: 6, color: accent, backgroundColor: AppTheme.darkGreen.withValues(alpha: 0.12)),
+          Semantics(
+            value: '${(value.clamp(0.0, 1.0) * 100).round()}%',
+            child: Container(
+              height: 8,
+              padding: const EdgeInsets.all(1),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2B170B),
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: const Color(0x55FFD9A0), width: 0.6),
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: value.clamp(0.0, 1.0),
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFFFFDB8A), Color(0xFFF2A93B), Color(0xFFD9842A)],
+                      ),
+                    ),
+                    child: SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 3),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 11.5, color: Color(0xFF3F5E48))),
+            child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: kLevelInk)),
           ),
         ],
       );
