@@ -536,6 +536,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   the same row. Tap opens «Спори». Hidden while the balance is unknown (offline). Gallery profiles get a balance.
 - Status: in review — PR (claude/profile-header-spores).
 
+### UI-025 — cabin-style bottom sheets: trophy card and trophy cabinet settings (owner: Claude; owner 2026-12-14)
+- Owner: «налаштування шафи трофеїв та розширена інформація про трофей мають бути у відповідному стилі, а не просто
+  білий фон». New `showCabinSheet` / `CabinSheet` (`cabin_sheet.dart`): parchment gradient inside a dark wood rim,
+  wooden peg handle, brown ink, Merriweather titles, a diamond divider (as on the certificate), honey switches, honey
+  progress groove (as the level bar). No blur.
+- Used by the trophy card (own and friends' profiles) and the cabinet settings.
+- Status: in review — PR (claude/cabin-sheets).
+
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
   redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on

@@ -8,6 +8,7 @@ import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/local/local_store.dart';
 import 'package:flutter_client/data/models/trophies.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/profile/cabin_sheet.dart';
 import 'package:flutter_client/features/profile/trophies_view.dart';
 
 /// Стандартна шафа трофеїв для всіх (PO 2026-12-03) — березова; інші — товари магазину.
@@ -647,19 +648,16 @@ class LocalFlag extends Notifier<bool> {
 }
 
 /// Налаштування своєї шафи — знизу, з кнопки на рамі.
-Future<void> showCabinetSettings(BuildContext context, {bool certified = false}) => showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
+Future<void> showCabinetSettings(BuildContext context, {bool certified = false}) => showCabinSheet<void>(
+      context,
       builder: (context) => Consumer(
         builder: (context, ref, _) => SafeArea(
           key: const ValueKey('cabinet-settings'),
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: Text('Шафа трофеїв', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-              ),
+              const CabinSheetTitle('Шафа трофеїв'),
+              const CabinSheetDivider(),
               SwitchListTile(
                 key: const ValueKey('cabinet-hidden'),
                 title: const Text('Прибрати трофеї'),
