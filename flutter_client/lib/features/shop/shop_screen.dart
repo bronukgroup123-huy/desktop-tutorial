@@ -104,16 +104,6 @@ class _ShopBody extends StatelessWidget {
 /// Майстерня грибника (PO 2026-12-14) — тло магазину.
 const kWorkshopAsset = 'assets/spores/workshop.webp';
 
-/// Текст на світлих дошках: темно-коричневий зі світлим ореолом (читається й на сонячних плямах).
-const _ink = Color(0xFFF8E7C6);
-/// Темна облямівка світлих літер на дошках майстерні — без розмиття (розмиття тексту на Impeller — щокадру).
-const _halo = [
-  Shadow(color: Color(0xE62A1405), offset: Offset(0, 1.2)),
-  Shadow(color: Color(0xB32A1405), offset: Offset(1, 0)),
-  Shadow(color: Color(0xB32A1405), offset: Offset(-1, 0)),
-  Shadow(color: Color(0xB32A1405), offset: Offset(0, -1)),
-];
-
 /// Живі елементи групи (PO 2026-12-11: у кожної — свої) стоять поруч із назвою, а не над нею:
 /// пучки трав біля фонів профілю, кований ліхтар біля поличок трофеїв, компас біля значків точок,
 /// листівки на прищіпках біля листівок.
@@ -252,24 +242,34 @@ class _ShelfCabinet extends StatelessWidget {
             const SizedBox(width: 4),
           ]),
         ),
-        Stack(children: [
-          // дошка — на всю ширину, товари стоять на ній і гортаються над нею
-          const Positioned(left: 0, right: 0, top: ShelfGoods.height, child: PineWallShelf()),
-          SingleChildScrollView(
-            key: ValueKey('shop-row-${shelf.kindWire}'),
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              for (final item in shelf.items) _ShelfItem(shop: shop, shelf: shelf, item: item),
-            ]),
-          ),
-        ]),
+        // PO 2026-12-14: усе видно одразу — по три в ряд (значки дрібніші — по чотири), кожен ряд на своїй
+        // полиці, без гортання вбік і без обрізаного товару на краю екрана.
+        Column(
+          key: ValueKey('shop-row-${shelf.kindWire}'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < shelf.items.length; i += _perRow(shelf.kind))
+              Stack(children: [
+                const Positioned(left: 0, right: 0, top: ShelfGoods.height, child: PineWallShelf()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (var j = i; j < i + _perRow(shelf.kind); j++)
+                      Expanded(child: j < shelf.items.length ? _ShelfItem(shop: shop, shelf: shelf, item: shelf.items[j]) : const SizedBox()),
+                  ]),
+                ),
+              ]),
+          ],
+        ),
       ],
     );
   }
 }
 
-/// Товар на полиці: рамка (значок — без рамки) стоїть на дошці, під дошкою — цінник і назва.
+/// Скільки товарів у ряду на полиці: рамки — по три, значки (дрібніші) — по чотири.
+int _perRow(ShopKind kind) => kind == ShopKind.pickMarker ? 4 : 3;
+
+/// Товар на полиці: рамка (значок — без рамки) стоїть на дошці, під дошкою на мотузці — бирка з назвою й ціною.
 /// Вибраний — з галочкою на куті; не в сезон — притемнений із замком.
 class _ShelfItem extends StatelessWidget {
   const _ShelfItem({required this.shop, required this.shelf, required this.item});
@@ -298,7 +298,7 @@ class _ShelfItem extends StatelessWidget {
           builder: (_) => ShopItemSheet(shop: shop, shelf: shelf, item: item),
         ),
         child: SizedBox(
-          width: ShelfGoods.slotWidth(shelf.kind, item.id),
+          width: double.infinity,
           child: Column(children: [
             SizedBox(
               height: ShelfGoods.height,
@@ -327,15 +327,8 @@ class _ShelfItem extends StatelessWidget {
             ),
             // бирка висить на мотузочці просто з-під дошки полиці
             const SizedBox(height: PineShelfPainter.top + PineShelfPainter.front),
-            PriceTag(item: item),
-            const SizedBox(height: 4),
-            Text(
-              item.title,
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, height: 1.2, fontWeight: FontWeight.w600, color: _ink, shadows: _halo),
-            ),
+            // назва й ціна — на самій бирці (PO 2026-12-14), а не окремим підписом на стіні
+            PriceTag(item: item, title: true),
           ]),
         ),
       ),

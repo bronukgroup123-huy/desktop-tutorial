@@ -110,6 +110,5 @@ void main() {
     expect(await framed(ShopKind.pickMarker, 'marker_red'), isFalse);
     expect(await framed(ShopKind.profileBg, 'bg_from_future'), isFalse, reason: 'картинки ще немає — запасна мініатюра');
     expect(find.byType(ShopGoods), findsOneWidget);
-    expect(ShelfGoods.slotWidth(ShopKind.profileBg, 'bg_birch_grove'), greaterThan(ShelfGoods.slotWidth(ShopKind.pickMarker, 'marker_red')));
   });
 }

@@ -274,7 +274,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('Компактно: одна полиця на групу гортається вбік; рамки — крім значків', (tester) async {
+  testWidgets('По три в ряд: кожна трійка на своїй полиці, нічого не обрізано; рамки — крім значків', (tester) async {
     await pumpShop(tester, shop: shopJson(groups: [
       {
         'kind': 'profile_bg',
@@ -288,18 +288,18 @@ void main() {
       {'kind': 'pick_marker', 'title': 'Значок моїх точок', 'items': [item('marker_red', 'Червоний гриб', 30)]},
       {'kind': 'share_card', 'title': 'Листівки', 'items': [item('card_forest', 'Лісова', 40)]},
     ]));
-    final row = find.byKey(const ValueKey('shop-row-profile_bg'));
-    expect(tester.widget<SingleChildScrollView>(row).scrollDirection, Axis.horizontal);
-    // усі шість фонів — в одному ряду, а не рядами по три
-    final ys = {for (final id in ['bg_birch_grove', 'bg_winter', 'bg_autumn']) tester.getTopLeft(find.byKey(ValueKey('shop-item-$id'))).dy};
-    expect(ys, hasLength(1));
-    // не вміщується — останній фон обрізаний правим краєм екрана: видно, що полицю можна гортати
-    expect(tester.getRect(find.byKey(const ValueKey('shop-item-bg_autumn'))).left, greaterThan(tester.view.physicalSize.width / 2.6));
-    // гортання вбік показує останній фон
-    await tester.drag(row, const Offset(-600, 0));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(find.byKey(const ValueKey('shop-item-bg_autumn'))).right, lessThanOrEqualTo(tester.view.physicalSize.width / 2.6));
-
+    // PO 2026-12-14: по три фони в ряд, кожна трійка на своїй полиці; усе видно, без гортання вбік
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-row-profile_bg')), matching: find.byType(SingleChildScrollView)), findsNothing);
+    const ids = ['bg_birch_grove', 'bg_pine_forest', 'bg_misty_morning', 'bg_fireflies', 'bg_winter', 'bg_autumn'];
+    double y(String id) => tester.getTopLeft(find.byKey(ValueKey('shop-item-$id'))).dy;
+    expect({for (final id in ids.sublist(0, 3)) y(id)}, hasLength(1), reason: 'перші три — в одному ряду');
+    expect(y(ids[3]), greaterThan(y(ids[0])), reason: 'четвертий — на наступній полиці');
+    final screenW = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    for (final id in ids) {
+      final r = tester.getRect(find.byKey(ValueKey('shop-item-$id')));
+      expect(r.left, greaterThanOrEqualTo(0), reason: id);
+      expect(r.right, lessThanOrEqualTo(screenW), reason: '$id не обрізаний краєм екрана');
+    }
     Finder frameOf(String id) => find.descendant(of: find.byKey(ValueKey('shop-item-$id')), matching: find.byType(PineFrame));
     expect(frameOf('bg_birch_grove'), findsOneWidget);
     expect(frameOf('shelf_oak'), findsOneWidget);

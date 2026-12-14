@@ -1535,3 +1535,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-14 — UI-025: trophy card and cabinet settings on a parchment sheet in a wood rim. `flutter analyze` clean, `flutter test` 632 passed (2 new).
 - 2026-12-14 — UI-026: «Спори» on the attic (jar with golden glow and star pollen on the beam, three paper kinds for earn sheets, ledger history, brass note), shop in the workshop (shared `CabinRoom`). `flutter analyze` clean, `flutter test` 636 passed (4 new).
 - 2026-12-14 — UI-026: shop groups without panel backgrounds (owner: «товар відразу на фон вкладки»): light outlined titles, oak shelves straight on the workshop wall; owner's workshop board art replaces the pine wall for error/guest panels. `flutter test` 636 passed.
+- 2026-12-14 — UI-026: shop goods reworked for the workshop (oak frames, three per row on separate shelves, hanging kraft tags with serif name and price); panel art, wall painter and sun glints removed. `flutter test` 630 passed.
