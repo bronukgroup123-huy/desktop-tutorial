@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
@@ -5,7 +7,6 @@ import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/shop/share_card_frame.dart';
-import 'package:flutter_client/features/shop/shop_wall.dart';
 
 /// «Спора» — монетка магазину: золота кулька зі світлими цятками (як спори в шапці профілю).
 class SporeCoin extends StatelessWidget {
@@ -159,49 +160,105 @@ class ShopGoods extends StatelessWidget {
   }
 }
 
-/// Паперовий цінник: «спора» і ціна; куплене — «Ваше».
+/// Крафтова бирка на мотузці під полицею (PO 2026-12-14 — у тон майстерні): «спора» і ціна;
+/// куплене — «Ваше», вибране — «Вибрано» з зеленою галочкою, ніби проштампованою.
 class PriceTag extends StatelessWidget {
-  const PriceTag({super.key, required this.item});
+  const PriceTag({super.key, required this.item, this.twine = true});
 
   final ShopItem item;
+
+  /// Мотузочка над биркою (на полиці — так; у картці товару бирка лежить сама).
+  final bool twine;
+
+  /// Довжина мотузочки — від дошки полиці до бирки.
+  static const twineLength = 17.0;
+
+  static const _kraft = [Color(0xFFE2C08A), Color(0xFFCFA66C)];
+  static const ink = Color(0xFF3E2410);
 
   @override
   Widget build(BuildContext context) {
     final owned = item.owned;
-    return Transform.rotate(
-      angle: -0.04,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: BoxDecoration(
-          color: owned ? const Color(0xFFDCEBDD) : const Color(0xFFF6EBD3),
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(color: const Color(0xFF8A5A2B).withValues(alpha: 0.45)),
-          boxShadow: const [BoxShadow(color: Color(0x40000000), offset: Offset(0, 1.5))],
-        ),
+    final tag = CustomPaint(
+      painter: const _KraftTagPainter(),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: owned
                 ? [
-                    Icon(item.equipped ? Icons.check_circle_rounded : Icons.inventory_2_rounded, size: 13, color: AppTheme.darkGreen),
+                    Icon(item.equipped ? Icons.check_circle_rounded : Icons.inventory_2_rounded, size: 13, color: const Color(0xFF2F5A22)),
                     const SizedBox(width: 3),
                     Text(item.equipped ? 'Вибрано' : 'Ваше',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: item.equipped ? const Color(0xFF2F5A22) : ink)),
                   ]
                 : [
                     const SporeCoin(size: 13),
                     const SizedBox(width: 4),
-                    Text('${item.price}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF4A2C12))),
+                    Text('${item.price}', style: const TextStyle(fontFamily: AppTheme.sans, fontSize: 13, fontWeight: FontWeight.w800, color: ink)),
                   ],
           ),
         ),
       ),
     );
+    return Transform.rotate(
+      angle: -0.035,
+      alignment: Alignment.topCenter,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (twine) Container(width: 1.6, height: twineLength, color: const Color(0xFF8C6A3E)),
+        tag,
+      ]),
+    );
   }
 }
 
-/// Соснова рамка зі стіни магазину з кремовим паспарту — для фото товару в картці й на полиці.
+/// Бирка: крафтовий папір зі зрізаними лівими кутами, дірочка під мотузку й темна кромка; тінь без розмиття.
+class _KraftTagPainter extends CustomPainter {
+  const _KraftTagPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final c = math.min(7.0, h * 0.4);
+    final path = Path()
+      ..moveTo(c, 0)
+      ..lineTo(w - 3, 0)
+      ..quadraticBezierTo(w, 0, w, 3)
+      ..lineTo(w, h - 3)
+      ..quadraticBezierTo(w, h, w - 3, h)
+      ..lineTo(c, h)
+      ..lineTo(0, h - c)
+      ..lineTo(0, c)
+      ..close();
+    canvas.drawPath(path.shift(const Offset(0, 1.6)), Paint()..color = const Color(0x592A1405));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: PriceTag._kraft)
+            .createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0x997A5228),
+    );
+    // дірочка з латунним вічком
+    final hole = Offset(c * 0.95, h / 2);
+    canvas.drawCircle(hole, 2.6, Paint()..color = const Color(0xFFB08A4A));
+    canvas.drawCircle(hole, 1.5, Paint()..color = const Color(0xFF4A3016));
+  }
+
+  @override
+  bool shouldRepaint(_KraftTagPainter oldDelegate) => false;
+}
+
+/// Рамка для фото товару. Типово — світла соснова з кремовим паспарту (довідник, картка товару);
+/// [oak] — темна медово-дубова з латунною кромкою, у тон стіни майстерні (полиці магазину, PO 2026-12-14).
+/// Дерево намальоване градієнтом — без картинки.
 class PineFrame extends StatelessWidget {
   const PineFrame({
     super.key,
@@ -211,6 +268,7 @@ class PineFrame extends StatelessWidget {
     this.radius = 12,
     this.shadowDx = 0,
     this.shadowDy = 5,
+    this.oak = false,
   });
 
   final Widget child;
@@ -219,28 +277,32 @@ class PineFrame extends StatelessWidget {
   final double wood, mat;
   final double radius;
   final double shadowDx, shadowDy;
+  final bool oak;
+
+  static const _pine = [Color(0xFFEBCB94), Color(0xFFD5AA6A), Color(0xFFE6C287), Color(0xFFCB9D5D)];
+  static const _oakWood = [Color(0xFF9A5C2C), Color(0xFF6E3B17), Color(0xFF8E5326), Color(0xFF5E3112)];
 
   @override
   Widget build(BuildContext context) => Container(
         padding: EdgeInsets.all(wood),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
-          // рамці вистачає невеликої копії стіни — одна на всі рамки (той самий ключ кешу)
-          image: const DecorationImage(
-            image: ResizeImage(AssetImage(kShopWallAsset), width: 512),
-            fit: BoxFit.cover,
-            alignment: Alignment(0, 0.2),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: oak ? _oakWood : _pine,
+            stops: const [0, 0.35, 0.7, 1],
           ),
           boxShadow: [
-            BoxShadow(color: const Color(0x2E3E2410), offset: Offset(shadowDx, shadowDy * 0.5)),
-            BoxShadow(color: const Color(0x1F3E2410), offset: Offset(shadowDx * 1.6, shadowDy)),
+            BoxShadow(color: Color(oak ? 0x592A1405 : 0x2E3E2410), offset: Offset(shadowDx, shadowDy * 0.5)),
+            BoxShadow(color: Color(oak ? 0x332A1405 : 0x1F3E2410), offset: Offset(shadowDx * 1.6, shadowDy)),
           ],
-          border: Border.all(color: const Color(0x8C8A5A2B)),
+          border: Border.all(color: oak ? const Color(0xFF3A1E0B) : const Color(0x8C8A5A2B)),
         ),
         child: Container(
-          padding: EdgeInsets.all(mat),
+          padding: EdgeInsets.all(oak ? 1.5 : mat),
           decoration: BoxDecoration(
-            color: const Color(0xFFFBF6E8),
+            color: oak ? const Color(0xFFC9A05A) : const Color(0xFFFBF6E8),
             borderRadius: BorderRadius.circular(radius * 0.58),
             border: const Border(bottom: BorderSide(color: Color(0x33000000))),
           ),
@@ -250,7 +312,7 @@ class PineFrame extends StatelessWidget {
 }
 
 /// Товар на полиці магазину (PO 2026-12-11): фон профілю, поличка трофеїв і листівка — у маленькій
-/// сосновій рамці; значок — сам по собі, без рамки; невідомий застосунку — запасна мініатюра.
+/// дубовій рамці (PO 2026-12-14); значок — сам по собі, без рамки; невідомий застосунку — запасна мініатюра.
 class ShelfGoods extends StatelessWidget {
   const ShelfGoods({super.key, required this.kind, required this.itemId});
 
@@ -290,9 +352,10 @@ class ShelfGoods extends StatelessWidget {
     return SizedBox.fromSize(
       size: size,
       child: PineFrame(
-        wood: 4,
+        oak: true,
+        wood: 5,
         mat: 2.5,
-        radius: 8,
+        radius: 7,
         shadowDy: 3,
         child: Image(
           image: ResizeImage(AssetImage(art), width: (size.width * dpr).ceil()),

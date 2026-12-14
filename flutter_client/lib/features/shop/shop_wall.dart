@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
@@ -9,19 +8,14 @@ import 'package:flutter/widgets.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
 
-/// «Жива» стіна магазину (PO 2026-12-11): світлі соснові дошки з сонячними відблисками, що
-/// повільно «дихають», і мотузка із сушеними травами та грибами — від дотику пучок
-/// розгойдується, як справжній, і за мить заспокоюється. Малюнки — PO (`assets/shop/wall/`).
+/// Живі прикраси магазину (PO 2026-12-11): мотузка із сушеними травами та грибами — від дотику пучок
+/// розгойдується, як справжній, і за мить заспокоюється; ліхтар, компас, листівки на прищіпках.
+/// Товари стоять прямо на стіні майстерні (PO 2026-12-14, без фону панелей). Малюнки — PO (`assets/shop/wall/`).
 ///
-/// Швидкість: на Impeller будь-яка анімація перемальовує весь кадр, тому відблиски оновлюються
+/// Швидкість: на Impeller будь-яка анімація перемальовує весь кадр, тому полум'я ліхтаря оновлюється
 /// не частіше ніж [kGlintFps] разів на секунду (рух повільний — різниці не видно), а мотузка
 /// анімується лише кілька секунд після дотику. «Зменшити анімацію» — усе нерухоме.
-const kShopWallAsset = 'assets/shop/wall/shop_wall.webp';
-
-/// Колір дошок — поки картинка розкодовується, і під нею.
-const kShopWallColor = Color(0xFFAD5117);
-
-/// Скільки разів на секунду оновлюються відблиски.
+/// Скільки разів на секунду оновлюється полум'я ліхтаря.
 const kGlintFps = 15;
 
 /// Годинник «живих» елементів магазину (PERF, PO 2026-12-11: стабільні 30–40 кадрів/с).
@@ -61,7 +55,7 @@ class FrameClock extends ChangeNotifier implements ValueListenable<double> {
   }
 }
 
-/// Спільний годинник відблисків і полум'я — усі панелі магазину в тих самих кадрах.
+/// Спільний годинник полум'я ліхтаря — усі живі елементи магазину в тих самих кадрах.
 final shopGlintClock = FrameClock(kGlintFps);
 
 /// Підписка стану на [FrameClock]: годинник іде, лише поки віджет на видимому екрані
@@ -150,177 +144,6 @@ const kLanternSwing = SwingStyle(amplitude: 0.16, period: 1.35, decay: 1.2, neig
 double swingAngle(double amplitude, double t, {double period = 0.9, double decay = 0.55}) {
   if (t < 0) return 0;
   return amplitude * math.exp(-t / decay) * math.sin(2 * math.pi * t / period);
-}
-
-/// Панель однієї групи товарів: власний шматок стіни (малюнок майже в оригінальному масштабі —
-/// на ширину панелі, без розтягування на весь магазин), над ним — живі елементи групи [top]
-/// (напр. мотузка з пучками), далі вміст [child]. Кожна група — окрема панель, тож кожній можна дати
-/// свої анімовані прикраси.
-class ShopWallPanel extends StatelessWidget {
-  const ShopWallPanel({super.key, this.top, required this.child});
-
-  final Widget? top;
-  final Widget child;
-
-  static const radius = 16.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(radius)),
-        boxShadow: [BoxShadow(color: Color(0x2E3E2410), offset: Offset(0, 3))],
-      ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.all(Radius.circular(radius)),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: ShopWall()),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (top != null) top!,
-                Padding(padding: EdgeInsets.fromLTRB(12, top == null ? 40 : 2, 12, 4), child: child),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Шматок стіни з відблисками на всю панель. Малюнок — на ширину панелі (≈ 1:1 на телефоні,
-/// без розтягування) і «підлаштовується» під висоту, як справжня стіна: угорі завжди дубове листя,
-/// унизу — мох у кутах, а посередині стільки дощок, скільки треба ([WallPainter]).
-class ShopWall extends StatefulWidget {
-  const ShopWall({super.key});
-
-  @override
-  State<ShopWall> createState() => _ShopWallState();
-}
-
-class _ShopWallState extends State<ShopWall> {
-  ImageStream? _stream;
-  ui.Image? _image;
-  int _width = 0;
-  late final _listener = ImageStreamListener(_onImage);
-
-  void _onImage(ImageInfo info, bool sync) {
-    final old = _image;
-    final next = info.image.clone();
-    info.dispose();
-    if (sync) {
-      _image = next;
-    } else if (mounted) {
-      setState(() => _image = next);
-    } else {
-      next.dispose();
-      return;
-    }
-    old?.dispose();
-  }
-
-  void _resolve(int width) {
-    if (width == _width) return;
-    _width = width;
-    final stream = ResizeImage(const AssetImage(kShopWallAsset), width: width, allowUpscaling: false)
-        .resolve(createLocalImageConfiguration(context));
-    if (stream.key == _stream?.key) return;
-    _stream?.removeListener(_listener);
-    _stream = stream..addListener(_listener);
-  }
-
-  @override
-  void dispose() {
-    _stream?.removeListener(_listener);
-    _image?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    return LayoutBuilder(builder: (context, box) {
-      final w = box.maxWidth.isFinite ? box.maxWidth : MediaQuery.sizeOf(context).width;
-      // не більше пікселів, ніж на екрані (малюнок 1024×1536)
-      _resolve(math.max(1, math.min(kShopWallWidth, (w * dpr).ceil())));
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          RepaintBoundary(child: CustomPaint(painter: WallPainter(_image))),
-          const RepaintBoundary(child: SunGlints()),
-        ],
-      );
-    });
-  }
-}
-
-/// Ширина й висота малюнка стіни та межі його частин (рядки — по швах між дошками):
-/// верх з інструментами й дубовою гілкою [0, 479), смуга дощок для повтору [479, 1195), низ зі стружкою [1195, 1536).
-const kShopWallWidth = 1024;
-const kShopWallHeight = 1536;
-const kWallTopEnd = 479;
-const kWallBottomStart = 1195;
-
-/// Малює стіну на ширину панелі: верх, дошки посередині (кожна друга смуга віддзеркалена, щоб
-/// сучки не повторювалися), низ. Панель нижча за малюнок — середина просто коротша.
-class WallPainter extends CustomPainter {
-  WallPainter(this.image);
-
-  final ui.Image? image;
-
-  /// Частини, які треба намалювати: (рядок малюнка від, до, де на панелі, віддзеркалити).
-  /// Окремо — для тестів. [panelHeight] і результат — у рядках малюнка (масштаб 1:1).
-  static List<(double, double, double, bool)> pieces(double panelHeight) {
-    const top = kWallTopEnd * 1.0, bottom = (kShopWallHeight - kWallBottomStart) * 1.0;
-    const band = (kWallBottomStart - kWallTopEnd) * 1.0;
-    final out = <(double, double, double, bool)>[];
-    final bottomAt = panelHeight - bottom;
-    // верх (обрізається, якщо панель зовсім низька)
-    out.add((0, math.min(top, math.max(0, bottomAt)), 0, false));
-    var y = top;
-    var flip = false;
-    while (y < bottomAt) {
-      final len = math.min(band, bottomAt - y);
-      out.add((kWallTopEnd * 1.0, kWallTopEnd + len, y, flip));
-      y += len;
-      flip = !flip;
-    }
-    out.add((kWallBottomStart * 1.0, kShopWallHeight * 1.0, bottomAt, false));
-    return out;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = kShopWallColor);
-    final img = image;
-    if (img == null || size.width <= 0) return;
-    final k = size.width / kShopWallWidth; // логічні пікселі на рядок малюнка
-    final src = img.width / kShopWallWidth; // пікселі картинки на рядок (картинка зменшена під екран)
-    final paint = Paint()..filterQuality = FilterQuality.medium;
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    for (final (from, to, at, flip) in pieces(size.height / k)) {
-      if (to <= from) continue;
-      final dst = Rect.fromLTWH(0, at * k, size.width, (to - from) * k + 0.5); // +0,5 — без щілин між частинами
-      final s = Rect.fromLTRB(0, from * src, img.width.toDouble(), math.min(img.height.toDouble(), to * src));
-      if (flip) {
-        canvas.save();
-        canvas.translate(size.width, 0);
-        canvas.scale(-1, 1);
-        canvas.drawImageRect(img, s, dst, paint);
-        canvas.restore();
-      } else {
-        canvas.drawImageRect(img, s, dst, paint);
-      }
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(WallPainter oldDelegate) => oldDelegate.image != image;
 }
 
 /// Назва групи на дошках майстерні: світлі вибілені літери, ніби вирізані й затерті крейдою, з темною
@@ -450,71 +273,6 @@ class PineShelfPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PineShelfPainter oldDelegate) => false;
-}
-
-/// Сонячні плями на дошках: кілька м'яких косих відблисків повільно дрейфують і «дихають».
-/// Плями — частки розміру панелі.
-class SunGlints extends StatefulWidget {
-  const SunGlints({super.key});
-
-  @override
-  State<SunGlints> createState() => _SunGlintsState();
-}
-
-class _SunGlintsState extends State<SunGlints> with FrameClockUser {
-  @override
-  FrameClock get clock => shopGlintClock;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(child: CustomPaint(painter: GlintPainter(shopGlintClock)));
-}
-
-/// Малює відблиски на час [time] (с). Окремо від віджета — для тестів.
-class GlintPainter extends CustomPainter {
-  GlintPainter(this.time) : super(repaint: time);
-
-  final ValueListenable<double> time;
-
-  // центр (частки екрана), розмір (частки ширини), фаза, період «дихання» (с)
-  static const _spots = [
-    (0.30, 0.18, 0.55, 0.0, 9.0),
-    (0.78, 0.30, 0.45, 1.7, 11.0),
-    (0.22, 0.55, 0.50, 3.1, 10.0),
-    (0.70, 0.72, 0.60, 4.4, 12.5),
-    (0.45, 0.92, 0.40, 5.6, 8.5),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final t = time.value;
-    for (final (cx, cy, r, phase, period) in _spots) {
-      final w = 2 * math.pi * t / period + phase;
-      final glow = 0.55 + 0.45 * math.sin(w); // «дихання»
-      // повільний дрейф — як тінь листя від вітерця
-      final dx = math.sin(w * 0.6) * size.width * 0.025;
-      final dy = math.cos(w * 0.45) * size.width * 0.015;
-      final center = Offset(cx * size.width + dx, cy * size.height + dy);
-      final radius = r * size.width;
-      canvas.save();
-      canvas.translate(center.dx, center.dy);
-      canvas.rotate(-0.55); // косі промені, як на малюнку
-      canvas.scale(1.0, 0.38);
-      final rect = Rect.fromCircle(center: Offset.zero, radius: radius);
-      canvas.drawOval(
-        rect,
-        // звичайне накладання, а не «екран»: складні режими змішування на Impeller читають
-        // уже намальоване й коштують окремого проходу на кожну пляму
-        Paint()
-          ..shader = RadialGradient(
-            colors: [const Color(0xFFFFF4D6).withValues(alpha: 0.26 * glow), const Color(0x00FFF4D6)],
-          ).createShader(rect),
-      );
-      canvas.restore();
-    }
-  }
-
-  @override
-  bool shouldRepaint(GlintPainter oldDelegate) => oldDelegate.time != time;
 }
 
 /// Мотузка з речами на всю ширину (пучки трав, листівки на прищіпках): дотик розгойдує річ,

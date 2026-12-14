@@ -99,91 +99,8 @@ void main() {
     });
   });
 
-  group('SunGlints', () {
-    testWidgets('відблиски живуть, але оновлюються не частіше за kGlintFps', (tester) async {
-      await tester.pumpWidget(_host(const SunGlints()));
-      final painter = tester.widget<CustomPaint>(find.descendant(of: find.byType(SunGlints), matching: find.byType(CustomPaint))).painter! as GlintPainter;
-      final changes = <double>[];
-      painter.time.addListener(() => changes.add(painter.time.value));
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(milliseconds: 1000 ~/ 60));
-      }
-      expect(changes.length, inInclusiveRange(10, kGlintFps + 1));
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('«зменшити анімацію» — відблиски стоять', (tester) async {
-      await tester.pumpWidget(_host(const SunGlints(), still: true));
-      final painter = tester.widget<CustomPaint>(find.descendant(of: find.byType(SunGlints), matching: find.byType(CustomPaint))).painter! as GlintPainter;
-      var changed = false;
-      painter.time.addListener(() => changed = true);
-      await tester.pump(const Duration(seconds: 1));
-      expect(changed, isFalse);
-      expect(tester.binding.hasScheduledFrame, isFalse);
-    });
-
-    test('малює п\'ять відблисків', () {
-      final recorder = ui.PictureRecorder();
-      final canvas = _CountingCanvas(Canvas(recorder));
-      GlintPainter(ValueNotifier(2.0)).paint(canvas, const Size(400, 800));
-      expect(canvas.ovals, 5);
-      recorder.endRecording();
-    });
-  });
-
-  group('WallPainter — стіна під висоту панелі', () {
-    double covered(List<(double, double, double, bool)> ps) => ps.fold(0.0, (a, p) => a + (p.$2 - p.$1));
-
-    test('висока панель: листя вгорі, дошки повторюються (кожна друга віддзеркалена), мох унизу', () {
-      final ps = WallPainter.pieces(2400);
-      expect(ps.first, (0.0, kWallTopEnd * 1.0, 0.0, false));
-      expect(ps.last, (kWallBottomStart * 1.0, kShopWallHeight * 1.0, 2400.0 - (kShopWallHeight - kWallBottomStart), false));
-      final bands = ps.sublist(1, ps.length - 1);
-      expect(bands.length, greaterThanOrEqualTo(2));
-      expect(bands[0].$4, isFalse);
-      expect(bands[1].$4, isTrue);
-      // без щілин і накладань: кожна частина починається там, де скінчилась попередня
-      var y = 0.0;
-      for (final p in ps) {
-        expect(p.$3, closeTo(y, 1e-9));
-        y += p.$2 - p.$1;
-      }
-      expect(covered(ps), closeTo(2400, 1e-9));
-    });
-
-    test('панель рівно як малюнок — малюнок без змін', () {
-      final ps = WallPainter.pieces(kShopWallHeight * 1.0);
-      expect(covered(ps), closeTo(kShopWallHeight, 1e-9));
-      expect(ps.where((p) => p.$4), isEmpty);
-    });
-
-    test('низька панель: середина коротша, мох однаково внизу', () {
-      // нижча за верх і низ малюнка разом: середини немає, верх обрізається під низом
-      const h = kWallTopEnd + (kShopWallHeight - kWallBottomStart) - 120.0;
-      final ps = WallPainter.pieces(h);
-      expect(ps.first.$2, h - (kShopWallHeight - kWallBottomStart));
-      expect(ps.last.$3, h - (kShopWallHeight - kWallBottomStart));
-      expect(covered(ps), closeTo(h, 1e-9));
-    });
-
-    testWidgets('панель групи: стіна на ширину панелі, живий елемент угорі, вміст під ним', (tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(_host(const Align(
-        alignment: Alignment.topCenter,
-        child: ShopWallPanel(
-          top: ShopGarland(height: 120),
-          child: SizedBox(height: 300, child: Text('вміст')),
-        ),
-      )));
-      await tester.pump(const Duration(milliseconds: 100));
-      final panel = tester.getRect(find.byType(ShopWallPanel));
-      expect(tester.getRect(find.byType(ShopWall)), panel);
-      expect(tester.getTopLeft(find.text('вміст')).dy, greaterThanOrEqualTo(panel.top + 120));
-      expect(find.byType(SunGlints), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
+  test('фону панелей більше немає: товари прямо на стіні майстерні (PO 2026-12-14)', () {
+    expect(File('assets/shop/wall/shop_wall.webp').existsSync(), isFalse);
   });
 
   group('Листівки й ліхтар', () {
@@ -302,8 +219,7 @@ void main() {
   });
 
   group('малюнки стіни', () {
-    test('стіна і всі пучки є в assets, пучки з прозорістю', () async {
-      expect(File(kShopWallAsset).existsSync(), isTrue);
+    test('усі пучки є в assets, з прозорістю', () async {
       for (final b in kShopBundles) {
         final f = File(b.asset);
         expect(f.existsSync(), isTrue, reason: b.asset);
@@ -336,30 +252,4 @@ void main() {
       expect(File('pubspec.yaml').readAsStringSync(), contains('assets/shop/wall/'));
     });
   });
-}
-
-class _CountingCanvas implements Canvas {
-  _CountingCanvas(this._inner);
-  final Canvas _inner;
-  int ovals = 0;
-
-  @override
-  void drawOval(Rect rect, Paint paint) {
-    ovals++;
-    _inner.drawOval(rect, paint);
-  }
-
-  @override
-  void save() => _inner.save();
-  @override
-  void restore() => _inner.restore();
-  @override
-  void translate(double dx, double dy) => _inner.translate(dx, dy);
-  @override
-  void rotate(double radians) => _inner.rotate(radians);
-  @override
-  void scale(double sx, [double? sy]) => _inner.scale(sx, sy);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

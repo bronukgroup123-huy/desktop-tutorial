@@ -137,8 +137,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byKey(const ValueKey('shop-workshop')), findsOneWidget, reason: 'тло — майстерня');
-    expect(find.byType(ShopWall), findsNothing, reason: 'PO 2026-12-14: товари прямо на стіні, без фону панелей');
-    expect(find.byType(SunGlints), findsNothing);
+    // PO 2026-12-14: товари прямо на стіні — дубові рамки й крафтові бирки
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byWidgetPredicate((w) => w is PineFrame && w.oak)),
+        findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byType(PriceTag)), findsOneWidget);
     expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — лише над фонами профілю');
     expect(tester.binding.transientCallbackCount, 0, reason: 'у спокої — жодного тікера (PERF)');
     await tester.tap(find.byKey(const ValueKey('shop-bundle-porcini')));
