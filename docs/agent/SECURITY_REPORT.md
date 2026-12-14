@@ -138,6 +138,28 @@ persisted checkout tokens, missing patch scan, or OpenAI exposure in the publish
 The `CODEX_AUTONOMY_ENABLED` owner gate remains unchanged and the workflow was not enabled or dispatched. AUT-001
 and BLK-005 still govern whether it may ever run.
 
+## Branch workflow credential isolation
+
+SEC-012 (PR #282, merged as `a7545ae`) found two more mixed trust boundaries. `ai-model.yml` and
+`twin-photos.yml` executed repository Python from `claude/**` branches while their jobs held top-level
+`contents: write` and checkout persisted the GitHub credential. Compromised generation code could therefore reuse
+publisher authority; the AI job could overwrite the shared `ai-model` release before its branch was merged.
+
+Both generation jobs are now explicitly read-only, receive no `GH_TOKEN`/`github.token`, and check out without
+persisted credentials. The AI build transfers only model output to a checkout-free publisher that is gated to
+`refs/heads/main`. Twin Photos transfers only a binary patch built from the pre-existing output allowlist. Its
+publisher applies but does not execute that patch, scans the patch with Gitleaks, and receives the GitHub token only
+in the final push step. Policy and mutation tests reject a branch-capable AI release gate, persisted build
+credentials, a fetch-job token, or a missing pre-push secret scan.
+
+The first post-merge AI run (`49293016007`) validated the boundary in GitHub Actions: the read-only build completed
+in 3m53s, then the separate main-only publisher downloaded its artifact and completed in 41s. Tests, Security and
+real-handler integration also passed on merge commit `a7545ae`; Twin Photos did not run from `main`.
+
+This boundary protects against executed repository/generator code reusing a publisher credential. GitHub actors
+who are independently authorized to change workflow definitions remain governed by repository branch protection
+and Actions policy; workflow code cannot remove that platform-level authority by itself.
+
 ## Privacy controls observed
 
 - Public mushroom picks use server-derived display geometry while owners receive exact coordinates.
