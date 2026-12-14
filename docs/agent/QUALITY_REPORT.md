@@ -742,6 +742,8 @@ the two publication steps. Checkout credentials are not persisted in either job.
 | Binary patch round trip | Pass: check/apply/index and exact file comparison in a clean minimal repository |
 | `node --check` on both changed JS files | Pass |
 | Hosted PR checks on `fefa3cb` | Pass: 15 successful, 3 expected skips, 0 failed/pending |
+| Final rebased head `ab1f6d6` | Pass: 17 successful, 4 expected skips, 0 failed/pending; Android test APK included |
+| Post-merge checks on `c3d13b4` | Pass: Tests, Security and real-v1 integration |
 | `git diff --check` | Pass |
 
 `CODEX_AUTONOMY_ENABLED` remains unchanged; the workflow was not dispatched. Its schedule and review-only PR purpose
