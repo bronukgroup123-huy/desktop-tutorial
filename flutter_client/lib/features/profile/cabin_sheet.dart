@@ -13,7 +13,7 @@ const kSheetInkMuted = Color(0xFF7A5534);
 /// Мед — увімкнений перемикач, смужка прогресу.
 const kSheetHoney = Color(0xFFD9842A);
 
-const _paper = [Color(0xFFF8ECD2), Color(0xFFF0DDB6), Color(0xFFE6CC9C)];
+const kSheetPaper = [Color(0xFFF8ECD2), Color(0xFFF0DDB6), Color(0xFFE6CC9C)];
 const _wood = [Color(0xFF9A6233), Color(0xFF7A4622), Color(0xFF64381A)];
 
 /// Відкрити нижню панель у стилі хатинки.
@@ -71,7 +71,7 @@ class CabinSheet extends StatelessWidget {
       child: Container(
         decoration: const BoxDecoration(
           borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: _paper, stops: [0, 0.55, 1]),
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: kSheetPaper, stops: [0, 0.55, 1]),
           border: Border(top: BorderSide(color: Color(0xFFB98A55)), left: BorderSide(color: Color(0xFFB98A55)), right: BorderSide(color: Color(0xFFB98A55))),
         ),
         child: Theme(

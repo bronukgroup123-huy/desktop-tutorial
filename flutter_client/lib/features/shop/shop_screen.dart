@@ -13,6 +13,7 @@ import 'package:flutter_client/data/repositories/shop_repository.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/shop/shop_item_photo.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart';
+import 'package:flutter_client/features/shop/cabin_room.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 import 'package:flutter_client/features/shop/spores_screen.dart';
 
@@ -27,31 +28,39 @@ class ShopScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider);
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text('Магазин', style: AppTheme.appBarTitle),
-        // гаманець — дерев'яна табличка в заголовку, а не окрема картка (PO 2026-12-11)
-        actions: [if (shop.valueOrNull case final s?) _BalancePlaque(shop: s)],
-      ),
-      body: RefreshIndicator(
+    // майстерня грибника (PO 2026-12-14): картина на весь екран, панелі товарів висять на її стіні
+    return CabinRoom(
+      asset: kWorkshopAsset,
+      title: 'Магазин',
+      backgroundKey: const ValueKey('shop-workshop'),
+      // гаманець — дерев'яна табличка в заголовку, а не окрема картка (PO 2026-12-11)
+      actions: [if (shop.valueOrNull case final s?) _BalancePlaque(shop: s)],
+      child: RefreshIndicator(
         // «Потягнути вниз» чекає саме свіжий магазин (без збереженого), а поточний лишається на екрані.
         onRefresh: () async {
           await ref.read(shopRepositoryProvider).forgetCached();
           return ref.refresh(shopProvider.future);
         },
         child: shop.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFFFFF1D6))),
           error: (e, _) => ListView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 80, 24, 24),
             children: [
-              Text(
-                e is ApiException ? e.userMessage : 'Не вдалося відкрити магазин. Перевірте інтернет.',
-                key: const ValueKey('shop-error'),
-                textAlign: TextAlign.center,
+              ShopWallPanel(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Column(children: [
+                    Text(
+                      e is ApiException ? e.userMessage : 'Не вдалося відкрити магазин. Перевірте інтернет.',
+                      key: const ValueKey('shop-error'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: _ink, shadows: _halo),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(onPressed: () => ref.invalidate(shopProvider), child: const Text('Повторити')),
+                  ]),
+                ),
               ),
-              const SizedBox(height: 12),
-              Center(child: TextButton(onPressed: () => ref.invalidate(shopProvider), child: const Text('Повторити'))),
             ],
           ),
           data: (s) => _ShopBody(shop: s),
@@ -69,7 +78,8 @@ class _ShopBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
         key: const ValueKey('shop-list'),
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+        // угорі видно балку майстерні з ліхтарем та інструментами
+        padding: const EdgeInsets.fromLTRB(14, 64, 14, 32),
         children: [
           if (shop.guestLabel != null) ...[
             AppCard(
@@ -87,14 +97,13 @@ class _ShopBody extends StatelessWidget {
               RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
               const SizedBox(height: 14),
             ],
-          if (shop.note != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(shop.note!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-            ),
+          if (shop.note != null) BrassPlate(shop.note!, key: const ValueKey('shop-note')),
         ],
       );
 }
+
+/// Майстерня грибника (PO 2026-12-14) — тло магазину.
+const kWorkshopAsset = 'assets/spores/workshop.webp';
 
 /// Текст на світлих дошках: темно-коричневий зі світлим ореолом (читається й на сонячних плямах).
 const _ink = Color(0xFF3E2410);
