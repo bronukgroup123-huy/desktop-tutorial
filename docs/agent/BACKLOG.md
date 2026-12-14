@@ -518,7 +518,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   Server: rule `certificate` (50, no hold) in `reward_rules`, `certificate_reward(user, claim)` RPC (service_role only),
   `GET v1-quiz` → `certificate_reward {amount, claimed}`, `POST v1-quiz/certificate/reward`; one claim and one ledger
   row per account enforced by unique keys; guests and uncertified users refused. ADR §21.6.3.
-- Status: in review — PR #278 (claude/cabin-certificate).
+- Status: done — PR #278 (merged 2026-12-14; deployed to Supabase 11:51 UTC).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller

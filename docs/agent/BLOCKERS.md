@@ -234,3 +234,10 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 - Raised 2026-12-13 (Claude). The friend's table shows «Груповий похід — скоро». Before building: meeting point, who
   sees whom on the map, whether the organiser is everyone's Guardian, invites and limits, what happens offline.
 - Needs: the owner's description of how a group trip works.
+
+## BLK-024 — certificate needs all 7 «Навчання» modules, only 2 are published
+- Raised 2026-12-14 (Claude). `quiz_submit` certifies only when every curriculum module (published or not) has a passed
+  scored result. Published now: `app`, `forest`; the other 5 are unpublished, so nobody can get the cabin certificate
+  or its +50 spores yet (UI-023, PR #278).
+- Needs: the owner's choice — publish the remaining modules, or certify on all *published* modules (a server change;
+  then decide whether users certified early keep it when new modules are published).
