@@ -557,7 +557,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Shop: the workshop wall behind the pine panels; same bar and sign; note on a brass plate.
 - Shop (PO 2026-12-14): groups sit straight on the workshop wall — no panel backgrounds; light titles with a dark
   outline, oak shelves. The panel art (owner's workshop board) is kept only for the error/guest panels.
-- Status: in review — PR #285.
+- Status: done — PR #285 (merged 2026-12-14).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
