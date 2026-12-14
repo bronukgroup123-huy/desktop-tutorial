@@ -37,7 +37,8 @@ class ProfileScreen extends ConsumerWidget {
     final me = ref.watch(meProvider).valueOrNull;
     final guest = me == null || me.isGuest;
     // сертифікат знавця грибів — коли пройдено всі тести (вирішує сервер); у гостя його немає
-    final certifiedAt = guest ? null : ref.watch(quizOverviewProvider).valueOrNull?.certifiedAt;
+    final certified = guest ? null : ref.watch(certifiedAtProvider);
+    final certifiedAt = guest ? null : (certified!.hasValue ? certified.value : ref.watch(cachedCertifiedAtProvider).valueOrNull);
     void open(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
     final rest = <Widget>[
       const SectionTitle('Ще'),

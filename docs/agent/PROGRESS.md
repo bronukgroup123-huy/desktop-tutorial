@@ -1504,3 +1504,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-14 — UI-023: certificate in a frame on the cabin wall with a switch in the wall settings; flutter test 624 passed.
 - 2026-12-14 — UI-023: certificate text enlarged (fewer words, full-width lines), long names wrap onto 2–3 lines.
 - 2026-12-14 — UI-023: tapping the certificate only shows it enlarged (pinch zoom), no «До навчання»; switch renamed «Показувати сертифікат» in the trophy cabinet settings.
+- 2026-12-14 — UI-023: certification analysed (server sets `knowledge_certified_at` only when every curriculum module — published or not — has a passed scored result; practice never counts; Learn refreshes the overview after a test). Client now keeps the date per account on the phone (`me_certified_at`) so the frame does not vanish offline.

@@ -174,6 +174,29 @@ final guardianProvider = FutureProvider.autoDispose<GuardianOverview?>((ref) asy
 final quizRepositoryProvider = Provider((ref) => QuizRepository(ref.watch(apiClientProvider)));
 final quizOverviewProvider = FutureProvider.autoDispose<QuizOverview>((ref) => ref.watch(quizRepositoryProvider).overview());
 
+/// Коли отримано сертифікат знань (усі модулі «Навчання» пройдено — вирішує сервер, `certified_at`); `null` — ще ні.
+/// Свіжа дата з сервера зберігається на телефоні; без мережі — збережена (PO 2026-12-14). Після тесту
+/// «Навчання» оновлює [quizOverviewProvider] — сертифікат з'являється на стіні одразу.
+final certifiedAtProvider = FutureProvider.autoDispose<DateTime?>((ref) async {
+  final repo = ref.watch(meRepositoryProvider);
+  try {
+    final at = (await ref.watch(quizOverviewProvider.future)).certifiedAt;
+    if (at != null) await repo.saveCertifiedAt(at);
+    return at;
+  } catch (_) {
+    return repo.cachedCertifiedAt();
+  }
+});
+
+/// Збережена на телефоні дата сертифіката — поки йде запит.
+final cachedCertifiedAtProvider = FutureProvider.autoDispose<DateTime?>((ref) async {
+  try {
+    return await ref.watch(meRepositoryProvider).cachedCertifiedAt();
+  } catch (_) {
+    return null;
+  }
+});
+
 /// Магазин за «спори» і екран «Спори» (B9.6c).
 final shopRepositoryProvider = Provider((ref) {
   final auth = ref.watch(authRepositoryProvider);
