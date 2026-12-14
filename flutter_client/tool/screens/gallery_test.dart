@@ -232,12 +232,14 @@ void main() {
     // Профіль: стандартний (береза, фон рівня) і з магазину (фон «Нічні світлячки», темний дуб)
     // стандартний: куплених фонів ще немає (картка «＋»), є запити в друзі (бирка на спилі «Друзі»)
     ('32_profile_default', () => const ProfileScreen(), () => [
+          sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores)),
           ...profile(),
           ...friends(),
           ownedProfileBgsProvider.overrideWith((ref) async => const <String>[]),
           trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
         ]),
     ('33_profile_shop', () => const ProfileScreen(), () => [
+          sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores)),
           meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies', 'trophy_shelf': 'shelf_oak'}}))),
           trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
           avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
@@ -245,6 +247,7 @@ void main() {
         ]),
     // шафа без задньої стінки (PO 2026-12-14): крізь неї видно віконце й ліхтар на стіні
     ('33_profile_glass', () => const ProfileScreen(), () => [
+          sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores)),
           meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies', 'trophy_shelf': 'shelf_oak'}}))),
           trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
           avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
@@ -253,6 +256,7 @@ void main() {
         ]),
     // «Прибрати трофеї» (PO 2026-12-13): шафи немає — видно віконце й полицю з консервацією
     ('33_profile_hidden', () => const ProfileScreen(), () => [
+          sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores)),
           meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies', 'trophy_shelf': 'shelf_oak'}}))),
           trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(_trophiesFull())),
           avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson())),
