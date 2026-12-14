@@ -504,7 +504,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 
 ### UI-023 — certificate «Знавець грибів» framed on the cabin wall (owner: Claude; owner 2026-12-14)
 - Owner's frame and paper (WebP `cert_frame.webp` 87 KB, `cert_paper.webp` 221 KB); text drawn by the app in
-  Merriweather: «СЕРТИФІКАТ знавця грибів», name, the tests covered, date, «Грибний Радар» signature.
+  Merriweather, large enough to read on the wall (owner: «не видно, що написано» — frame size unchanged): «СЕРТИФІКАТ»,
+  «знавця грибів», name, «пройдено всі тести «Навчання»», date, «Грибний Радар» signature. Long names (profile limit
+  30) wrap onto 2–3 lines at spaces, hyphens or underscores (`certificateNameLines`).
 - Shown when the server has `certified_at` (all «Навчання» tests passed); hangs between the lantern and the jar shelf,
   visible like the window (cabinet without back wall or hidden). Switch «Сертифікат на стіні» in the wall settings
   (phone only, default on; disabled until certified). Friends do not see it.

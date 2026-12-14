@@ -22,6 +22,29 @@ const _months = [
   'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня',
 ];
 
+/// Ім'я на сертифікаті: довге (понад 14 знаків; у профілі до 30) — на два-три рядки, щоб літери лишалися великими.
+/// Розрив — на пробілі, дефісі чи підкресленні (дефіс і підкреслення лишаються в кінці рядка); слово без таких
+/// місць — один рядок, який за потреби зменшується.
+String certificateNameLines(String name) {
+  final n = name.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (n.length <= 14) return n;
+  final tokens = [for (final m in RegExp(r'[^ _-]+(?:[_-]| |$)').allMatches(n)) m.group(0)!];
+  if (tokens.length < 2) return n;
+  final lines = n.length <= 26 ? 2 : 3;
+  final target = (n.length / lines).ceil();
+  final out = <String>[];
+  var cur = '';
+  for (final t in tokens) {
+    if (cur.isNotEmpty && cur.trimRight().length + t.trimRight().length > target + 3 && out.length < lines - 1) {
+      out.add(cur.trimRight());
+      cur = '';
+    }
+    cur += t;
+  }
+  out.add(cur.trimRight());
+  return out.join('\n');
+}
+
 /// «14 грудня 2026».
 String certificateDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
@@ -40,50 +63,50 @@ class CertificatePaper extends StatelessWidget {
           height: 400,
           child: Stack(children: [
             Positioned.fill(child: Image.asset(kCertPaper, fit: BoxFit.cover, gaplessPlayback: true)),
+            // текст великий (PO 2026-12-14: «не видно, що написано») — мало слів, кожен рядок на всю ширину між
+            // гілочками рамки паперу; рамку на стіні не збільшуємо
             Positioned(
-              left: 46,
-              right: 46,
-              top: 62,
+              left: 40,
+              right: 40,
+              top: 48,
+              bottom: 74,
               child: DefaultTextStyle(
-                style: const TextStyle(fontFamily: AppTheme.serif, color: _ink, height: 1.2),
+                style: const TextStyle(fontFamily: AppTheme.serif, color: _ink, height: 1.1),
                 textAlign: TextAlign.center,
-                child: Column(children: [
-                  const Text('СЕРТИФІКАТ', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, letterSpacing: 2.5)),
-                  const SizedBox(height: 4),
-                  const Text('знавця грибів', style: TextStyle(fontSize: 15, color: _inkSoft)),
-                  const SizedBox(height: 12),
+                child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  const _Line(Text('СЕРТИФІКАТ', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: 1.5))),
+                  const _Line(Text('знавця грибів', style: TextStyle(fontSize: 26, color: _inkSoft))),
                   const _Flourish(),
-                  const SizedBox(height: 14),
-                  const Text('засвідчує, що', style: TextStyle(fontSize: 11, color: _inkSoft)),
-                  const SizedBox(height: 8),
-                  Text(name,
-                      key: const ValueKey('certificate-name'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  Container(height: 1, width: 150, color: const Color(0x667A4E26)),
-                  const SizedBox(height: 10),
-                  const Text('успішно пройдено всі тести\n«Навчання» Грибного Радару:\nліс і сезони, отруйні двійники,\nміфи й безпека в лісі',
-                      style: TextStyle(fontSize: 10.5, color: _inkSoft, height: 1.35)),
-                  const SizedBox(height: 14),
-                  Text(certificateDate(date), key: const ValueKey('certificate-date'), style: const TextStyle(fontSize: 11)),
+                  _Line(Text(certificateNameLines(name),
+                      key: const ValueKey('certificate-name'), maxLines: 3, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, height: 1.05))),
+                  const _Line(Text('пройдено всі тести\n«Навчання»', style: TextStyle(fontSize: 19, color: _inkSoft, height: 1.2))),
+                  _Line(Text(certificateDate(date), key: const ValueKey('certificate-date'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
                 ]),
               ),
             ),
             // «підпис» біля печатки
             Positioned(
-              left: 104,
-              bottom: 50,
+              left: 92,
+              bottom: 42,
               child: Column(children: [
                 const Text('Грибний Радар',
-                    style: TextStyle(fontFamily: AppTheme.serif, fontSize: 10, color: _inkSoft, fontStyle: FontStyle.italic)),
-                Container(margin: const EdgeInsets.only(top: 2), height: 1, width: 78, color: const Color(0x667A4E26)),
+                    style: TextStyle(fontFamily: AppTheme.serif, fontSize: 14, color: _inkSoft, fontStyle: FontStyle.italic)),
+                Container(margin: const EdgeInsets.only(top: 2), height: 1.5, width: 104, color: const Color(0x667A4E26)),
               ]),
             ),
           ]),
         ),
       );
+}
+
+/// Рядок на всю доступну ширину: довгий (ім'я) — зменшується, щоб уміститися, короткий — свого розміру.
+class _Line extends StatelessWidget {
+  const _Line(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(width: double.infinity, child: FittedBox(fit: BoxFit.scaleDown, child: child));
 }
 
 /// Розділювач: дві тонкі лінії й маленький листочок-ромб посередині.
@@ -92,11 +115,11 @@ class _Flourish extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Container(height: 1, width: 56, color: const Color(0x997A4E26)),
+        Container(height: 1.5, width: 70, color: const Color(0x997A4E26)),
         const SizedBox(width: 6),
-        Transform.rotate(angle: math.pi / 4, child: Container(width: 7, height: 7, color: const Color(0xFF8A5A2B))),
+        Transform.rotate(angle: math.pi / 4, child: Container(width: 10, height: 10, color: const Color(0xFF8A5A2B))),
         const SizedBox(width: 6),
-        Container(height: 1, width: 56, color: const Color(0x997A4E26)),
+        Container(height: 1.5, width: 70, color: const Color(0x997A4E26)),
       ]);
 }
 

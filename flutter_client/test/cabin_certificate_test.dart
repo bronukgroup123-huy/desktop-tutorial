@@ -42,6 +42,14 @@ void main() {
     expect(certificateDate(DateTime(2027, 3, 1)), '1 березня 2027');
   });
 
+  test('довге ім\'я — на два-три рядки, коротке — в один', () {
+    expect(certificateNameLines('Олена Коваль'), 'Олена Коваль');
+    expect(certificateNameLines('Олександра Костянтинівна'), 'Олександра\nКостянтинівна');
+    expect(certificateNameLines('Ярослав Мирославович-Ковальчук'), 'Ярослав\nМирославович-\nКовальчук');
+    expect(certificateNameLines('@gribnyk_lisovyk_2026'), '@gribnyk_\nlisovyk_2026');
+    expect(certificateNameLines('Максиміліанович'), 'Максиміліанович', reason: 'одне слово — один рядок, зменшується');
+  });
+
   testWidgets('рамка висить між ліхтарем і полицею; шафа із задньою стінкою її закриває', (tester) async {
     await tester.pumpWidget(scene(hidden: true, backWall: true));
     await tester.pump(const Duration(seconds: 3));
