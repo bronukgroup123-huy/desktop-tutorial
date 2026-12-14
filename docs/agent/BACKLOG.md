@@ -544,6 +544,21 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Used by the trophy card (own and friends' profiles) and the cabinet settings.
 - Status: in review — PR (claude/cabin-sheets).
 
+### UI-026 — «Спори» on the attic, shop in the workshop (owner: Claude; owner 2026-12-14)
+- Owner's art (WebP): attic 282 KB (round window painted out — the jar stands there), workshop 241 KB, jar 126 KB,
+  six earn drawings ~160 KB. Shared `CabinRoom` (`cabin_room.dart`): the picture fixed to the screen, transparent bar
+  with a back button and a wooden name sign, content clipped under it; `BrassPlate` for the server note.
+- «Спори»: the jar on the attic beam with a golden glow (radial gradient, no blur); inside — golden star pollen
+  that twinkles at 15 fps (`sporeJarClock`, stops off-screen and in reduce motion); fill grows with the balance; tap —
+  the jar swings and the pollen flares. Balance on a wooden plank under the beam. «Як заробити» — sheets on three
+  papers in turn (notebook page with a torn edge and a brass pin, kraft on green tape, burnt-edge parchment on a nail)
+  with a drawing per rule and the amount on a red wax seal; history — a ledger (date margin, green plus, red minus);
+  «Не зараховано» — a note on a red pushpin. «Нараховується» stays a simple note for now (owner: later).
+- Shop: the workshop wall behind the pine panels; same bar and sign; note on a brass plate.
+- Shop (PO 2026-12-14): groups sit straight on the workshop wall — no panel backgrounds; light titles with a dark
+  outline, oak shelves. The panel art (owner's workshop board) is kept only for the error/guest panels.
+- Status: in review — PR #285.
+
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
   redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on

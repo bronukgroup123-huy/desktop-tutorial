@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
@@ -9,19 +8,14 @@ import 'package:flutter/widgets.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
 
-/// «Жива» стіна магазину (PO 2026-12-11): світлі соснові дошки з сонячними відблисками, що
-/// повільно «дихають», і мотузка із сушеними травами та грибами — від дотику пучок
-/// розгойдується, як справжній, і за мить заспокоюється. Малюнки — PO (`assets/shop/wall/`).
+/// Живі прикраси магазину (PO 2026-12-11): мотузка із сушеними травами та грибами — від дотику пучок
+/// розгойдується, як справжній, і за мить заспокоюється; ліхтар, компас, листівки на прищіпках.
+/// Товари стоять прямо на стіні майстерні (PO 2026-12-14, без фону панелей). Малюнки — PO (`assets/shop/wall/`).
 ///
-/// Швидкість: на Impeller будь-яка анімація перемальовує весь кадр, тому відблиски оновлюються
+/// Швидкість: на Impeller будь-яка анімація перемальовує весь кадр, тому полум'я ліхтаря оновлюється
 /// не частіше ніж [kGlintFps] разів на секунду (рух повільний — різниці не видно), а мотузка
 /// анімується лише кілька секунд після дотику. «Зменшити анімацію» — усе нерухоме.
-const kShopWallAsset = 'assets/shop/wall/shop_wall.webp';
-
-/// Колір дошок — поки картинка розкодовується, і під нею.
-const kShopWallColor = Color(0xFFE6C994);
-
-/// Скільки разів на секунду оновлюються відблиски.
+/// Скільки разів на секунду оновлюється полум'я ліхтаря.
 const kGlintFps = 15;
 
 /// Годинник «живих» елементів магазину (PERF, PO 2026-12-11: стабільні 30–40 кадрів/с).
@@ -61,7 +55,7 @@ class FrameClock extends ChangeNotifier implements ValueListenable<double> {
   }
 }
 
-/// Спільний годинник відблисків і полум'я — усі панелі магазину в тих самих кадрах.
+/// Спільний годинник полум'я ліхтаря — усі живі елементи магазину в тих самих кадрах.
 final shopGlintClock = FrameClock(kGlintFps);
 
 /// Підписка стану на [FrameClock]: годинник іде, лише поки віджет на видимому екрані
@@ -152,180 +146,10 @@ double swingAngle(double amplitude, double t, {double period = 0.9, double decay
   return amplitude * math.exp(-t / decay) * math.sin(2 * math.pi * t / period);
 }
 
-/// Панель однієї групи товарів: власний шматок стіни (малюнок майже в оригінальному масштабі —
-/// на ширину панелі, без розтягування на весь магазин), над ним — живі елементи групи [top]
-/// (напр. мотузка з пучками), далі вміст [child]. Кожна група — окрема панель, тож кожній можна дати
-/// свої анімовані прикраси.
-class ShopWallPanel extends StatelessWidget {
-  const ShopWallPanel({super.key, this.top, required this.child});
-
-  final Widget? top;
-  final Widget child;
-
-  static const radius = 16.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(radius)),
-        boxShadow: [BoxShadow(color: Color(0x2E3E2410), offset: Offset(0, 3))],
-      ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.all(Radius.circular(radius)),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: ShopWall()),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (top != null) top!,
-                Padding(padding: EdgeInsets.fromLTRB(12, top == null ? 40 : 2, 12, 4), child: child),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Шматок стіни з відблисками на всю панель. Малюнок — на ширину панелі (≈ 1:1 на телефоні,
-/// без розтягування) і «підлаштовується» під висоту, як справжня стіна: угорі завжди дубове листя,
-/// унизу — мох у кутах, а посередині стільки дощок, скільки треба ([WallPainter]).
-class ShopWall extends StatefulWidget {
-  const ShopWall({super.key});
-
-  @override
-  State<ShopWall> createState() => _ShopWallState();
-}
-
-class _ShopWallState extends State<ShopWall> {
-  ImageStream? _stream;
-  ui.Image? _image;
-  int _width = 0;
-  late final _listener = ImageStreamListener(_onImage);
-
-  void _onImage(ImageInfo info, bool sync) {
-    final old = _image;
-    final next = info.image.clone();
-    info.dispose();
-    if (sync) {
-      _image = next;
-    } else if (mounted) {
-      setState(() => _image = next);
-    } else {
-      next.dispose();
-      return;
-    }
-    old?.dispose();
-  }
-
-  void _resolve(int width) {
-    if (width == _width) return;
-    _width = width;
-    final stream = ResizeImage(const AssetImage(kShopWallAsset), width: width, allowUpscaling: false)
-        .resolve(createLocalImageConfiguration(context));
-    if (stream.key == _stream?.key) return;
-    _stream?.removeListener(_listener);
-    _stream = stream..addListener(_listener);
-  }
-
-  @override
-  void dispose() {
-    _stream?.removeListener(_listener);
-    _image?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    return LayoutBuilder(builder: (context, box) {
-      final w = box.maxWidth.isFinite ? box.maxWidth : MediaQuery.sizeOf(context).width;
-      // не більше пікселів, ніж на екрані (малюнок 1024×1536)
-      _resolve(math.max(1, math.min(kShopWallWidth, (w * dpr).ceil())));
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          RepaintBoundary(child: CustomPaint(painter: WallPainter(_image))),
-          const RepaintBoundary(child: SunGlints()),
-        ],
-      );
-    });
-  }
-}
-
-/// Ширина й висота малюнка стіни та межі його частин (рядки — по швах між дошками):
-/// верх із листям [0, 709), смуга дощок для повтору [709, 1205), низ із мохом [1205, 1536).
-const kShopWallWidth = 1024;
-const kShopWallHeight = 1536;
-const kWallTopEnd = 709;
-const kWallBottomStart = 1205;
-
-/// Малює стіну на ширину панелі: верх, дошки посередині (кожна друга смуга віддзеркалена, щоб
-/// сучки не повторювалися), низ. Панель нижча за малюнок — середина просто коротша.
-class WallPainter extends CustomPainter {
-  WallPainter(this.image);
-
-  final ui.Image? image;
-
-  /// Частини, які треба намалювати: (рядок малюнка від, до, де на панелі, віддзеркалити).
-  /// Окремо — для тестів. [panelHeight] і результат — у рядках малюнка (масштаб 1:1).
-  static List<(double, double, double, bool)> pieces(double panelHeight) {
-    const top = kWallTopEnd * 1.0, bottom = (kShopWallHeight - kWallBottomStart) * 1.0;
-    const band = (kWallBottomStart - kWallTopEnd) * 1.0;
-    final out = <(double, double, double, bool)>[];
-    final bottomAt = panelHeight - bottom;
-    // верх (обрізається, якщо панель зовсім низька)
-    out.add((0, math.min(top, math.max(0, bottomAt)), 0, false));
-    var y = top;
-    var flip = false;
-    while (y < bottomAt) {
-      final len = math.min(band, bottomAt - y);
-      out.add((kWallTopEnd * 1.0, kWallTopEnd + len, y, flip));
-      y += len;
-      flip = !flip;
-    }
-    out.add((kWallBottomStart * 1.0, kShopWallHeight * 1.0, bottomAt, false));
-    return out;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = kShopWallColor);
-    final img = image;
-    if (img == null || size.width <= 0) return;
-    final k = size.width / kShopWallWidth; // логічні пікселі на рядок малюнка
-    final src = img.width / kShopWallWidth; // пікселі картинки на рядок (картинка зменшена під екран)
-    final paint = Paint()..filterQuality = FilterQuality.medium;
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    for (final (from, to, at, flip) in pieces(size.height / k)) {
-      if (to <= from) continue;
-      final dst = Rect.fromLTWH(0, at * k, size.width, (to - from) * k + 0.5); // +0,5 — без щілин між частинами
-      final s = Rect.fromLTRB(0, from * src, img.width.toDouble(), math.min(img.height.toDouble(), to * src));
-      if (flip) {
-        canvas.save();
-        canvas.translate(size.width, 0);
-        canvas.scale(-1, 1);
-        canvas.drawImageRect(img, s, dst, paint);
-        canvas.restore();
-      } else {
-        canvas.drawImageRect(img, s, dst, paint);
-      }
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(WallPainter oldDelegate) => oldDelegate.image != image;
-}
-
-/// Назва групи, «випалена» на дошках (пірографія), — частина стіни: обпалений м'який ореол,
-/// темні літери з ледь прозорістю (крізь них видно волокна) і світла нижня кромка, як у
-/// заглиблених літер. Статичне: малюється раз і кешується разом із панеллю.
+/// Назва групи, випалена на стіні майстерні (пірографія, PO 2026-12-14): темні обвуглені літери з
+/// рудуватим підпалом довкола, а дерево під написом ледь зачищене, світліше — щоб напис читався на
+/// темних дошках. Без розмиття: підпал — зсунуті копії, зачищене місце — радіальний градієнт.
+/// Статичне: малюється раз і кешується разом із групою.
 class BurnedTitle extends StatelessWidget {
   const BurnedTitle(this.text, {super.key});
 
@@ -333,7 +157,7 @@ class BurnedTitle extends StatelessWidget {
 
   static const _style = TextStyle(
     fontFamily: AppTheme.serif,
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: FontWeight.w900,
     letterSpacing: 0.6,
     height: 1.2,
@@ -341,32 +165,62 @@ class BurnedTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget layer(Paint paint, {Offset shift = Offset.zero}) => Transform.translate(
+    Widget layer(Color c, {Offset shift = Offset.zero}) => Transform.translate(
           offset: shift,
-          child: Text(text, textAlign: TextAlign.center, style: _style.copyWith(foreground: paint)),
+          child: Text(text, textAlign: TextAlign.center, style: _style.copyWith(color: c)),
         );
     return Semantics(
       header: true,
       label: text,
       excludeSemantics: true,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // обпалене дерево довкола літер — кілька зсунутих копій замість розмиття
-          // (розмиття на Impeller рахується щокадру)
-          for (final d in const [Offset(-1.1, 0), Offset(1.1, 0), Offset(0, -1.1), Offset(0, 1.6)])
-            layer(Paint()..color = const Color(0x2E5A2E0C), shift: d),
-          // світла кромка знизу — літери заглиблені в дошку
-          layer(Paint()..color = const Color(0x8CFFF0CF), shift: const Offset(0, 1.1)),
-          // сам напис — темний, але не суцільний: волокна дощок проступають
-          layer(Paint()..color = const Color(0xE0442509)),
-        ],
+      child: DecoratedBox(
+        // зачищене світле дерево під написом
+        // еліпс на всю ширину напису: коло градієнта розтягнуте по горизонталі
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            radius: 0.5,
+            colors: [Color(0xB3F2CB92), Color(0x8CE8B97A), Color(0x00D49A5A)],
+            stops: [0, 0.6, 1],
+            transform: _StretchToWidth(),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // рудуватий підпал — ширше
+              for (final d in const [Offset(-2.2, 0), Offset(2.2, 0), Offset(0, -2.2), Offset(0, 2.2)])
+                layer(const Color(0x40A0501A), shift: d),
+              // обвуглений край — щільніше
+              for (final d in const [Offset(-1.1, 0), Offset(1.1, 0), Offset(0, -1.1), Offset(0, 1.1)])
+                layer(const Color(0x8C3A1806), shift: d),
+              // сам напис — випалений до чорноти
+              layer(const Color(0xF2160803)),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-/// Полиця на стіні магазину: соснова дошка в тон стіни — світла верхня площина, торець,
+/// Розтягує радіальний градієнт по горизонталі на всю ширину прямокутника (коло → еліпс).
+class _StretchToWidth extends GradientTransform {
+  const _StretchToWidth();
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
+    final c = bounds.center;
+    final k = bounds.height == 0 ? 1.0 : bounds.width / bounds.height;
+    return Matrix4.identity()
+      ..translateByDouble(c.dx, c.dy, 0, 1)
+      ..scaleByDouble(k, 1, 1, 1)
+      ..translateByDouble(-c.dx, -c.dy, 0, 1);
+  }
+}
+
+/// Полиця на стіні магазину: дубова дошка в тон дощок майстерні — світла верхня площина, торець,
 /// два коване кронштейни й м'яка тінь на стіні. Малюється кодом (без картинок і без розмиття —
 /// на Impeller розмиття перемальовується щокадру під час прокрутки).
 class PineWallShelf extends StatelessWidget {
@@ -395,7 +249,7 @@ class PineShelfPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x553E2410), Color(0x003E2410)],
+          colors: [Color(0x802A1405), Color(0x002A1405)],
         ).createShader(Rect.fromLTWH(0, top + front, w, 12)),
     );
     // кронштейни: темне коване залізо, трикутна косинка
@@ -425,7 +279,7 @@ class PineShelfPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFF3D9A6), Color(0xFFE2BA7C)],
+          colors: [Color(0xFFD9A066), Color(0xFFB97A3E)],
         ).createShader(Rect.fromLTWH(0, 0, w, top)),
     );
     // торець
@@ -436,7 +290,7 @@ class PineShelfPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFBF8A4C), Color(0xFF9A6430)],
+          colors: [Color(0xFF8A4F22), Color(0xFF6A3814)],
         ).createShader(edge),
     );
     // світла кромка між площиною й торцем і тонкі волокна на торці
@@ -452,71 +306,6 @@ class PineShelfPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PineShelfPainter oldDelegate) => false;
-}
-
-/// Сонячні плями на дошках: кілька м'яких косих відблисків повільно дрейфують і «дихають».
-/// Плями — частки розміру панелі.
-class SunGlints extends StatefulWidget {
-  const SunGlints({super.key});
-
-  @override
-  State<SunGlints> createState() => _SunGlintsState();
-}
-
-class _SunGlintsState extends State<SunGlints> with FrameClockUser {
-  @override
-  FrameClock get clock => shopGlintClock;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(child: CustomPaint(painter: GlintPainter(shopGlintClock)));
-}
-
-/// Малює відблиски на час [time] (с). Окремо від віджета — для тестів.
-class GlintPainter extends CustomPainter {
-  GlintPainter(this.time) : super(repaint: time);
-
-  final ValueListenable<double> time;
-
-  // центр (частки екрана), розмір (частки ширини), фаза, період «дихання» (с)
-  static const _spots = [
-    (0.30, 0.18, 0.55, 0.0, 9.0),
-    (0.78, 0.30, 0.45, 1.7, 11.0),
-    (0.22, 0.55, 0.50, 3.1, 10.0),
-    (0.70, 0.72, 0.60, 4.4, 12.5),
-    (0.45, 0.92, 0.40, 5.6, 8.5),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final t = time.value;
-    for (final (cx, cy, r, phase, period) in _spots) {
-      final w = 2 * math.pi * t / period + phase;
-      final glow = 0.55 + 0.45 * math.sin(w); // «дихання»
-      // повільний дрейф — як тінь листя від вітерця
-      final dx = math.sin(w * 0.6) * size.width * 0.025;
-      final dy = math.cos(w * 0.45) * size.width * 0.015;
-      final center = Offset(cx * size.width + dx, cy * size.height + dy);
-      final radius = r * size.width;
-      canvas.save();
-      canvas.translate(center.dx, center.dy);
-      canvas.rotate(-0.55); // косі промені, як на малюнку
-      canvas.scale(1.0, 0.38);
-      final rect = Rect.fromCircle(center: Offset.zero, radius: radius);
-      canvas.drawOval(
-        rect,
-        // звичайне накладання, а не «екран»: складні режими змішування на Impeller читають
-        // уже намальоване й коштують окремого проходу на кожну пляму
-        Paint()
-          ..shader = RadialGradient(
-            colors: [const Color(0xFFFFF4D6).withValues(alpha: 0.26 * glow), const Color(0x00FFF4D6)],
-          ).createShader(rect),
-      );
-      canvas.restore();
-    }
-  }
-
-  @override
-  bool shouldRepaint(GlintPainter oldDelegate) => oldDelegate.time != time;
 }
 
 /// Мотузка з речами на всю ширину (пучки трав, листівки на прищіпках): дотик розгойдує річ,
@@ -622,7 +411,8 @@ class ShopGarlandState extends State<ShopGarland> with SingleTickerProviderState
           return Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned.fill(child: CustomPaint(painter: _RopePainter(margin: margin, ropeY: ropeY))),
+              // мотузка лише малюється: дотики приймають самі пучки, решта проходить далі
+              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _RopePainter(margin: margin, ropeY: ropeY)))),
               for (var i = 0; i < n; i++)
                 () {
                   final b = widget.items[i];

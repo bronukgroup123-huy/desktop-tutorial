@@ -124,7 +124,7 @@ void main() {
     return (adapter.requests, posts);
   }
 
-  testWidgets('Жива стіна: дошки з відблисками й мотузка з пучками; дотик до пучка нічого не відкриває', (tester) async {
+  testWidgets('Стіна майстерні: групи без фону панелей, мотузка з пучками; дотик до пучка нічого не відкриває', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
@@ -136,11 +136,13 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.byType(ShopWall), findsWidgets, reason: 'у кожної групи — своя панель стіни');
-    expect(find.byType(SunGlints), findsWidgets);
+    expect(find.byKey(const ValueKey('shop-workshop')), findsOneWidget, reason: 'тло — майстерня');
+    // PO 2026-12-14: товари прямо на стіні — дубові рамки й крафтові бирки
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byWidgetPredicate((w) => w is PineFrame && w.oak)),
+        findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byType(PriceTag)), findsOneWidget);
     expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — лише над фонами профілю');
-    expect(shopGlintClock.isRunning, isTrue, reason: 'відблиски живуть');
-    expect(tester.binding.transientCallbackCount, 0, reason: 'у спокої — жодного тікера: кадр лише на крок відблиску (PERF)');
+    expect(tester.binding.transientCallbackCount, 0, reason: 'у спокої — жодного тікера (PERF)');
     await tester.tap(find.byKey(const ValueKey('shop-bundle-porcini')));
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 200));
@@ -159,7 +161,7 @@ void main() {
     Finder inPanel(String kind, String key) =>
         find.descendant(of: find.byKey(ValueKey('shop-shelf-$kind')), matching: find.byKey(ValueKey(key)));
     expect(inPanel('trophy_shelf', 'shop-lantern-scene'), findsOneWidget);
-    expect(find.byKey(const ValueKey('shop-garland')), findsNothing, reason: 'пучки — лише над фонами профілю');
+    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — на мотузці під балкою майстерні, для всього магазину');
     await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-compass-scene')), 300, scrollable: find.byType(Scrollable).first);
     expect(inPanel('pick_marker', 'shop-compass-scene'), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-postcards')), 300, scrollable: find.byType(Scrollable).first);
@@ -272,7 +274,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('Компактно: одна полиця на групу гортається вбік; рамки — крім значків', (tester) async {
+  testWidgets('По три в ряд: кожна трійка на своїй полиці, нічого не обрізано; рамки — крім значків', (tester) async {
     await pumpShop(tester, shop: shopJson(groups: [
       {
         'kind': 'profile_bg',
@@ -286,20 +288,18 @@ void main() {
       {'kind': 'pick_marker', 'title': 'Значок моїх точок', 'items': [item('marker_red', 'Червоний гриб', 30)]},
       {'kind': 'share_card', 'title': 'Листівки', 'items': [item('card_forest', 'Лісова', 40)]},
     ]));
-    final row = find.byKey(const ValueKey('shop-row-profile_bg'));
-    expect(tester.widget<SingleChildScrollView>(row).scrollDirection, Axis.horizontal);
-    // усі шість фонів — в одному ряду, а не рядами по три
-    final ys = {for (final id in ['bg_birch_grove', 'bg_winter', 'bg_autumn']) tester.getTopLeft(find.byKey(ValueKey('shop-item-$id'))).dy};
-    expect(ys, hasLength(1));
-    Finder fadeIn(String kind) =>
-        find.descendant(of: find.byKey(ValueKey('shop-shelf-$kind')), matching: find.byKey(const ValueKey('shop-row-fade')));
-    expect(fadeIn('profile_bg'), findsOneWidget, reason: 'не вміщується — край полиці тоне в дошках');
-    expect(fadeIn('trophy_shelf'), findsNothing);
-    // гортання вбік показує останній фон
-    await tester.drag(row, const Offset(-600, 0));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(find.byKey(const ValueKey('shop-item-bg_autumn'))).right, lessThanOrEqualTo(tester.view.physicalSize.width / 2.6));
-
+    // PO 2026-12-14: по три фони в ряд, кожна трійка на своїй полиці; усе видно, без гортання вбік
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-row-profile_bg')), matching: find.byType(SingleChildScrollView)), findsNothing);
+    const ids = ['bg_birch_grove', 'bg_pine_forest', 'bg_misty_morning', 'bg_fireflies', 'bg_winter', 'bg_autumn'];
+    double y(String id) => tester.getTopLeft(find.byKey(ValueKey('shop-item-$id'))).dy;
+    expect({for (final id in ids.sublist(0, 3)) y(id)}, hasLength(1), reason: 'перші три — в одному ряду');
+    expect(y(ids[3]), greaterThan(y(ids[0])), reason: 'четвертий — на наступній полиці');
+    final screenW = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    for (final id in ids) {
+      final r = tester.getRect(find.byKey(ValueKey('shop-item-$id')));
+      expect(r.left, greaterThanOrEqualTo(0), reason: id);
+      expect(r.right, lessThanOrEqualTo(screenW), reason: '$id не обрізаний краєм екрана');
+    }
     Finder frameOf(String id) => find.descendant(of: find.byKey(ValueKey('shop-item-$id')), matching: find.byType(PineFrame));
     expect(frameOf('bg_birch_grove'), findsOneWidget);
     expect(frameOf('shelf_oak'), findsOneWidget);

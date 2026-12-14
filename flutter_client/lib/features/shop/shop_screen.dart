@@ -10,9 +10,12 @@ import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/shop_repository.dart';
+import 'package:flutter_client/features/profile/cabin_sheet.dart';
+import 'package:flutter_client/features/profile/profile_header.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/shop/shop_item_photo.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart';
+import 'package:flutter_client/features/shop/cabin_room.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 import 'package:flutter_client/features/shop/spores_screen.dart';
 
@@ -27,31 +30,38 @@ class ShopScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider);
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text('Магазин', style: AppTheme.appBarTitle),
-        // гаманець — дерев'яна табличка в заголовку, а не окрема картка (PO 2026-12-11)
-        actions: [if (shop.valueOrNull case final s?) _BalancePlaque(shop: s)],
-      ),
-      body: RefreshIndicator(
+    // майстерня грибника (PO 2026-12-14): картина на весь екран, панелі товарів висять на її стіні
+    return CabinRoom(
+      asset: kWorkshopAsset,
+      title: 'Магазин',
+      backgroundKey: const ValueKey('shop-workshop'),
+      // гаманець — дерев'яна табличка в заголовку, а не окрема картка (PO 2026-12-11)
+      actions: [if (shop.valueOrNull case final s?) _BalancePlaque(shop: s)],
+      // мотузка з пучками прив'язана до балки над інструментами; товари гортаються позаду неї
+      overlay: const _BeamGarland(),
+      child: RefreshIndicator(
         // «Потягнути вниз» чекає саме свіжий магазин (без збереженого), а поточний лишається на екрані.
         onRefresh: () async {
           await ref.read(shopRepositoryProvider).forgetCached();
           return ref.refresh(shopProvider.future);
         },
         child: shop.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFFFFF1D6))),
           error: (e, _) => ListView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 80, 24, 24),
             children: [
-              Text(
-                e is ApiException ? e.userMessage : 'Не вдалося відкрити магазин. Перевірте інтернет.',
-                key: const ValueKey('shop-error'),
-                textAlign: TextAlign.center,
+              _WallNote(
+                child: Column(children: [
+                  Text(
+                    e is ApiException ? e.userMessage : 'Не вдалося відкрити магазин. Перевірте інтернет.',
+                    key: const ValueKey('shop-error'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: kSheetInk),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(onPressed: () => ref.invalidate(shopProvider), child: const Text('Повторити')),
+                ]),
               ),
-              const SizedBox(height: 12),
-              Center(child: TextButton(onPressed: () => ref.invalidate(shopProvider), child: const Text('Повторити'))),
             ],
           ),
           data: (s) => _ShopBody(shop: s),
@@ -69,7 +79,8 @@ class _ShopBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
         key: const ValueKey('shop-list'),
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+        // угорі видно балку майстерні з ліхтарем та інструментами
+        padding: const EdgeInsets.fromLTRB(14, 64, 14, 32),
         children: [
           if (shop.guestLabel != null) ...[
             AppCard(
@@ -83,29 +94,23 @@ class _ShopBody extends StatelessWidget {
             const _EmptyShop()
           else
             for (final shelf in shop.shelves) ...[
-              // кожна група — окрема панель і окремий шар: прокрутка не перемальовує дерево й картинки
+              // кожна група — окремий шар: прокрутка не перемальовує полицю й картинки
               RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
               const SizedBox(height: 14),
             ],
-          if (shop.note != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(shop.note!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-            ),
+          if (shop.note != null) BrassPlate(shop.note!, key: const ValueKey('shop-note')),
         ],
       );
 }
 
-/// Текст на світлих дошках: темно-коричневий зі світлим ореолом (читається й на сонячних плямах).
-const _ink = Color(0xFF3E2410);
-/// Світла кромка під літерами без розмиття (розмиття тексту на Impeller — щокадру).
-const _halo = [Shadow(color: Color(0xB3FFF3DC), offset: Offset(0, 1))];
+/// Майстерня грибника (PO 2026-12-14) — тло магазину.
+const kWorkshopAsset = 'assets/spores/workshop.webp';
 
 /// Живі елементи групи (PO 2026-12-11: у кожної — свої) стоять поруч із назвою, а не над нею:
 /// пучки трав біля фонів профілю, кований ліхтар біля поличок трофеїв, компас біля значків точок,
 /// листівки на прищіпках біля листівок.
 Widget? _liveBeside(ShopKind kind) => switch (kind) {
-      ShopKind.profileBg => SizedBox(width: 168, child: ShopGarland(key: const ValueKey('shop-garland'), height: 92, items: kShopBundles.sublist(0, 4))),
+      ShopKind.profileBg => null, // пучки — на мотузці під балкою (_BeamGarland)
       ShopKind.trophyShelf => const SizedBox(width: 90, child: ShopLantern(key: ValueKey('shop-lantern-scene'), height: 100)),
       ShopKind.pickMarker => const SizedBox(width: 100, child: ShopCompass(key: ValueKey('shop-compass-scene'), height: 104)),
       ShopKind.shareCard => const SizedBox(
@@ -142,24 +147,16 @@ class _BalancePlaque extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(minHeight: 40),
               padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                image: const DecorationImage(
-                  image: ResizeImage(AssetImage(kShopWallAsset), width: 512),
-                  fit: BoxFit.cover,
-                  alignment: Alignment(0.3, 0.1),
-                ),
-                border: Border.all(color: const Color(0x998A5A2B)),
-                boxShadow: const [BoxShadow(color: Color(0x403E2410), offset: Offset(0, 2))],
-              ),
+              // дощечка, як вивіска «Магазин» і шкала рівня в профілі
+              decoration: kLevelPlank,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const SporeCoin(size: 20),
                 const SizedBox(width: 6),
                 Text(shop.canBuy ? '${shop.balance}' : '—',
                     key: const ValueKey('shop-balance-value'),
-                    style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 17, fontWeight: FontWeight.w900, color: _ink, shadows: _halo)),
+                    style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 17, fontWeight: FontWeight.w900, color: kLevelInk)),
                 const SizedBox(width: 4),
-                const Icon(Icons.add_circle_rounded, size: 18, color: AppTheme.darkGreen),
+                const Icon(Icons.add_circle_rounded, size: 18, color: Color(0xFF9CCB6E)),
               ]),
             ),
           ),
@@ -167,36 +164,57 @@ class _BalancePlaque extends StatelessWidget {
       );
 }
 
-/// Ще нічого не продається (товари вмикаються, коли готові картинки) — порожня панель стіни.
+/// Ще нічого не продається (товари вмикаються, коли готові картинки): мотузка з пучками й записка на стіні.
 class _EmptyShop extends StatelessWidget {
   const _EmptyShop();
 
   @override
-  Widget build(BuildContext context) => ShopWallPanel(
+  Widget build(BuildContext context) => Column(
         key: const ValueKey('shop-empty'),
-        top: const ShopGarland(key: ValueKey('shop-garland'), height: 140),
-        child: Column(
-          children: [
-            const SizedBox(height: 18),
-            const Icon(Icons.storefront_rounded, size: 44, color: _ink),
-            const SizedBox(height: 10),
-            Text(
-              'Полиці поки порожні — товари з\'являться незабаром. А спори вже можна заробляти.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: _ink, shadows: _halo),
-            ),
-            const SizedBox(height: 18),
-            const PineWallShelf(),
-            const SizedBox(height: 40),
-            const PineWallShelf(),
-            const SizedBox(height: 6),
-          ],
-        ),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const ShopGarland(key: ValueKey('shop-garland'), height: 140),
+          const _WallNote(
+            child: Column(children: [
+              Icon(Icons.storefront_rounded, size: 40, color: kSheetInk),
+              SizedBox(height: 8),
+              Text(
+                'Полиці поки порожні — товари з\'являться незабаром. А спори вже можна заробляти.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: kSheetInk),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 18),
+          const PineWallShelf(),
+        ],
       );
 }
 
-/// Група одного виду — своя панель стіни (PO 2026-12-11, компактно): у рядку назва, випалена на
-/// дошках, і живий елемент групи; нижче одна полиця, яку гортають убік. Опис групи — у картці товару.
+/// Записка на стіні майстерні: пергамент на цвяху (помилка, порожній магазин) — замість панелі.
+class _WallNote extends StatelessWidget {
+  const _WallNote({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+        Container(
+          margin: const EdgeInsets.only(top: 4),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.all(Radius.circular(6)),
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: kSheetPaper, stops: [0, 0.55, 1]),
+            boxShadow: [BoxShadow(color: Color(0x662A1405), offset: Offset(0, 3))],
+          ),
+          child: child,
+        ),
+        const Positioned(top: 8, child: CabinNail()),
+      ]);
+}
+
+/// Група одного виду прямо на стіні майстерні (PO 2026-12-14 — без фону панелі): у рядку світла назва
+/// з темною облямівкою і живий елемент групи; нижче одна полиця, яку гортають убік. Опис групи — у картці товару.
 class _ShelfCabinet extends StatelessWidget {
   const _ShelfCabinet({required this.shop, required this.shelf});
 
@@ -206,72 +224,82 @@ class _ShelfCabinet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final live = _liveBeside(shelf.kind);
-    return ClipRRect(
+    // PO 2026-12-14: без фону панелі — назва й полиця прямо на стіні майстерні.
+    return Column(
       key: ValueKey('shop-shelf-${shelf.kindWire}'),
-      borderRadius: BorderRadius.circular(ShopWallPanel.radius),
-      child: Stack(children: [
-        const Positioned.fill(child: ShopWall()),
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ConstrainedBox(
-            // великий шрифт: назва переноситься, і рядок стає вищим, а не обрізається
-            constraints: const BoxConstraints(minHeight: 104),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const SizedBox(width: 30),
-              // під дубовим листям у куті — тому трохи нижче й правіше
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 40),
-                  child: Align(alignment: Alignment.topLeft, child: BurnedTitle(shelf.title)),
-                ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          // великий шрифт: назва переноситься, і рядок стає вищим, а не обрізається
+          constraints: const BoxConstraints(minHeight: 84),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            const SizedBox(width: 6),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Align(alignment: Alignment.bottomLeft, child: BurnedTitle(shelf.title)),
               ),
-              if (live != null) live,
-              const SizedBox(width: 12),
-            ]),
-          ),
-          LayoutBuilder(builder: (context, c) {
-            const pad = 10.0;
-            final need = pad * 2 + shelf.items.fold<double>(0, (w, i) => w + ShelfGoods.slotWidth(shelf.kind, i.id));
-            final row = SingleChildScrollView(
-              key: ValueKey('shop-row-${shelf.kindWire}'),
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: pad),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final item in shelf.items) _ShelfItem(shop: shop, shelf: shelf, item: item),
+            ),
+            if (live != null) live,
+            const SizedBox(width: 4),
+          ]),
+        ),
+        // PO 2026-12-14: усе видно одразу — по три в ряд (значки дрібніші — по чотири), кожен ряд на своїй
+        // полиці, без гортання вбік і без обрізаного товару на краю екрана.
+        Column(
+          key: ValueKey('shop-row-${shelf.kindWire}'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < shelf.items.length; i += _perRow(shelf.kind))
+              Stack(children: [
+                Positioned(left: 0, right: 0, top: ShelfGoods.rowHeight(shelf.kind), child: const PineWallShelf()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (var j = i; j < i + _perRow(shelf.kind); j++)
+                      Expanded(child: j < shelf.items.length ? _ShelfItem(shop: shop, shelf: shelf, item: shelf.items[j]) : const SizedBox()),
+                  ]),
+                ),
               ]),
-            );
-            // висота — за товарами (великий шрифт робить цінники й назви вищими)
-            return Stack(children: [
-                // дошка — на всю ширину панелі, товари стоять на ній і гортаються над нею
-                const Positioned(left: 0, right: 0, top: ShelfGoods.height, child: PineWallShelf()),
-                row,
-                // не вміщується — правий край м'яко «тоне» в дошках: видно, що полицю можна гортати.
-                // Звичайна смуга кольору дерева поверх, без маски (маска — окремий прохід щокадру).
-                if (need > c.maxWidth)
-                  const Positioned(
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 34,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        key: ValueKey('shop-row-fade'),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(colors: [Color(0x00E3C48E), Color(0xD9E3C48E)]),
-                        ),
-                      ),
-                    ),
-                  ),
-              ]);
-          }),
-          // місце під мохом у нижніх кутах — назви товарів не заходять на нього
-          const SizedBox(height: 16),
-        ]),
-      ]),
+          ],
+        ),
+      ],
     );
   }
 }
 
-/// Товар на полиці: рамка (значок — без рамки) стоїть на дошці, під дошкою — цінник і назва.
+/// Ширина латунної таблички з ціною на краю полиці.
+const kShelfPlateWidth = 66.0;
+
+/// Мотузка з пучками трав і грибів під балкою майстерні (PO 2026-12-14), між інструментами й ліхтарем:
+/// кінці прив'язані до балки на картині, тож координати — з масштабу картини (cover, по центру вгорі).
+class _BeamGarland extends StatelessWidget {
+  const _BeamGarland();
+
+  // на картині майстерні 852×1846: низ балки, де вільна стіна між вішаком з інструментами й ліхтарем
+  static const _imgW = 852.0, _imgH = 1846.0;
+  static const _beamBottom = 128.0, _left = 235.0, _right = 690.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth, h = c.maxHeight;
+        final scale = math.max(w / _imgW, h / _imgH);
+        final dx = (w - _imgW * scale) / 2;
+        return Stack(children: [
+          Positioned(
+            left: dx + _left * scale,
+            width: (_right - _left) * scale,
+            top: _beamBottom * scale - 12,
+            child: ShopGarland(key: const ValueKey('shop-garland'), height: 118, items: kShopBundles.sublist(0, 5)),
+          ),
+        ]);
+      });
+}
+
+/// Скільки товарів у ряду на полиці: рамки — по три, значки (дрібніші) — по чотири.
+int _perRow(ShopKind kind) => kind == ShopKind.pickMarker ? 4 : 3;
+
+/// Товар на полиці: рамка (значок — без рамки) стоїть на дошці, під дошкою — латунна табличка з ціною й назва.
 /// Вибраний — з галочкою на куті; не в сезон — притемнений із замком.
 class _ShelfItem extends StatelessWidget {
   const _ShelfItem({required this.shop, required this.shelf, required this.item});
@@ -300,10 +328,10 @@ class _ShelfItem extends StatelessWidget {
           builder: (_) => ShopItemSheet(shop: shop, shelf: shelf, item: item),
         ),
         child: SizedBox(
-          width: ShelfGoods.slotWidth(shelf.kind, item.id),
+          width: double.infinity,
           child: Column(children: [
             SizedBox(
-              height: ShelfGoods.height,
+              height: ShelfGoods.rowHeight(shelf.kind),
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: Stack(clipBehavior: Clip.none, children: [
@@ -327,15 +355,11 @@ class _ShelfItem extends StatelessWidget {
                 ]),
               ),
             ),
-            const SizedBox(height: PineWallShelf.height + 4),
-            PriceTag(item: item),
-            const SizedBox(height: 4),
-            Text(
-              item.title,
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, height: 1.2, fontWeight: FontWeight.w600, color: _ink, shadows: _halo),
+            // маленька латунна табличка прибита до переднього краю полиці під товаром, назва — під полицею
+            // (PO 2026-12-14)
+            Transform.translate(
+              offset: const Offset(0, PineShelfPainter.top + PineShelfPainter.front / 2 - kShelfPlateWidth / PriceTag.aspect / 2),
+              child: PriceTag(item: item, title: true, width: kShelfPlateWidth),
             ),
           ]),
         ),
@@ -493,7 +517,7 @@ class _ShopItemSheetState extends ConsumerState<ShopItemSheet> {
                               const SizedBox(height: 4),
                               Text(item.title, style: AppTheme.heading(20).copyWith(height: 1.2, fontWeight: FontWeight.w800)),
                               const SizedBox(height: 12),
-                              Transform.scale(scale: 1.35, alignment: Alignment.centerLeft, child: PriceTag(item: item)),
+                              PriceTag(item: item, width: 120),
                               // куплене вже підписане на цінику («Ваше» / «Вибрано») — без повтору
                               if (!item.owned) ...[
                                 const SizedBox(height: 14),
@@ -578,7 +602,7 @@ abstract final class _ItemSheetButton {
   );
 }
 
-/// Смужка соснової дошки з ручкою вгорі картки — картка продовжує стіну магазину.
+/// Смужка дубової дошки з ручкою вгорі картки — картка продовжує стіну майстерні.
 class _WoodStrip extends StatelessWidget {
   const _WoodStrip();
 
@@ -588,11 +612,12 @@ class _WoodStrip extends StatelessWidget {
         children: [
           Container(
             height: 26,
+            // дошка майстерні — градієнтом, без картинки
             decoration: const BoxDecoration(
-              image: DecorationImage(
-                image: ResizeImage(AssetImage(kShopWallAsset), width: 1024),
-                fit: BoxFit.cover,
-                alignment: Alignment(0, -0.15),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF9A5C2C), Color(0xFF7A4219), Color(0xFF66360F)],
               ),
             ),
             alignment: Alignment.center,

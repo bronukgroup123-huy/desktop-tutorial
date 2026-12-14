@@ -88,6 +88,11 @@ Future<void> _loadFonts(String dir) async {
     }
     await loader.load();
   }
+  // гравірувальний шрифт цін на латунних табличках магазину
+  final engraved = File('$dir/OldStandard-Bold.ttf');
+  if (engraved.existsSync()) {
+    await (FontLoader('OldStandard')..addFont(Future.value(ByteData.sublistView(engraved.readAsBytesSync())))).load();
+  }
   // Іконки Material — з Flutter SDK (у тестах інакше квадратики).
   final icons = File('${Platform.environment['FLUTTER_ROOT'] ?? ''}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   if (icons.existsSync()) {
@@ -470,6 +475,8 @@ const Map<String, dynamic> _spores = {
     {'id': 'checklist', 'label': 'Чек-лист перед безпечним походом', 'amount_label': '+3', 'limit_label': 'раз на добу'},
     {'id': 'trophy', 'label': 'Новий трофей', 'amount_label': '+5', 'limit_label': 'до 2 на добу · зараховується через 3 доби'},
     {'id': 'referral', 'label': 'Друг за запрошенням пройшов перший безпечний похід — обом', 'amount_label': '+50', 'limit_label': 'до 5 запрошень · зараховується через 1 добу'},
+    {'id': 'download', 'label': 'Завантажити офлайн-карту області', 'amount_label': '+10', 'limit_label': 'один раз'},
+    {'id': 'certificate', 'label': 'Сертифікат знавця грибів — пройти всі тести «Навчання»', 'amount_label': '+50', 'limit_label': 'один раз'},
   ],
   'note': 'Спори — для прикрас і подарунків. Рівня не змінюють, не купуються й не передаються.',
 };
