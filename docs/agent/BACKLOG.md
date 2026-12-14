@@ -103,8 +103,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   receives the OpenAI key or executes generated code.
 - Scope: read-only maintenance job with non-persisted checkout; binary patch artifact; separate scoped publisher;
   patch secret scan before push; policy and mutation tests for the trust boundary.
-- Status: in_review — PR #270, implementation commit `8cc00fb`. `CODEX_AUTONOMY_ENABLED` remains unchanged and
-  disabled by owner policy (AUT-001 / BLK-005); the workflow was not dispatched.
+- Status: done — PR #270 merged as `c3d13b4` on 2026-12-13. Final pre-merge CI, Android test APK and post-merge
+  Tests/Security/real-handler integration passed. `CODEX_AUTONOMY_ENABLED` remains unchanged and disabled by owner
+  policy (AUT-001 / BLK-005); the workflow was not dispatched.
 
 ### OPS-002 — production outage: every v1 request answered 503 rate_limit_unavailable (fixed)
 - Cause: `ip_rate_limit.endpoint` CHECK allowed only ('forecast','picks','regions','catalog'); every v1-*

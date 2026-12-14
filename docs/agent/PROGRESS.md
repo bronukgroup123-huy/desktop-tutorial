@@ -1476,6 +1476,9 @@ See docs/agent/BLOCKERS.md.
   successful checks, 3 expected skips and no failures.
 - Safety: `CODEX_AUTONOMY_ENABLED` was not changed, the workflow was not dispatched, auto-merge remains absent, and
   no deploy/release, Supabase, database, API, B3.0b or Claude-owned Flutter/product code changed.
+- Completion: after resolving the UI-018 journal conflict by preserving both records, final head `ab1f6d6` passed
+  all hosted checks, including Android test APK; its release-publish job was skipped. PR #270 merged as `c3d13b4`
+  on 2026-12-13, and post-merge Tests, Security and real-handler integration passed.
 - UI-019: trophy cabinet with two themed shelves of four medals (finds & seasons / trips, friends & knowledge), wider
   cabinet in the cabin. `flutter analyze` clean, `flutter test` 609 passed (updated shelf grouping, four-per-shelf
   width and cabin width tests). Rendered own and friend profile at 412 dp; not checked on a device.

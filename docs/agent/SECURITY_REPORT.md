@@ -124,7 +124,7 @@ integration; those are visibility gaps rather than clean security signals.
 
 ## Autonomy workflow credential isolation
 
-SEC-011 (PR #270) addresses the separately authorized hardening identified by SEC-010. Previously, the owner-gated
+SEC-011 (PR #270, merged as `c3d13b4`) addresses the separately authorized hardening identified by SEC-010. Previously, the owner-gated
 maintenance job inherited both the OpenAI key and a write-capable GitHub token, and checkout persisted that token.
 If the paused workflow were ever enabled, an AI-controlled command would therefore share the publisher's authority.
 
