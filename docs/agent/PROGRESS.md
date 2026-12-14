@@ -1494,3 +1494,4 @@ See docs/agent/BLOCKERS.md.
   cabinet without back wall; trophies cached on the phone so the cabinet shows at once on start. `flutter analyze`
   clean, `flutter test` 618 passed (new: glass cabinet shows window/lantern, trophies cache saved without new labels,
   other account / sign-out). Rendered glass and hidden cabinet; not checked on a device.
+- 2026-12-14 — UI-021: lit cabin lantern replaced with the owner's art (matches the unlit one), WebP 32 KB.
