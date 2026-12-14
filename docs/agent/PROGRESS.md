@@ -1504,3 +1504,8 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-14 — UI-022: profile nav bar brown gradient glass, 42 px opaque icons, cream/honey labels; flutter test 619 passed.
 - 2026-12-14 08:34 UTC cycle — PR #275 (UI-021) merged; main green; no ready tasks in the Claude zone. UI-021 marked done.
 - 2026-12-14 — UI-022 merged (PR #277); android-latest test APK updated 09:24 UTC.
+- 2026-12-14 — UI-023: certificate in a frame on the cabin wall with a switch in the wall settings; flutter test 624 passed.
+- 2026-12-14 — UI-023: certificate text enlarged (fewer words, full-width lines), long names wrap onto 2–3 lines.
+- 2026-12-14 — UI-023: tapping the certificate only shows it enlarged (pinch zoom), no «До навчання»; switch renamed «Показувати сертифікат» in the trophy cabinet settings.
+- 2026-12-14 — UI-023: certification analysed (server sets `knowledge_certified_at` only when every curriculum module — published or not — has a passed scored result; practice never counts; Learn refreshes the overview after a test). Client now keeps the date per account on the phone (`me_certified_at`) so the frame does not vanish offline.
+- 2026-12-14 — UI-023: «Отримати нагороду» (+50 спор, once) on the enlarged certificate: migration `20261214120000_certificate_spores.sql`, SQL test `certificate_reward.sql`, `v1-quiz` GET/POST, Deno tests, client button; `reward_chains.sql` test 12 now expects 6 rules. `flutter analyze` clean, `flutter test` 629 passed; SQL and Deno tests not run locally (no Docker daemon, deno.land blocked) — CI runs them.

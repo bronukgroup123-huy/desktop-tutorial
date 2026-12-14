@@ -18,6 +18,7 @@ import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
 import 'package:flutter_client/core/ui.dart';
+import 'package:flutter_client/features/profile/cabin_certificate.dart';
 import 'package:flutter_client/features/profile/profile_cabin.dart';
 import 'package:flutter_client/features/profile/profile_chest.dart';
 
@@ -35,6 +36,9 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider).valueOrNull;
     final guest = me == null || me.isGuest;
+    // сертифікат знавця грибів — коли пройдено всі тести (вирішує сервер); у гостя його немає
+    final certified = guest ? null : ref.watch(certifiedAtProvider);
+    final certifiedAt = guest ? null : (certified!.hasValue ? certified.value : ref.watch(cachedCertifiedAtProvider).valueOrNull);
     void open(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
     final rest = <Widget>[
       const SectionTitle('Ще'),
@@ -82,9 +86,29 @@ class ProfileScreen extends ConsumerWidget {
           SliverToBoxAdapter(
             child: CabinScene(
               cabinet: const _TrophiesCard(),
-              onCabinetSettings: () => showCabinetSettings(context),
+              onCabinetSettings: () => showCabinetSettings(context, certified: certifiedAt != null),
               cabinetHidden: ref.watch(cabinetHiddenProvider),
               cabinetBackWall: ref.watch(cabinetBackWallProvider),
+              wallCertificate: certifiedAt == null || !ref.watch(cabinCertificateProvider)
+                  ? null
+                  : CabinCertificate(
+                      name: me.name ?? (me.handle == null ? 'Грибник' : '@${me.handle}'),
+                      date: certifiedAt,
+                      reward: switch (ref.watch(quizOverviewProvider).valueOrNull?.certificateReward) {
+                        final r? => CertificateRewardAction(
+                            amount: r.amount,
+                            claimed: r.claimed,
+                            claim: () async {
+                              final res = await ref.read(quizRepositoryProvider).claimCertificateReward();
+                              ref.invalidate(quizOverviewProvider);
+                              ref.invalidate(sporesProvider);
+                              ref.invalidate(shopProvider);
+                              return res.label;
+                            },
+                          ),
+                        null => null,
+                      },
+                    ),
               entries: [
 
                   ChestEntry(

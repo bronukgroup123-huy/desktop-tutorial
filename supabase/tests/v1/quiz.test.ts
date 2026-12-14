@@ -109,3 +109,43 @@ Deno.test("quiz report: скарга з коментарем іде в SQL; не
   assertEquals(broken.status, 500);
   assert(!(await broken.text()).includes("secret"));
 });
+
+Deno.test("quiz GET: є сертифікат — стан нагороди (сума, чи забрано); нема сертифіката — у БД за нагородою не йдемо", async () => {
+  const d = db({
+    "rpc.quiz_overview": { data: { modules: [], passed_count: 7, total: 7, certified_at: "2026-12-14T10:00:00Z" }, error: null },
+    "rpc.certificate_reward": { data: { ok: true, amount: 50, available: true, certified: true, claimed: false, awarded: false }, error: null },
+  });
+  const { data } = await (await run(d, req("GET", URL_))).json();
+  assertEquals(data.certificate_reward, { amount: 50, claimed: false });
+  assertEquals(find(d, "rpc.certificate_reward")?.args[0], { p_user_id: "u1", p_claim: false });
+
+  const none = db();
+  assertEquals((await (await run(none, req("GET", URL_))).json()).data.certificate_reward, null);
+  assertEquals(find(none, "rpc.certificate_reward"), undefined);
+
+  const off = db({
+    "rpc.quiz_overview": { data: { modules: [], passed_count: 7, total: 7, certified_at: "2026-12-14T10:00:00Z" }, error: null },
+    "rpc.certificate_reward": { data: { ok: true, amount: 50, available: false, certified: true, claimed: false }, error: null },
+  });
+  assertEquals((await (await run(off, req("GET", URL_))).json()).data.certificate_reward, null, "вимкнена — кнопки немає");
+});
+
+Deno.test("quiz POST certificate/reward: +50 один раз; повтор — без нарахування; відмови SQL → HTTP", async () => {
+  const d = db({ "rpc.certificate_reward": { data: { ok: true, amount: 50, claimed: true, awarded: true, balance: 80 }, error: null } });
+  const res = await run(d, req("POST", `${URL_}/certificate/reward`, {}));
+  assertEquals(res.status, 200);
+  const { data } = await res.json();
+  assertEquals([data.awarded, data.amount, data.balance, data.claimed], [true, 50, 80, true]);
+  assert(String(data.label).includes("+50"));
+  assertEquals(find(d, "rpc.certificate_reward")?.args[0], { p_user_id: "u1", p_claim: true });
+
+  const again = db({ "rpc.certificate_reward": { data: { ok: true, amount: 50, claimed: true, awarded: false, balance: 80 }, error: null } });
+  const a = (await (await run(again, req("POST", `${URL_}/certificate/reward`, {}))).json()).data;
+  assertEquals(a.awarded, false);
+  assertEquals(a.label, "Нагороду за сертифікат уже отримано");
+
+  for (const [code, status] of [["not_certified", 409], ["registration_required", 403], ["reward_disabled", 409]] as const) {
+    const r = await run(db({ "rpc.certificate_reward": { data: { ok: false, code, message: "текст" }, error: null } }), req("POST", `${URL_}/certificate/reward`, {}));
+    assertEquals(r.status, status, code);
+  }
+});

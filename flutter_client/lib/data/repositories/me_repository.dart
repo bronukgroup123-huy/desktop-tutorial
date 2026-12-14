@@ -68,6 +68,7 @@ class MeRepository {
   Future<void> clearCache() async {
     await _store?.delete(cacheKey);
     await _store?.delete(trophiesCacheKey);
+    await _store?.delete(certifiedCacheKey);
   }
 
   /// Спільний крок онбордингу: область + згода з EULA/Privacy (план v8.2 §3.7).
@@ -117,6 +118,30 @@ class MeRepository {
       final data = (await _store.read(trophiesCacheKey))?.data;
       if (data is! Map || data['user_id'] != uid || data['trophies'] is! Map) return null;
       return TrophiesOverview.fromJson(Map<String, dynamic>.from(data['trophies'] as Map));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static const certifiedCacheKey = 'me_certified_at';
+
+  /// Сертифікат знань на стіні хатинки (PO 2026-12-14): дата з сервера зберігається на телефоні для цього ж
+  /// акаунта, щоб рамка не зникала без мережі й не «блимала» при запуску. Сертифікат не відкликається.
+  Future<void> saveCertifiedAt(DateTime at) async {
+    final uid = _userId?.call();
+    if (_store == null || uid == null) return;
+    try {
+      await _store.write(certifiedCacheKey, {'user_id': uid, 'at': at.toUtc().toIso8601String()});
+    } catch (_) {}
+  }
+
+  Future<DateTime?> cachedCertifiedAt() async {
+    final uid = _userId?.call();
+    if (_store == null || uid == null) return null;
+    try {
+      final data = (await _store.read(certifiedCacheKey))?.data;
+      if (data is! Map || data['user_id'] != uid || data['at'] is! String) return null;
+      return DateTime.tryParse(data['at'] as String)?.toLocal();
     } catch (_) {
       return null;
     }

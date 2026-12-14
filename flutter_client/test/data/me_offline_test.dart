@@ -145,4 +145,15 @@ void main() {
       expect(await trophyRepo('u1').cachedTrophies(), isNull);
     });
   });
+
+  group('сертифікат знань (PO 2026-12-14)', () {
+    test('дата зберігається для свого акаунта; чужий не бачить; вихід — забуває', () async {
+      final at = DateTime.utc(2026, 12, 14, 10, 30);
+      await repo('u1').saveCertifiedAt(at);
+      expect((await repo('u1').cachedCertifiedAt())!.toUtc(), at);
+      expect(await repo('u2').cachedCertifiedAt(), isNull);
+      await repo('u1').clearCache();
+      expect(await repo('u1').cachedCertifiedAt(), isNull);
+    });
+  });
 }
