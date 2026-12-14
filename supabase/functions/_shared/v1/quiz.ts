@@ -4,7 +4,7 @@
 // GET  v1-quiz
 //   → { data: { modules: [{ id, position, title, summary, points, status, best_percent, passed_at,
 //                next_scored_at, questions_per_attempt, pass_percent }], passed_count, total,
-//                certified_at, disclaimer_label, guest_label } }
+//                certified_at, certificate_reward: { amount, claimed } | null, disclaimer_label, guest_label } }
 //   status: soon (готується) | locked (спершу попередній) | open | passed
 // POST v1-quiz/attempts                 { module_id, practice? }
 //   → { data: { attempt_id, practice, expires_at, questions: [{ id, kind, prompt, options: [{ id, text }] }] } }
@@ -14,6 +14,9 @@
 //               certified_now, result_label, review: [{ id, prompt, options, chosen, correct, is_correct,
 //               critical, explanation, source }] } }
 // POST v1-quiz/questions/{id}/report    { comment? }  → { data: { reported: true } }
+// POST v1-quiz/certificate/reward       → { data: { awarded, amount, balance, claimed, label } }
+//   «Отримати нагороду» на сертифікаті (PO 2026-12-14): +50 спор один раз; 403 registration_required,
+//   409 not_certified / reward_disabled. Повтор — 200, awarded: false (нічого не нараховано).
 //
 // Перевірка, бали й сертифікат — у SQL (quiz_start / quiz_submit); тут — валідація і тексти.
 // ============================================================================
@@ -58,6 +61,8 @@ const STATUS: Record<string, number> = {
   already_passed: 409,
   retry_later: 429,
   registration_required: 403,
+  not_certified: 409,
+  reward_disabled: 409,
   attempt_not_found: 404,
   already_submitted: 409,
   attempt_expired: 410,
@@ -129,7 +134,31 @@ function resultLabel(r: Record<string, unknown>): string {
 
 async function overview(db: QuizDb, user: AuthUser): Promise<Record<string, unknown>> {
   const data = await rpc(db, "quiz_overview", { p_user_id: user.id });
-  return { ...data, disclaimer_label: DISCLAIMER_LABEL, guest_label: user.isAnonymous ? GUEST_LABEL : null };
+  // нагорода за сертифікат — лише коли він є і нагорода ввімкнена
+  let reward: Record<string, unknown> | null = null;
+  if (data.certified_at) {
+    const r = await rpc(db, "certificate_reward", { p_user_id: user.id, p_claim: false });
+    if (r.ok === true && r.available === true) reward = { amount: r.amount, claimed: r.claimed === true };
+  }
+  return {
+    ...data,
+    certificate_reward: reward,
+    disclaimer_label: DISCLAIMER_LABEL,
+    guest_label: user.isAnonymous ? GUEST_LABEL : null,
+  };
+}
+
+async function claimCertificateReward(db: QuizDb, user: AuthUser): Promise<Record<string, unknown>> {
+  const r = await rpc(db, "certificate_reward", { p_user_id: user.id, p_claim: true });
+  if (r.ok !== true) refuse(r);
+  const awarded = r.awarded === true;
+  return {
+    awarded,
+    amount: r.amount,
+    balance: r.balance,
+    claimed: r.claimed === true,
+    label: awarded ? `+${r.amount} спор — нагорода за сертифікат знань` : "Нагороду за сертифікат уже отримано",
+  };
 }
 
 async function start(req: Request, db: QuizDb, user: AuthUser): Promise<Record<string, unknown>> {
@@ -182,6 +211,7 @@ export async function handleQuiz(req: Request, deps: QuizDeps): Promise<Response
     return ok(await overview(deps.db, user), req);
   }
   if (/\/v1-quiz\/attempts$/.test(path)) return ok(await start(req, deps.db, user), req);
+  if (/\/v1-quiz\/certificate\/reward$/.test(path)) return ok(await claimCertificateReward(deps.db, user), req);
   const sub = path.match(/\/v1-quiz\/attempts\/([^/]+)\/submit$/);
   if (sub) {
     if (!UUID_RE.test(sub[1])) throw new HttpError(404, "attempt_not_found", "Спробу не знайдено");

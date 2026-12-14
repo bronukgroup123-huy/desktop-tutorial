@@ -163,10 +163,13 @@ class CertificateFramed extends StatelessWidget {
 /// Рамка на стіні хатинки: від дотику гойдається на цвяху, по склу пробігає відблиск, і сертифікат
 /// відкривається збільшеним, щоб прочитати. Один відблиск — коли рамка з'являється. Без анімації — у «зменшити анімацію».
 class CabinCertificate extends StatefulWidget {
-  const CabinCertificate({super.key, required this.name, required this.date});
+  const CabinCertificate({super.key, required this.name, required this.date, this.reward});
 
   final String name;
   final DateTime date;
+
+  /// Кнопка «Отримати нагороду» у збільшеному сертифікаті; `null` — немає (без мережі чи нагороду вимкнено).
+  final CertificateRewardAction? reward;
 
   @override
   State<CabinCertificate> createState() => _CabinCertificateState();
@@ -196,7 +199,7 @@ class _CabinCertificateState extends State<CabinCertificate> with SingleTickerPr
 
   void _tap() {
     if (!MediaQuery.disableAnimationsOf(context)) _a.forward(from: 0);
-    showCertificate(context, name: widget.name, date: widget.date);
+    showCertificate(context, name: widget.name, date: widget.date, reward: widget.reward);
   }
 
   @override
@@ -226,9 +229,21 @@ class _CabinCertificateState extends State<CabinCertificate> with SingleTickerPr
       );
 }
 
+/// Нагорода за сертифікат у збільшеному вигляді: скільки спор, чи вже забрано, і як забрати (повертає підпис
+/// сервера; помилка — виняток).
+class CertificateRewardAction {
+  const CertificateRewardAction({required this.amount, required this.claimed, required this.claim});
+
+  final int amount;
+  final bool claimed;
+  final Future<String> Function() claim;
+}
+
 /// Збільшений сертифікат (від дотику по рамці, PO 2026-12-14): на весь екран, щоб розгледіти й прочитати; можна
 /// ще наблизити двома пальцями. Нікуди не переходить; закривається дотиком поза ним або кнопкою «Закрити».
-Future<void> showCertificate(BuildContext context, {required String name, required DateTime date}) => showDialog<void>(
+/// Під ним — невеличка кнопка «Отримати нагороду» (+50 спор, один раз).
+Future<void> showCertificate(BuildContext context, {required String name, required DateTime date, CertificateRewardAction? reward}) =>
+    showDialog<void>(
       context: context,
       barrierColor: const Color(0xD9140A04),
       builder: (context) => Dialog(
@@ -245,11 +260,89 @@ Future<void> showCertificate(BuildContext context, {required String name, requir
             ),
           ),
           const SizedBox(height: 12),
-          FilledButton(
-            key: const ValueKey('certificate-close'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Закрити'),
-          ),
+          Wrap(spacing: 10, runSpacing: 8, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            if (reward != null) _RewardButton(reward: reward),
+            FilledButton(
+              key: const ValueKey('certificate-close'),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Закрити'),
+            ),
+          ]),
         ]),
       ),
     );
+
+class _RewardButton extends StatefulWidget {
+  const _RewardButton({required this.reward});
+
+  final CertificateRewardAction reward;
+
+  @override
+  State<_RewardButton> createState() => _RewardButtonState();
+}
+
+class _RewardButtonState extends State<_RewardButton> {
+  late bool _claimed = widget.reward.claimed;
+  bool _busy = false;
+  String? _label;
+  bool _error = false;
+
+  Future<void> _claim() async {
+    setState(() {
+      _busy = true;
+      _error = false;
+    });
+    try {
+      final label = await widget.reward.claim();
+      if (!mounted) return;
+      setState(() {
+        _claimed = true;
+        _label = label;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = true;
+          _label = 'Не вдалося — спробуйте ще раз';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const honey = Color(0xFFF2B648);
+    if (_claimed) {
+      return Container(
+        key: const ValueKey('certificate-reward-done'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(color: const Color(0x33F2B648), borderRadius: BorderRadius.circular(20), border: Border.all(color: honey)),
+        child: Text(_label ?? 'Нагороду отримано',
+            style: const TextStyle(color: Color(0xFFF6E7C8), fontWeight: FontWeight.w600, fontSize: 13)),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      FilledButton.tonalIcon(
+        key: const ValueKey('certificate-reward'),
+        style: FilledButton.styleFrom(
+          backgroundColor: honey,
+          foregroundColor: const Color(0xFF3A1E0C),
+          visualDensity: VisualDensity.compact,
+          textStyle: const TextStyle(fontFamily: AppTheme.sans, fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        onPressed: _busy ? null : _claim,
+        icon: _busy
+            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.redeem_rounded, size: 18),
+        label: Text('Отримати нагороду · +${widget.reward.amount} спор'),
+      ),
+      if (_error && _label != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(_label!, style: const TextStyle(color: Color(0xFFF6E7C8), fontSize: 12)),
+        ),
+    ]);
+  }
+}

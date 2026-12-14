@@ -513,7 +513,11 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Tap: the frame swings on its nail, a glint runs across the glass, and the certificate opens nearly full-screen to read
   (pinch to zoom, «Закрити»); no navigation (owner 2026-12-14). One glint when it appears; nothing in reduce motion.
   Settings sheet is now scrollable (three switches).
-- Status: in review — PR (claude/cabin-certificate).
+- Reward (owner 2026-12-14): small button «Отримати нагороду · +50 спор» on the enlarged certificate, once per account.
+  Server: rule `certificate` (50, no hold) in `reward_rules`, `certificate_reward(user, claim)` RPC (service_role only),
+  `GET v1-quiz` → `certificate_reward {amount, claimed}`, `POST v1-quiz/certificate/reward`; one claim and one ledger
+  row per account enforced by unique keys; guests and uncertified users refused. ADR §21.6.3.
+- Status: in review — PR #278 (claude/cabin-certificate).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller

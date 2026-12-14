@@ -94,6 +94,20 @@ class ProfileScreen extends ConsumerWidget {
                   : CabinCertificate(
                       name: me.name ?? (me.handle == null ? 'Грибник' : '@${me.handle}'),
                       date: certifiedAt,
+                      reward: switch (ref.watch(quizOverviewProvider).valueOrNull?.certificateReward) {
+                        final r? => CertificateRewardAction(
+                            amount: r.amount,
+                            claimed: r.claimed,
+                            claim: () async {
+                              final res = await ref.read(quizRepositoryProvider).claimCertificateReward();
+                              ref.invalidate(quizOverviewProvider);
+                              ref.invalidate(sporesProvider);
+                              ref.invalidate(shopProvider);
+                              return res.label;
+                            },
+                          ),
+                        null => null,
+                      },
                     ),
               entries: [
 

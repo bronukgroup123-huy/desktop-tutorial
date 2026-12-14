@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/models/quiz.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/profile/cabin_certificate.dart';
 import 'package:flutter_client/features/profile/profile_cabin.dart';
@@ -138,5 +139,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(r.read(cabinCertificateProvider), isFalse);
     expect((await store.read(cabinCertificateKey))?.data, false, reason: 'збережено на телефоні');
+  });
+
+  test('нагорода за сертифікат із сервера: сума й чи забрано; немає — null', () {
+    final o = QuizOverview.fromJson({'modules': [], 'passed_count': 7, 'total': 7, 'certified_at': '2026-12-14T10:00:00Z',
+      'certificate_reward': {'amount': 50, 'claimed': false}});
+    expect(o.certificateReward, (amount: 50, claimed: false));
+    expect(QuizOverview.fromJson({'modules': [], 'certificate_reward': null}).certificateReward, isNull);
+  });
+
+  Future<void> openBig(WidgetTester tester, CertificateRewardAction? reward) async {
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (c) => TextButton(onPressed: () => showCertificate(c, name: 'Олена', date: date, reward: reward), child: const Text('open')),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('«Отримати нагороду»: +50 спор один раз — після натискання кнопки більше немає', (tester) async {
+    var calls = 0;
+    await openBig(tester, CertificateRewardAction(amount: 50, claimed: false, claim: () async {
+      calls++;
+      return '+50 спор — нагорода за сертифікат знань';
+    }));
+    expect(find.text('Отримати нагороду · +50 спор'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('certificate-reward')));
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(find.byKey(const ValueKey('certificate-reward')), findsNothing);
+    expect(find.text('+50 спор — нагорода за сертифікат знань'), findsOneWidget);
+  });
+
+  testWidgets('нагороду вже забрано — лише позначка; без мережі — кнопки немає; помилка — можна ще раз', (tester) async {
+    await openBig(tester, CertificateRewardAction(amount: 50, claimed: true, claim: () async => fail('не викликається')));
+    expect(find.byKey(const ValueKey('certificate-reward')), findsNothing);
+    expect(find.text('Нагороду отримано'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('certificate-close')));
+    await tester.pumpAndSettle();
+
+    await openBig(tester, null);
+    expect(find.byKey(const ValueKey('certificate-reward')), findsNothing);
+    expect(find.byKey(const ValueKey('certificate-reward-done')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('certificate-close')));
+    await tester.pumpAndSettle();
+
+    await openBig(tester, CertificateRewardAction(amount: 50, claimed: false, claim: () async => throw Exception('offline')));
+    await tester.tap(find.byKey(const ValueKey('certificate-reward')));
+    await tester.pumpAndSettle();
+    expect(find.text('Не вдалося — спробуйте ще раз'), findsOneWidget);
+    expect(find.byKey(const ValueKey('certificate-reward')), findsOneWidget);
   });
 }

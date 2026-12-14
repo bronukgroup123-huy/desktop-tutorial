@@ -61,6 +61,7 @@ class QuizOverview {
     required this.passedCount,
     required this.total,
     this.certifiedAt,
+    this.certificateReward,
     this.disclaimerLabel,
     this.guestLabel,
   });
@@ -70,6 +71,11 @@ class QuizOverview {
         passedCount: (j['passed_count'] as num?)?.toInt() ?? 0,
         total: (j['total'] as num?)?.toInt() ?? 0,
         certifiedAt: DateTime.tryParse(opt<String>(j, 'certified_at') ?? '')?.toLocal(),
+        certificateReward: switch (j['certificate_reward']) {
+          final Map<String, dynamic> r when r['amount'] is num =>
+            (amount: (r['amount'] as num).toInt(), claimed: r['claimed'] == true),
+          _ => null,
+        },
         disclaimerLabel: opt<String>(j, 'disclaimer_label'),
         guestLabel: opt<String>(j, 'guest_label'),
       );
@@ -78,11 +84,17 @@ class QuizOverview {
   final int passedCount;
   final int total;
   final DateTime? certifiedAt;
+
+  /// Нагорода за сертифікат (PO 2026-12-14): `null` — сертифіката немає або нагороду вимкнено.
+  final CertificateRewardState? certificateReward;
   final String? disclaimerLabel;
 
   /// Гостю — пояснення, що бали й сертифікат після входу.
   final String? guestLabel;
 }
+
+/// Спори за сертифікат: скільки і чи вже забрано (лише раз).
+typedef CertificateRewardState = ({int amount, bool claimed});
 
 /// Тип питання: одна відповідь / усі правильні / порядок.
 enum QuizKind {
