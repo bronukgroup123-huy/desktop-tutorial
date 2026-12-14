@@ -606,6 +606,10 @@ final cabinetBackWallProvider = NotifierProvider<LocalFlag, bool>(() => LocalFla
 /// Зберігається на телефоні; друзі бачать шафу як завжди.
 final cabinetHiddenProvider = NotifierProvider<LocalFlag, bool>(() => LocalFlag(cabinetHiddenKey, initial: false));
 
+/// Чи висить сертифікат знавця грибів на стіні хатинки (типово — так, щойно його отримано; PO 2026-12-14).
+const cabinCertificateKey = 'cabin_certificate_on_wall';
+final cabinCertificateProvider = NotifierProvider<LocalFlag, bool>(() => LocalFlag(cabinCertificateKey, initial: true));
+
 /// Налаштування-перемикач, що живе лише на цьому телефоні.
 class LocalFlag extends Notifier<bool> {
   LocalFlag(this.key, {required this.initial});
@@ -643,18 +647,18 @@ class LocalFlag extends Notifier<bool> {
 }
 
 /// Налаштування своєї шафи — знизу, з кнопки на рамі.
-Future<void> showCabinetSettings(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showCabinetSettings(BuildContext context, {bool certified = false}) => showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (context) => Consumer(
         builder: (context, ref, _) => SafeArea(
           key: const ValueKey('cabinet-settings'),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: Text('Шафа трофеїв', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                child: Text('Стіна хатинки', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
               ),
               SwitchListTile(
                 key: const ValueKey('cabinet-hidden'),
@@ -669,6 +673,15 @@ Future<void> showCabinetSettings(BuildContext context) => showModalBottomSheet<v
                 subtitle: const Text('Без неї за трофеями видно стіну хатинки. Лише на цьому телефоні — друзі бачать шафу як завжди.'),
                 value: ref.watch(cabinetBackWallProvider),
                 onChanged: (v) => ref.read(cabinetBackWallProvider.notifier).set(v),
+              ),
+              SwitchListTile(
+                key: const ValueKey('cabin-certificate-switch'),
+                title: const Text('Сертифікат на стіні'),
+                subtitle: Text(certified
+                    ? 'Рамка з сертифікатом знавця грибів між ліхтарем і полицею. Видно, коли шафа без задньої стінки або прибрана.'
+                    : 'З\'явиться, коли пройдете всі тести «Навчання».'),
+                value: certified && ref.watch(cabinCertificateProvider),
+                onChanged: certified ? (v) => ref.read(cabinCertificateProvider.notifier).set(v) : null,
               ),
             ]),
           ),

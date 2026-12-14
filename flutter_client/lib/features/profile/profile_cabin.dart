@@ -40,6 +40,9 @@ const _w = 941.0, _topH = 642.0, _bottomH = 942.0;
 /// Місце віконця на стіні (у пікселях картини стіни шириною [_w]).
 const _winLeft = 30.0, _winTop = 64.0, _winW = 330.0;
 
+/// Рамка сертифіката на стіні: частки ширини хатинки — між ліхтарем і полицею з консервацією.
+const kCertLeft = 0.535, kCertWidth = 0.25;
+
 /// Задній край стільниці — на скільки рядків нижче початку нижньої частини: тут закінчується шафа.
 const _tableBack = 12.0;
 
@@ -87,7 +90,7 @@ const kCabinLabelDrop = 13.0;
 /// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
 class CabinScene extends StatelessWidget {
   const CabinScene(
-      {super.key, required this.cabinet, required this.entries, this.onCabinetSettings, this.cabinetHidden = false, this.cabinetBackWall = true, this.clock});
+      {super.key, required this.cabinet, required this.entries, this.onCabinetSettings, this.cabinetHidden = false, this.cabinetBackWall = true, this.clock, this.wallCertificate});
 
   final Widget cabinet;
   final List<ChestEntry> entries;
@@ -98,6 +101,10 @@ class CabinScene extends StatelessWidget {
 
   /// Задня стінка шафи. Без неї крізь шафу видно стіну хатинки — разом із віконцем і ліхтарем (PO 2026-12-14).
   final bool cabinetBackWall;
+
+  /// Сертифікат у рамці на стіні між ліхтарем і полицею з консервацією (PO 2026-12-14); видно, як і віконце,
+  /// коли шафа без задньої стінки або прибрана.
+  final Widget? wallCertificate;
 
   /// Годинник для віконця й ліхтаря (типово — телефона); для тестів і вітрини.
   final DateTime Function()? clock;
@@ -142,6 +149,8 @@ class CabinScene extends StatelessWidget {
             if (cabinetHidden || !cabinetBackWall) ...[
               Positioned(left: _winLeft * k, top: _winTop * k, width: _winW * k, child: CabinWindow(now: now)),
               Positioned(left: (_winLeft + _winW + 10) * k, top: 4, width: 40, child: CabinLantern(lit: lit)),
+              if (wallCertificate != null)
+                Positioned(left: w * kCertLeft, top: _winTop * k - 4, width: w * kCertWidth, child: wallCertificate!),
             ],
             Column(children: [
               SizedBox(height: kCabinCabinetTop, width: w),

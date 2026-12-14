@@ -1501,3 +1501,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-14 — UI-022: profile nav bar brown gradient glass, 42 px opaque icons, cream/honey labels; flutter test 619 passed.
 - 2026-12-14 08:34 UTC cycle — PR #275 (UI-021) merged; main green; no ready tasks in the Claude zone. UI-021 marked done.
 - 2026-12-14 — UI-022 merged (PR #277); android-latest test APK updated 09:24 UTC.
+- 2026-12-14 — UI-023: certificate in a frame on the cabin wall with a switch in the wall settings; flutter test 624 passed.

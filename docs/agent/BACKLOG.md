@@ -502,6 +502,16 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   full colour. Labels cream, the active one honey-gold, with a crisp 1 px shadow (no blur).
 - Status: done — PR #277 (merged 2026-12-14).
 
+### UI-023 — certificate «Знавець грибів» framed on the cabin wall (owner: Claude; owner 2026-12-14)
+- Owner's frame and paper (WebP `cert_frame.webp` 87 KB, `cert_paper.webp` 221 KB); text drawn by the app in
+  Merriweather: «СЕРТИФІКАТ знавця грибів», name, the tests covered, date, «Грибний Радар» signature.
+- Shown when the server has `certified_at` (all «Навчання» tests passed); hangs between the lantern and the jar shelf,
+  visible like the window (cabinet without back wall or hidden). Switch «Сертифікат на стіні» in the wall settings
+  (phone only, default on; disabled until certified). Friends do not see it.
+- Tap: the frame swings on its nail, a glint runs across the glass, the certificate opens enlarged with «До навчання».
+  One glint when it appears; nothing in reduce motion. Settings sheet is now scrollable (three switches).
+- Status: in review — PR (claude/cabin-certificate).
+
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
   redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on
