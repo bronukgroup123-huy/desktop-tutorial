@@ -492,7 +492,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - «Дошка постійно завантажується»: the last trophies answer is saved on the phone per account (`me_trophies`, without
   `new_labels` so the greeting is not repeated) and the cabinet shows it at once while the fresh request runs
   (`cachedTrophiesProvider`); cleared on sign-out/account deletion with the cached profile.
-- Status: in review — PR (claude/cabin-lantern-wall).
+- Status: done — PR #275 (merged 2026-12-14).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
