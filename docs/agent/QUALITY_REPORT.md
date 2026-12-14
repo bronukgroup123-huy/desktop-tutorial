@@ -749,3 +749,28 @@ the two publication steps. Checkout credentials are not persisted in either job.
 `CODEX_AUTONOMY_ENABLED` remains unchanged; the workflow was not dispatched. Its schedule and review-only PR purpose
 remain intact. No deploy, release, production data, secret setting, Supabase/API/database, B3.0b, or product code was
 changed.
+
+### SEC-012 branch workflow credential isolation — 2026-12-14, PR #282
+
+The AI model and Twin Photos workflows now keep repository code and generated commands in read-only jobs. Model
+files and a scoped binary photo patch cross into distinct publishers as short-lived artifacts. Only the AI publisher
+on `main` and the Twin Photos publisher for its source `claude/**` branch receive job-scoped `contents: write`; only
+the final publish/push steps receive `GH_TOKEN`. The photo patch is scanned before push, and neither publisher runs
+the generation scripts.
+
+| Check | Result |
+|---|---|
+| Regression against old workflows | Expected fail: 55/59 focused policy tests passed; 4 permission/isolation contracts failed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 59/59 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 90/90 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 1 reviewed top-level write-scoped |
+| Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
+| `node --check` on both changed JS files | Pass |
+| Hosted PR checks on `237e96a` | Pass: 15 successful, 3 expected skips, 0 failed/pending |
+| Post-merge AI model run `49293016007` | Pass: read-only build 3m53s; isolated main-only publisher 41s |
+| Other post-merge checks on `a7545ae` | Pass: Tests, Security and real-handler integration |
+| `git diff --check` | Pass |
+
+No workflow was manually dispatched. The merge push normally triggered AI model validation because that workflow
+file changed; its publisher updated the existing release only after the build succeeded. Twin Photos remained
+excluded from `main`. No deployment, Supabase/API/database, production data, B3.0b or Flutter/product code changed.

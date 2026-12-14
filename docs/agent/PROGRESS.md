@@ -1479,6 +1479,27 @@ See docs/agent/BLOCKERS.md.
 - Completion: after resolving the UI-018 journal conflict by preserving both records, final head `ab1f6d6` passed
   all hosted checks, including Android test APK; its release-publish job was skipped. PR #270 merged as `c3d13b4`
   on 2026-12-13, and post-merge Tests, Security and real-handler integration passed.
+
+## 2026-12-14 — SEC-012 branch workflow credential isolation (Codex PR #282)
+- Baseline: SEC-011 and its documentation follow-up were merged; current `main` was `276634b`. Claude PR #281 was
+  the only open agent PR and touched profile files plus the UI-024 BACKLOG/PROGRESS records, not this implementation.
+- Found: `ai-model.yml` and `twin-photos.yml` ran repository Python from `claude/**` branches in jobs with top-level
+  `contents: write` and persisted checkout credentials. The AI branch build could also overwrite the shared
+  `ai-model` release before merge; Twin Photos generation shared the same credential later used by `git push`.
+- Done: PR #282 makes both workflows read-only by default and disables checkout credential persistence. The AI build
+  uploads its validated output and a separate publisher, gated to `main`, receives `contents: write` and publishes
+  fixed artifact names without checkout or repository-code execution. Twin Photos fetch emits a binary patch from
+  its existing allowlisted paths; a separate publisher applies it without executing generated code, scans it with
+  Gitleaks, and receives a step-scoped token only for the final push back to the source `claude/**` branch.
+- Regression-first evidence: the new policy against the old workflows produced 55 passes / 4 expected failures.
+  After the fix, focused policy tests passed 59/59, all Node CI tests 90/90, repository policy reported 18 explicit
+  workflows / 1 reviewed top-level write scope, YAML parsed 18/18, both JS files passed `node --check`, and
+  `git diff --check` passed. Hosted PR head `237e96a` completed with 15 successful checks, 3 expected skips and no
+  failures. PR #282 merged as `a7545ae` on 2026-12-14.
+- Safety: no workflow was manually dispatched and no Supabase, database, API, secrets, B3.0b or Flutter/product code
+  changed. The normal post-merge push started the AI model workflow because its workflow file changed; Twin Photos
+  did not run because `main` is outside its `claude/**` trigger. Run `49293016007` passed: read-only build 3m53s,
+  isolated publisher 41s. Post-merge Tests, Security and real-handler integration also passed.
 - UI-019: trophy cabinet with two themed shelves of four medals (finds & seasons / trips, friends & knowledge), wider
   cabinet in the cabin. `flutter analyze` clean, `flutter test` 609 passed (updated shelf grouping, four-per-shelf
   width and cabin width tests). Rendered own and friend profile at 412 dp; not checked on a device.

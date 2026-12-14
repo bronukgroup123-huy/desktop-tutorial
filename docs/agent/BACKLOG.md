@@ -107,6 +107,15 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   Tests/Security/real-handler integration passed. `CODEX_AUTONOMY_ENABLED` remains unchanged and disabled by owner
   policy (AUT-001 / BLK-005); the workflow was not dispatched.
 
+### SEC-012 — isolate branch workflow credentials from generated code (owner: Codex)
+- Goal: prevent model/photo generation code from sharing the repository write credential used to publish its result.
+- Scope: read-only AI build and Twin Photos fetch jobs with non-persisted checkout credentials; short-lived model or
+  binary-patch artifacts; distinct write-scoped publishers; AI release publication only from `main`; Gitleaks scan
+  before a generated photo patch can be committed; fail-closed policy and mutation tests for those boundaries.
+- Status: done — PR #282 merged as `a7545ae` on 2026-12-14. Hosted PR checks passed (15 successful, 3 expected
+  skips, no failures). No workflow was manually dispatched; the normal main push ran the isolated AI build and
+  publisher successfully (run `49293016007`), and Tests/Security/real-handler integration also passed.
+
 ### OPS-002 — production outage: every v1 request answered 503 rate_limit_unavailable (fixed)
 - Cause: `ip_rate_limit.endpoint` CHECK allowed only ('forecast','picks','regions','catalog'); every v1-*
   endpoint failed the limiter insert. Fail-open hid it until SEC-003 made the limiter fail closed
