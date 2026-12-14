@@ -520,6 +520,13 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   row per account enforced by unique keys; guests and uncertified users refused. ADR §21.6.3.
 - Status: done — PR #278 (merged 2026-12-14; deployed to Supabase 11:51 UTC).
 
+### UI-024 — profile header: spores keep drifting while scrolling; spores balance (owner: Claude; owner 2026-12-14)
+- Owner: «анімація на фоні профілю закінчується навіть при маленькому скролі — потрібно, щоб не закінчувалась» →
+  the header background animates at every scroll position (still 15 fps; stops only off-screen or in reduce motion).
+- Spores balance as a third cream chip (spore coin + «N спор») under finds and points; in the collapsed header it sits in
+  the same row. Tap opens «Спори». Hidden while the balance is unknown (offline). Gallery profiles get a balance.
+- Status: in review — PR (claude/profile-header-spores).
+
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
   redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on

@@ -6,6 +6,7 @@ import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/trophies.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/me_repository.dart';
+import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/repositories/shop_repository.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/profile_header.dart';
@@ -14,7 +15,8 @@ import 'package:flutter_client/features/profile/profile_screen.dart';
 import 'package:flutter_client/features/profile/settings_screen.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
-import 'package:flutter_client/features/shop/shop_widgets.dart' show PineFrame;
+import 'package:flutter_client/features/shop/shop_widgets.dart' show PineFrame, SporeCoin;
+import 'package:flutter_client/features/shop/spores_screen.dart' show SporesScreen;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException, AuthState;
@@ -123,6 +125,8 @@ void main() {
   var available = true;
   var canChangeAvatar = true;
 
+  int? sporesBalance = 135;
+
   Widget app(Widget home, Map<String, dynamic> me, {Stream<AuthState>? auth}) {
     fake = FakeMe(Me.fromJson(me));
     checked = [];
@@ -139,6 +143,8 @@ void main() {
         trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(trophiesJson())),
         avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson(canChange: canChangeAvatar))),
         ownedProfileBgsProvider.overrideWith((ref) async => ownedBgs),
+        sporesProvider.overrideWith((ref) async =>
+            sporesBalance == null ? throw Exception('offline') : SporesOverview(balance: sporesBalance!, balanceLabel: '$sporesBalance спор')),
         if (auth != null) authStateProvider.overrideWith((ref) => auth),
       ],
       child: MaterialApp(home: home),
@@ -198,6 +204,33 @@ void main() {
     expect(find.byType(AvatarPickerScreen), findsOneWidget);
   });
 
+  testWidgets('Шапка: баланс спор під знахідками й балами, дотик відкриває «Спори»; без балансу — нічого', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(const ProfileScreen(), registered()));
+    await frames(tester);
+    final chip = find.byKey(const ValueKey('profile-spores'));
+    expect(chip, findsOneWidget);
+    expect(find.descendant(of: chip, matching: find.text('135')), findsOneWidget);
+    expect(find.descendant(of: chip, matching: find.text('спор')), findsOneWidget);
+    expect(find.descendant(of: chip, matching: find.byType(SporeCoin)), findsOneWidget);
+    final stats = tester.getRect(find.byKey(const ValueKey('profile-stats')));
+    final r = tester.getRect(chip);
+    expect(r.left >= stats.left - 0.5 && r.right <= stats.right + 0.5, isTrue, reason: 'у стовпчику знахідок і балів');
+    expect(r.bottom, lessThan(tester.getRect(find.byKey(const ValueKey('profile-level-plate'))).top), reason: 'над шкалою рівня');
+    await tester.tap(chip);
+    await frames(tester);
+    expect(find.byType(SporesScreen), findsOneWidget);
+
+    sporesBalance = null;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app(const ProfileScreen(), registered()));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('profile-spores')), findsNothing, reason: 'баланс невідомий — не вигадуємо');
+    sporesBalance = 135;
+  });
+
   testWidgets('Шапка закріплена: під час гортання фото відходить, тло напівпрозоре, рівень/знахідки/бали/смужка видно', (tester) async {
     tester.view.physicalSize = const Size(1080, 1650); // сторінка з компактною шафою й скринею — коротка: екран нижчий, щоб було що гортати
     tester.view.devicePixelRatio = 2.75;
@@ -218,9 +251,10 @@ void main() {
     await frames(tester);
     expect(find.byKey(const ValueKey('profile-header')), findsOneWidget, reason: 'шапка лишається зверху');
     expect(bg().opacity, closeTo(kProfileHeaderScrolledAlpha, 0.01), reason: 'тло — напівпрозоре, не зникає');
-    expect(bg().animate, isFalse, reason: 'під шапкою полиця — спори стоять');
+    expect(bg().animate, isTrue, reason: 'спори пливуть і під час гортання (PO 2026-12-14)');
     expect(tester.getRect(find.byKey(const ValueKey('profile-level-plate'))).height, closeTo(barTop, 0.01), reason: 'шкала балів не змінюється');
     expect(find.byKey(const ValueKey('profile-avatar')), findsNothing, reason: 'фото відходить');
+    expect(find.byKey(const ValueKey('profile-spores')), findsOneWidget, reason: 'баланс спор видно і в згорнутій шапці');
     for (final k in ['profile-level', 'profile-stats', 'profile-level-bar']) {
       final r = tester.getRect(find.byKey(ValueKey(k)));
       expect(r.top, greaterThanOrEqualTo(0), reason: k);
@@ -242,7 +276,7 @@ void main() {
     addTearDown(tester.view.reset);
     final equipCalls = <Object?>[];
     final (shopApi, _) = makeClient((r) {
-      equipCalls.add(r.data);
+      if (r.method == 'POST') equipCalls.add(r.data); // GET — баланс спор у шапці
       return const FakeResponse(200, {'data': {'ok': true}});
     });
     fake = FakeMe(Me.fromJson({...registered(), 'equipped': {'profile_bg': 'bg_fireflies'}}));

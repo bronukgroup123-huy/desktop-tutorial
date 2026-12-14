@@ -14,6 +14,7 @@ import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart' show ShopScreen;
+import 'package:flutter_client/features/shop/spores_screen.dart' show SporesScreen;
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 
 /// Скільки куплених фонів видно біля фото; решта — у магазині.
@@ -76,13 +77,15 @@ class ProfileHeader extends StatelessWidget {
         icon: Icons.verified_rounded, value: '${me.totalVerifiedPicks}', label: profilePlural(me.totalVerifiedPicks, 'знахідка', 'знахідки', 'знахідок'), accent: p.accent);
     final points = ProfileStat(icon: Icons.star_rounded, value: '${me.rating}', label: profilePlural(me.rating, 'бал', 'бали', 'балів'), accent: p.accent);
 
+    final spores = ProfileSporesStat(accent: p.accent);
+
     // Тло — стандартний ліс рівня (зі спорами) або куплений фон; спокійніші кольори (PO 2026-12-12). Під час
-    // гортання — напівпрозоре (у кольорах, без шару Opacity чи розмиття), спори стоять.
+    // гортання — напівпрозоре (у кольорах, без шару Opacity чи розмиття); спори пливуть завжди (PO 2026-12-14).
     return ProfileHeroBackground(
       levelId: level?.id,
       image: profileBgAsset(me.equipped['profile_bg']),
       muted: true,
-      animate: t < 0.02,
+      animate: true,
       opacity: lerp(1, kProfileHeaderScrolledAlpha),
       glowCenterY: 0.42,
       // низ шапки без заокруглень і м'яко темніє до колод хатинки — плавний перехід (PO 2026-12-13)
@@ -141,7 +144,7 @@ class ProfileHeader extends StatelessWidget {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.topRight,
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [finds, const SizedBox(height: 6), points]),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [finds, const SizedBox(height: 6), points, const SizedBox(height: 6), spores]),
                           ),
                         ),
                       )
@@ -152,7 +155,7 @@ class ProfileHeader extends StatelessWidget {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.topRight,
-                            child: Row(children: [finds, const SizedBox(width: 6), points]),
+                            child: Row(children: [finds, const SizedBox(width: 6), points, const SizedBox(width: 6), spores]),
                           ),
                         ),
                       ),
@@ -185,9 +188,13 @@ const kStatPlate = Color(0xFFFFFBF0);
 
 /// Знахідки чи бали на щільній кремовій підкладці — читаються і над світлим, і над темним деревом.
 class ProfileStat extends StatelessWidget {
-  const ProfileStat({super.key, required this.icon, required this.value, required this.label, required this.accent});
+  const ProfileStat({super.key, this.icon, this.leading, required this.value, required this.label, required this.accent})
+      : assert(icon != null || leading != null);
 
-  final IconData icon;
+  final IconData? icon;
+
+  /// Власний значок замість [icon] (монетка спор).
+  final Widget? leading;
   final String value;
   final String label;
   final Color accent;
@@ -201,13 +208,38 @@ class ProfileStat extends StatelessWidget {
           border: Border.all(color: accent.withValues(alpha: 0.6)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 15, color: accent),
+          leading ?? Icon(icon, size: 15, color: accent),
           const SizedBox(width: 5),
           Text(value, style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
           const SizedBox(width: 4),
           Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.darkGreen)),
         ]),
       );
+}
+
+/// Баланс спор на тій самій кремовій підкладці, що знахідки й бали; дотик відкриває «Спори» (PO 2026-12-14).
+/// Поки баланс невідомий (немає мережі, гість) — нічого не показує.
+class ProfileSporesStat extends ConsumerWidget {
+  const ProfileSporesStat({super.key, required this.accent});
+
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final balance = ref.watch(sporesProvider).valueOrNull?.balance;
+    if (balance == null) return const SizedBox.shrink();
+    return GestureDetector(
+      key: const ValueKey('profile-spores'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SporesScreen())),
+      child: ProfileStat(
+        leading: const SporeCoin(size: 16),
+        value: '$balance',
+        label: profilePlural(balance, 'спора', 'спори', 'спор'),
+        accent: accent,
+      ),
+    );
+  }
 }
 
 /// Дощечка під шкалою рівня: медове дерево з темною кромкою й світлим відблиском зверху, чітка тінь.
