@@ -494,6 +494,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   (`cachedTrophiesProvider`); cleared on sign-out/account deletion with the cached profile.
 - Status: done — PR #275 (merged 2026-12-14).
 
+### UI-022 — profile nav bar: brown gradient glass, bigger opaque icons, cream labels (owner: Claude; owner 2026-12-14)
+- Profile tab and screens opened in it only; other tabs unchanged.
+- Bar: transparent cabin-wood brown, transparency as a gradient — the top edge next to the cabin almost clear, denser
+  towards the bottom; no top border, so the cabin flows into the bar.
+- Icons 36 → 42 and fully opaque; idle icons only slightly desaturated (`saturationMatrix(0.45)`), the active one in
+  full colour. Labels cream, the active one honey-gold, with a crisp 1 px shadow (no blur).
+- Status: done — PR #277 (merged 2026-12-14).
+
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
   redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on

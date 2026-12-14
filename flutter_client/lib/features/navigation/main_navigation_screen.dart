@@ -80,6 +80,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
                 child: _TabButton(
                   tab: tab,
                   isActive: isActive,
+                  profile: navigationShell.currentIndex == profileIndex,
                   onTap: () => navigationShell.goBranch(
                     index,
                     initialLocation: index == navigationShell.currentIndex,
@@ -113,9 +114,12 @@ const List<double> _grayscale = [
 class _TabButton extends StatelessWidget {
   final _TabItem tab;
   final bool isActive;
+
+  /// У «Профілі»: більші непрозорі значки, кремові підписи (PO 2026-12-14).
+  final bool profile;
   final VoidCallback onTap;
 
-  const _TabButton({required this.tab, required this.isActive, required this.onTap});
+  const _TabButton({required this.tab, required this.isActive, required this.profile, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -125,29 +129,47 @@ class _TabButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          padding: EdgeInsets.symmetric(vertical: profile ? 4 : 8, horizontal: 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Flat-іконки кольорові: активна — у повному кольорі, неактивні — приглушені.
-              Opacity(
-                opacity: isActive ? 1 : 0.55,
-                child: SvgPicture.asset(
+              if (profile)
+                // непрозорі; неактивні трохи приглушені, активна — у повному кольорі
+                SvgPicture.asset(
                   tab.iconAsset,
-                  width: 36,
-                  height: 36,
-                  colorFilter: isActive ? null : const ColorFilter.matrix(_grayscale),
+                  key: ValueKey('nav-icon-${tab.id}'),
+                  width: kProfileNavIcon,
+                  height: kProfileNavIcon,
+                  colorFilter: isActive ? null : ColorFilter.matrix(saturationMatrix(kProfileNavIdleSaturation)),
+                )
+              else
+                // Flat-іконки кольорові: активна — у повному кольорі, неактивні — приглушені.
+                Opacity(
+                  opacity: isActive ? 1 : 0.55,
+                  child: SvgPicture.asset(
+                    tab.iconAsset,
+                    key: ValueKey('nav-icon-${tab.id}'),
+                    width: 36,
+                    height: 36,
+                    colorFilter: isActive ? null : const ColorFilter.matrix(_grayscale),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 3),
+              SizedBox(height: profile ? 2 : 3),
               Text(
                 tab.label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: isActive ? AppTheme.orange : AppTheme.textMuted,
-                ),
+                style: profile
+                    ? TextStyle(
+                        fontSize: 11,
+                        fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+                        color: isActive ? kProfileNavLabelActive : kProfileNavLabel,
+                        shadows: const [Shadow(color: Color(0xCC24120A), offset: Offset(0, 1))],
+                      )
+                    : TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: isActive ? AppTheme.orange : AppTheme.textMuted,
+                      ),
               ),
             ],
           ),

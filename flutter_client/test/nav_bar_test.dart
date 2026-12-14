@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+
+import 'package:flutter_client/core/app_theme.dart';
 
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/navigation/main_navigation_screen.dart';
@@ -9,7 +12,7 @@ import 'package:flutter_client/features/navigation/nav_bar_style.dart';
 
 import 'support/memory_store.dart';
 
-/// Навігаційна панель (PO 2026-12-13): напівпрозора; у «Профілі» — теплий матовий пергамент, і хатинка просвічує
+/// Навігаційна панель (PO 2026-12-13/14): напівпрозора; у «Профілі» — прозорий коричневий градієнт, і хатинка просвічує
 /// крізь неї лише на самій вкладці (не на екранах, відкритих у ній). Кнопки ті самі.
 void main() {
   Widget app(PageDepthObserver profileStack) {
@@ -58,7 +61,10 @@ void main() {
     expect(o.depth.value, 1);
     expect(shell(tester).extendBody, isTrue);
     expect(bar(tester), navBarDecoration(profile: true));
-    expect((bar(tester).gradient! as LinearGradient).colors.every((c) => c.a < 1), isTrue);
+    final g = bar(tester).gradient! as LinearGradient;
+    expect(g.colors.every((c) => c.a < 1), isTrue);
+    expect(g.colors.first.a, lessThan(g.colors.last.a), reason: 'верх панелі, що межує з хатинкою, прозоріший');
+    expect(bar(tester).border, isNull, reason: 'без кромки — хатинка плавно перетікає в панель');
 
     await tester.tap(find.byKey(const ValueKey('open-profile')));
     await tester.pumpAndSettle();
@@ -74,6 +80,22 @@ void main() {
     expect(shell(tester).extendBody, isTrue);
   });
 
+  testWidgets('профіль: більші непрозорі значки, кремові підписи, активна вкладка виділена', (tester) async {
+    await tester.pumpWidget(app(PageDepthObserver()));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byKey(const ValueKey('nav-icon-profile'))).width, kProfileNavIcon);
+    expect(find.ancestor(of: find.byKey(const ValueKey('nav-icon-map')), matching: find.byType(Opacity)), findsNothing,
+        reason: 'значки непрозорі');
+    Color label(String t) => tester.widget<Text>(find.text(t)).style!.color!;
+    expect(label('Профіль'), kProfileNavLabelActive);
+    expect(label('Карта'), kProfileNavLabel);
+    final idle = tester.widget<SvgPicture>(find.byKey(const ValueKey('nav-icon-map'))).colorFilter;
+    expect(idle, ColorFilter.matrix(saturationMatrix(kProfileNavIdleSaturation)));
+    expect(tester.widget<SvgPicture>(find.byKey(const ValueKey('nav-icon-profile'))).colorFilter, isNull,
+        reason: 'активна вкладка — у повному кольорі');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('інші вкладки: просто трохи прозора біла панель, кнопки ті самі', (tester) async {
     await tester.pumpWidget(app(PageDepthObserver()));
     await tester.pumpAndSettle();
@@ -85,5 +107,7 @@ void main() {
     for (final l in ['Прогноз', 'Карта', 'Розпізнати', 'Безпека', 'Профіль']) {
       expect(find.text(l), findsOneWidget);
     }
+    expect(tester.getSize(find.byKey(const ValueKey('nav-icon-map'))).width, 36, reason: 'інші вкладки поки без змін');
+    expect(tester.widget<Text>(find.text('Прогноз')).style!.color, AppTheme.orange);
   });
 }
