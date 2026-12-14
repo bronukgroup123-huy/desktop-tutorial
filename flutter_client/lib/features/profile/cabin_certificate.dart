@@ -161,15 +161,12 @@ class CertificateFramed extends StatelessWidget {
 }
 
 /// Рамка на стіні хатинки: від дотику гойдається на цвяху, по склу пробігає відблиск, і сертифікат
-/// відкривається збільшеним. Один відблиск — коли рамка з'являється. Без анімації — у «зменшити анімацію».
+/// відкривається збільшеним, щоб прочитати. Один відблиск — коли рамка з'являється. Без анімації — у «зменшити анімацію».
 class CabinCertificate extends StatefulWidget {
-  const CabinCertificate({super.key, required this.name, required this.date, this.onLearn});
+  const CabinCertificate({super.key, required this.name, required this.date});
 
   final String name;
   final DateTime date;
-
-  /// Кнопка «До навчання» у збільшеному сертифікаті.
-  final VoidCallback? onLearn;
 
   @override
   State<CabinCertificate> createState() => _CabinCertificateState();
@@ -199,7 +196,7 @@ class _CabinCertificateState extends State<CabinCertificate> with SingleTickerPr
 
   void _tap() {
     if (!MediaQuery.disableAnimationsOf(context)) _a.forward(from: 0);
-    showCertificate(context, name: widget.name, date: widget.date, onLearn: widget.onLearn);
+    showCertificate(context, name: widget.name, date: widget.date);
   }
 
   @override
@@ -229,30 +226,30 @@ class _CabinCertificateState extends State<CabinCertificate> with SingleTickerPr
       );
 }
 
-/// Збільшений сертифікат (від дотику по рамці).
-Future<void> showCertificate(BuildContext context, {required String name, required DateTime date, VoidCallback? onLearn}) =>
-    showDialog<void>(
+/// Збільшений сертифікат (від дотику по рамці, PO 2026-12-14): на весь екран, щоб розгледіти й прочитати; можна
+/// ще наблизити двома пальцями. Нікуди не переходить; закривається дотиком поза ним або кнопкою «Закрити».
+Future<void> showCertificate(BuildContext context, {required String name, required DateTime date}) => showDialog<void>(
       context: context,
+      barrierColor: const Color(0xD9140A04),
       builder: (context) => Dialog(
         key: const ValueKey('certificate-dialog'),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: CertificateFramed(name: name, date: date)),
+          Flexible(
+            child: InteractiveViewer(
+              key: const ValueKey('certificate-zoom'),
+              maxScale: 3,
+              child: CertificateFramed(name: name, date: date),
+            ),
+          ),
           const SizedBox(height: 12),
-          Wrap(spacing: 12, alignment: WrapAlignment.center, children: [
-            if (onLearn != null)
-              FilledButton.tonal(
-                key: const ValueKey('certificate-learn'),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  onLearn();
-                },
-                child: const Text('До навчання'),
-              ),
-            FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Закрити')),
-          ]),
+          FilledButton(
+            key: const ValueKey('certificate-close'),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Закрити'),
+          ),
         ]),
       ),
     );

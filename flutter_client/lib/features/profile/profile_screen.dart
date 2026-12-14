@@ -93,7 +93,6 @@ class ProfileScreen extends ConsumerWidget {
                   : CabinCertificate(
                       name: me.name ?? (me.handle == null ? 'Грибник' : '@${me.handle}'),
                       date: certifiedAt,
-                      onLearn: () => open(const LearnScreen()),
                     ),
               entries: [
 

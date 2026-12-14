@@ -658,7 +658,7 @@ Future<void> showCabinetSettings(BuildContext context, {bool certified = false})
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: Text('Стіна хатинки', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                child: Text('Шафа трофеїв', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
               ),
               SwitchListTile(
                 key: const ValueKey('cabinet-hidden'),
@@ -676,9 +676,9 @@ Future<void> showCabinetSettings(BuildContext context, {bool certified = false})
               ),
               SwitchListTile(
                 key: const ValueKey('cabin-certificate-switch'),
-                title: const Text('Сертифікат на стіні'),
+                title: const Text('Показувати сертифікат'),
                 subtitle: Text(certified
-                    ? 'Рамка з сертифікатом знавця грибів між ліхтарем і полицею. Видно, коли шафа без задньої стінки або прибрана.'
+                    ? 'Рамка з сертифікатом знавця грибів на стіні між ліхтарем і полицею. Видно, коли шафа без задньої стінки або прибрана. Лише на цьому телефоні.'
                     : 'З\'явиться, коли пройдете всі тести «Навчання».'),
                 value: certified && ref.watch(cabinCertificateProvider),
                 onChanged: certified ? (v) => ref.read(cabinCertificateProvider.notifier).set(v) : null,

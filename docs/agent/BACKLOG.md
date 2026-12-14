@@ -508,10 +508,11 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   «знавця грибів», name, «пройдено всі тести «Навчання»», date, «Грибний Радар» signature. Long names (profile limit
   30) wrap onto 2–3 lines at spaces, hyphens or underscores (`certificateNameLines`).
 - Shown when the server has `certified_at` (all «Навчання» tests passed); hangs between the lantern and the jar shelf,
-  visible like the window (cabinet without back wall or hidden). Switch «Сертифікат на стіні» in the wall settings
-  (phone only, default on; disabled until certified). Friends do not see it.
-- Tap: the frame swings on its nail, a glint runs across the glass, the certificate opens enlarged with «До навчання».
-  One glint when it appears; nothing in reduce motion. Settings sheet is now scrollable (three switches).
+  visible like the window (cabinet without back wall or hidden). Switch «Показувати сертифікат» in the trophy
+  cabinet settings (phone only, default on; disabled until certified). Friends do not see it.
+- Tap: the frame swings on its nail, a glint runs across the glass, and the certificate opens nearly full-screen to read
+  (pinch to zoom, «Закрити»); no navigation (owner 2026-12-14). One glint when it appears; nothing in reduce motion.
+  Settings sheet is now scrollable (three switches).
 - Status: in review — PR (claude/cabin-certificate).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)

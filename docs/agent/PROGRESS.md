@@ -1503,3 +1503,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-14 — UI-022 merged (PR #277); android-latest test APK updated 09:24 UTC.
 - 2026-12-14 — UI-023: certificate in a frame on the cabin wall with a switch in the wall settings; flutter test 624 passed.
 - 2026-12-14 — UI-023: certificate text enlarged (fewer words, full-width lines), long names wrap onto 2–3 lines.
+- 2026-12-14 — UI-023: tapping the certificate only shows it enlarged (pinch zoom), no «До навчання»; switch renamed «Показувати сертифікат» in the trophy cabinet settings.

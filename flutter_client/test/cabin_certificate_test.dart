@@ -16,7 +16,7 @@ void main() {
 
   final date = DateTime(2026, 12, 14);
 
-  Widget scene({required bool hidden, required bool backWall, bool reduce = false, VoidCallback? onLearn}) => MediaQuery(
+  Widget scene({required bool hidden, required bool backWall, bool reduce = false}) => MediaQuery(
         data: MediaQueryData(size: const Size(412, 900), disableAnimations: reduce),
         child: MaterialApp(
           home: Scaffold(
@@ -29,7 +29,7 @@ void main() {
                   clock: () => DateTime(2026, 12, 14, 12),
                   cabinet: const SizedBox(key: ValueKey('cabinet'), width: double.infinity, height: 300),
                   entries: const [],
-                  wallCertificate: CabinCertificate(name: 'Олена', date: date, onLearn: onLearn),
+                  wallCertificate: CabinCertificate(name: 'Олена', date: date),
                 ),
               ),
             ),
@@ -73,9 +73,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('дотик: рамка гойдається, сертифікат відкривається збільшеним, «До навчання»', (tester) async {
-    var learn = 0;
-    await tester.pumpWidget(scene(hidden: true, backWall: true, onLearn: () => learn++));
+  testWidgets('дотик: рамка гойдається, сертифікат відкривається великим, без переходів', (tester) async {
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(scene(hidden: true, backWall: true));
     await tester.pump(const Duration(seconds: 3));
     await tester.tap(find.byKey(const ValueKey('cabin-certificate')));
     await tester.pump();
@@ -85,9 +87,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('certificate-dialog')), findsOneWidget);
     expect(find.text('Олена'), findsNWidgets(2));
-    await tester.tap(find.byKey(const ValueKey('certificate-learn')));
+    expect(tester.getSize(find.byKey(const ValueKey('certificate-zoom'))).width, greaterThan(380), reason: 'майже на всю ширину');
+    expect(find.byType(InteractiveViewer), findsOneWidget, reason: 'можна наблизити двома пальцями');
+    expect(find.byKey(const ValueKey('certificate-learn')), findsNothing, reason: 'нікуди не переходить');
+    await tester.tap(find.byKey(const ValueKey('certificate-close')));
     await tester.pumpAndSettle();
-    expect(learn, 1);
     expect(find.byKey(const ValueKey('certificate-dialog')), findsNothing);
   });
 
