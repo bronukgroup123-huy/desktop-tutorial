@@ -555,7 +555,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   with a drawing per rule and the amount on a red wax seal; history — a ledger (date margin, green plus, red minus);
   «Не зараховано» — a note on a red pushpin. «Нараховується» stays a simple note for now (owner: later).
 - Shop: the workshop wall behind the pine panels; same bar and sign; note on a brass plate.
-- Status: in review — PR (claude/spores-attic).
+- Status: in review — PR #285.
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
