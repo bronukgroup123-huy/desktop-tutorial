@@ -175,11 +175,13 @@ class BurnedTitle extends StatelessWidget {
       excludeSemantics: true,
       child: DecoratedBox(
         // зачищене світле дерево під написом
+        // еліпс на всю ширину напису: коло градієнта розтягнуте по горизонталі
         decoration: const BoxDecoration(
           gradient: RadialGradient(
-            radius: 0.9,
-            colors: [Color(0xB3F2CB92), Color(0x73E2AE6E), Color(0x00D49A5A)],
-            stops: [0, 0.55, 1],
+            radius: 0.5,
+            colors: [Color(0xB3F2CB92), Color(0x8CE8B97A), Color(0x00D49A5A)],
+            stops: [0, 0.6, 1],
+            transform: _StretchToWidth(),
           ),
         ),
         child: Padding(
@@ -200,6 +202,21 @@ class BurnedTitle extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Розтягує радіальний градієнт по горизонталі на всю ширину прямокутника (коло → еліпс).
+class _StretchToWidth extends GradientTransform {
+  const _StretchToWidth();
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
+    final c = bounds.center;
+    final k = bounds.height == 0 ? 1.0 : bounds.width / bounds.height;
+    return Matrix4.identity()
+      ..translateByDouble(c.dx, c.dy, 0, 1)
+      ..scaleByDouble(k, 1, 1, 1)
+      ..translateByDouble(-c.dx, -c.dy, 0, 1);
   }
 }
 
