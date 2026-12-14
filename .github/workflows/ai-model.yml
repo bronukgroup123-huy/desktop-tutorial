@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ai-model
@@ -21,10 +21,14 @@ concurrency:
 
 jobs:
   build:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v6
         with:
@@ -45,6 +49,29 @@ jobs:
         run: |
           docker run --rm -v "$PWD":/w -w /w python:3.11-slim-bullseye bash -c \
             'pip install -q onnxruntime==1.15.1 "numpy<2" && python scripts/ai_model/check_mobile_runtime.py dist/ai'
+
+      - name: Upload validated model
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-model-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/ai/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Download validated model
+        uses: actions/download-artifact@v8
+        with:
+          name: ai-model-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/ai
 
       - name: Publish to release «ai-model»
         env:

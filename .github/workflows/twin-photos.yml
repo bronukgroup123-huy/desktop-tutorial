@@ -12,13 +12,21 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   fetch:
+    permissions:
+      contents: read
+    outputs:
+      has_changes: ${{ steps.patch.outputs.has_changes }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -28,12 +36,67 @@ jobs:
           python3 scripts/catalog_sync/fetch_free_photos.py
           python3 scripts/build_licenses.py
           python3 scripts/catalog_sync/build_app_catalog.py
-      - name: Commit
+      - id: patch
+        name: Package generated photos without repository credentials
+        run: |
+          git add -A "фото двійників (webp)" mushroom_catalog.json data/catalog/mushroom_catalog.js \
+            flutter_client/assets/catalog/catalog.json.gz
+          if git diff --cached --quiet "$GITHUB_SHA"; then
+            echo "Нічого нового"
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --cached --binary --full-index "$GITHUB_SHA" > "$RUNNER_TEMP/twin-photos.patch"
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+          git reset
+
+      - name: Upload isolated photo patch
+        if: steps.patch.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: twin-photos-patch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/twin-photos.patch
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: fetch
+    if: needs.fetch.outputs.has_changes == 'true' && startsWith(github.ref, 'refs/heads/claude/')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Download isolated photo patch
+        uses: actions/download-artifact@v8
+        with:
+          name: twin-photos-patch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/twin-photos
+
+      - name: Apply patch without executing generated code
+        run: git apply --index --binary "$RUNNER_TEMP/twin-photos/twin-photos.patch"
+
+      - name: Reject generated secrets
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/twin-photos:/patch:ro" ghcr.io/gitleaks/gitleaks:v8.21.2 \
+            dir /patch/twin-photos.patch --no-banner --redact --verbose
+
+      - name: Commit reviewed photo patch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A "фото двійників (webp)" mushroom_catalog.json data/catalog/mushroom_catalog.js \
-            flutter_client/assets/catalog/catalog.json.gz
-          if git diff --cached --quiet; then echo "Нічого нового"; exit 0; fi
           git commit -m "Фото двійників без ліцензійних обмежень (CC0 / суспільне надбання)"
+
+      - name: Push generated photos to the source branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
           git push origin "HEAD:${GITHUB_REF_NAME}"

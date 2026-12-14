@@ -3,9 +3,7 @@ import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REVIEWED_TOP_LEVEL_WRITE = new Map([
-  ["ai-model.yml", new Set(["contents"])],
   ["catalog.yml", new Set(["contents"])],
-  ["twin-photos.yml", new Set(["contents"])],
 ]);
 
 const DATA_WORKFLOWS = new Set([
@@ -145,6 +143,71 @@ export function validateAutonomyCredentialIsolation(source) {
   expect(errors, push >= 0 && secretScan < push, "codex-autonomy.yml: secret scan must complete before push");
   expect(errors, !maintain.includes("git push"), "codex-autonomy.yml: maintain job cannot push branches");
   expect(errors, !maintain.includes("gh pr create"), "codex-autonomy.yml: maintain job cannot open pull requests");
+
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
+export function validateAiModelPublisherIsolation(source) {
+  const errors = [];
+  const build = jobBlock(source, "build");
+  const publish = jobBlock(source, "publish");
+
+  expect(errors, build.length > 0, "ai-model.yml: build job is missing");
+  expect(errors, publish.length > 0, "ai-model.yml: isolated publish job is missing");
+  expect(errors, build.includes("permissions:\n      contents: read"), "ai-model.yml: build job must be read-only");
+  expect(errors, !build.includes("contents: write"), "ai-model.yml: build job cannot write repository contents");
+  expect(errors, !build.includes("GH_TOKEN"), "ai-model.yml: build job cannot receive a GitHub write token");
+  expect(errors, !build.includes("github.token"), "ai-model.yml: build job cannot receive github.token");
+  expect(errors, build.includes("persist-credentials: false"), "ai-model.yml: build checkout cannot persist credentials");
+  expect(errors, build.includes("actions/upload-artifact@v7"), "ai-model.yml: build job must upload the model artifact");
+  expect(errors, !build.includes("gh release"), "ai-model.yml: build job cannot publish a release");
+
+  expect(errors, publish.includes("needs: build"), "ai-model.yml: publish job must depend on build");
+  expect(errors, publish.includes("github.ref == 'refs/heads/main'"), "ai-model.yml: releases must publish only from main");
+  expect(errors, publish.includes("contents: write"), "ai-model.yml: publish job needs scoped contents write");
+  expect(errors, publish.includes("actions/download-artifact@v8"), "ai-model.yml: publish job must download the model artifact");
+  expect(errors, publish.includes("GH_TOKEN: ${{ github.token }}"), "ai-model.yml: publisher token must be step-scoped");
+  expect(errors, !publish.includes("actions/checkout"), "ai-model.yml: publisher must not execute repository code");
+
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
+export function validateTwinPhotosPublisherIsolation(source) {
+  const errors = [];
+  const fetch = jobBlock(source, "fetch");
+  const publish = jobBlock(source, "publish");
+
+  expect(errors, fetch.length > 0, "twin-photos.yml: fetch job is missing");
+  expect(errors, publish.length > 0, "twin-photos.yml: isolated publish job is missing");
+  expect(errors, fetch.includes("permissions:\n      contents: read"), "twin-photos.yml: fetch job must be read-only");
+  expect(errors, !fetch.includes("contents: write"), "twin-photos.yml: fetch job cannot write repository contents");
+  expect(errors, !fetch.includes("GH_TOKEN"), "twin-photos.yml: fetch job cannot receive a GitHub write token");
+  expect(errors, !fetch.includes("github.token"), "twin-photos.yml: fetch job cannot receive github.token");
+  expect(errors, fetch.includes("persist-credentials: false"), "twin-photos.yml: fetch checkout cannot persist credentials");
+  expect(
+    errors,
+    fetch.includes('git diff --cached --binary --full-index "$GITHUB_SHA"'),
+    "twin-photos.yml: fetch job must package a binary-safe patch",
+  );
+  expect(errors, fetch.includes("actions/upload-artifact@v7"), "twin-photos.yml: fetch job must upload the patch artifact");
+  expect(errors, !fetch.includes("git push"), "twin-photos.yml: fetch job cannot push changes");
+
+  expect(errors, publish.includes("needs: fetch"), "twin-photos.yml: publish job must depend on fetch");
+  expect(
+    errors,
+    publish.includes("startsWith(github.ref, 'refs/heads/claude/')"),
+    "twin-photos.yml: publisher must be limited to claude branches",
+  );
+  expect(errors, publish.includes("contents: write"), "twin-photos.yml: publish job needs scoped contents write");
+  expect(errors, publish.includes("persist-credentials: false"), "twin-photos.yml: publish checkout cannot persist credentials");
+  expect(errors, publish.includes("actions/download-artifact@v8"), "twin-photos.yml: publish job must download the patch artifact");
+  expect(errors, publish.includes("git apply --index --binary"), "twin-photos.yml: publisher must apply the patch without executing it");
+  const secretScan = publish.indexOf("dir /patch/twin-photos.patch --no-banner --redact --verbose");
+  const push = publish.indexOf("git push");
+  expect(errors, secretScan >= 0, "twin-photos.yml: generated patch must be scanned for secrets");
+  expect(errors, push >= 0 && secretScan < push, "twin-photos.yml: secret scan must complete before push");
+  expect(errors, publish.includes("GH_TOKEN: ${{ github.token }}"), "twin-photos.yml: publisher token must be step-scoped");
+  expect(errors, !/\b(?:pip|python3?)\b/.test(publish), "twin-photos.yml: publisher cannot execute generated Python code");
 
   if (errors.length) throw new Error(errors.join("\n"));
 }
@@ -466,6 +529,8 @@ export function checkRepository(root) {
     if (file === "smoke-test.yml") validateSmokeSecretMasking(source);
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
     if (file === "codex-autonomy.yml") validateAutonomyCredentialIsolation(source);
+    if (file === "ai-model.yml") validateAiModelPublisherIsolation(source);
+    if (file === "twin-photos.yml") validateTwinPhotosPublisherIsolation(source);
     if (file === "test.yml") validateShiftedClockDeno(source);
     if (file === "basemap.yml") validateBasemapToolchain(source);
     validateCacheActionMajors(file, source);
