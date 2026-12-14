@@ -266,10 +266,13 @@ class _ShelfCabinet extends StatelessWidget {
   }
 }
 
+/// Ширина латунної таблички з ціною на краю полиці.
+const kShelfPlateWidth = 66.0;
+
 /// Скільки товарів у ряду на полиці: рамки — по три, значки (дрібніші) — по чотири.
 int _perRow(ShopKind kind) => kind == ShopKind.pickMarker ? 4 : 3;
 
-/// Товар на полиці: рамка (значок — без рамки) стоїть на дошці, під дошкою на мотузці — бирка з назвою й ціною.
+/// Товар на полиці: рамка (значок — без рамки) стоїть на дошці, під дошкою — латунна табличка з ціною й назва.
 /// Вибраний — з галочкою на куті; не в сезон — притемнений із замком.
 class _ShelfItem extends StatelessWidget {
   const _ShelfItem({required this.shop, required this.shelf, required this.item});
@@ -325,10 +328,12 @@ class _ShelfItem extends StatelessWidget {
                 ]),
               ),
             ),
-            // бирка висить на мотузочці просто з-під дошки полиці
-            const SizedBox(height: PineShelfPainter.top + PineShelfPainter.front),
-            // назва й ціна — на самій бирці (PO 2026-12-14), а не окремим підписом на стіні
-            PriceTag(item: item, title: true),
+            // маленька латунна табличка прибита до переднього краю полиці під товаром, назва — під полицею
+            // (PO 2026-12-14)
+            Transform.translate(
+              offset: const Offset(0, PineShelfPainter.top + PineShelfPainter.front / 2 - kShelfPlateWidth / PriceTag.aspect / 2),
+              child: PriceTag(item: item, title: true, width: kShelfPlateWidth),
+            ),
           ]),
         ),
       ),
@@ -485,7 +490,7 @@ class _ShopItemSheetState extends ConsumerState<ShopItemSheet> {
                               const SizedBox(height: 4),
                               Text(item.title, style: AppTheme.heading(20).copyWith(height: 1.2, fontWeight: FontWeight.w800)),
                               const SizedBox(height: 12),
-                              Transform.scale(scale: 1.35, alignment: Alignment.centerLeft, child: PriceTag(item: item, twine: false)),
+                              PriceTag(item: item, width: 120),
                               // куплене вже підписане на цінику («Ваше» / «Вибрано») — без повтору
                               if (!item.owned) ...[
                                 const SizedBox(height: 14),

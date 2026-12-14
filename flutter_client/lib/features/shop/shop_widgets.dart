@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
@@ -160,141 +158,141 @@ class ShopGoods extends StatelessWidget {
   }
 }
 
-/// Крафтова бирка на мотузці під полицею (PO 2026-12-14 — у тон майстерні): висить за дірочку з латунним
-/// вічком, на ній чорнилом шрифтом із засічками — назва ([title]) і ціна зі спорою; куплене — «Ваше»,
-/// вибране — «Вибрано» зеленим, ніби проштамповане.
+/// Латунна табличка на краю полиці (PO 2026-12-14, малюнок PO): прибита двома цвяшками, ціна ніби вирізана
+/// в латуні шрифтом Old Standard; куплене — «Ваше», вибране — «Вибрано». [title] — назва товару під
+/// полицею світлими літерами з темною облямівкою (на полиці; у картці назва вже є заголовком).
 class PriceTag extends StatelessWidget {
-  const PriceTag({super.key, required this.item, this.twine = true, this.title = false});
+  const PriceTag({super.key, required this.item, this.title = false, this.width = 108});
 
   final ShopItem item;
-
-  /// Мотузочка над биркою (на полиці — так; у картці товару бирка лежить сама).
-  final bool twine;
-
-  /// Назва товару на бирці (на полиці; у картці назва вже є заголовком).
   final bool title;
+  final double width;
 
-  /// Довжина мотузочки — від дошки полиці до вічка.
-  static const twineLength = 15.0;
-
-  static const _kraft = [Color(0xFFEACB97), Color(0xFFD7B077), Color(0xFFCFA46A)];
-  static const ink = Color(0xFF3B2210);
-  static const stampGreen = Color(0xFF2F5A22);
+  static const asset = 'assets/shop/wall/price_plate.webp';
+  static const aspect = 600 / 186;
 
   @override
   Widget build(BuildContext context) {
     final owned = item.owned;
-    const priceStyle = TextStyle(fontFamily: AppTheme.serif, fontSize: 15, height: 1.1, fontWeight: FontWeight.w700, color: ink);
-    final price = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: owned
-          ? [
-              Icon(item.equipped ? Icons.check_circle_rounded : Icons.inventory_2_rounded, size: 13, color: item.equipped ? stampGreen : ink),
-              const SizedBox(width: 3),
-              Text(item.equipped ? 'Вибрано' : 'Ваше',
-                  style: priceStyle.copyWith(fontSize: 12.5, color: item.equipped ? stampGreen : ink)),
-            ]
-          : [
-              const SporeCoin(size: 14),
-              const SizedBox(width: 4),
-              Text('${item.price}', style: priceStyle),
-            ],
-    );
-    final tag = CustomPaint(
-      painter: const _KraftTagPainter(),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(8, _KraftTagPainter.holeZone, 8, title ? 6 : 5),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (title) ...[
-            Text(
-              item.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 11, height: 1.15, fontWeight: FontWeight.w400, color: ink),
-            ),
-            // тонка пунктирна лінія, як на справжній бирці
-            const Padding(padding: EdgeInsets.symmetric(vertical: 3), child: SizedBox(height: 1, width: 46, child: CustomPaint(painter: _DashPainter()))),
-          ],
-          FittedBox(fit: BoxFit.scaleDown, child: price),
-        ]),
-      ),
-    );
-    return Transform.rotate(
-      angle: -0.03,
-      alignment: Alignment.topCenter,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (twine) Container(width: 1.6, height: twineLength, color: const Color(0xFF8C6A3E)),
-        ConstrainedBox(constraints: BoxConstraints(minWidth: title ? 84 : 64, maxWidth: 118), child: tag),
+    final h = width / aspect;
+    final size = h * 0.5;
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
+    final text = owned ? (item.equipped ? 'Вибрано' : 'Ваше') : '${item.price}';
+    final plate = SizedBox(
+      width: width,
+      height: h,
+      child: Stack(fit: StackFit.expand, children: [
+        Image(
+          image: ResizeImage(const AssetImage(asset), width: (width * dpr).ceil()),
+          fit: BoxFit.fill,
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
+        ),
+        // поле між цвяшками
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: width * 0.13),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (!owned) ...[EngravedSpore(size: size * 0.9), SizedBox(width: size * 0.22)],
+              if (owned && item.equipped) ...[
+                // галочка вирізана так само: світла кромка знизу, темна борозна
+                Stack(children: [
+                  Transform.translate(offset: Offset(0, size * 0.06), child: Icon(Icons.check_rounded, size: size, color: const Color(0xCCFFF1BF))),
+                  Icon(Icons.check_rounded, size: size, color: const Color(0xFF2E1A06)),
+                ]),
+                SizedBox(width: size * 0.1),
+              ],
+              EngravedText(text, size: owned ? size * 0.82 : size, letterSpacing: owned ? 0.3 : 1.2),
+            ]),
+          ),
+        ),
       ]),
     );
+    if (!title) return plate;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      plate,
+      const SizedBox(height: 5),
+      Text(
+        item.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 11.5, height: 1.2, fontWeight: FontWeight.w700, color: kWallInk, shadows: kWallInkHalo),
+      ),
+    ]);
   }
 }
 
-/// Бирка: крафтовий папір зі зрізаними верхніми кутами, дірочка з латунним вічком угорі посередині,
-/// темна кромка; тінь без розмиття.
-class _KraftTagPainter extends CustomPainter {
-  const _KraftTagPainter();
+/// Світлі літери на дошках майстерні з темною облямівкою — без розмиття (розмиття тексту на Impeller — щокадру).
+const kWallInk = Color(0xFFF8E7C6);
+const kWallInkHalo = [
+  Shadow(color: Color(0xE62A1405), offset: Offset(0, 1.2)),
+  Shadow(color: Color(0xB32A1405), offset: Offset(1, 0)),
+  Shadow(color: Color(0xB32A1405), offset: Offset(-1, 0)),
+  Shadow(color: Color(0xB32A1405), offset: Offset(0, -1)),
+];
 
-  /// Місце під вічком зверху.
-  static const holeZone = 12.0;
+/// Текст, вирізаний у латуні: темна борозна, світла кромка знизу (світло з-під верхнього краю) і тінь
+/// по верхньому краю всередині. Шари — зсунуті копії, без розмиття.
+class EngravedText extends StatelessWidget {
+  const EngravedText(this.text, {super.key, required this.size, this.letterSpacing = 0.5});
+
+  final String text;
+  final double size;
+  final double letterSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(fontFamily: AppTheme.engraved, fontSize: size, height: 1.0, fontWeight: FontWeight.w700, letterSpacing: letterSpacing);
+    final scaler = MediaQuery.textScalerOf(context);
+    // кромки й дно — RichText (оформлення), сам напис — один Text: його й знаходять, і читають
+    Widget layer(Color c, Offset o) => Transform.translate(
+          offset: o,
+          child: RichText(textScaler: scaler, text: TextSpan(text: text, style: style.copyWith(color: c))),
+        );
+    return Stack(children: [
+      layer(const Color(0xCCFFF1BF), Offset(0, size * 0.06)), // світла кромка знизу
+      Text(text, style: style.copyWith(color: const Color(0xFF2E1A06))), // борозна
+      layer(const Color(0x8C5A3A12), Offset(0, -size * 0.03)), // тінь верхнього краю
+      layer(const Color(0x66A9771E), Offset(0, size * 0.025)), // дно борозни — метал усередині
+    ]);
+  }
+}
+
+/// Спора-монетка, вирізана в латуні: коло-борозна і п'ять крапок, як на [SporeCoin].
+class EngravedSpore extends StatelessWidget {
+  const EngravedSpore({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: const _EngravedSporePainter());
+}
+
+class _EngravedSporePainter extends CustomPainter {
+  const _EngravedSporePainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    const c = 8.0;
-    final path = Path()
-      ..moveTo(c, 0)
-      ..lineTo(w - c, 0)
-      ..lineTo(w, c)
-      ..lineTo(w, h - 3)
-      ..quadraticBezierTo(w, h, w - 3, h)
-      ..lineTo(3, h)
-      ..quadraticBezierTo(0, h, 0, h - 3)
-      ..lineTo(0, c)
-      ..close();
-    canvas.drawPath(path.shift(const Offset(1, 2)), Paint()..color = const Color(0x662A1405));
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: PriceTag._kraft)
-            .createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = const Color(0xB37A5228),
-    );
-    final hole = Offset(w / 2, 6);
-    canvas.drawCircle(hole, 3.4, Paint()..color = const Color(0xFFC09852));
-    canvas.drawCircle(hole, 3.4, Paint()
+    final r = size.width / 2;
+    final c = Offset(r, r);
+    void ring(Offset o, Color color) => canvas.drawCircle(o, r * 0.82, Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8
-      ..color = const Color(0xFF7A5A26));
-    canvas.drawCircle(hole, 1.8, Paint()..color = const Color(0xFF3A2410));
-  }
-
-  @override
-  bool shouldRepaint(_KraftTagPainter oldDelegate) => false;
-}
-
-class _DashPainter extends CustomPainter {
-  const _DashPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = const Color(0x803B2210)
-      ..strokeWidth = 1;
-    for (var x = 0.0; x < size.width; x += 4) {
-      canvas.drawLine(Offset(x, 0), Offset(math.min(x + 2, size.width), 0), p);
+      ..strokeWidth = r * 0.22
+      ..color = color);
+    ring(c + Offset(0, r * 0.1), const Color(0xCCFFF1BF));
+    ring(c, const Color(0xFF2E1A06));
+    final dots = [Offset.zero, const Offset(-0.32, -0.3), const Offset(0.32, -0.3), const Offset(-0.3, 0.32), const Offset(0.3, 0.32)];
+    for (final d in dots) {
+      final p = c + d * r;
+      canvas.drawCircle(p + Offset(0, r * 0.08), r * 0.13, Paint()..color = const Color(0xCCFFF1BF));
+      canvas.drawCircle(p, r * 0.13, Paint()..color = const Color(0xFF2E1A06));
     }
   }
 
   @override
-  bool shouldRepaint(_DashPainter oldDelegate) => false;
+  bool shouldRepaint(_EngravedSporePainter oldDelegate) => false;
 }
 
 /// Рамка для фото товару. Типово — світла соснова з кремовим паспарту (довідник, картка товару);

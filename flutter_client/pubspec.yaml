@@ -93,3 +93,7 @@ flutter:
         - asset: assets/fonts/Merriweather-Regular.ttf
         - asset: assets/fonts/Merriweather-Bold.ttf
           weight: 700
+    - family: OldStandard
+      fonts:
+        - asset: assets/fonts/OldStandard-Bold.ttf
+          weight: 700

@@ -88,6 +88,11 @@ Future<void> _loadFonts(String dir) async {
     }
     await loader.load();
   }
+  // гравірувальний шрифт цін на латунних табличках магазину
+  final engraved = File('$dir/OldStandard-Bold.ttf');
+  if (engraved.existsSync()) {
+    await (FontLoader('OldStandard')..addFont(Future.value(ByteData.sublistView(engraved.readAsBytesSync())))).load();
+  }
   // Іконки Material — з Flutter SDK (у тестах інакше квадратики).
   final icons = File('${Platform.environment['FLUTTER_ROOT'] ?? ''}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   if (icons.existsSync()) {

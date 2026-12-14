@@ -18,6 +18,9 @@ class AppTheme {
   /// Заголовки.
   static const String serif = 'Merriweather';
 
+  /// Класичний «гравірувальний» шрифт (Old Standard TT, OFL) — ціни, вирізані на латунних табличках магазину.
+  static const String engraved = 'OldStandard';
+
   // ── Кольори ─────────────────────────────────────────────────────────────
   static const Color backgroundColor = Color(0xFFF4F1E1);
 
