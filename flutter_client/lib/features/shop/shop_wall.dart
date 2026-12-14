@@ -146,10 +146,10 @@ double swingAngle(double amplitude, double t, {double period = 0.9, double decay
   return amplitude * math.exp(-t / decay) * math.sin(2 * math.pi * t / period);
 }
 
-/// Назва групи на дошках майстерні: світлі вибілені літери, ніби вирізані й затерті крейдою, з темною
-/// обпаленою облямівкою — читаються і на середньо-темному дереві, і поверх рубанка в куті (PO 2026-12-14).
-/// Облямівка — зсунуті копії замість розмиття (розмиття на Impeller рахується щокадру).
-/// Статичне: малюється раз і кешується разом із панеллю.
+/// Назва групи, випалена на стіні майстерні (пірографія, PO 2026-12-14): темні обвуглені літери з
+/// рудуватим підпалом довкола, а дерево під написом ледь зачищене, світліше — щоб напис читався на
+/// темних дошках. Без розмиття: підпал — зсунуті копії, зачищене місце — радіальний градієнт.
+/// Статичне: малюється раз і кешується разом із групою.
 class BurnedTitle extends StatelessWidget {
   const BurnedTitle(this.text, {super.key});
 
@@ -157,7 +157,7 @@ class BurnedTitle extends StatelessWidget {
 
   static const _style = TextStyle(
     fontFamily: AppTheme.serif,
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: FontWeight.w900,
     letterSpacing: 0.6,
     height: 1.2,
@@ -165,23 +165,39 @@ class BurnedTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget layer(Paint paint, {Offset shift = Offset.zero}) => Transform.translate(
+    Widget layer(Color c, {Offset shift = Offset.zero}) => Transform.translate(
           offset: shift,
-          child: Text(text, textAlign: TextAlign.center, style: _style.copyWith(foreground: paint)),
+          child: Text(text, textAlign: TextAlign.center, style: _style.copyWith(color: c)),
         );
     return Semantics(
       header: true,
       label: text,
       excludeSemantics: true,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // темна обпалена облямівка довкола літер
-          for (final d in const [Offset(-1.4, 0), Offset(1.4, 0), Offset(0, -1.4), Offset(0, 2.0), Offset(-1, 1.4), Offset(1, 1.4)])
-            layer(Paint()..color = const Color(0xE62A1405), shift: d),
-          // сам напис — вибілене дерево
-          layer(Paint()..color = const Color(0xFFF8E7C6)),
-        ],
+      child: DecoratedBox(
+        // зачищене світле дерево під написом
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            radius: 0.9,
+            colors: [Color(0xB3F2CB92), Color(0x73E2AE6E), Color(0x00D49A5A)],
+            stops: [0, 0.55, 1],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // рудуватий підпал — ширше
+              for (final d in const [Offset(-2.2, 0), Offset(2.2, 0), Offset(0, -2.2), Offset(0, 2.2)])
+                layer(const Color(0x40A0501A), shift: d),
+              // обвуглений край — щільніше
+              for (final d in const [Offset(-1.1, 0), Offset(1.1, 0), Offset(0, -1.1), Offset(0, 1.1)])
+                layer(const Color(0x8C3A1806), shift: d),
+              // сам напис — випалений до чорноти
+              layer(const Color(0xF2160803)),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -378,7 +394,8 @@ class ShopGarlandState extends State<ShopGarland> with SingleTickerProviderState
           return Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned.fill(child: CustomPaint(painter: _RopePainter(margin: margin, ropeY: ropeY))),
+              // мотузка лише малюється: дотики приймають самі пучки, решта проходить далі
+              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _RopePainter(margin: margin, ropeY: ropeY)))),
               for (var i = 0; i < n; i++)
                 () {
                   final b = widget.items[i];

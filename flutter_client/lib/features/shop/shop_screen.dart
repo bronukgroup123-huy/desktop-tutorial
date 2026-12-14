@@ -37,6 +37,8 @@ class ShopScreen extends ConsumerWidget {
       backgroundKey: const ValueKey('shop-workshop'),
       // гаманець — дерев'яна табличка в заголовку, а не окрема картка (PO 2026-12-11)
       actions: [if (shop.valueOrNull case final s?) _BalancePlaque(shop: s)],
+      // мотузка з пучками прив'язана до балки над інструментами; товари гортаються позаду неї
+      overlay: const _BeamGarland(),
       child: RefreshIndicator(
         // «Потягнути вниз» чекає саме свіжий магазин (без збереженого), а поточний лишається на екрані.
         onRefresh: () async {
@@ -108,7 +110,7 @@ const kWorkshopAsset = 'assets/spores/workshop.webp';
 /// пучки трав біля фонів профілю, кований ліхтар біля поличок трофеїв, компас біля значків точок,
 /// листівки на прищіпках біля листівок.
 Widget? _liveBeside(ShopKind kind) => switch (kind) {
-      ShopKind.profileBg => SizedBox(width: 168, child: ShopGarland(key: const ValueKey('shop-garland'), height: 92, items: kShopBundles.sublist(0, 4))),
+      ShopKind.profileBg => null, // пучки — на мотузці під балкою (_BeamGarland)
       ShopKind.trophyShelf => const SizedBox(width: 90, child: ShopLantern(key: ValueKey('shop-lantern-scene'), height: 100)),
       ShopKind.pickMarker => const SizedBox(width: 100, child: ShopCompass(key: ValueKey('shop-compass-scene'), height: 104)),
       ShopKind.shareCard => const SizedBox(
@@ -268,6 +270,31 @@ class _ShelfCabinet extends StatelessWidget {
 
 /// Ширина латунної таблички з ціною на краю полиці.
 const kShelfPlateWidth = 66.0;
+
+/// Мотузка з пучками трав і грибів під балкою майстерні (PO 2026-12-14), між інструментами й ліхтарем:
+/// кінці прив'язані до балки на картині, тож координати — з масштабу картини (cover, по центру вгорі).
+class _BeamGarland extends StatelessWidget {
+  const _BeamGarland();
+
+  // на картині майстерні 852×1846: низ балки, де вільна стіна між вішаком з інструментами й ліхтарем
+  static const _imgW = 852.0, _imgH = 1846.0;
+  static const _beamBottom = 128.0, _left = 235.0, _right = 690.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth, h = c.maxHeight;
+        final scale = math.max(w / _imgW, h / _imgH);
+        final dx = (w - _imgW * scale) / 2;
+        return Stack(children: [
+          Positioned(
+            left: dx + _left * scale,
+            width: (_right - _left) * scale,
+            top: _beamBottom * scale - 12,
+            child: ShopGarland(key: const ValueKey('shop-garland'), height: 118, items: kShopBundles.sublist(0, 5)),
+          ),
+        ]);
+      });
+}
 
 /// Скільки товарів у ряду на полиці: рамки — по три, значки (дрібніші) — по чотири.
 int _perRow(ShopKind kind) => kind == ShopKind.pickMarker ? 4 : 3;

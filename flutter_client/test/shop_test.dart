@@ -161,7 +161,7 @@ void main() {
     Finder inPanel(String kind, String key) =>
         find.descendant(of: find.byKey(ValueKey('shop-shelf-$kind')), matching: find.byKey(ValueKey(key)));
     expect(inPanel('trophy_shelf', 'shop-lantern-scene'), findsOneWidget);
-    expect(find.byKey(const ValueKey('shop-garland')), findsNothing, reason: 'пучки — лише над фонами профілю');
+    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — на мотузці під балкою майстерні, для всього магазину');
     await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-compass-scene')), 300, scrollable: find.byType(Scrollable).first);
     expect(inPanel('pick_marker', 'shop-compass-scene'), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-postcards')), 300, scrollable: find.byType(Scrollable).first);

@@ -17,6 +17,7 @@ class CabinRoom extends StatelessWidget {
     this.actions = const [],
     this.backgroundKey,
     this.scenery,
+    this.overlay,
     this.contentTop,
   });
 
@@ -28,6 +29,10 @@ class CabinRoom extends StatelessWidget {
 
   /// Нерухомі речі на картині (банка на балці горища): малюються поверх картини на весь екран.
   final Widget? scenery;
+
+  /// Речі перед вмістом (мотузка з пучками під балкою майстерні): вміст гортається позаду них.
+  /// Дотики приймають лише самі речі — решта проходить до вмісту.
+  final Widget? overlay;
 
   /// Звідки починається вміст (від верху екрана), якщо не одразу під панеллю: розмір екрана → відступ.
   final double Function(Size screen)? contentTop;
@@ -60,6 +65,7 @@ class CabinRoom extends StatelessWidget {
               padding: EdgeInsets.only(top: top),
               child: ClipRect(child: MediaQuery.removePadding(context: context, removeTop: true, child: child)),
             ),
+            if (overlay != null) Positioned.fill(child: overlay!),
           ]);
         }),
       );
