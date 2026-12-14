@@ -358,8 +358,18 @@ class ShelfGoods extends StatelessWidget {
   final ShopKind kind;
   final String itemId;
 
-  /// Висота місця для товару над дошкою.
+  /// Найбільша висота товару над дошкою.
   static const height = 92.0;
+
+  /// Висота ряду над дошкою для виду товарів: за найвищим товаром виду (+ трохи місця згори),
+  /// тож полиця стоїть одразу під товарами, без порожнечі над ними (PO 2026-12-14).
+  static double rowHeight(ShopKind kind) => switch (kind) {
+        ShopKind.profileBg => 78,
+        ShopKind.trophyShelf => 72,
+        ShopKind.pickMarker => 74,
+        ShopKind.shareCard => height,
+        _ => 76,
+      };
 
   static Size _size(ShopKind kind, String itemId) => switch (kind) {
         ShopKind.profileBg when profileBgThumbAsset(itemId) != null => const Size(96, 74),

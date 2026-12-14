@@ -1538,3 +1538,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-14 — UI-026: shop goods reworked for the workshop (oak frames, three per row on separate shelves, hanging kraft tags with serif name and price); panel art, wall painter and sun glints removed. `flutter test` 630 passed.
 - 2026-12-14 — UI-026: price on the owner's brass plate nailed to the shelf edge, price engraved in Old Standard TT (OFL, subset 99 KB, `AppTheme.engraved`); names under the shelf. `flutter test` 630 passed.
 - 2026-12-14 — UI-026: group titles burned into the workshop wall (dark charred letters on a lightly sanded patch); herb garland moved onto the ceiling beam between the tool rack and the lantern (CabinRoom `overlay`, goods scroll behind it). `flutter test` 630 passed.
+- 2026-12-14 — UI-026: shelf rows sized per kind (`ShelfGoods.rowHeight`) — the shelf sits right under the burned title, the lantern stays beside it; burned-title patch spans the whole title. `flutter test` 630 passed.

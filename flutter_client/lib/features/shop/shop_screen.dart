@@ -236,7 +236,7 @@ class _ShelfCabinet extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 4),
                 child: Align(alignment: Alignment.bottomLeft, child: BurnedTitle(shelf.title)),
               ),
             ),
@@ -252,7 +252,7 @@ class _ShelfCabinet extends StatelessWidget {
           children: [
             for (var i = 0; i < shelf.items.length; i += _perRow(shelf.kind))
               Stack(children: [
-                const Positioned(left: 0, right: 0, top: ShelfGoods.height, child: PineWallShelf()),
+                Positioned(left: 0, right: 0, top: ShelfGoods.rowHeight(shelf.kind), child: const PineWallShelf()),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -331,7 +331,7 @@ class _ShelfItem extends StatelessWidget {
           width: double.infinity,
           child: Column(children: [
             SizedBox(
-              height: ShelfGoods.height,
+              height: ShelfGoods.rowHeight(shelf.kind),
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: Stack(clipBehavior: Clip.none, children: [
