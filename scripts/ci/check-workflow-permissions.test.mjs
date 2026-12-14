@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkRepository,
+  validateAiModelPublisherIsolation,
   validateAutonomyCredentialIsolation,
   validateArtifactActionMajors,
   validateBasemapToolchain,
@@ -20,6 +21,7 @@ import {
   validateSetupPythonActionMajor,
   validateSmokeSecretMasking,
   validateShiftedClockDeno,
+  validateTwinPhotosPublisherIsolation,
   validateWaveAlertWorkflow,
   validateWorkflowPermissions,
 } from "./check-workflow-permissions.mjs";
@@ -29,8 +31,50 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 test("all repository workflows declare reviewed top-level permissions", () => {
   assert.deepEqual(checkRepository(root), {
     workflows: 18,
-    writeScoped: ["ai-model.yml", "catalog.yml", "twin-photos.yml"],
+    writeScoped: ["catalog.yml"],
   });
+});
+
+test("AI model build is isolated from the main-only release publisher", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/ai-model.yml"), "utf8");
+  assert.doesNotThrow(() => validateAiModelPublisherIsolation(source));
+});
+
+test("AI model branch builds cannot publish a shared release", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/ai-model.yml"), "utf8").replace(
+    "    if: github.ref == 'refs/heads/main'",
+    "    if: github.ref != ''",
+  );
+  assert.throws(() => validateAiModelPublisherIsolation(source), /releases must publish only from main/);
+});
+
+test("AI model build checkout cannot persist repository credentials", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/ai-model.yml"), "utf8").replace(
+    "          persist-credentials: false",
+    "          persist-credentials: true",
+  );
+  assert.throws(() => validateAiModelPublisherIsolation(source), /build checkout cannot persist credentials/);
+});
+
+test("twin photo fetch is isolated from its branch publisher", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/twin-photos.yml"), "utf8");
+  assert.doesNotThrow(() => validateTwinPhotosPublisherIsolation(source));
+});
+
+test("twin photo fetch cannot receive the publisher token", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/twin-photos.yml"), "utf8").replace(
+    "    permissions:\n      contents: read\n    outputs:",
+    "    permissions:\n      contents: read\n    env:\n      GH_TOKEN: ${{ github.token }}\n    outputs:",
+  );
+  assert.throws(() => validateTwinPhotosPublisherIsolation(source), /fetch job cannot receive a GitHub write token/);
+});
+
+test("twin photo publisher cannot push before scanning the patch", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/twin-photos.yml"), "utf8").replace(
+    "            dir /patch/twin-photos.patch --no-banner --redact --verbose",
+    "            version",
+  );
+  assert.throws(() => validateTwinPhotosPublisherIsolation(source), /generated patch must be scanned for secrets/);
 });
 
 test("autonomy workflow isolates the untrusted maintenance job from repository write credentials", () => {
