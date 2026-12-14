@@ -7,6 +7,7 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/models/trophies.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/profile/cabin_sheet.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
 
 /// Медальйон-трофей: картинка з `assets/trophies`; ще не отримано — блідий, сірий, із замочком.
@@ -196,49 +197,71 @@ class TrophyShelfRow extends StatelessWidget {
 
 String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
-/// Картка трофея: великий медальйон, метал, за що й скільки, прогрес або дата отримання.
-Future<void> showTrophySheet(BuildContext context, Trophy t) => showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
+/// Картка трофея: великий медальйон, метал, за що й скільки, прогрес або дата отримання — на пергаменті хатинки.
+Future<void> showTrophySheet(BuildContext context, Trophy t) => showCabinSheet<void>(
+      context,
       isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           key: const ValueKey('trophy-sheet'),
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TrophyBadge(id: t.id, earned: t.earned, size: 200, large: true),
-              const SizedBox(height: 14),
-              Text(t.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
-              const SizedBox(height: 2),
-              Text(t.tierLabel, style: TextStyle(fontWeight: FontWeight.w700, color: _tierColor(t.tier))),
+              Center(child: TrophyBadge(id: t.id, earned: t.earned, size: 200, large: true)),
               const SizedBox(height: 12),
-              Text(t.howLabel, key: const ValueKey('trophy-how'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, height: 1.35)),
+              Text(t.title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 22, fontWeight: FontWeight.w800, color: kSheetInk)),
+              const SizedBox(height: 4),
+              Center(child: _TierPlate(label: t.tierLabel, color: _tierColor(t.tier))),
+              const CabinSheetDivider(),
+              Text(t.howLabel,
+                  key: const ValueKey('trophy-how'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 15, height: 1.35, color: kSheetInk)),
               const SizedBox(height: 14),
               if (t.earned && t.earnedAt != null)
-                Text('Отримано ${_date(t.earnedAt!)}', style: const TextStyle(color: AppTheme.success, fontWeight: FontWeight.w700))
+                Text('Отримано ${_date(t.earnedAt!)}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontFamily: AppTheme.serif, color: Color(0xFF2F6B2A), fontWeight: FontWeight.w800))
               else if (t.soon)
-                Text('Скоро — з\'явиться разом із новою функцією', style: TextStyle(color: AppTheme.textMuted))
+                const Text('Скоро — з\'явиться разом із новою функцією', textAlign: TextAlign.center, style: TextStyle(color: kSheetInkMuted))
               else if (t.progressLabel != null) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: t.progress,
-                    minHeight: 8,
-                    color: AppTheme.accentOrange,
-                    backgroundColor: AppTheme.accentOrange.withValues(alpha: 0.15),
-                  ),
-                ),
+                CabinSheetProgress(value: t.progress),
                 const SizedBox(height: 6),
-                Text(t.progressLabel!, key: const ValueKey('trophy-progress'), style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.warning)),
+                Text(t.progressLabel!,
+                    key: const ValueKey('trophy-progress'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontFamily: AppTheme.serif, fontWeight: FontWeight.w800, color: Color(0xFF9A5A1E))),
               ] else
-                Text('Ще не отримано', style: TextStyle(color: AppTheme.textMuted)),
+                const Text('Ще не отримано', textAlign: TextAlign.center, style: TextStyle(fontStyle: FontStyle.italic, color: kSheetInkMuted)),
             ],
           ),
         ),
       ),
     );
+
+/// Метал трофея на маленькій табличці в колір металу.
+class _TierPlate extends StatelessWidget {
+  const _TierPlate({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('trophy-tier'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withValues(alpha: 0.7)),
+        ),
+        child: Text(label, style: TextStyle(fontFamily: AppTheme.serif, fontSize: 13, fontWeight: FontWeight.w800, color: color)),
+      );
+}
 
 Color _tierColor(String tier) => switch (tier) {
       'gold' => const Color(0xffb7860b),
