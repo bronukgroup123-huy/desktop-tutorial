@@ -1498,3 +1498,4 @@ See docs/agent/BLOCKERS.md.
   clean, `flutter test` 618 passed (new: glass cabinet shows window/lantern, trophies cache saved without new labels,
   other account / sign-out). Rendered glass and hidden cabinet; not checked on a device.
 - 2026-12-14 — UI-021: lit cabin lantern replaced with the owner's art (matches the unlit one), WebP 32 KB.
+- 2026-12-14 — UI-022: profile nav bar brown gradient glass, 42 px opaque icons, cream/honey labels; flutter test 619 passed.
