@@ -124,7 +124,7 @@ void main() {
     return (adapter.requests, posts);
   }
 
-  testWidgets('Жива стіна: дошки з відблисками й мотузка з пучками; дотик до пучка нічого не відкриває', (tester) async {
+  testWidgets('Стіна майстерні: групи без фону панелей, мотузка з пучками; дотик до пучка нічого не відкриває', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
@@ -136,11 +136,11 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.byType(ShopWall), findsWidgets, reason: 'у кожної групи — своя панель стіни');
-    expect(find.byType(SunGlints), findsWidgets);
+    expect(find.byKey(const ValueKey('shop-workshop')), findsOneWidget, reason: 'тло — майстерня');
+    expect(find.byType(ShopWall), findsNothing, reason: 'PO 2026-12-14: товари прямо на стіні, без фону панелей');
+    expect(find.byType(SunGlints), findsNothing);
     expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — лише над фонами профілю');
-    expect(shopGlintClock.isRunning, isTrue, reason: 'відблиски живуть');
-    expect(tester.binding.transientCallbackCount, 0, reason: 'у спокої — жодного тікера: кадр лише на крок відблиску (PERF)');
+    expect(tester.binding.transientCallbackCount, 0, reason: 'у спокої — жодного тікера (PERF)');
     await tester.tap(find.byKey(const ValueKey('shop-bundle-porcini')));
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 200));
@@ -291,10 +291,8 @@ void main() {
     // усі шість фонів — в одному ряду, а не рядами по три
     final ys = {for (final id in ['bg_birch_grove', 'bg_winter', 'bg_autumn']) tester.getTopLeft(find.byKey(ValueKey('shop-item-$id'))).dy};
     expect(ys, hasLength(1));
-    Finder fadeIn(String kind) =>
-        find.descendant(of: find.byKey(ValueKey('shop-shelf-$kind')), matching: find.byKey(const ValueKey('shop-row-fade')));
-    expect(fadeIn('profile_bg'), findsOneWidget, reason: 'не вміщується — край полиці тоне в дошках');
-    expect(fadeIn('trophy_shelf'), findsNothing);
+    // не вміщується — останній фон обрізаний правим краєм екрана: видно, що полицю можна гортати
+    expect(tester.getRect(find.byKey(const ValueKey('shop-item-bg_autumn'))).left, greaterThan(tester.view.physicalSize.width / 2.6));
     // гортання вбік показує останній фон
     await tester.drag(row, const Offset(-600, 0));
     await tester.pumpAndSettle();

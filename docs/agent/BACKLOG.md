@@ -555,6 +555,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   with a drawing per rule and the amount on a red wax seal; history — a ledger (date margin, green plus, red minus);
   «Не зараховано» — a note on a red pushpin. «Нараховується» stays a simple note for now (owner: later).
 - Shop: the workshop wall behind the pine panels; same bar and sign; note on a brass plate.
+- Shop (PO 2026-12-14): groups sit straight on the workshop wall — no panel backgrounds; light titles with a dark
+  outline, oak shelves. The panel art (owner's workshop board) is kept only for the error/guest panels.
 - Status: in review — PR #285.
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)

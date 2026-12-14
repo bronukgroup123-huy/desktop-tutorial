@@ -158,10 +158,12 @@ void main() {
     });
 
     test('низька панель: середина коротша, мох однаково внизу', () {
-      final ps = WallPainter.pieces(900);
-      expect(ps.first.$2, 900 - (kShopWallHeight - kWallBottomStart));
-      expect(ps.last.$3, 900 - (kShopWallHeight - kWallBottomStart));
-      expect(covered(ps), closeTo(900, 1e-9));
+      // нижча за верх і низ малюнка разом: середини немає, верх обрізається під низом
+      const h = kWallTopEnd + (kShopWallHeight - kWallBottomStart) - 120.0;
+      final ps = WallPainter.pieces(h);
+      expect(ps.first.$2, h - (kShopWallHeight - kWallBottomStart));
+      expect(ps.last.$3, h - (kShopWallHeight - kWallBottomStart));
+      expect(covered(ps), closeTo(h, 1e-9));
     });
 
     testWidgets('панель групи: стіна на ширину панелі, живий елемент угорі, вміст під ним', (tester) async {

@@ -19,7 +19,7 @@ import 'package:flutter_client/core/app_theme.dart';
 const kShopWallAsset = 'assets/shop/wall/shop_wall.webp';
 
 /// Колір дошок — поки картинка розкодовується, і під нею.
-const kShopWallColor = Color(0xFFE6C994);
+const kShopWallColor = Color(0xFFAD5117);
 
 /// Скільки разів на секунду оновлюються відблиски.
 const kGlintFps = 15;
@@ -258,11 +258,11 @@ class _ShopWallState extends State<ShopWall> {
 }
 
 /// Ширина й висота малюнка стіни та межі його частин (рядки — по швах між дошками):
-/// верх із листям [0, 709), смуга дощок для повтору [709, 1205), низ із мохом [1205, 1536).
+/// верх з інструментами й дубовою гілкою [0, 479), смуга дощок для повтору [479, 1195), низ зі стружкою [1195, 1536).
 const kShopWallWidth = 1024;
 const kShopWallHeight = 1536;
-const kWallTopEnd = 709;
-const kWallBottomStart = 1205;
+const kWallTopEnd = 479;
+const kWallBottomStart = 1195;
 
 /// Малює стіну на ширину панелі: верх, дошки посередині (кожна друга смуга віддзеркалена, щоб
 /// сучки не повторювалися), низ. Панель нижча за малюнок — середина просто коротша.
@@ -323,9 +323,10 @@ class WallPainter extends CustomPainter {
   bool shouldRepaint(WallPainter oldDelegate) => oldDelegate.image != image;
 }
 
-/// Назва групи, «випалена» на дошках (пірографія), — частина стіни: обпалений м'який ореол,
-/// темні літери з ледь прозорістю (крізь них видно волокна) і світла нижня кромка, як у
-/// заглиблених літер. Статичне: малюється раз і кешується разом із панеллю.
+/// Назва групи на дошках майстерні: світлі вибілені літери, ніби вирізані й затерті крейдою, з темною
+/// обпаленою облямівкою — читаються і на середньо-темному дереві, і поверх рубанка в куті (PO 2026-12-14).
+/// Облямівка — зсунуті копії замість розмиття (розмиття на Impeller рахується щокадру).
+/// Статичне: малюється раз і кешується разом із панеллю.
 class BurnedTitle extends StatelessWidget {
   const BurnedTitle(this.text, {super.key});
 
@@ -352,21 +353,18 @@ class BurnedTitle extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // обпалене дерево довкола літер — кілька зсунутих копій замість розмиття
-          // (розмиття на Impeller рахується щокадру)
-          for (final d in const [Offset(-1.1, 0), Offset(1.1, 0), Offset(0, -1.1), Offset(0, 1.6)])
-            layer(Paint()..color = const Color(0x2E5A2E0C), shift: d),
-          // світла кромка знизу — літери заглиблені в дошку
-          layer(Paint()..color = const Color(0x8CFFF0CF), shift: const Offset(0, 1.1)),
-          // сам напис — темний, але не суцільний: волокна дощок проступають
-          layer(Paint()..color = const Color(0xE0442509)),
+          // темна обпалена облямівка довкола літер
+          for (final d in const [Offset(-1.4, 0), Offset(1.4, 0), Offset(0, -1.4), Offset(0, 2.0), Offset(-1, 1.4), Offset(1, 1.4)])
+            layer(Paint()..color = const Color(0xE62A1405), shift: d),
+          // сам напис — вибілене дерево
+          layer(Paint()..color = const Color(0xFFF8E7C6)),
         ],
       ),
     );
   }
 }
 
-/// Полиця на стіні магазину: соснова дошка в тон стіни — світла верхня площина, торець,
+/// Полиця на стіні магазину: дубова дошка в тон дощок майстерні — світла верхня площина, торець,
 /// два коване кронштейни й м'яка тінь на стіні. Малюється кодом (без картинок і без розмиття —
 /// на Impeller розмиття перемальовується щокадру під час прокрутки).
 class PineWallShelf extends StatelessWidget {
@@ -395,7 +393,7 @@ class PineShelfPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x553E2410), Color(0x003E2410)],
+          colors: [Color(0x802A1405), Color(0x002A1405)],
         ).createShader(Rect.fromLTWH(0, top + front, w, 12)),
     );
     // кронштейни: темне коване залізо, трикутна косинка
@@ -425,7 +423,7 @@ class PineShelfPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFF3D9A6), Color(0xFFE2BA7C)],
+          colors: [Color(0xFFD9A066), Color(0xFFB97A3E)],
         ).createShader(Rect.fromLTWH(0, 0, w, top)),
     );
     // торець
@@ -436,7 +434,7 @@ class PineShelfPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFBF8A4C), Color(0xFF9A6430)],
+          colors: [Color(0xFF8A4F22), Color(0xFF6A3814)],
         ).createShader(edge),
     );
     // світла кромка між площиною й торцем і тонкі волокна на торці
