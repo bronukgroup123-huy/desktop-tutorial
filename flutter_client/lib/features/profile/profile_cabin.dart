@@ -87,7 +87,7 @@ const kCabinLabelDrop = 13.0;
 /// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
 class CabinScene extends StatelessWidget {
   const CabinScene(
-      {super.key, required this.cabinet, required this.entries, this.onCabinetSettings, this.cabinetHidden = false, this.clock});
+      {super.key, required this.cabinet, required this.entries, this.onCabinetSettings, this.cabinetHidden = false, this.cabinetBackWall = true, this.clock});
 
   final Widget cabinet;
   final List<ChestEntry> entries;
@@ -95,6 +95,9 @@ class CabinScene extends StatelessWidget {
   /// «Прибрати трофеї» (PO 2026-12-13): шафи на стіні немає — видно віконце й полицю з консервацією;
   /// лишається лише кнопка налаштувань, щоб шафу можна було повернути.
   final bool cabinetHidden;
+
+  /// Задня стінка шафи. Без неї крізь шафу видно стіну хатинки — разом із віконцем і ліхтарем (PO 2026-12-14).
+  final bool cabinetBackWall;
 
   /// Годинник для віконця й ліхтаря (типово — телефона); для тестів і вітрини.
   final DateTime Function()? clock;
@@ -134,11 +137,12 @@ class CabinScene extends StatelessWidget {
             ),
             // верх стіни м'яко виходить із темних колод — плавний перехід від шапки профілю до хатинки
             const Positioned(left: 0, right: 0, top: 0, height: kCabinSeam, child: CabinSeamFade(down: false)),
-            // ліхтар біля віконця — за шафою, у смужці стіни зліва
-            // віконце з краєвидом за порою року й доби — лише без шафи: шафа закриває його повністю (PO 2026-12-13)
-            if (cabinetHidden) Positioned(left: _winLeft * k, top: _winTop * k, width: _winW * k, child: CabinWindow(now: now)),
-            // без шафи — біля віконця; із шафою на всю стіну — на гачку лівого верхнього кута рами
-            if (cabinetHidden) Positioned(left: (_winLeft + _winW + 10) * k, top: 4, width: 40, child: CabinLantern(lit: lit)),
+            // віконце з краєвидом за порою року й доби і ліхтар поруч — на стіні, за шафою. Шафа із задньою стінкою
+            // закриває їх повністю (PO 2026-12-13); без стінки чи без шафи — видно (PO 2026-12-14)
+            if (cabinetHidden || !cabinetBackWall) ...[
+              Positioned(left: _winLeft * k, top: _winTop * k, width: _winW * k, child: CabinWindow(now: now)),
+              Positioned(left: (_winLeft + _winW + 10) * k, top: 4, width: 40, child: CabinLantern(lit: lit)),
+            ],
             Column(children: [
               SizedBox(height: kCabinCabinetTop, width: w),
               ConstrainedBox(
@@ -159,8 +163,6 @@ class CabinScene extends StatelessWidget {
                             DecoratedBox(decoration: const BoxDecoration(boxShadow: kCrispShadow), child: cabinet),
                             if (onCabinetSettings != null)
                               Positioned(right: 0, top: 0, child: _CabinetSettingsButton(onTap: onCabinetSettings!)),
-                            // ліхтар на гачку лівого верхнього кута рами
-                            Positioned(left: -4, top: -6, width: 24, child: CabinLantern(lit: lit)),
                           ]),
                         ),
                 ),

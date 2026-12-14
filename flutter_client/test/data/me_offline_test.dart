@@ -112,4 +112,37 @@ void main() {
       await expectLater(c.read(meProvider.future), throwsA(anything));
     });
   });
+
+  group('MeRepository: трофеї на телефоні (PO 2026-12-14: шафа не «завантажується» при кожному запуску)', () {
+    Map<String, dynamic> trophies({List<String> fresh = const []}) => {
+          'trophies': [
+            {'id': 'first_find', 'title': 'Перша знахідка', 'earned': true, 'group': 'finds'},
+          ],
+          'earned_count': 1,
+          'total': 24,
+          'new_labels': fresh,
+        };
+    MeRepository trophyRepo(String? uid) => MeRepository(
+        makeClient((_) => online ? FakeResponse(200, {'data': trophies(fresh: ['Перша знахідка'])}) : const FakeResponse.offline()).$1,
+        store: store,
+        userId: () => uid);
+
+    test('свіжі трофеї зберігаються; збережена копія — без «нових» (вітання не повторюється)', () async {
+      expect(await trophyRepo('u1').cachedTrophies(), isNull);
+      final fresh = await trophyRepo('u1').trophies();
+      expect(fresh.newLabels, ['Перша знахідка']);
+      online = false;
+      final cached = await trophyRepo('u1').cachedTrophies();
+      expect(cached!.earnedCount, 1);
+      expect(cached.trophies.single.id, 'first_find');
+      expect(cached.newLabels, isEmpty);
+    });
+
+    test('чужий акаунт збережених трофеїв не бачить; вихід — забуває', () async {
+      await trophyRepo('u1').trophies();
+      expect(await trophyRepo('u2').cachedTrophies(), isNull);
+      await trophyRepo('u1').clearCache();
+      expect(await trophyRepo('u1').cachedTrophies(), isNull);
+    });
+  });
 }

@@ -12,7 +12,7 @@ void main() {
 
   late List<String> taps;
 
-  Widget scene({double cabinet = 492, bool reduce = false, double width = 412, bool hidden = false}) {
+  Widget scene({double cabinet = 492, bool reduce = false, double width = 412, bool hidden = false, bool backWall = true}) {
     taps = [];
     ChestEntry e(String key, ChestItem item, String label, {int? badge, String? tag}) => ChestEntry(
         key: ValueKey(key), item: item, label: label, semantics: label, badge: badge, tag: tag, onTap: () => taps.add(key));
@@ -26,6 +26,7 @@ void main() {
               child: CabinScene(
                 onCabinetSettings: () => taps.add('cabinet-settings'),
                 cabinetHidden: hidden,
+                cabinetBackWall: backWall,
                 cabinet: SizedBox(key: const ValueKey('cabinet'), width: double.infinity, height: cabinet),
                 entries: [
                   e('profile-shop', ChestItem.shop, 'Магазин'),
@@ -89,7 +90,7 @@ void main() {
     tall(tester);
     await tester.pumpWidget(scene(cabinet: 200));
     final table = tester.getTopLeft(find.byKey(const ValueKey('profile-shop'))).dy;
-    expect(find.byKey(const ValueKey('cabin-lantern')), findsOneWidget, reason: 'ліхтар на рамі шафи');
+    expect(find.byKey(const ValueKey('cabin-lantern')), findsNothing, reason: 'ліхтар на стіні — за шафою із задньою стінкою');
     await tester.pumpWidget(scene(cabinet: 200, hidden: true));
     expect(find.byKey(const ValueKey('cabinet')), findsNothing);
     expect(tester.getTopLeft(find.byKey(const ValueKey('profile-shop'))).dy, closeTo(table, 0.5), reason: 'стіна тієї самої висоти');
@@ -109,9 +110,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Шафа без задньої стінки: крізь неї видно віконце й ліхтар на стіні (PO 2026-12-14)', (tester) async {
+    tall(tester);
+    await tester.pumpWidget(scene(cabinet: 300, backWall: false));
+    expect(find.byKey(const ValueKey('cabinet')), findsOneWidget);
+    expect(find.byType(CabinWindow), findsOneWidget);
+    expect(find.byKey(const ValueKey('cabin-lantern')), findsOneWidget);
+    // віконце й ліхтар — за шафою (раніше в дереві)
+    final stack = find.byKey(const ValueKey('profile-cabin'));
+    final order = [for (final e in find.descendant(of: stack, matching: find.byWidgetPredicate((w) => w is CabinWindow || w.key == const ValueKey('cabinet'))).evaluate()) e.widget];
+    expect(order.first, isA<CabinWindow>());
+  });
+
   testWidgets('Дотик до речі: оживає, екран — трохи згодом; ліхтар і кіт оживають і знову стихають', (tester) async {
     tall(tester);
-    await tester.pumpWidget(scene());
+    await tester.pumpWidget(scene(hidden: true));
     await tester.pump();
     expect(tester.binding.hasScheduledFrame, isFalse, reason: 'у спокої нічого не малюється заново');
     await tester.tap(find.byKey(const ValueKey('profile-learn')));
@@ -137,7 +150,7 @@ void main() {
 
   testWidgets('«Зменшити анімацію» — одразу перехід; кіт і ліхтар не рухаються', (tester) async {
     tall(tester);
-    await tester.pumpWidget(scene(reduce: true));
+    await tester.pumpWidget(scene(reduce: true, hidden: true));
     await tester.tap(find.byKey(const ValueKey('profile-settings')));
     expect(taps, ['profile-settings']);
     await tester.tap(find.byKey(const ValueKey('cabin-cat')));
