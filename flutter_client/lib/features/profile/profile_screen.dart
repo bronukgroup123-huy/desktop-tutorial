@@ -84,6 +84,7 @@ class ProfileScreen extends ConsumerWidget {
               cabinet: const _TrophiesCard(),
               onCabinetSettings: () => showCabinetSettings(context),
               cabinetHidden: ref.watch(cabinetHiddenProvider),
+              cabinetBackWall: ref.watch(cabinetBackWallProvider),
               entries: [
 
                   ChestEntry(

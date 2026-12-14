@@ -147,6 +147,16 @@ final trophiesProvider = FutureProvider.autoDispose<TrophiesOverview?>((ref) asy
   return ref.watch(meRepositoryProvider).trophies();
 });
 
+/// Трофеї, збережені на телефоні після останнього запиту — шафа показує їх, поки [trophiesProvider] вантажить
+/// свіжі (без мережі — теж).
+final cachedTrophiesProvider = FutureProvider.autoDispose<TrophiesOverview?>((ref) async {
+  try {
+    return await ref.watch(meRepositoryProvider).cachedTrophies();
+  } catch (_) {
+    return null;
+  }
+});
+
 /// Вибір готового аватара (`GET v1-me?avatars=1`).
 final avatarChoicesProvider = FutureProvider.autoDispose<AvatarChoices>((ref) => ref.watch(meRepositoryProvider).avatars());
 

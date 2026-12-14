@@ -694,7 +694,8 @@ class ProfileTrophyCabinet extends ConsumerWidget {
       final labels = next.valueOrNull?.newLabels ?? const [];
       if (labels.isNotEmpty && prev?.valueOrNull?.newLabels != labels) showToast(context, labels.join('\n'));
     });
-    final data = async.valueOrNull;
+    // поки свіжі трофеї вантажаться (і без мережі) — збережені на телефоні: шафа не «блимає» при запуску
+    final data = async.valueOrNull ?? ref.watch(cachedTrophiesProvider).valueOrNull;
     return TrophyCabinet(
       style: cabinetFor(shelfId),
       header: CabinetHeader(

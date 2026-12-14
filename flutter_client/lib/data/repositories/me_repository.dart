@@ -65,7 +65,10 @@ class MeRepository {
   }
 
   /// Забути збережений профіль (вихід з акаунта).
-  Future<void> clearCache() async => _store?.delete(cacheKey);
+  Future<void> clearCache() async {
+    await _store?.delete(cacheKey);
+    await _store?.delete(trophiesCacheKey);
+  }
 
   /// Спільний крок онбордингу: область + згода з EULA/Privacy (план v8.2 §3.7).
   /// [termsVersion] — `onboarding.terms_version` з останньої відповіді `GET /v1-me`.
@@ -89,8 +92,35 @@ class MeRepository {
   Future<Me> updateIdentity({required String name, required String handle}) => _patch({'name': name, 'handle': handle});
 
   /// Трофеї-медальйони: сервер перераховує, записує нові й віддає каталог (за що й скільки).
-  Future<TrophiesOverview> trophies() async =>
-      TrophiesOverview.fromJson(await _api.get('/v1-me', query: {'trophies': '1'}) as Map<String, dynamic>);
+  Future<TrophiesOverview> trophies() async {
+    final raw = await _api.get('/v1-me', query: {'trophies': '1'}) as Map<String, dynamic>;
+    final uid = _userId?.call();
+    if (_store != null && uid != null) {
+      try {
+        // «нові трофеї» — лише в цій відповіді: зі збереженої копії вітання не повторюється
+        await _store.write(trophiesCacheKey, {'user_id': uid, 'trophies': {...raw}..remove('new_labels')});
+      } catch (_) {
+        // Кеш — лише прискорення: збій запису не заважає шафі.
+      }
+    }
+    return TrophiesOverview.fromJson(raw);
+  }
+
+  static const trophiesCacheKey = 'me_trophies';
+
+  /// Збережені на телефоні трофеї цього ж користувача — шафа показує їх одразу при запуску, поки йде запит
+  /// (PO 2026-12-14: «дошка постійно завантажується»). `null` — немає або інший акаунт.
+  Future<TrophiesOverview?> cachedTrophies() async {
+    final uid = _userId?.call();
+    if (_store == null || uid == null) return null;
+    try {
+      final data = (await _store.read(trophiesCacheKey))?.data;
+      if (data is! Map || data['user_id'] != uid || data['trophies'] is! Map) return null;
+      return TrophiesOverview.fromJson(Map<String, dynamic>.from(data['trophies'] as Map));
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Чи вільний нік — підказка під полем вводу.
   /// Готові аватари за рівнями із замками (ADR-021 §21.7).

@@ -484,6 +484,16 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   with «Прибрати трофеї»; under a short cabinet (friend with few trophies) plain logs show.
 - Status: in review — PR (claude/cabin-window), stacked on claude/cabinet-full-wall.
 
+### UI-021 — lantern on the wall, window through a glass cabinet, trophies shown at once (owner: Claude; owner 2026-12-14)
+- Owner's unlit lantern replaces the one made from the lit picture (`lantern_unlit.webp`, same 175×420 canvas).
+- The lantern no longer hangs on the cabinet frame: it stays on the wall next to the window. Window and lantern are
+  drawn behind the cabinet when it has no back wall (visible through it) or when the cabinet is hidden; a cabinet with
+  its back wall still covers them fully.
+- «Дошка постійно завантажується»: the last trophies answer is saved on the phone per account (`me_trophies`, without
+  `new_labels` so the greeting is not repeated) and the cabinet shows it at once while the fresh request runs
+  (`cachedTrophiesProvider`); cleared on sign-out/account deletion with the cached profile.
+- Status: in review — PR (claude/cabin-lantern-wall).
+
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
   redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on

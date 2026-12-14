@@ -1490,3 +1490,7 @@ See docs/agent/BLOCKERS.md.
   «Прибрати трофеї»). `flutter test` 615 passed; rendered own and friend profile.
 - UI-020 (cont.): level bar 6 dp lower in the own-profile header — closer to the trophy cabinet, not touching.
   `flutter test` 615 passed; rendered.
+- UI-021: owner's unlit lantern; lantern on the wall (not on the cabinet frame); window and lantern visible through a
+  cabinet without back wall; trophies cached on the phone so the cabinet shows at once on start. `flutter analyze`
+  clean, `flutter test` 618 passed (new: glass cabinet shows window/lantern, trophies cache saved without new labels,
+  other account / sign-out). Rendered glass and hidden cabinet; not checked on a device.

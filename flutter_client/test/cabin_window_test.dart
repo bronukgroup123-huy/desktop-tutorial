@@ -79,9 +79,10 @@ void main() {
     await tester.pumpWidget(scene(DateTime(2027, 7, 1, 12)));
     expect(find.byKey(const ValueKey('cabin-window:assets/profile/window/window_summer_day.webp')), findsOneWidget);
     expect(find.image(const AssetImage(kCabinLanternOff)), findsOneWidget);
-    // і з шафою на стіні ліхтар (на рамі) теж іде за порою доби
+    // шафа із задньою стінкою закриває і віконце, і ліхтар
     await tester.pumpWidget(scene(DateTime(2027, 7, 1, 23), hidden: false));
-    expect(find.image(const AssetImage(kCabinLantern)), findsOneWidget);
+    expect(find.byType(CabinWindow), findsNothing);
+    expect(find.image(const AssetImage(kCabinLantern)), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
