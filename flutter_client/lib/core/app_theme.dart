@@ -21,6 +21,10 @@ class AppTheme {
   /// Класичний «гравірувальний» шрифт (Old Standard TT, OFL) — ціни, вирізані на латунних табличках магазину.
   static const String engraved = 'OldStandard';
 
+  /// Листівка-запрошення: заголовок-привітання (Lobster) і підписи від руки (Caveat).
+  static const String greeting = 'Lobster';
+  static const String hand = 'Caveat';
+
   // ── Кольори ─────────────────────────────────────────────────────────────
   static const Color backgroundColor = Color(0xFFF4F1E1);
 

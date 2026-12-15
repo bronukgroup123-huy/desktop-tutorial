@@ -1566,3 +1566,4 @@ See docs/agent/BLOCKERS.md.
 - Safety: no Supabase/API/database/secret/B3.0b configuration or Flutter/product code changed. No workflow was
   manually dispatched, no deployment was initiated, and no auto-merge was enabled. Actors authorized to change
   workflow definitions remain governed by branch protection and GitHub Actions policy.
+- 2026-12-15 — UI-028: «Запросити друга» sends a postcard (owner; lettering: Lobster greeting with a brush stroke, handwritten Caveat labels and code, QR on a perforated postage stamp with a postmark, plain card on cream paper; Old Standard, Lobster and Caveat licenses listed in the app): QR + code on the plain card or in a share-card frame bought in the shop; picker with «Звичайна» and the shop postcards, not bought — dimmed with a padlock and a «До магазину» hint; default — the postcard chosen in the profile. Shared as an image with the invite link. `flutter analyze` clean, `flutter test` 633 passed.
