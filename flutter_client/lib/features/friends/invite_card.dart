@@ -55,8 +55,14 @@ class InviteCard extends StatelessWidget {
         const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           _Sprig(flip: true),
           SizedBox(width: 8),
-          Text('ГРИБНИЙ РАДАР',
-              style: TextStyle(fontFamily: AppTheme.engraved, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 3, color: kInviteBrown)),
+          // великий шрифт у системі — назва зменшується, а не вилазить за листівку
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('ГРИБНИЙ РАДАР',
+                  style: TextStyle(fontFamily: AppTheme.engraved, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 3, color: kInviteBrown)),
+            ),
+          ),
           SizedBox(width: 8),
           _Sprig(),
         ]),
