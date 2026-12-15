@@ -15,7 +15,6 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/friends/invite_card.dart';
 import 'package:flutter_client/features/navigation/nav_bar_style.dart' show seeThroughRoute;
 import 'package:flutter_client/features/profile/cabin_sheet.dart';
-import 'package:flutter_client/features/profile/profile_cabin.dart' show kCabinColor, kCabinSceneBand;
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk, kLevelPlank;
 import 'package:flutter_client/features/shop/cabin_room.dart' show BrassPlate, CabinNail, CabinSign;
 import 'package:flutter_client/features/shop/shop_screen.dart';
@@ -30,9 +29,9 @@ class InviteScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final invite = ref.watch(myInviteProvider);
     final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
-    // за дверима ґанку — колоди хатинки (PO 2026-12-15: «у стилі вкладки»); вміст гортається під панеллю
+    // тло — сучасний коричневий «грибний» градієнт (PO 2026-12-15); вміст гортається під панеллю
     return Scaffold(
-      backgroundColor: kCabinColor,
+      backgroundColor: const Color(0xFF3B2314),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -46,20 +45,9 @@ class InviteScreen extends ConsumerWidget {
         title: const CabinSign('Запросити друга'),
       ),
       body: Stack(children: [
-        const Positioned.fill(
-          child: DecoratedBox(
-            key: ValueKey('invite-wall'),
-            decoration: BoxDecoration(
-              image: DecorationImage(
-                image: AssetImage(kCabinSceneBand),
-                fit: BoxFit.fitWidth,
-                repeat: ImageRepeat.repeatY,
-                alignment: Alignment.topCenter,
-                colorFilter: ColorFilter.mode(Color(0x33000000), BlendMode.darken),
-              ),
-            ),
-          ),
-        ),
+        const Positioned.fill(child: DecoratedBox(key: ValueKey('invite-wall'), decoration: kInviteBackdrop)),
+        // м'які світлі плями — як світло крізь крону над грибами
+        const Positioned.fill(child: DecoratedBox(decoration: kInviteGlow)),
         Padding(
           padding: EdgeInsets.only(top: top),
           child: ClipRect(
@@ -140,9 +128,15 @@ class _InviteBodyState extends ConsumerState<_InviteBody> {
       ));
   }
 
-  /// Листівку — картинкою разом із посиланням; без картинки (збій рендеру) — лише текст.
+  /// Поділитись посиланням — разом із листівкою-картинкою (PO 2026-12-15). Текст завжди містить посилання;
+  /// його ж копіюємо в буфер — якщо застосунок, куди надсилають, загубить підпис до картинки, лишається вставити.
+  /// Без картинки (збій рендеру) — лише текст із посиланням.
   Future<void> _share() async {
     setState(() => _busy = true);
+    final text = invite.shareText.contains(invite.shareUrl) ? invite.shareText : '${invite.shareText}\n${invite.shareUrl}';
+    try {
+      await Clipboard.setData(ClipboardData(text: invite.shareUrl));
+    } catch (_) {}
     try {
       final boundary = _cardKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: 3);
@@ -150,10 +144,10 @@ class _InviteBodyState extends ConsumerState<_InviteBody> {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/mushroom_invite.png');
       await file.writeAsBytes(bytes!.buffer.asUint8List(), flush: true);
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')], text: invite.shareText));
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')], text: text, subject: 'Грибний Радар'));
     } catch (_) {
       try {
-        await SharePlus.instance.share(ShareParams(text: invite.shareText));
+        await SharePlus.instance.share(ShareParams(text: text, subject: 'Грибний Радар'));
       } catch (_) {}
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -199,7 +193,7 @@ class _InviteBodyState extends ConsumerState<_InviteBody> {
           style: _woodButton,
           key: const ValueKey('invite-share'),
           icon: const Icon(Icons.share_rounded),
-          label: const Text('Надіслати листівку'),
+          label: const Text('Поділитись посиланням'),
           onPressed: _busy ? null : _share,
         ),
         const SizedBox(height: 8),
@@ -288,3 +282,22 @@ class _PlankTitle extends StatelessWidget {
         ),
       );
 }
+
+/// Тло «Запросити друга»: глибокий коричневий шапки боровика вгорі → карамель → вершкова ніжка гриба внизу,
+/// з теплим відблиском угорі праворуч (PO 2026-12-15: «гарний, сучасний коричневий грибний градієнт»).
+const kInviteBackdrop = BoxDecoration(
+  gradient: LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF3B2314), Color(0xFF6B4027), Color(0xFFA0683D), Color(0xFFD7B07A)],
+    stops: [0, 0.35, 0.7, 1],
+  ),
+);
+
+const kInviteGlow = BoxDecoration(
+  gradient: RadialGradient(
+    center: Alignment(0.85, -0.75),
+    radius: 0.9,
+    colors: [Color(0x55FFD38A), Color(0x00FFD38A)],
+  ),
+);

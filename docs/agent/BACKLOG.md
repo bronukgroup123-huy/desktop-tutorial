@@ -564,8 +564,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Sheets (friends, requests, sent, search, blocked — the chest now opens a sheet too) open up to the table, so the
   mugs and the guest book stay visible; they use the cabin parchment sheet (wooden frame, brown ink, paper friend
   cards, wooden buttons) and keep their content above the nav bar.
-- «Запросити друга» is styled as the cabin behind the door: log wall, wooden sign title, parchment notes, plank
-  section title, wooden/cream buttons, brass bonus plate. «Точки від друзів» opens as an ordinary page.
+- «Запросити друга»: modern brown «mushroom» gradient backdrop with a warm glow, wooden sign title, parchment
+  notes, plank section title, wooden/cream buttons, brass bonus plate. One «Поділитись посиланням» button sends the
+  link together with the postcard picture (the link is also copied, in case the target app drops the caption). «Точки від друзів» opens as an ordinary page.
 - Status: PR open.
 
 ### UI-029 — «Друзі» as the cabin porch (owner: Claude; owner 2026-12-15)
