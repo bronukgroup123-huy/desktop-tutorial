@@ -11,6 +11,7 @@ import {
   validateBasemapToolchain,
   validateCacheActionMajors,
   validateCheckoutActionMajor,
+  validateDataPublisherIsolation,
   validateDataWorkflowSafety,
   validateProductionSecretScope,
   validateReleaseActionMajor,
@@ -31,8 +32,55 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 test("all repository workflows declare reviewed top-level permissions", () => {
   assert.deepEqual(checkRepository(root), {
     workflows: 18,
-    writeScoped: ["catalog.yml"],
+    writeScoped: [],
   });
+});
+
+test("data generators are isolated from main-only release publishers", () => {
+  for (const file of ["basemap.yml", "catalog.yml", "trails.yml"]) {
+    const source = readFileSync(resolve(root, `.github/workflows/${file}`), "utf8");
+    assert.doesNotThrow(() => validateDataPublisherIsolation(file, source));
+  }
+});
+
+test("catalog generation cannot regain release write permission", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/catalog.yml"), "utf8").replace(
+    "  photos:\n    permissions:\n      contents: read",
+    "  photos:\n    permissions:\n      contents: write",
+  );
+  assert.throws(() => validateDataPublisherIsolation("catalog.yml", source), /photos job must be read-only.*cannot publish directly/s);
+});
+
+test("basemap publication cannot run from a non-main ref", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/basemap.yml"), "utf8").replace(
+    "if: github.ref == 'refs/heads/main' && (github.event.inputs.publish == 'true' || github.event_name == 'schedule')",
+    "if: github.ref != '' && (github.event.inputs.publish == 'true' || github.event_name == 'schedule')",
+  );
+  assert.throws(() => validateDataPublisherIsolation("basemap.yml", source), /publisher must be limited to main/);
+});
+
+test("trails publisher cannot check out generated repository code", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/trails.yml"), "utf8").replace(
+    "    steps:\n      - name: Download generated trails",
+    "    steps:\n      - uses: actions/checkout@v7\n      - name: Download generated trails",
+  );
+  assert.throws(() => validateDataPublisherIsolation("trails.yml", source), /must not check out or execute repository code/);
+});
+
+test("secret-bearing forest generation cannot run from a non-main ref", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/forests.yml"), "utf8").replace(
+    "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'",
+    "    if: github.event_name != 'pull_request'",
+  );
+  assert.throws(() => validateDataWorkflowSafety("forests.yml", source), /build job must be limited to main/);
+});
+
+test("forest-type region secrets cannot be exposed on a manually selected branch", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/forest-type-pilot.yml"), "utf8").replace(
+    "    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'",
+    "    if: github.event_name == 'pull_request' || github.ref != ''",
+  );
+  assert.throws(() => validateDataWorkflowSafety("forest-type-pilot.yml", source), /regions job must be limited to main/);
 });
 
 test("AI model build is isolated from the main-only release publisher", () => {

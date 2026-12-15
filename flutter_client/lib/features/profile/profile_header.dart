@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/navigation/nav_bar_style.dart' show seeThroughRoute;
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/shop.dart';
@@ -231,7 +232,7 @@ class ProfileSporesStat extends ConsumerWidget {
     return GestureDetector(
       key: const ValueKey('profile-spores'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SporesScreen())),
+      onTap: () => Navigator.of(context).push(seeThroughRoute(const SporesScreen())),
       child: ProfileStat(
         leading: const SporeCoin(size: 16),
         value: '$balance',
@@ -354,7 +355,7 @@ class _PhotoWithBackgrounds extends ConsumerWidget {
             child: GestureDetector(
               key: const ValueKey('profile-bg-more'),
               behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopScreen())),
+              onTap: () => Navigator.of(context).push(seeThroughRoute(const ShopScreen())),
               child: Padding(
                 padding: _QuickBg.pad,
                 child: Container(

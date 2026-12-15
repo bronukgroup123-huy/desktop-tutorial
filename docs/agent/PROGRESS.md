@@ -1539,4 +1539,31 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-14 — UI-026: price on the owner's brass plate nailed to the shelf edge, price engraved in Old Standard TT (OFL, subset 99 KB, `AppTheme.engraved`); names under the shelf. `flutter test` 630 passed.
 - 2026-12-14 — UI-026: group titles burned into the workshop wall (dark charred letters on a lightly sanded patch); herb garland moved onto the ceiling beam between the tool rack and the lantern (CabinRoom `overlay`, goods scroll behind it). `flutter test` 630 passed.
 - 2026-12-14 — UI-026: shelf rows sized per kind (`ShelfGoods.rowHeight`) — the shelf sits right under the burned title, the lantern stays beside it; burned-title patch spans the whole title. `flutter test` 630 passed.
+- 2026-12-15 — UI-027: shop compacted (owner) — lantern, compass and postcards taken off the wall but kept in code (`parkedShopDecor`), group header is just the burned title, goods start higher; profile-tab nav bar more transparent and the shop/«Спори» pictures now show through it (`seeThroughRoute`, `PageDepthObserver.seeThrough`); red wax seals on «Як заробити» replaced by brass spore tokens (`SporeToken`). `flutter analyze` clean, `flutter test` 631 passed.
+
+## 2026-12-15 — SEC-013 data publisher credential isolation (Codex PR #289)
+- Baseline: `main` was `ad0ba88`; Claude PR #286 was open and conflicting, with only one-line BACKLOG/PROGRESS
+  updates plus catalog/UI assets. The implementation and this state update did not alter or duplicate those records.
+- Found: `catalog.yml`, `basemap.yml` and `trails.yml` executed generator/repository code in jobs that also held
+  `contents: write` and mutated shared GitHub releases. Manual non-`main` runs of basemap, trails, forests and
+  forest-type could also reach repository code that receives Supabase management credentials through the local
+  public-config action; affected checkouts persisted their GitHub credential.
+- Done: catalog, basemap and trails generators are explicitly read-only, check out without persisted credentials and
+  hand fixed-scope artifacts to separate checkout-free publishers. Publishers are main-only, receive job-scoped
+  `contents: write` and a step-scoped `GH_TOKEN`, and receive no production secret. Basemap publishing preserves
+  per-region artifacts and now fails closed before any publication when its build matrix is incomplete. Every
+  secret-bearing basemap/trails/forests/forest-type job is main-gated. Repository policy and mutation tests enforce
+  producer/publisher isolation, main gates and checkout credential handling.
+- Regression-first evidence: the new policy against the old workflows produced 61 passes / 4 expected failures.
+  After the fix, focused policy tests passed 65/65, all Node CI tests 96/96, repository policy reported 18 explicit
+  workflows / 0 top-level write scopes, YAML parsed 18/18, both JS files passed `node --check`, and
+  `git diff --check` passed. Hosted PR #289 completed with 19 successful checks, 9 expected skips and no failures.
+- Post-merge: PR #289 merged as `1490afe`. Tests, Security and real-handler integration passed. The normal `main`
+  push triggered `Catalog photos` run `49556567000`: the read-only `photos` producer completed in 2m32s, and the
+  checkout-free publisher downloaded its artifact and completed in 17s. The existing `catalog-photos` release was
+  updated normally. Basemap/trails/forests/forest-type production jobs were not manually dispatched; their next
+  owner/scheduled run remains the live validation of their isolated publication path.
+- Safety: no Supabase/API/database/secret/B3.0b configuration or Flutter/product code changed. No workflow was
+  manually dispatched, no deployment was initiated, and no auto-merge was enabled. Actors authorized to change
+  workflow definitions remain governed by branch protection and GitHub Actions policy.
 - 2026-12-14 20:34 UTC cycle — PR #285 (UI-026: «Спори» on the attic, shop in the workshop — goods on the wall, three per row, brass price plates, burned titles, beam garland) merged; main `d9e559e` green. UI-026 marked done. No other agent PRs open, no ready task in Claude's zone.

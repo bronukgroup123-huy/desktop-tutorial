@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/navigation/nav_bar_style.dart' show seeThroughRoute;
 import 'package:flutter_client/core/ui.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/shop.dart';
@@ -80,7 +81,8 @@ class _ShopBody extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
         key: const ValueKey('shop-list'),
         // угорі видно балку майстерні з ліхтарем та інструментами
-        padding: const EdgeInsets.fromLTRB(14, 64, 14, 32),
+        // PO 2026-12-15: товари вище — ближче до балки; знизу запас під прозору навігаційну панель
+        padding: EdgeInsets.fromLTRB(14, 52, 14, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           if (shop.guestLabel != null) ...[
             AppCard(
@@ -96,7 +98,7 @@ class _ShopBody extends StatelessWidget {
             for (final shelf in shop.shelves) ...[
               // кожна група — окремий шар: прокрутка не перемальовує полицю й картинки
               RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
             ],
           if (shop.note != null) BrassPlate(shop.note!, key: const ValueKey('shop-note')),
         ],
@@ -106,11 +108,9 @@ class _ShopBody extends StatelessWidget {
 /// Майстерня грибника (PO 2026-12-14) — тло магазину.
 const kWorkshopAsset = 'assets/spores/workshop.webp';
 
-/// Живі елементи групи (PO 2026-12-11: у кожної — свої) стоять поруч із назвою, а не над нею:
-/// пучки трав біля фонів профілю, кований ліхтар біля поличок трофеїв, компас біля значків точок,
-/// листівки на прищіпках біля листівок.
-Widget? _liveBeside(ShopKind kind) => switch (kind) {
-      ShopKind.profileBg => null, // пучки — на мотузці під балкою (_BeamGarland)
+/// Живі елементи груп (ліхтар, компас, листівки на прищіпках) поки зняті зі стіни (PO 2026-12-15): без них групи
+/// компактніші. Віджети й картинки лишаються — повісимо в іншому місці.
+Widget? parkedShopDecor(ShopKind kind) => switch (kind) {
       ShopKind.trophyShelf => const SizedBox(width: 90, child: ShopLantern(key: ValueKey('shop-lantern-scene'), height: 100)),
       ShopKind.pickMarker => const SizedBox(width: 100, child: ShopCompass(key: ValueKey('shop-compass-scene'), height: 104)),
       ShopKind.shareCard => const SizedBox(
@@ -143,7 +143,7 @@ class _BalancePlaque extends StatelessWidget {
           child: GestureDetector(
             key: const ValueKey('shop-balance'),
             behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SporesScreen())),
+            onTap: () => Navigator.of(context).push(seeThroughRoute(const SporesScreen())),
             child: Container(
               constraints: const BoxConstraints(minHeight: 40),
               padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
@@ -213,8 +213,8 @@ class _WallNote extends StatelessWidget {
       ]);
 }
 
-/// Група одного виду прямо на стіні майстерні (PO 2026-12-14 — без фону панелі): у рядку світла назва
-/// з темною облямівкою і живий елемент групи; нижче одна полиця, яку гортають убік. Опис групи — у картці товару.
+/// Група одного виду прямо на стіні майстерні (PO 2026-12-14 — без фону панелі): випалена назва, нижче ряди
+/// товарів на полицях. Опис групи — у картці товару.
 class _ShelfCabinet extends StatelessWidget {
   const _ShelfCabinet({required this.shop, required this.shelf});
 
@@ -223,26 +223,15 @@ class _ShelfCabinet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final live = _liveBeside(shelf.kind);
-    // PO 2026-12-14: без фону панелі — назва й полиця прямо на стіні майстерні.
+    // PO 2026-12-15: живі елементи зняті (див. [parkedShopDecor]) — над полицею лише випалена назва.
     return Column(
       key: ValueKey('shop-shelf-${shelf.kindWire}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ConstrainedBox(
+        Padding(
           // великий шрифт: назва переноситься, і рядок стає вищим, а не обрізається
-          constraints: const BoxConstraints(minHeight: 84),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            const SizedBox(width: 6),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Align(alignment: Alignment.bottomLeft, child: BurnedTitle(shelf.title)),
-              ),
-            ),
-            if (live != null) live,
-            const SizedBox(width: 4),
-          ]),
+          padding: const EdgeInsets.fromLTRB(6, 0, 4, 2),
+          child: Align(alignment: Alignment.bottomLeft, child: BurnedTitle(shelf.title)),
         ),
         // PO 2026-12-14: усе видно одразу — по три в ряд (значки дрібніші — по чотири), кожен ряд на своїй
         // полиці, без гортання вбік і без обрізаного товару на краю екрана.
@@ -472,7 +461,7 @@ class _ShopItemSheetState extends ConsumerState<ShopItemSheet> {
         label: const Text('Як заробити спори'),
         onPressed: () {
           Navigator.of(context).pop();
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SporesScreen()));
+          Navigator.of(context).push(seeThroughRoute(const SporesScreen()));
         },
       );
       helper = 'Купити можна, коли назбираєте ще ${_spores(missing)}.';
@@ -736,6 +725,6 @@ class ShopTile extends StatelessWidget {
         leading: const BrandIcon('shop'),
         title: 'Магазин',
         subtitle: 'Фони, полички, значки й листівки за спори',
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopScreen())),
+        onTap: () => Navigator.of(context).push(seeThroughRoute(const ShopScreen())),
       );
 }

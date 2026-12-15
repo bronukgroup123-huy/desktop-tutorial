@@ -160,6 +160,32 @@ This boundary protects against executed repository/generator code reusing a publ
 who are independently authorized to change workflow definitions remain governed by repository branch protection
 and Actions policy; workflow code cannot remove that platform-level authority by itself.
 
+## Data pipeline publisher and production-configuration isolation
+
+SEC-013 (PR #289, merged as `1490afe`) found that `catalog.yml`, `basemap.yml` and `trails.yml` combined execution
+of generator/repository code with `contents: write` and GitHub Release mutation. In addition, a collaborator could
+select a non-`main` ref for a manual basemap, trails, forests or forest-type run and reach jobs that execute the
+selected repository code while receiving Supabase management credentials through the repository's composite
+public-config action. The affected checkouts also persisted their GitHub credential.
+
+Catalog, basemap and trails generation jobs are now explicitly read-only and use non-persisted checkout credentials.
+Generated outputs cross the job boundary only as Actions artifacts. Separate main-only publishers download those
+artifacts without checkout, repository-code execution or production secrets; only those jobs receive scoped
+`contents: write`, and `GH_TOKEN` exists only in their release step. Basemap keeps a per-region artifact and publisher
+matrix, while publication waits for the complete build matrix. The secret-bearing jobs in basemap, trails, forests
+and forest-type are main-gated, including jobs that invoke the local public-config action.
+
+Repository policy and mutation tests reject direct release publication by a producer, a publisher checkout, missing
+main gates, persisted credentials in protected data jobs and restoration of catalog's former top-level write scope.
+The first post-merge catalog run (`49556567000`) validated the real boundary: its read-only producer uploaded the
+artifact, then the checkout-free publisher downloaded and published it successfully. Tests, Security and real-handler
+integration also passed on merge commit `1490afe`. Basemap, trails, forests and forest-type were not manually
+dispatched; their scheduled or owner-run production paths therefore retain live-runtime verification as a residual.
+
+As with SEC-011 and SEC-012, this separation limits what executed generator code can do with credentials already
+issued to its job. It does not replace branch protection or GitHub Actions policy for actors who can modify workflow
+definitions in `main`.
+
 ## Privacy controls observed
 
 - Public mushroom picks use server-derived display geometry while owners receive exact coordinates.

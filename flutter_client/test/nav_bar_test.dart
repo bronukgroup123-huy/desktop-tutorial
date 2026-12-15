@@ -19,11 +19,18 @@ void main() {
     Widget page(String name) => Builder(
           builder: (c) => Scaffold(
             body: Center(
-              child: TextButton(
-                key: ValueKey('open-$name'),
-                onPressed: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => Scaffold(body: Text('inner-$name')))),
-                child: Text(name),
-              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextButton(
+                  key: ValueKey('open-$name'),
+                  onPressed: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => Scaffold(body: Text('inner-$name')))),
+                  child: Text(name),
+                ),
+                TextButton(
+                  key: ValueKey('room-$name'),
+                  onPressed: () => Navigator.of(c).push(seeThroughRoute(Scaffold(body: Text('room-$name')))),
+                  child: const Text('room'),
+                ),
+              ]),
             ),
           ),
         );
@@ -78,6 +85,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(o.depth.value, 1);
     expect(shell(tester).extendBody, isTrue);
+  });
+
+  testWidgets('кімнати хатинки (магазин, «Спори»): картина просвічує крізь панель і там (PO 2026-12-15)', (tester) async {
+    final o = PageDepthObserver();
+    await tester.pumpWidget(app(o));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('room-profile')));
+    await tester.pumpAndSettle();
+    expect(find.text('room-profile'), findsOneWidget);
+    expect(o.depth.value, 2);
+    expect(o.seeThrough.value, isTrue);
+    expect(shell(tester).extendBody, isTrue);
+
+    Navigator.of(tester.element(find.text('room-profile'))).push(MaterialPageRoute(builder: (_) => const Scaffold(body: Text('deeper'))));
+    await tester.pumpAndSettle();
+    expect(o.seeThrough.value, isFalse, reason: 'звичайний екран поверх кімнати — нічого не ховається під панеллю');
+    expect(shell(tester).extendBody, isFalse);
+
+    Navigator.of(tester.element(find.text('deeper'))).pop();
+    await tester.pumpAndSettle();
+    expect(o.seeThrough.value, isTrue);
+    expect(shell(tester).extendBody, isTrue);
+  });
+
+  testWidgets('панель у «Профілі» прозоріша: верх зовсім прозорий, низ — не щільніший за 0.7 (PO 2026-12-15)', (tester) async {
+    final g = navBarDecoration(profile: true).gradient! as LinearGradient;
+    expect(g.colors.first.a, 0);
+    expect(g.colors.last.a, lessThanOrEqualTo(0.7));
   });
 
   testWidgets('профіль: більші непрозорі значки, кремові підписи, активна вкладка виділена', (tester) async {

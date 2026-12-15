@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/navigation/nav_bar_style.dart' show seeThroughRoute;
 import 'package:flutter_client/core/auth_errors.dart';
 import 'package:flutter_client/core/supabase_config.dart';
 import 'package:flutter_client/core/toast.dart';
@@ -116,7 +117,7 @@ class ProfileScreen extends ConsumerWidget {
                     item: ChestItem.shop,
                     label: 'Магазин',
                     semantics: 'Магазин: фони, полички, значки й листівки за спори',
-                    onTap: () => open(const ShopScreen()),
+                    onTap: () => Navigator.of(context).push(seeThroughRoute(const ShopScreen())),
                   ),
                   ChestEntry(
                     key: const ValueKey('profile-gifts'),

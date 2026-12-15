@@ -774,3 +774,29 @@ the generation scripts.
 No workflow was manually dispatched. The merge push normally triggered AI model validation because that workflow
 file changed; its publisher updated the existing release only after the build succeeded. Twin Photos remained
 excluded from `main`. No deployment, Supabase/API/database, production data, B3.0b or Flutter/product code changed.
+
+### SEC-013 data publisher credential isolation — 2026-12-15, PR #289
+
+Catalog, basemap and trails generation now runs without repository write permission or persisted checkout
+credentials and transfers only generated artifacts to distinct main-only publishers. Publishers do not check out or
+execute repository code and receive no Supabase secret. All secret-bearing basemap/trails/forests/forest-type jobs
+are main-gated. The repository policy fails closed if these boundaries regress.
+
+| Check | Result |
+|---|---|
+| Regression against old workflows | Expected fail: 61/65 focused policy tests passed; 4 isolation contracts failed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 65/65 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 96/96 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 0 top-level write-scoped |
+| Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
+| `node --check` on both changed JS files | Pass |
+| Hosted PR checks on `73e042a` | Pass: 19 successful, 9 expected skips, 0 failed/pending |
+| Post-merge catalog run `49556567000` | Pass: read-only producer 2m32s; checkout-free publisher 17s |
+| Other post-merge checks on `1490afe` | Pass: Tests, Security and real-handler integration |
+| `git diff --check` | Pass |
+
+No data workflow was manually dispatched. The merge push normally triggered Catalog photos because its workflow
+file changed and updated the existing `catalog-photos` release after the producer completed. Basemap, trails,
+forests and forest-type publication was not exercised against production; their next scheduled or owner-approved
+run is the remaining live check. No deployment, Supabase/API/database/secret/B3.0b configuration or Flutter/product
+code changed.

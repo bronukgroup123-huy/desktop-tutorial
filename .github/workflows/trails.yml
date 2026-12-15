@@ -62,15 +62,17 @@ jobs:
   build:
     name: Build trails (${{ github.event.inputs.region || 'all' }})
     needs: test
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
-      contents: write
+      contents: read
     env:
       REGION: ${{ github.event.inputs.region || 'all' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -155,6 +157,23 @@ jobs:
           name: trails-${{ env.REGION }}
           path: dist/
           retention-days: 14
+
+  publish:
+    name: Publish trails data
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      REGION: ${{ github.event.inputs.region || 'all' }}
+    steps:
+      - name: Download generated trails
+        uses: actions/download-artifact@v8
+        with:
+          name: trails-${{ env.REGION }}
+          path: dist/
 
       # Спершу дані, потім описи: застосунок читає опис і за ним — дані.
       - name: Publish to release «trails-data»
