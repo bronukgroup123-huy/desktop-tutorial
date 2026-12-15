@@ -5,13 +5,14 @@ import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/friends_repository.dart';
 import 'package:flutter_client/features/friends/friend_profile_screen.dart';
+import 'package:flutter_client/features/friends/friends_porch.dart' show porchClock;
 import 'package:flutter_client/features/friends/friends_screen.dart';
 import 'package:flutter_client/features/friends/invite_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'data/fake_adapter.dart';
-import 'safety_test.dart' show frames;
+import 'safety_test.dart' show frames, phone;
 
 const petroId = '22222222-2222-4222-8222-222222222222';
 const irynaId = '44444444-4444-4444-8444-444444444444';
@@ -105,14 +106,24 @@ void main() {
     );
   }
 
-  testWidgets('Друзі: запити згори, «Прийняти» — дія на сервер і список оновлюється', (tester) async {
+  testWidgets('Друзі — ґанок: лист у скриньці, «Прийняти» з панелі скриньки — дія на сервер і список оновлюється', (tester) async {
+    phone(tester);
     await tester.pumpWidget(app(const FriendsScreen()));
     await frames(tester);
-    expect(find.text('Запити в друзі · 1'), findsOneWidget);
-    expect(find.text('@Ірина'), findsOneWidget);
-    expect(find.text('Хоче додати вас у друзі'), findsOneWidget);
+    expect(find.byKey(const ValueKey('porch-door')), findsOneWidget);
+    // вхідний запит — відкрита скринька з биркою «1» і записка на дошках; друзі — нижче на дошках
+    expect(find.descendant(of: find.byKey(const ValueKey('porch-incoming-count')), matching: find.text('1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('friends-incoming-note')), findsOneWidget);
     expect(find.text('Мої друзі · 1'), findsOneWidget);
     expect(find.text('@Петро'), findsOneWidget);
+    expect(find.text('@Ірина'), findsNothing, reason: 'вхідні — у скриньці, не в списку');
+    expect(find.byKey(const ValueKey('porch-chest')), findsNothing, reason: 'заблокованих немає — скрині немає');
+
+    await tester.tap(find.byKey(const ValueKey('porch-mailbox')));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('friends-incoming')), findsOneWidget);
+    expect(find.text('Запити в друзі · 1'), findsOneWidget);
+    expect(find.text('Хоче додати вас у друзі'), findsOneWidget);
 
     final before = adapter.requests.where((r) => r.method == 'GET').length;
     await tester.tap(find.descendant(of: find.byKey(const ValueKey('friend-$irynaId')), matching: find.byKey(const ValueKey('friend-action-accept'))));
@@ -122,18 +133,25 @@ void main() {
     expect(adapter.requests.where((r) => r.method == 'GET').length, greaterThan(before)); // перечитали список
   });
 
-  testWidgets('Друзі: «Запросити друга» відкриває екран коду запрошення', (tester) async {
+  testWidgets('Друзі — ґанок: двері відчиняються й відкривають «Запросити друга»', (tester) async {
+    phone(tester);
     await tester.pumpWidget(app(const FriendsScreen()));
     await frames(tester);
-    await tester.tap(find.byKey(const ValueKey('friends-invite')));
-    await tester.pumpAndSettle();
+    expect(porchClock.isRunning, isTrue, reason: 'пара над кухлями жива, поки ґанок на екрані');
+    await tester.tap(find.byKey(const ValueKey('porch-door')));
+    await frames(tester);
     expect(find.byType(InviteScreen), findsOneWidget);
+    expect(porchClock.isRunning, isFalse, reason: 'поверх відкрито інший екран — ґанок не малює кадрів');
     expect(find.text('Запросити друга'), findsWidgets);
   });
 
-  testWidgets('Друзі: пошук за ніком → «Додати в друзі» → «Запит надіслано»', (tester) async {
+  testWidgets('Друзі — ґанок: книга гостей → пошук за ніком → «Додати в друзі» → «Запит надіслано»', (tester) async {
+    phone(tester);
     await tester.pumpWidget(app(const FriendsScreen()));
     await frames(tester);
+    await tester.tap(find.byKey(const ValueKey('porch-guestbook')));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('friends-search-sheet')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('friends-search')), '@пет');
     await tester.pump(const Duration(milliseconds: 400));
     await frames(tester);
@@ -141,11 +159,34 @@ void main() {
     expect(search.queryParameters['q'], '@пет');
     expect(find.text('Пошук: @пет'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('friend-action-request')));
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('friends-search-sheet')), matching: find.byKey(const ValueKey('friend-action-request'))));
     await frames(tester);
     expect(posted.single['action'], 'request');
     expect(find.text('Запит надіслано'), findsWidgets);
     expect(find.byKey(const ValueKey('friend-action-cancel')), findsOneWidget);
+  });
+
+  testWidgets('Друзі — ґанок: мотузка без надісланих — підказка; вказівник — походи скоро; речі мають підписи', (tester) async {
+    phone(tester);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(app(const FriendsScreen()));
+    await frames(tester);
+    expect(find.bySemanticsLabel('Двері: запросити друга'), findsOneWidget);
+    expect(find.bySemanticsLabel('Книга гостей: знайти друга за @ніком'), findsOneWidget);
+    expect(find.bySemanticsLabel('Мапа: точки від друзів'), findsOneWidget);
+    expect(find.bySemanticsLabel('Поштова скринька: нових запитів 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('porch-letters')));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('friends-outgoing-empty')), findsOneWidget);
+    await tester.tapAt(const Offset(20, 40)); // закрити панель
+    await frames(tester);
+
+    await tester.tap(find.byKey(const ValueKey('porch-signpost')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Групові походи з друзями — скоро'), findsOneWidget);
+    expect(posted, isEmpty);
+    semantics.dispose();
   });
 
   testWidgets('Профіль друга: лише аватар із рівнем, трофеї й подарунки — без балів і друзів; «Видалити з друзів» — після підтвердження', (tester) async {

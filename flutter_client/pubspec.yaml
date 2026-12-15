@@ -64,6 +64,7 @@ flutter:
     - assets/shop/pick_marker/
     - assets/shop/share_card/
     - assets/shop/wall/
+    - assets/friends/
     - assets/profile/
     - assets/spores/
     - assets/profile/window/

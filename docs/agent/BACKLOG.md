@@ -555,6 +555,17 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Used by the trophy card (own and friends' profiles) and the cabinet settings.
 - Status: in review — PR (claude/cabin-sheets).
 
+### UI-029 — «Друзі» as the cabin porch (owner: Claude; owner 2026-12-15)
+- Owner's art (WebP, 944 KB total): porch with the door closed and ajar, bell, letters on a line, mailbox (closed /
+  open with letters), map, mugs (painted steam removed — live steam instead), guest book, chest with padlock, signpost.
+- Things are buttons: door → «Запросити друга» (opens with warm light), mailbox → incoming requests (count tag),
+  letters → sent requests, guest book → search by @нік, map → «Точки від друзів», chest → blocked (only if any),
+  signpost → group hikes «скоро». Decor: bell swings (by itself on new requests), steam ribbons over the mugs,
+  lantern lit evening/night, fireflies over the path in the evening, the cat by the door.
+- Friends list below the picture on the porch boards; nav bar see-through as in «Профіль».
+- Perf: one 15 fps FrameClock for steam and fireflies, stops when another screen or sheet is on top or with reduced motion.
+- Status: PR open.
+
 ### UI-028 — invite postcard picker (owner: Claude; owner 2026-12-15)
 - «Запросити друга»: a postcard with QR and code — plain or in a shop share-card frame; not bought ones are locked.
 - Next (separate task): the friends tab as the cabin porch — waiting for the owner's generated art.
