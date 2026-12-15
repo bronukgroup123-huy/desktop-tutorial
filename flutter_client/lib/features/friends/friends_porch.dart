@@ -10,9 +10,12 @@ import 'package:flutter_client/features/shop/shop_wall.dart' show FrameClock, Fr
 /// Ґанок хатинки — вкладка «Друзі» (PO 2026-12-15): картина власника, на ній речі-кнопки.
 /// Двері — запросити друга, скринька — вхідні запити, мотузка з листами — надіслані, книга гостей —
 /// пошук за @ніком, мапа — точки від друзів, скриня із замком — заблоковані, вказівник — походи (скоро).
-/// Дзвіночок, кухлі з парою, ліхтар і кіт — для краси.
+/// Кухлі з парою — мої друзі. Дзвіночок, ліхтар і кіт — для краси.
 const kPorchClosed = 'assets/friends/porch_closed.webp';
 const kPorchOpen = 'assets/friends/porch_open.webp';
+
+/// Смуга дощок підлоги з картини — повторюється під ґанком до низу екрана.
+const kPorchFloorTile = 'assets/friends/porch_floor.webp';
 
 /// Пропорції картини ґанку (1086 × 1448).
 const kPorchAspect = 1086 / 1448;
@@ -71,6 +74,7 @@ class FriendsPorch extends StatefulWidget {
     this.incoming = 0,
     this.outgoing = 0,
     this.blocked = 0,
+    this.friends,
     required this.onDoor,
     required this.onMailbox,
     required this.onLetters,
@@ -78,12 +82,16 @@ class FriendsPorch extends StatefulWidget {
     required this.onMap,
     required this.onChest,
     required this.onSignpost,
+    required this.onMugs,
     this.clock,
   });
 
   final int incoming;
   final int outgoing;
   final int blocked;
+
+  /// Скільки друзів (бирка біля кухлів); `null` — ще не відомо.
+  final int? friends;
 
   /// Запросити друга: повертається, коли екран запрошення закрили (двері тоді зачиняються).
   final Future<void> Function() onDoor;
@@ -93,6 +101,9 @@ class FriendsPorch extends StatefulWidget {
   final VoidCallback onMap;
   final VoidCallback onChest;
   final VoidCallback onSignpost;
+
+  /// Кухлі на лаві — мої друзі (PO 2026-12-15).
+  final VoidCallback onMugs;
 
   /// Годинник для пори доби (ліхтар, світлячки) — для тестів і вітрини.
   final DateTime Function()? clock;
@@ -248,18 +259,15 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
                 child: RepaintBoundary(child: CustomPaint(painter: _SteamPainter(porchClock, _puff))),
               ),
             ),
-            Positioned.fromRect(
+            _Thing(
+              key: const ValueKey('porch-mugs'),
               rect: mugs,
-              child: ExcludeSemantics(
-                child: GestureDetector(
-                  key: const ValueKey('porch-mugs'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    if (!_still) _puff.forward(from: 0);
-                  },
-                  child: Image.asset(kPorchMugs.asset, fit: BoxFit.contain),
-                ),
-              ),
+              label: widget.friends == null ? 'Кухлі: мої друзі' : 'Кухлі: мої друзі · ${widget.friends}',
+              onTap: () {
+                if (!_still) _puff.forward(from: 0);
+                widget.onMugs();
+              },
+              child: Image.asset(kPorchMugs.asset, fit: BoxFit.contain),
             ),
             _Thing(
               key: const ValueKey('porch-guestbook'),
@@ -293,6 +301,7 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
             ),
             // бирки з кількістю — поверх речей
             if (widget.incoming > 0) _countTag(mailbox.rect(s), widget.incoming, 'porch-incoming-count'),
+            if (widget.friends != null) _countTag(mugs, widget.friends!, 'porch-friends-count'),
             if (widget.outgoing > 0) _countTag(kPorchLetters.rect(s), widget.outgoing, 'porch-outgoing-count'),
           ]);
         }),

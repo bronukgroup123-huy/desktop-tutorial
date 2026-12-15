@@ -118,7 +118,7 @@ class _InviteBodyState extends ConsumerState<_InviteBody> {
     final selected = _selected(choices);
     return ListView(
       key: const ValueKey('invite-list'),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         Text(
           'Надішліть другові листівку або покажіть QR. Посилання відкриває Google Play — встановіть за ним, '

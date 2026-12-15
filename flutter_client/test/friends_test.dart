@@ -45,7 +45,7 @@ void main() {
   late FakeAdapter adapter;
   late List<Map<String, dynamic>> posted;
 
-  Widget app(Widget home) {
+  Widget app(Widget home, {double bottomInset = 0}) {
     posted = [];
     final (api, a) = makeClient((r) {
       if (r.method == 'PUT') return const FakeResponse(200, {'data': {'registered': true}});
@@ -102,7 +102,14 @@ void main() {
         friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
         friendsProvider.overrideWith((ref) => ref.watch(friendsRepositoryProvider).overview()),
       ],
-      child: MaterialApp(home: home),
+      child: MaterialApp(
+        // навігаційна панель застосунку над вмістом (Scaffold з extendBody дає вмісту такий відступ)
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(padding: MediaQuery.of(context).padding.copyWith(bottom: bottomInset)),
+          child: child!,
+        ),
+        home: home,
+      ),
     );
   }
 
@@ -113,10 +120,10 @@ void main() {
     expect(find.byKey(const ValueKey('porch-door')), findsOneWidget);
     // вхідний запит — відкрита скринька з биркою «1» і записка на дошках; друзі — нижче на дошках
     expect(find.descendant(of: find.byKey(const ValueKey('porch-incoming-count')), matching: find.text('1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('friends-incoming-note')), findsOneWidget);
-    expect(find.text('Мої друзі · 1'), findsOneWidget);
-    expect(find.text('@Петро'), findsOneWidget);
-    expect(find.text('@Ірина'), findsNothing, reason: 'вхідні — у скриньці, не в списку');
+    // друзі — лише з кухлів (PO 2026-12-15): біля кухлів бирка з кількістю, списку під ґанком немає
+    expect(find.descendant(of: find.byKey(const ValueKey('porch-friends-count')), matching: find.text('1')), findsOneWidget);
+    expect(find.text('@Петро'), findsNothing);
+    expect(find.text('@Ірина'), findsNothing, reason: 'вхідні — у скриньці');
     expect(find.byKey(const ValueKey('porch-chest')), findsNothing, reason: 'заблокованих немає — скрині немає');
 
     await tester.tap(find.byKey(const ValueKey('porch-mailbox')));
@@ -131,6 +138,23 @@ void main() {
     expect(posted.single, {'action': 'accept', 'user_id': irynaId});
     expect(find.text('Тепер ви друзі'), findsOneWidget);
     expect(adapter.requests.where((r) => r.method == 'GET').length, greaterThan(before)); // перечитали список
+  });
+
+  testWidgets('Друзі — ґанок: кухлі відкривають «Мої друзі»; вміст панелі не ховається під навігаційною панеллю', (tester) async {
+    phone(tester);
+    const nav = 96.0;
+    await tester.pumpWidget(app(const FriendsScreen(), bottomInset: nav));
+    await frames(tester);
+    expect(find.bySemanticsLabel('Кухлі: мої друзі · 1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('porch-mugs')));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('friends-mine')), findsOneWidget);
+    expect(find.text('Мої друзі · 1'), findsOneWidget);
+    expect(find.text('@Петро'), findsOneWidget);
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(tester.getRect(find.text('До 200 друзів')).bottom, lessThanOrEqualTo(screen.height - nav), reason: 'підпис над навігаційною панеллю');
+    // ґанок під дошками: підлога тягнеться до низу екрана
+    expect(tester.getRect(find.byKey(const ValueKey('porch-floor'), skipOffstage: false)).bottom, closeTo(screen.height, 1));
   });
 
   testWidgets('Друзі — ґанок: двері відчиняються й відкривають «Запросити друга»', (tester) async {

@@ -555,6 +555,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Used by the trophy card (own and friends' profiles) and the cabinet settings.
 - Status: in review — PR (claude/cabin-sheets).
 
+### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
+- «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.
+- Under the porch: the porch floor boards continue to the bottom of the screen (interim, until the owner's
+  steps/doormat art: steps down to the forest path, an outdoor doormat with the cat on it).
+- Sheets (friends, requests, search) keep their content above the nav bar; «Запросити друга» and «Точки від друзів»
+  open as ordinary pages, so they end above the nav bar.
+- Status: PR open.
+
 ### UI-029 — «Друзі» as the cabin porch (owner: Claude; owner 2026-12-15)
 - Owner's art (WebP, 944 KB total): porch with the door closed and ajar, bell, letters on a line, mailbox (closed /
   open with letters), map, mugs (painted steam removed — live steam instead), guest book, chest with padlock, signpost.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io' show Platform;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -15,7 +16,6 @@ import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/friends/friend_profile_screen.dart';
 import 'package:flutter_client/features/friends/friends_porch.dart';
-import 'package:flutter_client/features/navigation/nav_bar_style.dart' show seeThroughRoute;
 import 'package:flutter_client/features/picks/shared_picks_screen.dart';
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk;
 import 'package:flutter_client/features/shop/cabin_room.dart' show CabinSign;
@@ -56,8 +56,6 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     }
   }
 
-  void _changed(FriendCard _) => ref.invalidate(friendsProvider);
-
   void _sheet(Widget child) => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -72,8 +70,11 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     final overview = ref.watch(friendsProvider);
     final data = overview.valueOrNull;
     final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final error = overview.hasError && data == null
+        ? (overview.error is ApiException ? (overview.error as ApiException).userMessage : 'Не вдалося завантажити друзів')
+        : null;
     return Scaffold(
-      backgroundColor: kPorchFloor,
+      backgroundColor: kPorchBeam,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -86,77 +87,74 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         iconTheme: const IconThemeData(color: kLevelInk, shadows: [Shadow(color: Color(0xCC000000), offset: Offset(0, 1.5))]),
         title: const CabinSign('Друзі'),
       ),
-      body: DecoratedBox(
-        // балки над картиною → дошки ґанку під нею
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [kPorchBeam, kPorchBeam, kPorchFloor, Color(0xFF3E200D)],
-            stops: [0, 0.3, 0.55, 1],
-          ),
-        ),
-        child: RefreshIndicator(
+      body: LayoutBuilder(builder: (context, c) {
+        // ґанок на всю ширину; нижче, до самого низу екрана (і під прозорою панеллю), — ті самі дошки підлоги
+        final porch = c.maxWidth / kPorchAspect;
+        final floor = math.max(0.0, c.maxHeight - top - porch);
+        return RefreshIndicator(
           edgeOffset: top,
           onRefresh: () => ref.refresh(friendsProvider.future),
           child: ListView(
             key: const ValueKey('friends-list'),
-            padding: EdgeInsets.only(top: top, bottom: 24 + MediaQuery.paddingOf(context).bottom),
+            padding: EdgeInsets.only(top: top),
             children: [
               FriendsPorch(
                 incoming: data?.incoming.length ?? 0,
                 outgoing: data?.outgoing.length ?? 0,
                 blocked: data?.blocked.length ?? 0,
+                friends: data?.friends.length,
                 clock: widget.clock,
-                onDoor: () => Navigator.of(context).push(seeThroughRoute(const InviteScreen())),
+                // екрани з власним тлом — над панеллю, нічого не ховається під нею
+                onDoor: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InviteScreen())),
+                onMugs: () => _sheet(const _FriendsSheet()),
                 onMailbox: () => _sheet(const _IncomingSheet()),
                 onLetters: () => _sheet(const _OutgoingSheet()),
                 onGuestbook: () => _sheet(const _SearchSheet()),
-                onMap: () => Navigator.of(context).push(seeThroughRoute(const SharedPicksScreen())),
+                onMap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SharedPicksScreen())),
                 onChest: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _BlockedScreen())),
                 onSignpost: () => showToast(context, 'Групові походи з друзями — скоро'),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (overview.isLoading && data == null)
-                      const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: kLevelInk))),
-                    if (overview.hasError && data == null)
-                      _Note(
-                        overview.error is ApiException ? (overview.error as ApiException).userMessage : 'Не вдалося завантажити друзів',
-                        key: const ValueKey('friends-error'),
-                        onDark: true,
-                      ),
-                    if (data != null) ...[
-                      if (data.incoming.isNotEmpty)
-                        _PorchNote(
-                          key: const ValueKey('friends-incoming-note'),
-                          icon: Icons.mark_email_unread_rounded,
-                          text: 'У скриньці ${data.incoming.length == 1 ? 'лист' : 'листи'}: запити в друзі · ${data.incoming.length}',
-                          onTap: () => _sheet(const _IncomingSheet()),
-                        ),
-                      Center(child: CabinSign(data.friends.isEmpty ? 'Мої друзі' : 'Мої друзі · ${data.friends.length}')),
-                      const SizedBox(height: 10),
-                      if (data.friends.isEmpty)
-                        const _Note(
-                          'Поки нікого. Розгорніть книгу гостей і знайдіть друзів за @ніком — або відчиніть двері й запросіть.',
-                          key: ValueKey('friends-empty'),
-                          onDark: true,
-                        ),
-                      for (final c in data.friends) FriendTile(card: c, onChanged: _changed, color: kPorchPaper),
-                      if (data.limitLabel != null) _Note(data.limitLabel!, small: true, onDark: true),
-                    ],
-                  ],
-                ),
+              _PorchFloor(
+                height: math.max(floor, error != null || (overview.isLoading && data == null) ? 120.0 : 0.0),
+                child: error != null
+                    ? _Note(error, key: const ValueKey('friends-error'), onDark: true)
+                    : overview.isLoading && data == null
+                        ? const Center(child: CircularProgressIndicator(color: kLevelInk))
+                        : null,
               ),
             ],
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
+}
+
+/// Дошки ґанку під картиною: смуга дощок з тієї ж картини, повторена донизу, і легке затемнення.
+class _PorchFloor extends StatelessWidget {
+  const _PorchFloor({required this.height, this.child});
+
+  final double height;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('porch-floor'),
+        height: height,
+        decoration: const BoxDecoration(
+          color: kPorchFloor,
+          image: DecorationImage(image: AssetImage(kPorchFloorTile), repeat: ImageRepeat.repeatY, fit: BoxFit.fitWidth, alignment: Alignment.topCenter),
+        ),
+        foregroundDecoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x00000000), Color(0x59000000)],
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: child,
+      );
 }
 
 /// Папір панелей ґанку (запити, пошук) і карток друзів.
@@ -172,7 +170,8 @@ class _PorchSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        // клавіатура або навігаційна панель під панеллю — що вище; вміст не ховається під ними
+        padding: EdgeInsets.only(bottom: math.max(MediaQuery.viewInsetsOf(context).bottom, MediaQuery.paddingOf(context).bottom)),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
           child: Column(
@@ -198,6 +197,30 @@ class _PorchSheet extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Кухлі на лаві: мої друзі.
+class _FriendsSheet extends ConsumerWidget {
+  const _FriendsSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(friendsProvider).valueOrNull;
+    final friends = data?.friends ?? const <FriendCard>[];
+    return _PorchSheet(
+      key: const ValueKey('friends-mine'),
+      title: friends.isEmpty ? 'Мої друзі' : 'Мої друзі · ${friends.length}',
+      children: [
+        if (friends.isEmpty)
+          const _Note(
+            'Поки нікого. Розгорніть книгу гостей і знайдіть друзів за @ніком — або відчиніть двері й запросіть.',
+            key: ValueKey('friends-empty'),
+          ),
+        for (final c in friends) FriendTile(card: c, onChanged: (_) => ref.invalidate(friendsProvider)),
+        if (data?.limitLabel != null) _Note(data!.limitLabel!, small: true),
+      ],
+    );
+  }
 }
 
 /// Поштова скринька: вхідні запити в друзі.
@@ -337,40 +360,6 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
           if (_hint != null) _Note(_hint!, key: const ValueKey('friends-search-hint')),
           for (final c in _results ?? const <FriendCard>[]) FriendTile(card: c, onChanged: _changed),
         ],
-      );
-}
-
-/// Кремова записка на дошках: «У скриньці листи…» — дотик відкриває скриньку.
-class _PorchNote extends StatelessWidget {
-  const _PorchNote({super.key, required this.icon, required this.text, required this.onTap});
-
-  final IconData icon;
-  final String text;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Material(
-          color: kPorchPaper,
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: Row(children: [
-                  Icon(icon, color: AppTheme.accentOrange),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF3E2512)))),
-                  const Icon(Icons.chevron_right_rounded, color: Color(0xFF6A4524)),
-                ]),
-              ),
-            ),
-          ),
-        ),
       );
 }
 
