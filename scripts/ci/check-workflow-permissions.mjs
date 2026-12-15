@@ -2,15 +2,28 @@ import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REVIEWED_TOP_LEVEL_WRITE = new Map([
-  ["catalog.yml", new Set(["contents"])],
-]);
+const REVIEWED_TOP_LEVEL_WRITE = new Map();
 
 const DATA_WORKFLOWS = new Set([
   "basemap.yml",
+  "catalog.yml",
   "forest-type-pilot.yml",
   "forests.yml",
   "trails.yml",
+]);
+
+const DATA_PUBLISHERS = new Map([
+  ["basemap.yml", "build"],
+  ["catalog.yml", "photos"],
+  ["trails.yml", "build"],
+]);
+
+const MAIN_GATED_DATA_JOBS = new Map([
+  ["basemap.yml", ["regions", "extract", "build", "publish"]],
+  ["catalog.yml", ["publish"]],
+  ["forest-type-pilot.yml", ["regions", "map", "publish"]],
+  ["forests.yml", ["build", "publish"]],
+  ["trails.yml", ["build", "publish"]],
 ]);
 
 function expect(errors, condition, message) {
@@ -212,6 +225,43 @@ export function validateTwinPhotosPublisherIsolation(source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateDataPublisherIsolation(name, source) {
+  const producerName = DATA_PUBLISHERS.get(name);
+  if (!producerName) throw new Error(`${name}: data publisher policy is not configured`);
+
+  const errors = [];
+  const producer = jobBlock(source, producerName);
+  const publish = jobBlock(source, "publish");
+  const needsProducer = new RegExp(`needs:\\s*(?:${producerName}|\\[[^\\]]*\\b${producerName}\\b[^\\]]*\\])`);
+
+  expect(errors, producer.length > 0, `${name}: ${producerName} job is missing`);
+  expect(errors, publish.length > 0, `${name}: isolated publish job is missing`);
+  expect(errors, producer.includes("permissions:\n      contents: read"), `${name}: ${producerName} job must be read-only`);
+  expect(errors, !producer.includes("contents: write"), `${name}: ${producerName} job cannot publish directly`);
+  expect(errors, producer.includes("persist-credentials: false"), `${name}: producer checkout cannot persist credentials`);
+  expect(errors, producer.includes("actions/upload-artifact@v7"), `${name}: producer must upload a release artifact`);
+  expect(errors, !/gh release (?:create|upload|delete-asset)/.test(producer), `${name}: producer cannot mutate a release`);
+
+  expect(errors, needsProducer.test(publish), `${name}: publisher must depend on ${producerName}`);
+  expect(errors, publish.includes("github.ref == 'refs/heads/main'"), `${name}: publisher must be limited to main`);
+  expect(errors, publish.includes("permissions:\n      contents: write"), `${name}: publisher needs scoped contents write`);
+  expect(errors, publish.includes("actions/download-artifact@v8"), `${name}: publisher must download the release artifact`);
+  expect(errors, publish.includes("GH_TOKEN: ${{ github.token }}"), `${name}: publisher token must be step-scoped`);
+  expect(errors, !publish.includes("actions/checkout"), `${name}: publisher must not check out or execute repository code`);
+  expect(errors, !publish.includes("secrets."), `${name}: publisher cannot receive production secrets`);
+
+  if (name === "basemap.yml") {
+    expect(errors, publish.includes("matrix.region"), "basemap.yml: publisher must preserve per-region isolation");
+    expect(
+      errors,
+      publish.includes("name: basemap-${{ matrix.region }}"),
+      "basemap.yml: publisher must download only its region artifact",
+    );
+  }
+
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateDataWorkflowSafety(name, source) {
   const errors = [];
   const artifactChecks = new Map([
@@ -235,6 +285,7 @@ export function validateDataWorkflowSafety(name, source) {
   const heavyJobs = new Map([
     ["forests.yml", "build"],
     ["forest-type-pilot.yml", "map"],
+    ["trails.yml", "build"],
   ]);
   const heavyJob = heavyJobs.get(name);
   if (heavyJob) {
@@ -247,6 +298,23 @@ export function validateDataWorkflowSafety(name, source) {
     );
     expect(errors, block.includes("contents: read"), `${name}: heavy data job must be read-only`);
     expect(errors, !block.includes("contents: write"), `${name}: heavy data job cannot publish directly`);
+  }
+
+  for (const jobName of MAIN_GATED_DATA_JOBS.get(name) ?? []) {
+    const block = jobBlock(source, jobName);
+    expect(errors, block.length > 0, `${name}: ${jobName} job is missing`);
+    expect(
+      errors,
+      block.includes("github.ref == 'refs/heads/main'"),
+      `${name}: ${jobName} job must be limited to main`,
+    );
+    if (block.includes("actions/checkout")) {
+      expect(
+        errors,
+        block.includes("persist-credentials: false"),
+        `${name}: ${jobName} checkout cannot persist credentials`,
+      );
+    }
   }
 
   if (errors.length) throw new Error(errors.join("\n"));
@@ -531,6 +599,7 @@ export function checkRepository(root) {
     if (file === "codex-autonomy.yml") validateAutonomyCredentialIsolation(source);
     if (file === "ai-model.yml") validateAiModelPublisherIsolation(source);
     if (file === "twin-photos.yml") validateTwinPhotosPublisherIsolation(source);
+    if (DATA_PUBLISHERS.has(file)) validateDataPublisherIsolation(file, source);
     if (file === "test.yml") validateShiftedClockDeno(source);
     if (file === "basemap.yml") validateBasemapToolchain(source);
     validateCacheActionMajors(file, source);

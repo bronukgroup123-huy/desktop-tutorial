@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: catalog-photos
@@ -27,9 +27,13 @@ concurrency:
 
 jobs:
   photos:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -40,6 +44,30 @@ jobs:
           if ! git diff --quiet -- flutter_client/assets/catalog/catalog.json.gz; then
             echo "::warning::catalog.json.gz у репозиторії застарів — запустіть scripts/catalog_sync/build_app_catalog.py і закомітьте"
           fi
+
+      - name: Upload generated catalog
+        uses: actions/upload-artifact@v7
+        with:
+          name: catalog-photos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/catalog/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: photos
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Download generated catalog
+        uses: actions/download-artifact@v8
+        with:
+          name: catalog-photos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/catalog
+
       - name: Publish to release «catalog-photos»
         env:
           GH_TOKEN: ${{ github.token }}

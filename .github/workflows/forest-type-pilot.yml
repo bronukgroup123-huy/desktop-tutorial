@@ -72,11 +72,14 @@ jobs:
 
   regions:
     name: Regions and bounds
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.list.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Supabase public config
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.bbox == ''
         uses: ./.github/actions/supabase-public-config
@@ -114,7 +117,7 @@ jobs:
   map:
     name: Map ${{ matrix.region.slug }}
     needs: [validate, regions]
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
@@ -129,6 +132,8 @@ jobs:
       BBOX: ${{ matrix.region.bbox }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Check inputs
         run: |
           printf '%s' "$SLUG" | grep -Eq '^[a-z0-9-]{2,40}$' || { echo "::error::Некоректний slug: $SLUG"; exit 1; }
@@ -191,7 +196,7 @@ jobs:
   publish:
     name: Publish forest type data
     needs: map
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
