@@ -560,8 +560,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Under the porch: the owner's steps down to the forest path (colour matched to the porch, top rows cross-faded
   into the porch floor, so no seam) down to the bottom of the screen; an outdoor doormat in front of the door with
   the cat sleeping on it.
-- Sheets (friends, requests, search) keep their content above the nav bar; «Запросити друга» and «Точки від друзів»
-  open as ordinary pages, so they end above the nav bar.
+- The doormat lies on the front of the porch floor (porch and steps are one scene), clear of the bench and threshold.
+- Sheets (friends, requests, sent, search, blocked — the chest now opens a sheet too) open up to the table, so the
+  mugs and the guest book stay visible; they use the cabin parchment sheet (wooden frame, brown ink, paper friend
+  cards, wooden buttons) and keep their content above the nav bar.
+- «Запросити друга» is styled as the cabin behind the door: log wall, wooden sign title, parchment notes, plank
+  section title, wooden/cream buttons, brass bonus plate. «Точки від друзів» opens as an ordinary page.
 - Status: PR open.
 
 ### UI-029 — «Друзі» as the cabin porch (owner: Claude; owner 2026-12-15)

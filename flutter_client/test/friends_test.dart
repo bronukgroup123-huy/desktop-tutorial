@@ -155,6 +155,10 @@ void main() {
     expect(tester.getRect(find.text('До 200 друзів')).bottom, lessThanOrEqualTo(screen.height - nav), reason: 'підпис над навігаційною панеллю');
     // ґанок під дошками: підлога тягнеться до низу екрана
     expect(tester.getRect(find.byKey(const ValueKey('porch-floor'), skipOffstage: false)).bottom, closeTo(screen.height, 1));
+    // панель у стилі хатинки відкривається до столу: кухлі й книга гостей лишаються видно над нею
+    final sheet = tester.getRect(find.byKey(const ValueKey('cabin-sheet')));
+    expect(sheet.top, greaterThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('porch-mugs'))).bottom - 12));
+    expect(sheet.top, greaterThan(screen.height * 0.4));
   });
 
   testWidgets('Друзі — ґанок: двері відчиняються й відкривають «Запросити друга»', (tester) async {

@@ -61,6 +61,9 @@ const kPorchMailbox = PorchSpot('assets/friends/mailbox.webp', left: 0.300, widt
 const kPorchMailboxOpen = PorchSpot('assets/friends/mailbox_open.webp', left: 0.305, width: 0.156, aspect: 301 / 380, top: 0.325);
 const kPorchMap = PorchSpot('assets/friends/map.webp', left: 0.530, width: 0.265, aspect: 460 / 427, top: 0.300);
 const kPorchMugs = PorchSpot('assets/friends/mugs.webp', left: 0.345, width: 0.170, aspect: 460 / 293, bottom: 0.690);
+
+/// Стіл під кухлями й книгою гостей (частка висоти картини): до нього відкриваються панелі речей ґанку.
+const kPorchTable = 0.705;
 const kPorchGuestbook = PorchSpot('assets/friends/guestbook.webp', left: 0.640, width: 0.145, aspect: 340 / 380, bottom: 0.692);
 const kPorchSignpost = PorchSpot('assets/friends/signpost.webp', left: 0.805, width: 0.195, aspect: 317 / 440, bottom: 0.845);
 const kPorchChest = PorchSpot('assets/friends/chest.webp', left: 0.445, width: 0.150, aspect: 380 / 343, bottom: 0.838);
