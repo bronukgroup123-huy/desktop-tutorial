@@ -26,6 +26,9 @@ const kShareCardFrames = <String, ShareCardFrame>{
   'card_autumn': ShareCardFrame(id: 'card_autumn', inset: EdgeInsets.fromLTRB(0.19, 0.10, 0.17, 0.11)),
 };
 
+/// Назви листівок, якщо магазин ще не завантажений.
+const kShareCardFallbackTitles = <String, String>{'card_forest': 'Лісова', 'card_winter': 'Зимова', 'card_autumn': 'Осіння'};
+
 ShareCardFrame? shareCardFrame(String? id) => id == null ? null : kShareCardFrames[id];
 
 /// Листівка в рамці: [child] — у чистому полі рамки, зменшується, якщо не вміщується.

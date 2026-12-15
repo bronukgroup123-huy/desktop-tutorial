@@ -544,6 +544,11 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Used by the trophy card (own and friends' profiles) and the cabinet settings.
 - Status: in review — PR (claude/cabin-sheets).
 
+### UI-028 — invite postcard picker (owner: Claude; owner 2026-12-15)
+- «Запросити друга»: a postcard with QR and code — plain or in a shop share-card frame; not bought ones are locked.
+- Next (separate task): the friends tab as the cabin porch — waiting for the owner's generated art.
+- Status: in review.
+
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
 - Nav bar in «Профіль» more transparent; shop and «Спори» show their picture through it.

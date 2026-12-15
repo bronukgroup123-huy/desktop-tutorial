@@ -32,6 +32,8 @@ import 'package:flutter_client/features/catalog/catalog_photo.dart';
 import 'package:flutter_client/features/forecast/forecast_screen.dart';
 import 'package:flutter_client/features/friends/friend_profile_screen.dart';
 import 'package:flutter_client/features/friends/friends_screen.dart';
+import 'package:flutter_client/features/friends/invite_screen.dart';
+import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/features/learn/learn_screen.dart';
 import 'package:flutter_client/features/learn/quiz_screen.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart';
@@ -63,6 +65,7 @@ import '../../test/catalog_test.dart' show catalog;
 import '../../test/data/fake_adapter.dart';
 import '../../test/forecast_test.dart' show areaJson, overview;
 import '../../test/friends_test.dart' show petroId;
+import '../../test/invite_test.dart' show inviteJson;
 import '../../test/profile_test.dart' show FakeMe, avatarsJson, ownedBgs, registered, trophiesJson;
 import '../../test/safety_content_test.dart' show FixedContent, bundled;
 import '../../test/safety_test.dart' show FakeDevice;
@@ -230,6 +233,9 @@ void main() {
     ('21_quiz_result', () => Scaffold(body: QuizResultView(result: QuizResult.fromJson(_quizResult()))), () => []),
     ('22_shop', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopFull())))]),
     ('23_spores', () => const SporesScreen(), () => [sporesProvider.overrideWith((ref) async => SporesOverview.fromJson(_spores))]),
+    // Запрошення: листівка звичайна і в рамці з магазину; не куплені листівки — під замком (PO 2026-12-15)
+    ('24_invite', () => const InviteScreen(), () => _invite(null)),
+    ('24_invite_card', () => const InviteScreen(), () => _invite('card_forest')),
     // Шафа з готової картинки: три полиці за темами, одна полиця (компактно), нічна підсвітка
     ('27_cabinet_three', () => _cabinetPage(_cabinetShelves()), () => []),
     ('28_cabinet_one', () => _cabinetPage([(label: 'Найближчі', items: _cabinetShelves().expand((x) => x.items).where((t) => t.earned || t.progressLabel != null).toList())]), () => []),
@@ -616,3 +622,15 @@ Map<String, dynamic> _shopArt() => shopJson(balance: 140, groups: [
         'items': [item('card_forest', 'Лісова', 40), item('card_autumn', 'Осіння', 40), item('card_winter', 'Зимова', 40)],
       },
     ]);
+
+List<Override> _invite(String? equipped) => [
+      myInviteProvider.overrideWith((ref) async => MyInvite.fromJson(inviteJson())),
+      meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), if (equipped != null) 'equipped': {'share_card': equipped}}))),
+      shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(shopJson(groups: [
+            {
+              'kind': 'share_card',
+              'title': 'Листівки',
+              'items': [item('card_forest', 'Лісова', 40, owned: true), item('card_winter', 'Зимова', 40), item('card_autumn', 'Осіння', 40)],
+            },
+          ])))),
+    ];

@@ -1,7 +1,11 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
@@ -9,8 +13,12 @@ import 'package:flutter_client/core/ui.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/friends/invite_card.dart';
+import 'package:flutter_client/features/navigation/nav_bar_style.dart' show seeThroughRoute;
+import 'package:flutter_client/features/shop/shop_screen.dart';
 
-/// «Запросити друга» (B9.5, ADR-021 §21.4): мій код, QR і посилання в Google Play.
+/// «Запросити друга» (B9.5, ADR-021 §21.4): листівка з кодом і QR (звичайна або куплена в магазині, PO 2026-12-15)
+/// і посилання в Google Play.
 /// Друг встановлює за посиланням — і ви одразу друзі; +10 балів обом після його першого походу.
 class InviteScreen extends ConsumerWidget {
   const InviteScreen({super.key});
@@ -46,55 +54,99 @@ class InviteScreen extends ConsumerWidget {
   }
 }
 
-class _InviteBody extends StatelessWidget {
+class _InviteBody extends ConsumerStatefulWidget {
   const _InviteBody({required this.invite});
 
   final MyInvite invite;
 
   @override
+  ConsumerState<_InviteBody> createState() => _InviteBodyState();
+}
+
+class _InviteBodyState extends ConsumerState<_InviteBody> {
+  final _cardKey = GlobalKey();
+  bool _busy = false;
+
+  /// Вибрана листівка: null — звичайна. Доки людина не вибрала сама — та, що вибрана в профілі (якщо куплена).
+  String? _picked;
+  bool _pickedByHand = false;
+
+  MyInvite get invite => widget.invite;
+
+  String? _selected(List<ShareCardChoice> choices) {
+    if (_pickedByHand) return _picked;
+    final equipped = ref.watch(meProvider.select((m) => m.valueOrNull?.equipped['share_card']));
+    return choices.any((c) => c.id == equipped && c.owned) ? equipped : null;
+  }
+
+  void _locked(ShareCardChoice c) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        key: const ValueKey('invite-card-locked'),
+        content: Text('Листівка «${c.title}» — у магазині'),
+        action: SnackBarAction(
+          label: 'До магазину',
+          onPressed: () => Navigator.of(context).push(seeThroughRoute(const ShopScreen())),
+        ),
+      ));
+  }
+
+  /// Листівку — картинкою разом із посиланням; без картинки (збій рендеру) — лише текст.
+  Future<void> _share() async {
+    setState(() => _busy = true);
+    try {
+      final boundary = _cardKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/mushroom_invite.png');
+      await file.writeAsBytes(bytes!.buffer.asUint8List(), flush: true);
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')], text: invite.shareText));
+    } catch (_) {
+      try {
+        await SharePlus.instance.share(ShareParams(text: invite.shareText));
+      } catch (_) {}
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final choices = ref.watch(shareCardChoicesProvider).valueOrNull ?? const <ShareCardChoice>[];
+    final selected = _selected(choices);
     return ListView(
       key: const ValueKey('invite-list'),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        AppCard(
-          child: Column(
-            children: [
-              Text(
-                'Покажіть QR другові або надішліть посилання. Воно відкриває Google Play — встановіть за ним, '
-                'і ви одразу станете друзями.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 12),
-              Semantics(
-                label: 'QR-код запрошення в Google Play',
-                image: true,
-                child: QrImageView(
-                  key: const ValueKey('invite-qr'),
-                  data: invite.shareUrl,
-                  size: 200,
-                  backgroundColor: AppTheme.surface,
-                  eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: AppTheme.darkGreen),
-                  dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: AppTheme.darkGreen),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text('Ваш код', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: AppTheme.textMuted)),
-              SelectableText(
-                invite.code,
-                key: const ValueKey('invite-code'),
-                style: AppTheme.heading(28).copyWith(letterSpacing: 4),
-              ),
-            ],
-          ),
+        Text(
+          'Надішліть другові листівку або покажіть QR. Посилання відкриває Google Play — встановіть за ним, '
+          'і ви одразу станете друзями.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: RepaintBoundary(key: _cardKey, child: InviteCard(invite: invite, frameId: selected)),
+        ),
+        const SizedBox(height: 14),
+        const SectionTitle('Листівка', padding: EdgeInsets.fromLTRB(4, 0, 4, 8)),
+        InviteCardPicker(
+          choices: choices,
+          selected: selected,
+          onSelect: (id) => setState(() {
+            _picked = id;
+            _pickedByHand = true;
+          }),
+          onLocked: _locked,
         ),
         const SizedBox(height: 12),
         FilledButton.icon(
           key: const ValueKey('invite-share'),
           icon: const Icon(Icons.share_rounded),
-          label: const Text('Поділитися посиланням'),
-          onPressed: () => SharePlus.instance.share(ShareParams(text: invite.shareText)),
+          label: const Text('Надіслати листівку'),
+          onPressed: _busy ? null : _share,
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
