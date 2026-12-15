@@ -70,11 +70,11 @@ const kPorchDoor = Rect.fromLTRB(0.0, 0.15, 0.29, 0.81);
 
 /// Ліхтар під балкою над стежкою і кіт перед дверима.
 const _lantern = (left: 0.888, top: 0.072, width: 0.072);
-const _cat = (left: 0.10, bottom: 0.935, width: 0.19);
+const _cat = (left: 0.155, bottom: 0.925, width: 0.19);
 
 /// Вуличний килимок перед дверима — на ньому спить кіт. Нижче за [kPorchStepsOverlap] не заходить:
 /// там картина сходинок наплива на ґанок.
-const _mat = (left: 0.0, bottom: 0.957, width: 0.39);
+const _mat = (left: -0.01, bottom: 0.958, width: 0.52);
 
 /// Смуга лісу праворуч — там увечері літають світлячки.
 const _forest = Rect.fromLTRB(0.875, 0.20, 1.0, 0.84);
