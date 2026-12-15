@@ -558,13 +558,13 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 ### UI-028 — invite postcard picker (owner: Claude; owner 2026-12-15)
 - «Запросити друга»: a postcard with QR and code — plain or in a shop share-card frame; not bought ones are locked.
 - Next (separate task): the friends tab as the cabin porch — waiting for the owner's generated art.
-- Status: in review.
+- Status: done — PR #291 (merged 2026-12-15).
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
 - Nav bar in «Профіль» more transparent; shop and «Спори» show their picture through it.
 - «Спори» → «Як заробити»: amounts on brass spore tokens instead of red wax seals.
-- Status: in review.
+- Status: done — PR #288 (merged 2026-12-15).
 
 ### UI-026 — «Спори» on the attic, shop in the workshop (owner: Claude; owner 2026-12-14)
 - Owner's art (WebP): attic 282 KB (round window painted out — the jar stands there), workshop 241 KB, jar 126 KB,
@@ -579,7 +579,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Shop: the workshop wall behind the pine panels; same bar and sign; note on a brass plate.
 - Shop (PO 2026-12-14): groups sit straight on the workshop wall — no panel backgrounds; light titles with a dark
   outline, oak shelves. The panel art (owner's workshop board) is kept only for the error/guest panels.
-- Status: in review — PR #285.
+- Status: done — PR #285 (merged 2026-12-14).
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
