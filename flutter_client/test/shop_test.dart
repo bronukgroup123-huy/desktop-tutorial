@@ -152,20 +152,25 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('У кожної групи свої живі елементи: ліхтар, компас, листівки', (tester) async {
+  testWidgets('Ліхтар, компас і листівки поки зняті зі стіни — групи компактні (PO 2026-12-15)', (tester) async {
     await pumpShop(tester, shop: shopJson(groups: [
+      {'kind': 'profile_bg', 'title': 'Фон профілю', 'items': [item('bg_fireflies', 'Нічні світлячки', 80)]},
       {'kind': 'trophy_shelf', 'title': 'Поличка трофеїв', 'items': [item('shelf_oak', 'Темний дуб', 60)]},
       {'kind': 'pick_marker', 'title': 'Значок моїх точок', 'items': [item('marker_red', 'Червоний гриб', 30)]},
       {'kind': 'share_card', 'title': 'Листівки', 'items': [item('card_forest', 'Лісова', 40)]},
     ]));
-    Finder inPanel(String kind, String key) =>
-        find.descendant(of: find.byKey(ValueKey('shop-shelf-$kind')), matching: find.byKey(ValueKey(key)));
-    expect(inPanel('trophy_shelf', 'shop-lantern-scene'), findsOneWidget);
-    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — на мотузці під балкою майстерні, для всього магазину');
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-compass-scene')), 300, scrollable: find.byType(Scrollable).first);
-    expect(inPanel('pick_marker', 'shop-compass-scene'), findsOneWidget);
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-postcards')), 300, scrollable: find.byType(Scrollable).first);
-    expect(inPanel('share_card', 'shop-postcards'), findsOneWidget);
+    for (final k in ['shop-lantern-scene', 'shop-compass-scene', 'shop-postcards']) {
+      expect(find.byKey(ValueKey(k)), findsNothing, reason: k);
+    }
+    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — на мотузці під балкою майстерні');
+    // віджети лишаються в коді — повісимо деінде
+    expect(parkedShopDecor(ShopKind.trophyShelf), isNotNull);
+    expect(parkedShopDecor(ShopKind.pickMarker), isNotNull);
+    expect(parkedShopDecor(ShopKind.shareCard), isNotNull);
+    // назва одразу над полицею: від верху групи до першого товару — лише висота назви
+    final group = tester.getTopLeft(find.byKey(const ValueKey('shop-shelf-trophy_shelf'))).dy;
+    final row = tester.getTopLeft(find.byKey(const ValueKey('shop-row-trophy_shelf'))).dy;
+    expect(row - group, lessThan(50));
   });
 
   testWidgets('Опис групи — не на стіні, а в картці товару; полиці — соснові в тон стіни', (tester) async {

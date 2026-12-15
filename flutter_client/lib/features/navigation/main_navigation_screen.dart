@@ -52,14 +52,15 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       ref.read(downloadBonusProvider.notifier).shown();
     });
     const profileIndex = 4;
-    return ValueListenableBuilder<int>(
-      valueListenable: ref.watch(profileStackObserverProvider).depth,
-      builder: (context, depth, child) {
+    final pages = ref.watch(profileStackObserverProvider);
+    return ListenableBuilder(
+      listenable: Listenable.merge([pages.depth, pages.seeThrough]),
+      builder: (context, child) {
         final profile = navigationShell.currentIndex == profileIndex;
-        // хатинка просвічує крізь панель лише на самій вкладці «Профіль»; на екранах, відкритих у ній, сторінка
-        // закінчується над панеллю (нічого не ховається), а під панеллю — колір колод
+        // хатинка просвічує крізь панель на самій вкладці «Профіль» і в кімнатах хатинки (магазин, «Спори»);
+        // на інших екранах, відкритих у ній, сторінка закінчується над панеллю, а під панеллю — колір колод
         return Scaffold(
-          extendBody: profile && depth <= 1,
+          extendBody: profile && (pages.depth.value <= 1 || pages.seeThrough.value),
           backgroundColor: profile ? kProfileNavUnderlay : null,
           body: navigationShell,
           bottomNavigationBar: child,
