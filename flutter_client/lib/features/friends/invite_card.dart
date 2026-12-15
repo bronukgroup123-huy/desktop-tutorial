@@ -51,38 +51,55 @@ class InviteCard extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // шапка листівки: назва застосунку дрібними гравірованими капітелями між двома гілочками
         const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.eco_rounded, color: AppTheme.darkGreen, size: 18),
-          SizedBox(width: 6),
-          Text('Грибний Радар', style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.darkGreen)),
+          _Sprig(flip: true),
+          SizedBox(width: 8),
+          Text('ГРИБНИЙ РАДАР',
+              style: TextStyle(fontFamily: AppTheme.engraved, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 3, color: kInviteBrown)),
+          SizedBox(width: 8),
+          _Sprig(),
         ]),
-        const SizedBox(height: 8),
-        Text('Ходімо по гриби разом!',
-            textAlign: TextAlign.center,
-            style: AppTheme.heading(20).copyWith(color: AppTheme.darkGreen)),
         const SizedBox(height: 10),
+        const Text('Ходімо по гриби\nразом!',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontFamily: AppTheme.engraved, fontSize: 30, height: 1.05, fontWeight: FontWeight.w700, color: kInviteGreen)),
+        const SizedBox(height: 6),
+        const _Flourish(),
+        const SizedBox(height: 12),
+        // QR — на «поштовій марці» з зубчиками
         Semantics(
           label: 'QR-код запрошення в Google Play',
           image: true,
-          child: QrImageView(
-            key: const ValueKey('invite-qr'),
-            data: invite.shareUrl,
-            size: 170,
-            backgroundColor: Colors.white,
-            eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: AppTheme.darkGreen),
-            dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: AppTheme.darkGreen),
+          child: CustomPaint(
+            painter: const _StampPainter(),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: QrImageView(
+                key: const ValueKey('invite-qr'),
+                data: invite.shareUrl,
+                size: 150,
+                padding: EdgeInsets.zero,
+                backgroundColor: Colors.white,
+                eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: kInviteGreen),
+                dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: kInviteGreen),
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 8),
-        Text('Код друга', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+        const SizedBox(height: 14),
+        const Text('КОД ДРУГА',
+            style: TextStyle(fontFamily: AppTheme.engraved, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 2.5, color: kInviteBrown)),
+        const SizedBox(height: 2),
         SelectableText(
           invite.code,
           key: const ValueKey('invite-code'),
-          style: AppTheme.heading(26).copyWith(letterSpacing: 4, color: AppTheme.darkGreen),
+          style: const TextStyle(fontFamily: AppTheme.engraved, fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 5, color: kInviteGreen),
         ),
-        const SizedBox(height: 6),
-        Text('Встанови за QR — і ми одразу друзі',
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+        const SizedBox(height: 8),
+        const Text('Наведи камеру на марку —\nі ми одразу друзі',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontFamily: AppTheme.serif, fontSize: 13, height: 1.35, color: kInviteBrown)),
       ],
     );
     if (frame != null) {
@@ -91,18 +108,94 @@ class InviteCard extends StatelessWidget {
         child: FramedShareCard(frame: frame, width: 340, child: content),
       );
     }
+    // звичайна листівка — кремовий папір із тонкою подвійною рамкою
     return Container(
       key: const ValueKey('invite-card'),
       width: 300,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [BoxShadow(color: Color(0x33000000), offset: Offset(0, 2))],
+        color: kInvitePaper,
+        borderRadius: BorderRadius.circular(6),
+        boxShadow: const [BoxShadow(color: Color(0x40000000), offset: Offset(0, 2))],
       ),
-      child: content,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0x995A3A1E), width: 1),
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(2),
+          child: content,
+        ),
+      ),
     );
   }
+}
+
+/// Чорнила листівки: темно-лісовий зелений і горіховий коричневий; папір звичайної листівки — кремовий.
+const kInviteGreen = Color(0xFF2E4A22);
+const kInviteBrown = Color(0xFF6A4524);
+const kInvitePaper = Color(0xFFFBF3E2);
+
+/// Гілочка папороті біля назви застосунку.
+class _Sprig extends StatelessWidget {
+  const _Sprig({this.flip = false});
+
+  final bool flip;
+
+  @override
+  Widget build(BuildContext context) => Transform.flip(
+        flipX: flip,
+        child: const Icon(Icons.eco_rounded, size: 15, color: Color(0xFF6E8B3D)),
+      );
+}
+
+/// Розчерк під заголовком: дві тонкі лінії і ромбик посередині.
+class _Flourish extends StatelessWidget {
+  const _Flourish();
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Container(width: 54, height: 1.2, color: const Color(0x996A4524)),
+        const SizedBox(width: 6),
+        Transform.rotate(angle: 0.785, child: Container(width: 6, height: 6, color: const Color(0xFFB8862F))),
+        const SizedBox(width: 6),
+        Container(width: 54, height: 1.2, color: const Color(0x996A4524)),
+      ]);
+}
+
+/// Поштова марка: білий папір із зубчиками по краях і тонкою рамкою всередині.
+class _StampPainter extends CustomPainter {
+  const _StampPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const r = 3.2, step = 10.0;
+    final rect = Offset.zero & size;
+    var paper = Path()..addRect(rect);
+    final holes = Path();
+    for (var x = step / 2; x < size.width; x += step) {
+      holes
+        ..addOval(Rect.fromCircle(center: Offset(x, 0), radius: r))
+        ..addOval(Rect.fromCircle(center: Offset(x, size.height), radius: r));
+    }
+    for (var y = step / 2; y < size.height; y += step) {
+      holes
+        ..addOval(Rect.fromCircle(center: Offset(0, y), radius: r))
+        ..addOval(Rect.fromCircle(center: Offset(size.width, y), radius: r));
+    }
+    paper = Path.combine(PathOperation.difference, paper, holes);
+    canvas.drawPath(paper.shift(const Offset(0, 1.5)), Paint()..color = const Color(0x33000000));
+    canvas.drawPath(paper, Paint()..color = Colors.white);
+    canvas.drawRect(rect.deflate(7), Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0x666A4524));
+  }
+
+  @override
+  bool shouldRepaint(_StampPainter old) => false;
 }
 
 /// Вибір листівки: «Звичайна» і листівки з магазину; не куплені — притьмарені, із замочком.
