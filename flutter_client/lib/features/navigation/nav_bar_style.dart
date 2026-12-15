@@ -7,44 +7,66 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// сторінки не ховався під нею.
 class PageDepthObserver extends NavigatorObserver {
   final depth = ValueNotifier<int>(0);
-  int _count = 0;
+
+  /// Верхня сторінка — кімната хатинки ([kSeeThroughRoute]: магазин, «Спори»): її картина теж просвічує крізь
+  /// панель (PO 2026-12-15), а сторінка сама залишає знизу місце під панель.
+  final seeThrough = ValueNotifier<bool>(false);
+  final _pages = <Route<dynamic>>[];
   bool _scheduled = false;
 
   bool _counts(Route<dynamic>? r) => r is PageRoute;
 
   // Navigator повідомляє про сторінки під час побудови — значення оновлюємо після кадру.
-  void _set(int v) {
-    _count = v < 0 ? 0 : v;
+  void _changed() {
     if (_scheduled) return;
     _scheduled = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
-      depth.value = _count;
+      depth.value = _pages.length;
+      seeThrough.value = _pages.isNotEmpty && _pages.last.settings.name == kSeeThroughRoute;
     });
     SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (_counts(route)) _set(_count + 1);
+    if (!_counts(route)) return;
+    _pages.add(route);
+    _changed();
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (_counts(route)) _set(_count - 1);
+    if (_pages.remove(route)) _changed();
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (_counts(route)) _set(_count - 1);
+    if (_pages.remove(route)) _changed();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = oldRoute == null ? -1 : _pages.indexOf(oldRoute);
+    if (i >= 0) _pages.removeAt(i);
+    if (_counts(newRoute)) _pages.insert(i >= 0 ? i : _pages.length, newRoute!);
+    _changed();
   }
 }
+
+/// Ім'я сторінки, чия картина просвічує крізь навігаційну панель (магазин, «Спори»).
+const kSeeThroughRoute = 'cabin-room';
+
+/// Відкрити кімнату хатинки так, щоб навігаційна панель над нею була прозорою.
+Route<void> seeThroughRoute(Widget screen) =>
+    MaterialPageRoute<void>(settings: const RouteSettings(name: kSeeThroughRoute), builder: (_) => screen);
 
 /// Вкладка «Профіль» і все, що відкривається в ній. Свій спостерігач на кожен роутер (спостерігач можна приєднати
 /// лише до одного Navigator).
 final profileStackObserverProvider = Provider<PageDepthObserver>((ref) {
   final o = PageDepthObserver();
   ref.onDispose(o.depth.dispose);
+  ref.onDispose(o.seeThrough.dispose);
   return o;
 });
 
@@ -57,7 +79,7 @@ BoxDecoration navBarDecoration({required bool profile}) => profile
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x143A1E0C), Color(0x8C3A1E0C), Color(0xD93A1E0C)],
+          colors: [Color(0x003A1E0C), Color(0x523A1E0C), Color(0xA63A1E0C)],
           stops: [0, 0.45, 1],
         ),
       )

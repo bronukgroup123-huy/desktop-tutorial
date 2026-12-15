@@ -56,7 +56,7 @@ class SporesScreen extends ConsumerWidget {
         child: spores.when(
           loading: () => const Center(child: CircularProgressIndicator(color: kLevelInk)),
           error: (e, _) => ListView(
-            padding: const EdgeInsets.fromLTRB(24, 110, 24, 24),
+            padding: EdgeInsets.fromLTRB(24, 110, 24, 24 + MediaQuery.paddingOf(context).bottom),
             children: [
               _Parchment(
                 child: Column(children: [
@@ -92,7 +92,7 @@ class _SporesBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       key: const ValueKey('spores-list'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (s.pending.isNotEmpty) ...[
           const _PlankTitle('Нараховується'),
@@ -461,7 +461,7 @@ enum EarnPaper {
   parchment,
 }
 
-/// Аркуш із записника грибника на стіні горища: малюнок, за що, обмеження, сума на сургучі.
+/// Аркуш із записника грибника на стіні горища: малюнок, за що, обмеження, сума на латунному жетоні.
 class _EarnSheet extends StatelessWidget {
   const _EarnSheet({super.key, required this.way, required this.index});
 
@@ -494,7 +494,7 @@ class _EarnSheet extends StatelessWidget {
           ]),
         ),
         const SizedBox(width: 10),
-        WaxSeal(way.amountLabel),
+        SporeToken(way.amountLabel),
       ]),
     );
     final tilt = switch (paper) { EarnPaper.notebook => -0.010, EarnPaper.kraft => 0.007, EarnPaper.parchment => -0.004 };
@@ -611,30 +611,33 @@ class _PaperPainter extends CustomPainter {
   bool shouldRepaint(_PaperPainter old) => old.paper != paper;
 }
 
-/// Сума на червоній сургучній печатці — як на сертифікаті.
-class WaxSeal extends StatelessWidget {
-  const WaxSeal(this.label, {super.key});
+/// Сума — на латунному жетоні з вирізаною спорою, як латунні таблички цін у магазині (PO 2026-12-15:
+/// червоні печатки «не в тему»).
+class SporeToken extends StatelessWidget {
+  const SporeToken(this.label, {super.key});
 
   final String label;
 
   @override
   Widget build(BuildContext context) => Container(
-        constraints: const BoxConstraints(minWidth: 50, minHeight: 50),
-        padding: const EdgeInsets.all(6),
+        constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+        padding: const EdgeInsets.fromLTRB(6, 7, 6, 6),
         decoration: const BoxDecoration(
           shape: BoxShape.circle,
           gradient: RadialGradient(
-            center: Alignment(-0.3, -0.35),
-            colors: [Color(0xFFD9483A), Color(0xFFA82A20), Color(0xFF6E1610)],
-            stops: [0, 0.65, 1],
+            center: Alignment(-0.35, -0.4),
+            colors: [Color(0xFFF6DE94), Color(0xFFD2A24A), Color(0xFF94661F)],
+            stops: [0, 0.6, 1],
           ),
-          boxShadow: [BoxShadow(color: Color(0x66000000), offset: Offset(0, 2))],
+          border: Border.fromBorderSide(BorderSide(color: Color(0xFF6E4612), width: 1.5)),
+          boxShadow: [BoxShadow(color: Color(0x73000000), offset: Offset(0, 2))],
         ),
         alignment: Alignment.center,
-        child: Text(label,
-            key: const ValueKey('spores-seal'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontFamily: AppTheme.sans, fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFFFFE9C9))),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const EngravedSpore(size: 15),
+          const SizedBox(height: 2),
+          EngravedText(label, key: const ValueKey('spores-token'), size: 15, letterSpacing: 0.2),
+        ]),
       );
 }
 

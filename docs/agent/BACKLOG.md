@@ -544,6 +544,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Used by the trophy card (own and friends' profiles) and the cabinet settings.
 - Status: in review — PR (claude/cabin-sheets).
 
+### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
+- Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
+- Nav bar in «Профіль» more transparent; shop and «Спори» show their picture through it.
+- «Спори» → «Як заробити»: amounts on brass spore tokens instead of red wax seals.
+- Status: in review.
+
 ### UI-026 — «Спори» on the attic, shop in the workshop (owner: Claude; owner 2026-12-14)
 - Owner's art (WebP): attic 282 KB (round window painted out — the jar stands there), workshop 241 KB, jar 126 KB,
   six earn drawings ~160 KB. Shared `CabinRoom` (`cabin_room.dart`): the picture fixed to the screen, transparent bar

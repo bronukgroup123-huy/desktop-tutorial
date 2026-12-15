@@ -7413,40 +7413,40 @@
         "фото двійників (webp)/Тилопіл жовчний Tylopilus felleus/large (2).webp"
       ],
       "license": {
-        "raw": "Tylopilus felleus (Тилопіл жовчний).\nФото: creaturefeature97, Wikimedia Commons.\nЛіцензія: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/\nДжерело: https://commons.wikimedia.org/wiki/File:Tylopilus_felleus_3.jpg\n\nTylopilus felleus (Тилопіл жовчний).\nФото: rangersara, Wikimedia Commons.\nЛіцензія: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/\nДжерело: https://commons.wikimedia.org/wiki/File:Tylopilus_felleus_2.jpg\n\nTylopilus felleus (Тилопіл жовчний).\nФото: peter_gabler, Wikimedia Commons.\nЛіцензія: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/\nДжерело: https://commons.wikimedia.org/wiki/File:Tylopilus_felleus_6.jpg",
+        "raw": "Tylopilus felleus (Тилопіл жовчний).\nФото: Lutra lutra, iNaturalist.\nЛіцензія: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/\nДжерело: https://www.inaturalist.org/photos/424801394\n\nTylopilus felleus (Тилопіл жовчний).\nФото: Ilkka Kaita-aho, iNaturalist.\nЛіцензія: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/\nДжерело: https://www.inaturalist.org/photos/92241908\n\nTylopilus felleus (Тилопіл жовчний).\nФото: T. Pedro Hafermann, iNaturalist.\nЛіцензія: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/\nДжерело: https://www.inaturalist.org/photos/556464924",
         "credits": [
           {
-            "author": "creaturefeature97, Wikimedia Commons",
+            "author": "Lutra lutra, iNaturalist",
             "type": "CC0 1.0",
             "url": "https://creativecommons.org/publicdomain/zero/1.0/",
             "sources": [
-              "https://commons.wikimedia.org/wiki/File:Tylopilus_felleus_3.jpg"
+              "https://www.inaturalist.org/photos/424801394"
             ]
           },
           {
-            "author": "rangersara, Wikimedia Commons",
+            "author": "Ilkka Kaita-aho, iNaturalist",
             "type": "CC0 1.0",
             "url": "https://creativecommons.org/publicdomain/zero/1.0/",
             "sources": [
-              "https://commons.wikimedia.org/wiki/File:Tylopilus_felleus_2.jpg"
+              "https://www.inaturalist.org/photos/92241908"
             ]
           },
           {
-            "author": "peter_gabler, Wikimedia Commons",
+            "author": "T. Pedro Hafermann, iNaturalist",
             "type": "CC0 1.0",
             "url": "https://creativecommons.org/publicdomain/zero/1.0/",
             "sources": [
-              "https://commons.wikimedia.org/wiki/File:Tylopilus_felleus_6.jpg"
+              "https://www.inaturalist.org/photos/556464924"
             ]
           }
         ],
-        "author": "creaturefeature97, Wikimedia Commons; rangersara, Wikimedia Commons; peter_gabler, Wikimedia Commons",
+        "author": "Lutra lutra, iNaturalist; Ilkka Kaita-aho, iNaturalist; T. Pedro Hafermann, iNaturalist",
         "type": "CC0 1.0",
         "url": "https://creativecommons.org/publicdomain/zero/1.0/",
         "sources": [
-          "https://commons.wikimedia.org/wiki/File:Tylopilus_felleus_3.jpg",
-          "https://commons.wikimedia.org/wiki/File:Tylopilus_felleus_2.jpg",
-          "https://commons.wikimedia.org/wiki/File:Tylopilus_felleus_6.jpg"
+          "https://www.inaturalist.org/photos/424801394",
+          "https://www.inaturalist.org/photos/92241908",
+          "https://www.inaturalist.org/photos/556464924"
         ]
       }
     },

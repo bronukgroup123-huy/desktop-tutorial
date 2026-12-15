@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,54 +29,47 @@ void main() {
     {'kind': 'share_card', 'title': 'Листівки', 'items': [item('card_forest', 'Лісова', 40)]},
   ];
 
-  testWidgets('у спокої: жодного тікера, відблиски й полум\'я — не частіше за kGlintFps', (tester) async {
+  testWidgets('у спокої: жодного тікера і жодного годинника — живих елементів на стіні немає (PO 2026-12-15)', (tester) async {
     await pumpShopForPerf(tester, shopJson(groups: groups));
-    expect(find.byType(ShopLantern), findsOneWidget);
-    var ticks = 0;
-    void onTick() => ticks++;
-    shopGlintClock.addListener(onTick);
+    expect(find.byType(ShopLantern), findsNothing);
+    expect(find.byType(ShopCompass), findsNothing);
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 1000 ~/ 60));
       expect(tester.binding.transientCallbackCount, 0, reason: 'тікер просив би кадр щовертикаль (кадр $i)');
     }
-    shopGlintClock.removeListener(onTick);
-    expect(ticks, inInclusiveRange(kGlintFps - 1, kGlintFps + 1), reason: 'усі панелі — на одному годиннику');
-    await tester.pumpWidget(const SizedBox());
-    expect(shopGlintClock.isRunning, isFalse, reason: 'магазин закрито — годинник зупинено');
-  });
-
-  testWidgets('магазин під іншим екраном — годинник стоїть', (tester) async {
-    await pumpShopForPerf(tester, shopJson(groups: groups));
-    expect(shopGlintClock.isRunning, isTrue);
-    final nav = tester.state<NavigatorState>(find.byType(Navigator));
-    nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('інший екран'))));
-    await tester.pumpAndSettle();
-    expect(shopGlintClock.isRunning, isFalse);
-    nav.pop();
-    await tester.pumpAndSettle();
-    expect(shopGlintClock.isRunning, isTrue);
+    expect(shopGlintClock.isRunning, isFalse, reason: 'полум\'я ліхтаря не горить — годинник не потрібен');
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('відкрита картка товару: стіна під нею стоїть, живе лише фото (30 кадрів/с)', (tester) async {
+  testWidgets('відкрита картка товару: магазин під нею стоїть, живе лише фото (30 кадрів/с)', (tester) async {
     await pumpShopForPerf(tester, shopJson(groups: groups));
     await tester.tap(find.byKey(const ValueKey('shop-item-bg_pine_forest')));
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byType(ShopItemSheet), findsOneWidget);
-    expect(shopGlintClock.isRunning, isFalse, reason: 'відблиски під карткою не малюються');
+    expect(shopGlintClock.isRunning, isFalse);
     expect(tester.binding.transientCallbackCount, 0);
     Navigator.of(tester.element(find.byType(ShopItemSheet))).pop();
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(shopGlintClock.isRunning, isTrue);
+    expect(tester.binding.transientCallbackCount, 0);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('дотик до ліхтаря: тікер лише на час гойдання', (tester) async {
-    await pumpShopForPerf(tester, shopJson(groups: groups));
+  testWidgets('знятий ліхтар (parkedShopDecor): полум\'я на годиннику kGlintFps, тікер лише на час гойдання', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: parkedShopDecor(ShopKind.trophyShelf)))));
+    expect(shopGlintClock.isRunning, isTrue);
+    var ticks = 0;
+    void onTick() => ticks++;
+    shopGlintClock.addListener(onTick);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 1000 ~/ 60));
+      expect(tester.binding.transientCallbackCount, 0);
+    }
+    shopGlintClock.removeListener(onTick);
+    expect(ticks, inInclusiveRange(kGlintFps - 1, kGlintFps + 1));
     await tester.tap(find.byKey(const ValueKey('shop-lantern')));
     await tester.pump(const Duration(milliseconds: 16));
     expect(tester.binding.transientCallbackCount, greaterThan(0));
@@ -83,6 +77,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     expect(tester.binding.transientCallbackCount, 0);
     await tester.pumpWidget(const SizedBox());
+    expect(shopGlintClock.isRunning, isFalse);
   });
 
   testWidgets('у магазині немає розмитих тіней, розмитого тексту й масок', (tester) async {

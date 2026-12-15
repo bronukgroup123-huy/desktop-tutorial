@@ -40,7 +40,7 @@ void main() {
     expect(sporesEarnArt('future_kind'), isNull);
   });
 
-  testWidgets('горище на тлі, табличка «Спори», банка з балансом, аркуші з сургучем, амбарна книга, латунна табличка', (tester) async {
+  testWidgets('горище на тлі, табличка «Спори», банка з балансом, аркуші з латунними жетонами, амбарна книга, латунна табличка', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
@@ -55,7 +55,7 @@ void main() {
     expect(find.byType(SporeJar), findsOneWidget);
     expect(find.text('75 спор'), findsOneWidget);
     expect(find.byKey(const ValueKey('spores-earn-safe_hike')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('spores-earn-safe_hike')), matching: find.byType(WaxSeal)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('spores-earn-safe_hike')), matching: find.byType(SporeToken)), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('spores-ledger')), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('−60'), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('spores-note')), 300, scrollable: find.byType(Scrollable).first);
