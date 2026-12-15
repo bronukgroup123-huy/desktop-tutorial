@@ -578,7 +578,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - «Запросити друга»: modern brown «mushroom» gradient backdrop with a warm glow, wooden sign title, parchment
   notes, plank section title, wooden/cream buttons, brass bonus plate. One «Поділитись посиланням» button sends the
   link together with the postcard picture (the link is also copied, in case the target app drops the caption). «Точки від друзів» opens as an ordinary page.
-- Status: PR open.
+- Status: done (#294); the invite gradient and «Поділитись посиланням» were pushed after the merge — PR open again.
 
 ### UI-029 — «Друзі» as the cabin porch (owner: Claude; owner 2026-12-15)
 - Owner's art (WebP, 944 KB total): porch with the door closed and ajar, bell, letters on a line, mailbox (closed /
@@ -626,7 +626,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   inset (ordinary tabs end above the bar; «Профіль» root and cabin rooms go under it), so a switch only changes the
   visible index. Keyboard height is taken into account.
 - Image cache raised to 200 MB so the big cabin/porch/shop pictures are not decoded again on every return.
-- Status: PR open. Needs a check on the phone.
+- Status: done (#297). Needs a check on the phone.
 
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
