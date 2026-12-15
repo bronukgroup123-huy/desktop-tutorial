@@ -800,3 +800,29 @@ file changed and updated the existing `catalog-photos` release after the produce
 forests and forest-type publication was not exercised against production; their next scheduled or owner-approved
 run is the remaining live check. No deployment, Supabase/API/database/secret/B3.0b configuration or Flutter/product
 code changed.
+
+### SEC-014 privileged workflow ref isolation — 2026-12-15, PR #295
+
+Supabase deploy, Android Store, production smoke and admin reset now reject non-`main` refs before receiving
+production credentials or mutation authority. Season replay keeps production configuration out of pull requests and
+uses its fallback there. Protected checkouts do not persist the GitHub credential, and repository policy fails closed
+if these boundaries regress.
+
+| Check | Result |
+|---|---|
+| Regression against old workflows | Expected fail: 67/74 focused policy tests passed; 7 ref/credential contracts failed |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 74/74 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 105/105 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 0 top-level write-scoped |
+| Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
+| `node --check` on both changed JS files | Pass |
+| Hosted PR checks | Pass: 16 successful, 3 expected skips, 0 failed/pending |
+| Hosted PR season replay | Pass; production `Rules from database` step skipped |
+| Post-merge run `49617505951` | Pass: tests, fresh-database SQL checks and automatic Supabase deploy |
+| Other post-merge checks on `2a08d6b` | Pass: Tests, Security and real-handler integration |
+| `git diff --check` | Pass |
+
+No privileged workflow was manually dispatched. The merge push automatically triggered the existing Supabase deploy
+because `deploy.yml` changed; it deployed reviewed `main`, and SEC-014 itself contained no migration, Edge Function
+or product-code change. No Android Store publication, smoke mutation, admin reset or season replay was initiated,
+and no B3.0b mode or secret value was changed by SEC-014.

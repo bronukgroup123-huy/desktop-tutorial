@@ -186,6 +186,30 @@ As with SEC-011 and SEC-012, this separation limits what executed generator code
 issued to its job. It does not replace branch protection or GitHub Actions policy for actors who can modify workflow
 definitions in `main`.
 
+## Privileged workflow ref isolation
+
+SEC-014 (PR #295, merged as `2a08d6b`) found that Supabase deploy, Android Store, production smoke and admin reset
+allowed a manually supplied Git ref to select the repository code executed in a job with production credentials or
+mutation authority. Season replay additionally exposed Supabase management configuration at workflow scope, so
+same-repository pull-request code could inherit production configuration even though its database lookup was not
+needed for PR validation.
+
+Every privileged job is now gated to reviewed `main`. Deploy, store, smoke and season replay use non-persisted
+checkout credentials. Admin reset keeps its Supabase credentials on the single mutation step. Season replay gives
+pull requests no production configuration and skips the database-rules step there, preserving a checked-in fallback
+for safe validation; only a main manual run may load production rules. Repository policy and mutation tests reject
+missing main gates, persisted credentials, broadened secret scope and restoration of database access on pull requests.
+
+Hosted PR checks confirmed the PR-safe season replay: the job passed while `Rules from database` was skipped. On the
+merge commit, Tests, Security and real-handler integration passed. The change to `deploy.yml` also matched its
+existing main-push trigger, so run `49617505951` automatically validated and completed fresh-database migrations,
+SQL/security checks and the production deploy from reviewed `main`. SEC-014 added no migration, Edge Function or
+product-code change, and no privileged workflow was manually dispatched.
+
+This control prevents manual ref selection or PR execution from crossing the production credential boundary. It
+does not replace branch protection and GitHub Actions policy for actors independently authorized to modify workflow
+definitions or repository secrets.
+
 ## Privacy controls observed
 
 - Public mushroom picks use server-derived display geometry while owners receive exact coordinates.
