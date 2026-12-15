@@ -1566,6 +1566,31 @@ See docs/agent/BLOCKERS.md.
 - Safety: no Supabase/API/database/secret/B3.0b configuration or Flutter/product code changed. No workflow was
   manually dispatched, no deployment was initiated, and no auto-merge was enabled. Actors authorized to change
   workflow definitions remain governed by branch protection and GitHub Actions policy.
+
+## 2026-12-15 — SEC-014 privileged workflow ref isolation (Codex PR #295)
+- Baseline: SEC-013 was already merged. Claude PR #294 was reviewed as a separate UI/documentation change and merged
+  before SEC-014; the SEC-014 implementation did not alter or duplicate Claude-owned product work.
+- Found: Supabase deploy, Android Store, production smoke and admin reset accepted an arbitrary manual Git ref, then
+  executed repository code with production credentials or mutation authority. Season replay exposed Supabase
+  management configuration at workflow scope, including to same-repository pull-request code.
+- Done: all privileged jobs are restricted to reviewed `main`; deploy, store, smoke and season-replay checkouts no
+  longer persist the GitHub credential; admin reset credentials exist only on its mutation step. Pull-request season
+  replay receives no production secret and uses its checked-in fallback, while database rules remain available only
+  to the main manual path. Repository policy and mutation tests enforce each gate and credential boundary.
+- Regression-first evidence: the new focused policy against the old workflows produced 67 passes / 7 expected
+  failures. After the fix, focused policy tests passed 74/74, all Node CI tests 105/105, repository policy reported
+  18 explicit workflows / 0 top-level write scopes, YAML parsed 18/18, both JS files passed `node --check`, and
+  `git diff --check` passed. Hosted PR #295 completed with 16 successful checks, 3 expected skips and no failures.
+  Its season-replay job completed successfully while `Rules from database` was skipped, proving the PR fallback path.
+- Post-merge: PR #295 merged as `2a08d6b`. Tests, Security and real-handler integration passed. Because
+  `.github/workflows/deploy.yml` changed, the existing push trigger automatically ran `Deploy to Supabase`
+  (`49617505951`): fresh-database migrations, SQL/security tests, Flutter analyze/tests, Deno checks/tests and the
+  deploy job all passed. SEC-014 contained no database migration, Edge Function or product-code change; the run
+  deployed the current reviewed `main` state. No Android Store, production smoke, admin reset or season replay was
+  manually dispatched.
+- Safety: no secret value, B3.0b mode, production row, signing material or Flutter/product behavior changed. No
+  auto-merge was enabled. Actors authorized to edit workflow definitions remain governed by branch protection and
+  GitHub Actions policy.
 - 2026-12-15 — UI-028: «Запросити друга» sends a postcard (owner; lettering: Lobster greeting with a brush stroke, handwritten Caveat labels and code, QR on a perforated postage stamp with a postmark, plain card on cream paper; Old Standard, Lobster and Caveat licenses listed in the app): QR + code on the plain card or in a share-card frame bought in the shop; picker with «Звичайна» and the shop postcards, not bought — dimmed with a padlock and a «До магазину» hint; default — the postcard chosen in the profile. Shared as an image with the invite link. `flutter analyze` clean, `flutter test` 633 passed.
 - 2026-12-14 20:34 UTC cycle — PR #285 (UI-026: «Спори» on the attic, shop in the workshop — goods on the wall, three per row, brass price plates, burned titles, beam garland) merged; main `d9e559e` green. UI-026 marked done. No other agent PRs open, no ready task in Claude's zone.
 - 2026-12-15 — UI-029: «Друзі» redesigned as the cabin porch from the owner's art (things on the porch are the buttons; live steam, bell, lantern, fireflies, cat); friends list on the porch boards; see-through nav bar. flutter analyze clean, 634 tests passed. PR open.

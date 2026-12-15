@@ -127,6 +127,17 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   boundary (run `49556567000`); post-merge Tests, Security and real-handler integration also passed. No data workflow
   was manually dispatched.
 
+### SEC-014 — restrict privileged workflows to reviewed main ref (owner: Codex)
+- Goal: ensure production credentials and privileged mutations cannot be reached by repository code selected from an
+  arbitrary manual ref or by pull-request code.
+- Scope: main-only gates for Supabase deploy, Android Store, production smoke, admin reset and production season
+  replay; non-persisted checkout credentials; step-scoped admin credentials; PR-safe season-replay fallback; policy
+  and mutation tests for every boundary.
+- Status: done — PR #295 merged as `2a08d6b` on 2026-12-15. Hosted PR checks passed (16 successful, 3 expected
+  skips, no failures); its season replay skipped database rules and used the no-secret fallback. The normal merge
+  push completed Tests, Security, real-handler integration and the automatically triggered Supabase deploy (run
+  `49617505951`). No privileged workflow was manually dispatched.
+
 ### OPS-002 — production outage: every v1 request answered 503 rate_limit_unavailable (fixed)
 - Cause: `ip_rate_limit.endpoint` CHECK allowed only ('forecast','picks','regions','catalog'); every v1-*
   endpoint failed the limiter insert. Fail-open hid it until SEC-003 made the limiter fail closed
