@@ -114,10 +114,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                 onMap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SharedPicksScreen())),
                 onChest: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _BlockedScreen())),
                 onSignpost: () => showToast(context, 'Групові походи з друзями — скоро'),
-              ),
-              _PorchSteps(
-                height: floor,
-                child: error != null
+                floor: floor,
+                floorChild: error != null
                     ? _Note(error, key: const ValueKey('friends-error'), onDark: true)
                     : overview.isLoading && data == null
                         ? const Center(child: CircularProgressIndicator(color: kLevelInk))
@@ -129,51 +127,6 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       }),
     );
   }
-}
-
-/// Під ґанком — сходинки на лісову стежку до низу екрана (і під прозорою навігаційною панеллю).
-/// Картина сходинок верхнім краєм плавно переходить із ґанку, тому малюється трохи вище свого місця.
-class _PorchSteps extends StatelessWidget {
-  const _PorchSteps({required this.height, this.child});
-
-  final double height;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        final w = c.maxWidth, overlap = w * kPorchStepsOverlap;
-        return SizedBox(
-          key: const ValueKey('porch-floor'),
-          height: height,
-          child: ClipRect(
-            clipper: _OpenTop(overlap),
-            child: Stack(clipBehavior: Clip.none, children: [
-              const Positioned.fill(child: ColoredBox(color: kPorchGround)),
-              Positioned(
-                top: -overlap,
-                left: 0,
-                width: w,
-                height: w / kPorchStepsAspect,
-                child: const ExcludeSemantics(child: Image(image: AssetImage(kPorchSteps), fit: BoxFit.fill)),
-              ),
-              if (child != null) Positioned.fill(child: Padding(padding: const EdgeInsets.all(16), child: child)),
-            ]),
-          ),
-        );
-      });
-}
-
-/// Обрізка знизу й з боків, але не згори — там сходинки заходять на ґанок.
-class _OpenTop extends CustomClipper<Rect> {
-  const _OpenTop(this.top);
-
-  final double top;
-
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(0, -top, size.width, size.height);
-
-  @override
-  bool shouldReclip(_OpenTop old) => old.top != top;
 }
 
 /// Папір панелей ґанку (запити, пошук) і карток друзів.

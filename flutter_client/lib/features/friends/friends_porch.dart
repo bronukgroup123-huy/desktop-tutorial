@@ -70,11 +70,11 @@ const kPorchDoor = Rect.fromLTRB(0.0, 0.15, 0.29, 0.81);
 
 /// Ліхтар під балкою над стежкою і кіт перед дверима.
 const _lantern = (left: 0.888, top: 0.072, width: 0.072);
-const _cat = (left: 0.155, bottom: 0.925, width: 0.19);
+const _cat = (left: 0.172, bottom: 0.975, width: 0.19);
 
-/// Вуличний килимок перед дверима — на ньому спить кіт. Нижче за [kPorchStepsOverlap] не заходить:
-/// там картина сходинок наплива на ґанок.
-const _mat = (left: -0.01, bottom: 0.958, width: 0.52);
+/// Вуличний килимок перед дверима — на ньому спить кіт. Лежить нижче ніжки лави й порогу дверей (ні на що не
+/// налазить), на передній частині підлоги — вона продовжується на картині сходинок.
+const _mat = (left: 0.0, bottom: 1.0, width: 0.536);
 
 /// Смуга лісу праворуч — там увечері літають світлячки.
 const _forest = Rect.fromLTRB(0.875, 0.20, 1.0, 0.84);
@@ -89,6 +89,8 @@ class FriendsPorch extends StatefulWidget {
     this.outgoing = 0,
     this.blocked = 0,
     this.friends,
+    this.floor = 0,
+    this.floorChild,
     required this.onDoor,
     required this.onMailbox,
     required this.onLetters,
@@ -106,6 +108,13 @@ class FriendsPorch extends StatefulWidget {
 
   /// Скільки друзів (бирка біля кухлів); `null` — ще не відомо.
   final int? friends;
+
+  /// Висота під ґанком — там сходинки на стежку (до низу екрана). Килимок і кіт лежать на передній частині
+  /// підлоги, що вже на картині сходинок, тому ґанок і сходинки — одна сцена.
+  final double floor;
+
+  /// Що показати на сходинках (завантаження, помилка).
+  final Widget? floorChild;
 
   /// Запросити друга: повертається, коли екран запрошення закрили (двері тоді зачиняються).
   final Future<void> Function() onDoor;
@@ -185,24 +194,47 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
   }
 
   @override
-  Widget build(BuildContext context) => AspectRatio(
-        aspectRatio: kPorchAspect,
-        child: LayoutBuilder(builder: (context, c) {
-          final s = c.biggest;
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+          final w = c.maxWidth;
+          final s = Size(w, w / kPorchAspect);
+          final overlap = w * kPorchStepsOverlap;
           Rect frac(Rect r) => Rect.fromLTRB(r.left * s.width, r.top * s.height, r.right * s.width, r.bottom * s.height);
           final mugs = kPorchMugs.rect(s);
           final mailbox = (widget.incoming > 0 ? kPorchMailboxOpen : kPorchMailbox);
-          return Stack(clipBehavior: Clip.none, children: [
-            const Positioned.fill(child: Image(image: AssetImage(kPorchClosed), fit: BoxFit.cover, gaplessPlayback: true)),
-            Positioned.fill(
+          return SizedBox(
+            height: s.height + widget.floor,
+            child: Stack(clipBehavior: Clip.hardEdge, children: [
+            const Positioned.fill(child: ColoredBox(color: kPorchGround)),
+            Positioned(left: 0, top: 0, width: w, height: s.height, child: const Image(image: AssetImage(kPorchClosed), fit: BoxFit.fill, gaplessPlayback: true)),
+            Positioned(
+              left: 0,
+              top: 0,
+              width: w,
+              height: s.height,
               child: AnimatedOpacity(
                 opacity: _doorOpen ? 1 : 0,
                 duration: _still ? Duration.zero : const Duration(milliseconds: 260),
                 onEnd: () {
                   if (_doorOpen && _entering && !_still) _enter();
                 },
-                child: const Image(image: AssetImage(kPorchOpen), fit: BoxFit.cover, gaplessPlayback: true),
+                child: const Image(image: AssetImage(kPorchOpen), fit: BoxFit.fill, gaplessPlayback: true),
               ),
+            ),
+            // сходинки на стежку: верхні рядки картини — плавний перехід із підлоги ґанку
+            if (widget.floor > 0)
+              Positioned(
+                left: 0,
+                top: s.height - overlap,
+                width: w,
+                height: w / kPorchStepsAspect,
+                child: const ExcludeSemantics(child: Image(image: AssetImage(kPorchSteps), fit: BoxFit.fill)),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: s.height,
+              height: widget.floor,
+              child: SizedBox(key: const ValueKey('porch-floor'), child: widget.floorChild == null ? null : Padding(padding: const EdgeInsets.all(16), child: widget.floorChild)),
             ),
             // світлячки над стежкою — лише ввечері й уночі
             CabinClock(
@@ -310,7 +342,8 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
             Positioned(
               left: _mat.left * s.width,
               width: _mat.width * s.width,
-              bottom: (1 - _mat.bottom) * s.height,
+              // від верху сцени: під ґанком ще сходинки, тож «низ» Stack — не низ ґанку
+              top: _mat.bottom * s.height - _mat.width * s.width * 194 / 520,
               child: const IgnorePointer(
                 child: ExcludeSemantics(child: AspectRatio(aspectRatio: 520 / 194, child: Image(image: AssetImage(kPorchDoormat), fit: BoxFit.contain))),
               ),
@@ -318,16 +351,16 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
             Positioned(
               left: _cat.left * s.width,
               width: _cat.width * s.width,
-              bottom: (1 - _cat.bottom) * s.height,
+              top: _cat.bottom * s.height - _cat.width * s.width * 293 / 396,
               child: const CabinCat(),
             ),
             // бирки з кількістю — поверх речей
             if (widget.incoming > 0) _countTag(mailbox.rect(s), widget.incoming, 'porch-incoming-count'),
             if (widget.friends != null) _countTag(mugs, widget.friends!, 'porch-friends-count'),
             if (widget.outgoing > 0) _countTag(kPorchLetters.rect(s), widget.outgoing, 'porch-outgoing-count'),
-          ]);
-        }),
-      );
+          ]),
+          );
+        });
 
   Widget _countTag(Rect r, int n, String key) => Positioned(
         left: r.right - 22,
