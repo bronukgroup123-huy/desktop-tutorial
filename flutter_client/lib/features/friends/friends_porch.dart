@@ -14,8 +14,18 @@ import 'package:flutter_client/features/shop/shop_wall.dart' show FrameClock, Fr
 const kPorchClosed = 'assets/friends/porch_closed.webp';
 const kPorchOpen = 'assets/friends/porch_open.webp';
 
-/// Смуга дощок підлоги з картини — повторюється під ґанком до низу екрана.
-const kPorchFloorTile = 'assets/friends/porch_floor.webp';
+/// Під ґанком — сходинки на лісову стежку (картина власника, колір підігнано під ґанок; верхні рядки — плавний
+/// перехід із низу картини ґанку, тому вона наплива на ґанок на [kPorchStepsOverlap]).
+const kPorchSteps = 'assets/friends/porch_steps.webp';
+const kPorchStepsAspect = 1086 / 960;
+
+/// Наскільки картина сходинок заходить на ґанок (частка ширини).
+const kPorchStepsOverlap = 56 / 1086;
+
+/// Земля нижче сходинок, якщо екран довший за картину.
+const kPorchGround = Color(0xFF3A2812);
+
+const kPorchDoormat = 'assets/friends/doormat.webp';
 
 /// Пропорції картини ґанку (1086 × 1448).
 const kPorchAspect = 1086 / 1448;
@@ -60,7 +70,11 @@ const kPorchDoor = Rect.fromLTRB(0.0, 0.15, 0.29, 0.81);
 
 /// Ліхтар під балкою над стежкою і кіт перед дверима.
 const _lantern = (left: 0.888, top: 0.072, width: 0.072);
-const _cat = (left: 0.055, bottom: 0.968, width: 0.205);
+const _cat = (left: 0.10, bottom: 0.935, width: 0.19);
+
+/// Вуличний килимок перед дверима — на ньому спить кіт. Нижче за [kPorchStepsOverlap] не заходить:
+/// там картина сходинок наплива на ґанок.
+const _mat = (left: 0.0, bottom: 0.957, width: 0.39);
 
 /// Смуга лісу праворуч — там увечері літають світлячки.
 const _forest = Rect.fromLTRB(0.875, 0.20, 1.0, 0.84);
@@ -291,6 +305,14 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
               child: CabinClock(
                 clock: widget.clock,
                 builder: (context, now) => CabinLantern(lit: cabinDayPartOf(now) != CabinDayPart.day),
+              ),
+            ),
+            Positioned(
+              left: _mat.left * s.width,
+              width: _mat.width * s.width,
+              bottom: (1 - _mat.bottom) * s.height,
+              child: const IgnorePointer(
+                child: ExcludeSemantics(child: AspectRatio(aspectRatio: 520 / 194, child: Image(image: AssetImage(kPorchDoormat), fit: BoxFit.contain))),
               ),
             ),
             Positioned(

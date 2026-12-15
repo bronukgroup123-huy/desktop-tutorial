@@ -90,7 +90,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       body: LayoutBuilder(builder: (context, c) {
         // ґанок на всю ширину; нижче, до самого низу екрана (і під прозорою панеллю), — ті самі дошки підлоги
         final porch = c.maxWidth / kPorchAspect;
-        final floor = math.max(0.0, c.maxHeight - top - porch);
+        // сходинки — до низу екрана; на низькому екрані (альбомна) хоча б верхні сходинки, прогорнувши
+        final floor = math.max(c.maxHeight - top - porch, c.maxWidth / kPorchStepsAspect * 0.45);
         return RefreshIndicator(
           edgeOffset: top,
           onRefresh: () => ref.refresh(friendsProvider.future),
@@ -114,8 +115,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                 onChest: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _BlockedScreen())),
                 onSignpost: () => showToast(context, 'Групові походи з друзями — скоро'),
               ),
-              _PorchFloor(
-                height: math.max(floor, error != null || (overview.isLoading && data == null) ? 120.0 : 0.0),
+              _PorchSteps(
+                height: floor,
                 child: error != null
                     ? _Note(error, key: const ValueKey('friends-error'), onDark: true)
                     : overview.isLoading && data == null
@@ -130,31 +131,49 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   }
 }
 
-/// Дошки ґанку під картиною: смуга дощок з тієї ж картини, повторена донизу, і легке затемнення.
-class _PorchFloor extends StatelessWidget {
-  const _PorchFloor({required this.height, this.child});
+/// Під ґанком — сходинки на лісову стежку до низу екрана (і під прозорою навігаційною панеллю).
+/// Картина сходинок верхнім краєм плавно переходить із ґанку, тому малюється трохи вище свого місця.
+class _PorchSteps extends StatelessWidget {
+  const _PorchSteps({required this.height, this.child});
 
   final double height;
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => Container(
-        key: const ValueKey('porch-floor'),
-        height: height,
-        decoration: const BoxDecoration(
-          color: kPorchFloor,
-          image: DecorationImage(image: AssetImage(kPorchFloorTile), repeat: ImageRepeat.repeatY, fit: BoxFit.fitWidth, alignment: Alignment.topCenter),
-        ),
-        foregroundDecoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x00000000), Color(0x59000000)],
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth, overlap = w * kPorchStepsOverlap;
+        return SizedBox(
+          key: const ValueKey('porch-floor'),
+          height: height,
+          child: ClipRect(
+            clipper: _OpenTop(overlap),
+            child: Stack(clipBehavior: Clip.none, children: [
+              const Positioned.fill(child: ColoredBox(color: kPorchGround)),
+              Positioned(
+                top: -overlap,
+                left: 0,
+                width: w,
+                height: w / kPorchStepsAspect,
+                child: const ExcludeSemantics(child: Image(image: AssetImage(kPorchSteps), fit: BoxFit.fill)),
+              ),
+              if (child != null) Positioned.fill(child: Padding(padding: const EdgeInsets.all(16), child: child)),
+            ]),
           ),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: child,
-      );
+        );
+      });
+}
+
+/// Обрізка знизу й з боків, але не згори — там сходинки заходять на ґанок.
+class _OpenTop extends CustomClipper<Rect> {
+  const _OpenTop(this.top);
+
+  final double top;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, -top, size.width, size.height);
+
+  @override
+  bool shouldReclip(_OpenTop old) => old.top != top;
 }
 
 /// Папір панелей ґанку (запити, пошук) і карток друзів.

@@ -557,8 +557,9 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.
-- Under the porch: the porch floor boards continue to the bottom of the screen (interim, until the owner's
-  steps/doormat art: steps down to the forest path, an outdoor doormat with the cat on it).
+- Under the porch: the owner's steps down to the forest path (colour matched to the porch, top rows cross-faded
+  into the porch floor, so no seam) down to the bottom of the screen; an outdoor doormat in front of the door with
+  the cat sleeping on it.
 - Sheets (friends, requests, search) keep their content above the nav bar; «Запросити друга» and «Точки від друзів»
   open as ordinary pages, so they end above the nav bar.
 - Status: PR open.
