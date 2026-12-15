@@ -9,12 +9,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
-import 'package:flutter_client/core/ui.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/friends/invite_card.dart';
 import 'package:flutter_client/features/navigation/nav_bar_style.dart' show seeThroughRoute;
+import 'package:flutter_client/features/profile/cabin_sheet.dart';
+import 'package:flutter_client/features/profile/profile_cabin.dart' show kCabinColor, kCabinSceneBand;
+import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk, kLevelPlank;
+import 'package:flutter_client/features/shop/cabin_room.dart' show BrassPlate, CabinNail, CabinSign;
 import 'package:flutter_client/features/shop/shop_screen.dart';
 
 /// «Запросити друга» (B9.5, ADR-021 §21.4): листівка з кодом і QR (звичайна або куплена в магазині, PO 2026-12-15)
@@ -26,30 +29,75 @@ class InviteScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final invite = ref.watch(myInviteProvider);
+    final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    // за дверима ґанку — колоди хатинки (PO 2026-12-15: «у стилі вкладки»); вміст гортається під панеллю
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(title: Text('Запросити друга', style: AppTheme.appBarTitle)),
-      body: RefreshIndicator(
-        onRefresh: () => ref.refresh(myInviteProvider.future),
-        child: invite.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              Text(
-                e is ApiException ? e.userMessage : 'Не вдалося отримати код. Перевірте інтернет.',
-                key: const ValueKey('invite-error'),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              Center(
-                child: TextButton(onPressed: () => ref.invalidate(myInviteProvider), child: const Text('Повторити')),
-              ),
-            ],
-          ),
-          data: (i) => _InviteBody(invite: i),
-        ),
+      backgroundColor: kCabinColor,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleSpacing: 0,
+        foregroundColor: kLevelInk,
+        iconTheme: const IconThemeData(color: kLevelInk, shadows: [Shadow(color: Color(0xCC000000), offset: Offset(0, 1.5))]),
+        title: const CabinSign('Запросити друга'),
       ),
+      body: Stack(children: [
+        const Positioned.fill(
+          child: DecoratedBox(
+            key: ValueKey('invite-wall'),
+            decoration: BoxDecoration(
+              image: DecorationImage(
+                image: AssetImage(kCabinSceneBand),
+                fit: BoxFit.fitWidth,
+                repeat: ImageRepeat.repeatY,
+                alignment: Alignment.topCenter,
+                colorFilter: ColorFilter.mode(Color(0x33000000), BlendMode.darken),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.only(top: top),
+          child: ClipRect(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: RefreshIndicator(
+                onRefresh: () => ref.refresh(myInviteProvider.future),
+                child: invite.when(
+                  loading: () => const Center(child: CircularProgressIndicator(color: kLevelInk)),
+                  error: (e, _) => ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      _Paper(
+                        child: Text(
+                          e is ApiException ? e.userMessage : 'Не вдалося отримати код. Перевірте інтернет.',
+                          key: const ValueKey('invite-error'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: kSheetInk, fontSize: 14, height: 1.35),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Center(
+                        child: FilledButton(
+                          style: _woodButton,
+                          onPressed: () => ref.invalidate(myInviteProvider),
+                          child: const Text('Повторити'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  data: (i) => _InviteBody(invite: i),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -118,21 +166,25 @@ class _InviteBodyState extends ConsumerState<_InviteBody> {
     final selected = _selected(choices);
     return ListView(
       key: const ValueKey('invite-list'),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
-        Text(
-          'Надішліть другові листівку або покажіть QR. Посилання відкриває Google Play — встановіть за ним, '
-          'і ви одразу станете друзями.',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium,
+        const _Paper(
+          child: Text(
+            'Надішліть другові листівку або покажіть QR. Посилання відкриває Google Play — встановіть за ним, '
+            'і ви одразу станете друзями.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: kSheetInk, fontSize: 13.5, height: 1.35),
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         Center(
           child: RepaintBoundary(key: _cardKey, child: InviteCard(invite: invite, frameId: selected)),
         ),
         const SizedBox(height: 14),
-        const SectionTitle('Листівка', padding: EdgeInsets.fromLTRB(4, 0, 4, 8)),
-        InviteCardPicker(
+        const _PlankTitle('Листівка'),
+        _Paper(
+          padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+          child: InviteCardPicker(
           choices: choices,
           selected: selected,
           onSelect: (id) => setState(() {
@@ -140,9 +192,11 @@ class _InviteBodyState extends ConsumerState<_InviteBody> {
             _pickedByHand = true;
           }),
           onLocked: _locked,
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         FilledButton.icon(
+          style: _woodButton,
           key: const ValueKey('invite-share'),
           icon: const Icon(Icons.share_rounded),
           label: const Text('Надіслати листівку'),
@@ -151,6 +205,12 @@ class _InviteBodyState extends ConsumerState<_InviteBody> {
         const SizedBox(height: 8),
         OutlinedButton.icon(
           key: const ValueKey('invite-copy'),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: const Color(0xFFF8ECD2),
+            foregroundColor: kSheetInk,
+            side: const BorderSide(color: Color(0xFF7A4622), width: 1.2),
+            minimumSize: const Size.fromHeight(48),
+          ),
           icon: const Icon(Icons.copy_rounded),
           label: const Text('Скопіювати посилання'),
           onPressed: () async {
@@ -162,14 +222,69 @@ class _InviteBodyState extends ConsumerState<_InviteBody> {
         ),
         if (invite.label != null) ...[
           const SizedBox(height: 16),
-          AppTile(
+          BrassPlate(
+            '${invite.label!}\nЗапрошено: ${invite.invited} · бонусів отримано: ${invite.rewarded}',
             key: const ValueKey('invite-bonus'),
-            icon: Icons.emoji_events_outlined,
-            title: invite.label!,
-            subtitle: 'Запрошено: ${invite.invited} · бонусів отримано: ${invite.rewarded}',
           ),
         ],
       ],
     );
   }
+}
+
+/// Головна кнопка — темне дерево з кремовим написом, як табличка «Друзі».
+final _woodButton = FilledButton.styleFrom(
+  backgroundColor: const Color(0xFF7A4622),
+  foregroundColor: kLevelInk,
+  minimumSize: const Size.fromHeight(48),
+  side: const BorderSide(color: Color(0xFF3B2213)),
+);
+
+/// Аркуш пергаменту на колодах: тонка темна кромка й чітка тінь, без розмиття.
+class _Paper extends StatelessWidget {
+  const _Paper({required this.child, this.padding = const EdgeInsets.fromLTRB(14, 12, 14, 12)});
+
+  final Widget child;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: kSheetPaper),
+          border: Border.all(color: const Color(0xFFB98A55)),
+          boxShadow: const [BoxShadow(color: Color(0x66000000), offset: Offset(0, 3))],
+        ),
+        child: child,
+      );
+}
+
+/// Назва розділу — дерев'яна дощечка з цвяшками на стіні.
+class _PlankTitle extends StatelessWidget {
+  const _PlankTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Semantics(
+            header: true,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              decoration: kLevelPlank,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const CabinNail(),
+                const SizedBox(width: 8),
+                Text(text, style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 15, fontWeight: FontWeight.w800, color: kLevelInk)),
+                const SizedBox(width: 8),
+                const CabinNail(),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

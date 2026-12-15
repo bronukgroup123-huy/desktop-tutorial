@@ -169,7 +169,9 @@ void main() {
     expect(find.text('ABCD2345'), findsOneWidget);
     expect(tester.widget<QrImageView>(find.byKey(const ValueKey('invite-qr'))), isNotNull);
     expect(find.textContaining('Лишилось бонусів: 5 з 5'), findsOneWidget);
-    expect(find.text('Запрошено: 2 · бонусів отримано: 1'), findsOneWidget);
+    // бонуси — на латунній табличці на стіні хатинки (PO 2026-12-15)
+    expect(find.descendant(of: find.byKey(const ValueKey('invite-bonus')), matching: find.textContaining('Запрошено: 2 · бонусів отримано: 1')),
+        findsOneWidget);
     expect(find.byKey(const ValueKey('invite-share')), findsOneWidget);
     expect(find.byKey(const ValueKey('invite-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('share-frame-card_forest')), findsNothing, reason: 'без куплених — звичайна листівка');

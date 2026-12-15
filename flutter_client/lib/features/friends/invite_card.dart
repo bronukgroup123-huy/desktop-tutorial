@@ -368,7 +368,7 @@ class _Choice extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                      color: locked ? AppTheme.textMuted : AppTheme.darkGreen)),
+                      color: locked ? const Color(0xFF7A5534) : const Color(0xFF3E2512))),
             ]),
           ),
         ),

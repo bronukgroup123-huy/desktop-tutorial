@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io' show Platform;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -15,12 +16,11 @@ import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/friends/friend_profile_screen.dart';
 import 'package:flutter_client/features/friends/friends_porch.dart';
-import 'package:flutter_client/features/navigation/nav_bar_style.dart' show seeThroughRoute;
+import 'package:flutter_client/features/profile/cabin_sheet.dart';
 import 'package:flutter_client/features/picks/shared_picks_screen.dart';
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk;
 import 'package:flutter_client/features/shop/cabin_room.dart' show CabinSign;
 import 'package:flutter_client/features/profile/user_avatar.dart';
-import 'package:flutter_client/core/ui.dart';
 
 /// «Друзі» (ADR-021 §21.1) — ґанок хатинки (PO 2026-12-15): угорі картина з речами-кнопками
 /// ([FriendsPorch]), нижче, на дошках ґанку, — мої друзі. Вхідні запити — у поштовій скриньці, надіслані —
@@ -56,24 +56,42 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     }
   }
 
-  void _changed(FriendCard _) => ref.invalidate(friendsProvider);
+  final _porchKey = GlobalKey();
 
-  void _sheet(Widget child) => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: kPorchPaper,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-        builder: (_) => child,
-      );
+  /// Панель речі ґанку відкривається до столу (PO 2026-12-15): кухлі й книга гостей лишаються видно над нею.
+  void _sheet(Widget child) {
+    final screen = MediaQuery.sizeOf(context).height;
+    var height = screen * 0.55;
+    final box = _porchKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize) {
+      height = screen - box.localToGlobal(Offset(0, box.size.width / kPorchAspect * kPorchTable)).dy;
+    }
+    height = height.clamp(screen * 0.4, screen * 0.85);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (c) {
+        // з клавіатурою (книга гостей) — вище, щоб над нею лишалися заголовок, поле й рядок результатів
+        final max = MediaQuery.sizeOf(c).height - MediaQuery.paddingOf(c).top;
+        final h = math.min(max, math.max(height, MediaQuery.viewInsetsOf(c).bottom + 300));
+        return SizedBox(height: h, child: CabinSheet(child: child));
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(friendsProvider);
     final data = overview.valueOrNull;
     final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final error = overview.hasError && data == null
+        ? (overview.error is ApiException ? (overview.error as ApiException).userMessage : 'Не вдалося завантажити друзів')
+        : null;
     return Scaffold(
-      backgroundColor: kPorchFloor,
+      backgroundColor: kPorchBeam,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -86,83 +104,50 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         iconTheme: const IconThemeData(color: kLevelInk, shadows: [Shadow(color: Color(0xCC000000), offset: Offset(0, 1.5))]),
         title: const CabinSign('Друзі'),
       ),
-      body: DecoratedBox(
-        // балки над картиною → дошки ґанку під нею
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [kPorchBeam, kPorchBeam, kPorchFloor, Color(0xFF3E200D)],
-            stops: [0, 0.3, 0.55, 1],
-          ),
-        ),
-        child: RefreshIndicator(
+      body: LayoutBuilder(builder: (context, c) {
+        // ґанок на всю ширину; нижче, до самого низу екрана (і під прозорою панеллю), — ті самі дошки підлоги
+        final porch = c.maxWidth / kPorchAspect;
+        // сходинки — до низу екрана; на низькому екрані (альбомна) хоча б верхні сходинки, прогорнувши
+        final floor = math.max(c.maxHeight - top - porch, c.maxWidth / kPorchStepsAspect * 0.45);
+        return RefreshIndicator(
           edgeOffset: top,
           onRefresh: () => ref.refresh(friendsProvider.future),
           child: ListView(
             key: const ValueKey('friends-list'),
-            padding: EdgeInsets.only(top: top, bottom: 24 + MediaQuery.paddingOf(context).bottom),
+            padding: EdgeInsets.only(top: top),
             children: [
               FriendsPorch(
+                key: _porchKey,
                 incoming: data?.incoming.length ?? 0,
                 outgoing: data?.outgoing.length ?? 0,
                 blocked: data?.blocked.length ?? 0,
+                friends: data?.friends.length,
                 clock: widget.clock,
-                onDoor: () => Navigator.of(context).push(seeThroughRoute(const InviteScreen())),
+                // екрани з власним тлом — над панеллю, нічого не ховається під нею
+                onDoor: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InviteScreen())),
+                onMugs: () => _sheet(const _FriendsSheet()),
                 onMailbox: () => _sheet(const _IncomingSheet()),
                 onLetters: () => _sheet(const _OutgoingSheet()),
                 onGuestbook: () => _sheet(const _SearchSheet()),
-                onMap: () => Navigator.of(context).push(seeThroughRoute(const SharedPicksScreen())),
-                onChest: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _BlockedScreen())),
+                onMap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SharedPicksScreen())),
+                onChest: () => _sheet(const _BlockedSheet()),
                 onSignpost: () => showToast(context, 'Групові походи з друзями — скоро'),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (overview.isLoading && data == null)
-                      const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: kLevelInk))),
-                    if (overview.hasError && data == null)
-                      _Note(
-                        overview.error is ApiException ? (overview.error as ApiException).userMessage : 'Не вдалося завантажити друзів',
-                        key: const ValueKey('friends-error'),
-                        onDark: true,
-                      ),
-                    if (data != null) ...[
-                      if (data.incoming.isNotEmpty)
-                        _PorchNote(
-                          key: const ValueKey('friends-incoming-note'),
-                          icon: Icons.mark_email_unread_rounded,
-                          text: 'У скриньці ${data.incoming.length == 1 ? 'лист' : 'листи'}: запити в друзі · ${data.incoming.length}',
-                          onTap: () => _sheet(const _IncomingSheet()),
-                        ),
-                      Center(child: CabinSign(data.friends.isEmpty ? 'Мої друзі' : 'Мої друзі · ${data.friends.length}')),
-                      const SizedBox(height: 10),
-                      if (data.friends.isEmpty)
-                        const _Note(
-                          'Поки нікого. Розгорніть книгу гостей і знайдіть друзів за @ніком — або відчиніть двері й запросіть.',
-                          key: ValueKey('friends-empty'),
-                          onDark: true,
-                        ),
-                      for (final c in data.friends) FriendTile(card: c, onChanged: _changed, color: kPorchPaper),
-                      if (data.limitLabel != null) _Note(data.limitLabel!, small: true, onDark: true),
-                    ],
-                  ],
-                ),
+                floor: floor,
+                floorChild: error != null
+                    ? _Note(error, key: const ValueKey('friends-error'), onDark: true)
+                    : overview.isLoading && data == null
+                        ? const Center(child: CircularProgressIndicator(color: kLevelInk))
+                        : null,
               ),
             ],
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 }
 
-/// Папір панелей ґанку (запити, пошук) і карток друзів.
-const kPorchPaper = Color(0xFFF6EBD3);
-
-/// Панель знизу з речі ґанку: заголовок і вміст, що гортається.
+/// Вміст панелі речі ґанку в пергаменті хатинки: заголовок, шапка (поле пошуку) і список, що гортається.
 class _PorchSheet extends StatelessWidget {
   const _PorchSheet({super.key, required this.title, required this.children, this.header});
 
@@ -172,32 +157,47 @@ class _PorchSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-                child: Semantics(
-                  header: true,
-                  child: Text(title, style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF3E2512))),
-                ),
+        // клавіатура або навігаційна панель під панеллю — що вище; вміст не ховається під ними
+        padding: EdgeInsets.only(bottom: math.max(MediaQuery.viewInsetsOf(context).bottom, MediaQuery.paddingOf(context).bottom)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(header: true, child: CabinSheetTitle(title)),
+            if (header != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: header),
+            const CabinSheetDivider(),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 2, 14, 20),
+                children: children,
               ),
-              if (header != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: header),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                  children: children,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
+}
+
+/// Кухлі на лаві: мої друзі.
+class _FriendsSheet extends ConsumerWidget {
+  const _FriendsSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(friendsProvider).valueOrNull;
+    final friends = data?.friends ?? const <FriendCard>[];
+    return _PorchSheet(
+      key: const ValueKey('friends-mine'),
+      title: friends.isEmpty ? 'Мої друзі' : 'Мої друзі · ${friends.length}',
+      children: [
+        if (friends.isEmpty)
+          const _Note(
+            'Поки нікого. Розгорніть книгу гостей і знайдіть друзів за @ніком — або відчиніть двері й запросіть.',
+            key: ValueKey('friends-empty'),
+          ),
+        for (final c in friends) FriendTile(cabin: true, card: c, onChanged: (_) => ref.invalidate(friendsProvider)),
+        if (data?.limitLabel != null) _Note(data!.limitLabel!, small: true),
+      ],
+    );
+  }
 }
 
 /// Поштова скринька: вхідні запити в друзі.
@@ -212,7 +212,7 @@ class _IncomingSheet extends ConsumerWidget {
       title: incoming.isEmpty ? 'Поштова скринька' : 'Запити в друзі · ${incoming.length}',
       children: [
         if (incoming.isEmpty) const _Note('Скринька порожня — нових запитів немає.', key: ValueKey('friends-incoming-empty')),
-        for (final c in incoming) FriendTile(card: c, onChanged: (_) => ref.invalidate(friendsProvider)),
+        for (final c in incoming) FriendTile(cabin: true, card: c, onChanged: (_) => ref.invalidate(friendsProvider)),
       ],
     );
   }
@@ -231,7 +231,7 @@ class _OutgoingSheet extends ConsumerWidget {
       children: [
         if (outgoing.isEmpty)
           const _Note('Ви ще нікому не надіслали запит. Знайдіть друга в книзі гостей за @ніком.', key: ValueKey('friends-outgoing-empty')),
-        for (final c in outgoing) FriendTile(card: c, onChanged: (_) => ref.invalidate(friendsProvider)),
+        for (final c in outgoing) FriendTile(cabin: true, card: c, onChanged: (_) => ref.invalidate(friendsProvider)),
       ],
     );
   }
@@ -312,101 +312,63 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
             onSubmitted: (v) => v.trim().isEmpty ? null : _search(v.trim()),
             decoration: InputDecoration(
               hintText: 'Знайти за @ніком',
-              prefixIcon: const Icon(Icons.search_rounded),
+              hintStyle: const TextStyle(color: kSheetInkMuted),
+              prefixIcon: const Icon(Icons.search_rounded, color: kSheetInkMuted),
               suffixIcon: _query.text.isEmpty
                   ? null
                   : IconButton(
                       tooltip: 'Очистити пошук',
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(Icons.close_rounded, color: kSheetInkMuted),
                       onPressed: () {
                         _query.clear();
                         _onQuery('');
                       },
                     ),
               filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              fillColor: const Color(0xFFFFF8E8),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFC9A273))),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF7A4622), width: 1.6)),
             ),
           ),
-          if (_searching) const LinearProgressIndicator(minHeight: 2),
+          if (_searching) const LinearProgressIndicator(minHeight: 2, color: kSheetHoney, backgroundColor: Color(0x33A07A50)),
         ]),
         children: [
           if (_results == null && _hint == null)
             const _Note('Впишіть @нік друга — він є в його профілі.'),
           if (_searched.isNotEmpty) _Header('Пошук: @${_searched.replaceFirst(RegExp('^@+'), '')}'),
           if (_hint != null) _Note(_hint!, key: const ValueKey('friends-search-hint')),
-          for (final c in _results ?? const <FriendCard>[]) FriendTile(card: c, onChanged: _changed),
+          for (final c in _results ?? const <FriendCard>[]) FriendTile(cabin: true, card: c, onChanged: _changed),
         ],
       );
 }
 
-/// Кремова записка на дошках: «У скриньці листи…» — дотик відкриває скриньку.
-class _PorchNote extends StatelessWidget {
-  const _PorchNote({super.key, required this.icon, required this.text, required this.onTap});
-
-  final IconData icon;
-  final String text;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Material(
-          color: kPorchPaper,
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: Row(children: [
-                  Icon(icon, color: AppTheme.accentOrange),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF3E2512)))),
-                  const Icon(Icons.chevron_right_rounded, color: Color(0xFF6A4524)),
-                ]),
-              ),
-            ),
-          ),
-        ),
-      );
-}
-
-class _BlockedScreen extends ConsumerWidget {
-  const _BlockedScreen();
+/// Скриня із замком: заблоковані.
+class _BlockedSheet extends ConsumerWidget {
+  const _BlockedSheet();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final blocked = ref.watch(friendsProvider).valueOrNull?.blocked ?? const [];
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text('Заблоковані', style: AppTheme.appBarTitle),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
-          const _Note('Заблоковані не бачать вашого профілю й не можуть надіслати запит. Ви їх — теж.'),
-          for (final c in blocked) FriendTile(card: c, onChanged: (_) => ref.invalidate(friendsProvider)),
-        ],
-      ),
+    final blocked = ref.watch(friendsProvider).valueOrNull?.blocked ?? const <FriendCard>[];
+    return _PorchSheet(
+      key: const ValueKey('friends-blocked'),
+      title: 'Скриня · заблоковані',
+      children: [
+        const _Note('Заблоковані не бачать вашого профілю й не можуть надіслати запит. Ви їх — теж.'),
+        for (final c in blocked) FriendTile(cabin: true, card: c, onChanged: (_) => ref.invalidate(friendsProvider)),
+      ],
     );
   }
 }
 
 /// Рядок користувача: аватар, @нік, ім'я · рівень, кнопки з сервера й меню «⋮».
 class FriendTile extends ConsumerStatefulWidget {
-  const FriendTile({super.key, required this.card, required this.onChanged, this.color = Colors.white});
+  const FriendTile({super.key, required this.card, required this.onChanged, this.cabin = false});
 
   final FriendCard card;
   final ValueChanged<FriendCard> onChanged;
 
-  /// Тло картки (на дошках ґанку — кремовий папір).
-  final Color color;
+  /// У пергаменті хатинки (панелі ґанку): картка-бирка зі світлого паперу, коричневе чорнило й кнопки з дерева.
+  final bool cabin;
 
   @override
   ConsumerState<FriendTile> createState() => _FriendTileState();
@@ -431,8 +393,13 @@ class _FriendTileState extends ConsumerState<FriendTile> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         key: ValueKey('friend-${c.id}'),
-        color: widget.color,
-        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        color: widget.cabin ? const Color(0xFFFFF8E8) : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(widget.cabin ? 8 : AppTheme.radiusCard),
+          side: widget.cabin ? const BorderSide(color: Color(0xFFC9A273)) : BorderSide.none,
+        ),
+        elevation: widget.cabin ? 1.5 : 0,
+        shadowColor: const Color(0x66000000),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: c.relation == 'blocked'
@@ -456,9 +423,12 @@ class _FriendTileState extends ConsumerState<FriendTile> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('@${c.handle}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.darkGreen, fontSize: 15)),
+                          Text('@${c.handle}',
+                              style: widget.cabin
+                                  ? const TextStyle(fontFamily: AppTheme.serif, fontWeight: FontWeight.w800, color: kSheetInk, fontSize: 15)
+                                  : const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.darkGreen, fontSize: 15)),
                           if (subtitle.isNotEmpty)
-                            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
+                            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: widget.cabin ? kSheetInkMuted : AppTheme.textMuted, fontSize: 13)),
                           if (c.relationLabel != null && c.relation != 'friends')
                             Text(c.relationLabel!, style: const TextStyle(color: AppTheme.accentOrange, fontSize: 12, fontWeight: FontWeight.w600)),
                         ],
@@ -467,7 +437,7 @@ class _FriendTileState extends ConsumerState<FriendTile> {
                     if (c.menu.isNotEmpty)
                       PopupMenuButton<FriendActionButton>(
                         key: ValueKey('friend-menu-${c.id}'),
-                        icon: const Icon(Icons.more_vert_rounded, color: AppTheme.darkGreen),
+                        icon: Icon(Icons.more_vert_rounded, color: widget.cabin ? kSheetInk : AppTheme.darkGreen),
                         onSelected: _run,
                         itemBuilder: (_) => [
                           for (final a in c.menu)
@@ -486,7 +456,7 @@ class _FriendTileState extends ConsumerState<FriendTile> {
                       spacing: 8,
                       runSpacing: 6,
                       children: [
-                        for (final a in c.buttons) FriendActionChip(button: a, busy: _busy, onTap: () => _run(a)),
+                        for (final a in c.buttons) FriendActionChip(button: a, busy: _busy, cabin: widget.cabin, onTap: () => _run(a)),
                       ],
                     ),
                   ),
@@ -500,7 +470,7 @@ class _FriendTileState extends ConsumerState<FriendTile> {
 }
 
 class FriendActionChip extends StatelessWidget {
-  const FriendActionChip({super.key, required this.button, required this.busy, required this.onTap, this.onDark = false});
+  const FriendActionChip({super.key, required this.button, required this.busy, required this.onTap, this.onDark = false, this.cabin = false});
 
   final FriendActionButton button;
   final bool busy;
@@ -508,6 +478,9 @@ class FriendActionChip extends StatelessWidget {
 
   /// На темній шапці профілю: головна — бурштинова, інші — кремовий контур.
   final bool onDark;
+
+  /// У пергаменті хатинки: головна — темне дерево з кремовим написом, інші — коричневий контур.
+  final bool cabin;
 
   @override
   Widget build(BuildContext context) {
@@ -520,15 +493,21 @@ class FriendActionChip extends StatelessWidget {
             key: key,
             onPressed: busy ? null : onTap,
             style: FilledButton.styleFrom(
-                backgroundColor: onDark ? AppTheme.accentOrange : AppTheme.darkGreen, foregroundColor: Colors.white, padding: pad),
+                backgroundColor: cabin ? const Color(0xFF7A4622) : onDark ? AppTheme.accentOrange : AppTheme.darkGreen,
+                foregroundColor: cabin ? kLevelInk : Colors.white,
+                padding: pad),
             child: child,
           )
         : OutlinedButton(
             key: key,
             onPressed: busy ? null : onTap,
             style: OutlinedButton.styleFrom(
-              foregroundColor: onDark ? AppTheme.backgroundColor : AppTheme.darkGreen,
-              side: onDark ? BorderSide(color: AppTheme.backgroundColor.withValues(alpha: 0.6)) : null,
+              foregroundColor: cabin ? kSheetInk : onDark ? AppTheme.backgroundColor : AppTheme.darkGreen,
+              side: cabin
+                  ? const BorderSide(color: Color(0xFF9A6233))
+                  : onDark
+                      ? BorderSide(color: AppTheme.backgroundColor.withValues(alpha: 0.6))
+                      : null,
               padding: pad,
             ),
             child: child,
@@ -661,7 +640,13 @@ class _Header extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => SectionTitle(text, padding: const EdgeInsets.fromLTRB(4, 18, 4, 8));
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+        child: Semantics(
+          header: true,
+          child: Text(text, style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 15, fontWeight: FontWeight.w800, color: kSheetInk)),
+        ),
+      );
 }
 
 class _Note extends StatelessWidget {
@@ -679,7 +664,12 @@ class _Note extends StatelessWidget {
         child: Text(
           text,
           textAlign: onDark ? TextAlign.center : TextAlign.start,
-          style: TextStyle(color: onDark ? kLevelInk : AppTheme.textMuted, fontSize: small ? 12 : 14, height: 1.35),
+          style: TextStyle(
+            color: onDark ? kLevelInk : kSheetInkMuted,
+            fontStyle: onDark ? FontStyle.normal : FontStyle.italic,
+            fontSize: small ? 12 : 14,
+            height: 1.35,
+          ),
         ),
       );
 }

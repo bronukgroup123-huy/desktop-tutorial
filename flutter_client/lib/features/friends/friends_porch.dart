@@ -10,9 +10,22 @@ import 'package:flutter_client/features/shop/shop_wall.dart' show FrameClock, Fr
 /// Ґанок хатинки — вкладка «Друзі» (PO 2026-12-15): картина власника, на ній речі-кнопки.
 /// Двері — запросити друга, скринька — вхідні запити, мотузка з листами — надіслані, книга гостей —
 /// пошук за @ніком, мапа — точки від друзів, скриня із замком — заблоковані, вказівник — походи (скоро).
-/// Дзвіночок, кухлі з парою, ліхтар і кіт — для краси.
+/// Кухлі з парою — мої друзі. Дзвіночок, ліхтар і кіт — для краси.
 const kPorchClosed = 'assets/friends/porch_closed.webp';
 const kPorchOpen = 'assets/friends/porch_open.webp';
+
+/// Під ґанком — сходинки на лісову стежку (картина власника, колір підігнано під ґанок; верхні рядки — плавний
+/// перехід із низу картини ґанку, тому вона наплива на ґанок на [kPorchStepsOverlap]).
+const kPorchSteps = 'assets/friends/porch_steps.webp';
+const kPorchStepsAspect = 1086 / 960;
+
+/// Наскільки картина сходинок заходить на ґанок (частка ширини).
+const kPorchStepsOverlap = 56 / 1086;
+
+/// Земля нижче сходинок, якщо екран довший за картину.
+const kPorchGround = Color(0xFF3A2812);
+
+const kPorchDoormat = 'assets/friends/doormat.webp';
 
 /// Пропорції картини ґанку (1086 × 1448).
 const kPorchAspect = 1086 / 1448;
@@ -48,6 +61,9 @@ const kPorchMailbox = PorchSpot('assets/friends/mailbox.webp', left: 0.300, widt
 const kPorchMailboxOpen = PorchSpot('assets/friends/mailbox_open.webp', left: 0.305, width: 0.156, aspect: 301 / 380, top: 0.325);
 const kPorchMap = PorchSpot('assets/friends/map.webp', left: 0.530, width: 0.265, aspect: 460 / 427, top: 0.300);
 const kPorchMugs = PorchSpot('assets/friends/mugs.webp', left: 0.345, width: 0.170, aspect: 460 / 293, bottom: 0.690);
+
+/// Стіл під кухлями й книгою гостей (частка висоти картини): до нього відкриваються панелі речей ґанку.
+const kPorchTable = 0.705;
 const kPorchGuestbook = PorchSpot('assets/friends/guestbook.webp', left: 0.640, width: 0.145, aspect: 340 / 380, bottom: 0.692);
 const kPorchSignpost = PorchSpot('assets/friends/signpost.webp', left: 0.805, width: 0.195, aspect: 317 / 440, bottom: 0.845);
 const kPorchChest = PorchSpot('assets/friends/chest.webp', left: 0.445, width: 0.150, aspect: 380 / 343, bottom: 0.838);
@@ -57,7 +73,11 @@ const kPorchDoor = Rect.fromLTRB(0.0, 0.15, 0.29, 0.81);
 
 /// Ліхтар під балкою над стежкою і кіт перед дверима.
 const _lantern = (left: 0.888, top: 0.072, width: 0.072);
-const _cat = (left: 0.055, bottom: 0.968, width: 0.205);
+const _cat = (left: 0.172, bottom: 0.975, width: 0.19);
+
+/// Вуличний килимок перед дверима — на ньому спить кіт. Лежить нижче ніжки лави й порогу дверей (ні на що не
+/// налазить), на передній частині підлоги — вона продовжується на картині сходинок.
+const _mat = (left: 0.0, bottom: 1.0, width: 0.536);
 
 /// Смуга лісу праворуч — там увечері літають світлячки.
 const _forest = Rect.fromLTRB(0.875, 0.20, 1.0, 0.84);
@@ -71,6 +91,9 @@ class FriendsPorch extends StatefulWidget {
     this.incoming = 0,
     this.outgoing = 0,
     this.blocked = 0,
+    this.friends,
+    this.floor = 0,
+    this.floorChild,
     required this.onDoor,
     required this.onMailbox,
     required this.onLetters,
@@ -78,12 +101,23 @@ class FriendsPorch extends StatefulWidget {
     required this.onMap,
     required this.onChest,
     required this.onSignpost,
+    required this.onMugs,
     this.clock,
   });
 
   final int incoming;
   final int outgoing;
   final int blocked;
+
+  /// Скільки друзів (бирка біля кухлів); `null` — ще не відомо.
+  final int? friends;
+
+  /// Висота під ґанком — там сходинки на стежку (до низу екрана). Килимок і кіт лежать на передній частині
+  /// підлоги, що вже на картині сходинок, тому ґанок і сходинки — одна сцена.
+  final double floor;
+
+  /// Що показати на сходинках (завантаження, помилка).
+  final Widget? floorChild;
 
   /// Запросити друга: повертається, коли екран запрошення закрили (двері тоді зачиняються).
   final Future<void> Function() onDoor;
@@ -93,6 +127,9 @@ class FriendsPorch extends StatefulWidget {
   final VoidCallback onMap;
   final VoidCallback onChest;
   final VoidCallback onSignpost;
+
+  /// Кухлі на лаві — мої друзі (PO 2026-12-15).
+  final VoidCallback onMugs;
 
   /// Годинник для пори доби (ліхтар, світлячки) — для тестів і вітрини.
   final DateTime Function()? clock;
@@ -160,24 +197,47 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
   }
 
   @override
-  Widget build(BuildContext context) => AspectRatio(
-        aspectRatio: kPorchAspect,
-        child: LayoutBuilder(builder: (context, c) {
-          final s = c.biggest;
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+          final w = c.maxWidth;
+          final s = Size(w, w / kPorchAspect);
+          final overlap = w * kPorchStepsOverlap;
           Rect frac(Rect r) => Rect.fromLTRB(r.left * s.width, r.top * s.height, r.right * s.width, r.bottom * s.height);
           final mugs = kPorchMugs.rect(s);
           final mailbox = (widget.incoming > 0 ? kPorchMailboxOpen : kPorchMailbox);
-          return Stack(clipBehavior: Clip.none, children: [
-            const Positioned.fill(child: Image(image: AssetImage(kPorchClosed), fit: BoxFit.cover, gaplessPlayback: true)),
-            Positioned.fill(
+          return SizedBox(
+            height: s.height + widget.floor,
+            child: Stack(clipBehavior: Clip.hardEdge, children: [
+            const Positioned.fill(child: ColoredBox(color: kPorchGround)),
+            Positioned(left: 0, top: 0, width: w, height: s.height, child: const Image(image: AssetImage(kPorchClosed), fit: BoxFit.fill, gaplessPlayback: true)),
+            Positioned(
+              left: 0,
+              top: 0,
+              width: w,
+              height: s.height,
               child: AnimatedOpacity(
                 opacity: _doorOpen ? 1 : 0,
                 duration: _still ? Duration.zero : const Duration(milliseconds: 260),
                 onEnd: () {
                   if (_doorOpen && _entering && !_still) _enter();
                 },
-                child: const Image(image: AssetImage(kPorchOpen), fit: BoxFit.cover, gaplessPlayback: true),
+                child: const Image(image: AssetImage(kPorchOpen), fit: BoxFit.fill, gaplessPlayback: true),
               ),
+            ),
+            // сходинки на стежку: верхні рядки картини — плавний перехід із підлоги ґанку
+            if (widget.floor > 0)
+              Positioned(
+                left: 0,
+                top: s.height - overlap,
+                width: w,
+                height: w / kPorchStepsAspect,
+                child: const ExcludeSemantics(child: Image(image: AssetImage(kPorchSteps), fit: BoxFit.fill)),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: s.height,
+              height: widget.floor,
+              child: SizedBox(key: const ValueKey('porch-floor'), child: widget.floorChild == null ? null : Padding(padding: const EdgeInsets.all(16), child: widget.floorChild)),
             ),
             // світлячки над стежкою — лише ввечері й уночі
             CabinClock(
@@ -248,18 +308,15 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
                 child: RepaintBoundary(child: CustomPaint(painter: _SteamPainter(porchClock, _puff))),
               ),
             ),
-            Positioned.fromRect(
+            _Thing(
+              key: const ValueKey('porch-mugs'),
               rect: mugs,
-              child: ExcludeSemantics(
-                child: GestureDetector(
-                  key: const ValueKey('porch-mugs'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    if (!_still) _puff.forward(from: 0);
-                  },
-                  child: Image.asset(kPorchMugs.asset, fit: BoxFit.contain),
-                ),
-              ),
+              label: widget.friends == null ? 'Кухлі: мої друзі' : 'Кухлі: мої друзі · ${widget.friends}',
+              onTap: () {
+                if (!_still) _puff.forward(from: 0);
+                widget.onMugs();
+              },
+              child: Image.asset(kPorchMugs.asset, fit: BoxFit.contain),
             ),
             _Thing(
               key: const ValueKey('porch-guestbook'),
@@ -286,17 +343,27 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
               ),
             ),
             Positioned(
+              left: _mat.left * s.width,
+              width: _mat.width * s.width,
+              // від верху сцени: під ґанком ще сходинки, тож «низ» Stack — не низ ґанку
+              top: _mat.bottom * s.height - _mat.width * s.width * 194 / 520,
+              child: const IgnorePointer(
+                child: ExcludeSemantics(child: AspectRatio(aspectRatio: 520 / 194, child: Image(image: AssetImage(kPorchDoormat), fit: BoxFit.contain))),
+              ),
+            ),
+            Positioned(
               left: _cat.left * s.width,
               width: _cat.width * s.width,
-              bottom: (1 - _cat.bottom) * s.height,
+              top: _cat.bottom * s.height - _cat.width * s.width * 293 / 396,
               child: const CabinCat(),
             ),
             // бирки з кількістю — поверх речей
             if (widget.incoming > 0) _countTag(mailbox.rect(s), widget.incoming, 'porch-incoming-count'),
+            if (widget.friends != null) _countTag(mugs, widget.friends!, 'porch-friends-count'),
             if (widget.outgoing > 0) _countTag(kPorchLetters.rect(s), widget.outgoing, 'porch-outgoing-count'),
-          ]);
-        }),
-      );
+          ]),
+          );
+        });
 
   Widget _countTag(Rect r, int n, String key) => Positioned(
         left: r.right - 22,
