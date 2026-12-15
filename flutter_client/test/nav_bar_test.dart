@@ -15,9 +15,11 @@ import 'support/memory_store.dart';
 /// Навігаційна панель (PO 2026-12-13/14): напівпрозора; у «Профілі» — прозорий коричневий градієнт, і хатинка просвічує
 /// крізь неї лише на самій вкладці (не на екранах, відкритих у ній). Кнопки ті самі.
 void main() {
+  final builds = <String, int>{};
   Widget app(PageDepthObserver profileStack) {
     Widget page(String name) => Builder(
           builder: (c) => Scaffold(
+            key: ValueKey('page-$name'),
             body: Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 TextButton(
@@ -30,6 +32,12 @@ void main() {
                   onPressed: () => Navigator.of(c).push(seeThroughRoute(Scaffold(body: Text('room-$name')))),
                   child: const Text('room'),
                 ),
+                // залежить від MediaQuery, як більшість екранів: рахує перебудови вкладки
+                Builder(builder: (c) {
+                  MediaQuery.of(c);
+                  builds[name] = (builds[name] ?? 0) + 1;
+                  return const SizedBox();
+                }),
               ]),
             ),
           ),
@@ -37,8 +45,9 @@ void main() {
     final router = GoRouter(
       initialLocation: '/profile',
       routes: [
-        StatefulShellRoute.indexedStack(
+        StatefulShellRoute(
           builder: (context, state, shell) => MainNavigationScreen(navigationShell: shell),
+          navigatorContainerBuilder: tabBranches,
           branches: [
             for (final n in ['forecast', 'map', 'recognize', 'safety'])
               StatefulShellBranch(routes: [GoRoute(path: '/$n', builder: (c, s) => page(n))]),
@@ -58,6 +67,9 @@ void main() {
 
   Scaffold shell(WidgetTester tester) =>
       tester.widget<Scaffold>(find.ancestor(of: find.byKey(const ValueKey('main-nav-bar')), matching: find.byType(Scaffold)).first);
+  // нижній край сторінки: під панеллю (до низу екрана) чи над нею
+  double bottomOf(WidgetTester tester, Finder f) => tester.getRect(find.ancestor(of: f, matching: find.byType(Scaffold)).first).bottom;
+  double screen(WidgetTester tester) => tester.view.physicalSize.height / tester.view.devicePixelRatio;
   BoxDecoration bar(WidgetTester tester) =>
       tester.widget<Container>(find.byKey(const ValueKey('main-nav-bar'))).decoration! as BoxDecoration;
 
@@ -66,7 +78,7 @@ void main() {
     await tester.pumpWidget(app(o));
     await tester.pumpAndSettle();
     expect(o.depth.value, 1);
-    expect(shell(tester).extendBody, isTrue);
+    expect(bottomOf(tester, find.byKey(const ValueKey('open-profile'))), screen(tester), reason: 'хатинка під панеллю');
     expect(bar(tester), navBarDecoration(profile: true));
     final g = bar(tester).gradient! as LinearGradient;
     expect(g.colors.every((c) => c.a < 1), isTrue);
@@ -77,14 +89,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('inner-profile'), findsOneWidget);
     expect(o.depth.value, 2);
-    expect(shell(tester).extendBody, isFalse, reason: 'на відкритих екранах нічого не ховається під панеллю');
+    expect(bottomOf(tester, find.text('inner-profile')), screen(tester) - 72, reason: 'на відкритих екранах нічого не ховається під панеллю');
     expect(shell(tester).backgroundColor, kProfileNavUnderlay);
     expect(bar(tester), navBarDecoration(profile: true));
 
     Navigator.of(tester.element(find.text('inner-profile'))).pop();
     await tester.pumpAndSettle();
     expect(o.depth.value, 1);
-    expect(shell(tester).extendBody, isTrue);
+    expect(bottomOf(tester, find.byKey(const ValueKey('open-profile'))), screen(tester));
   });
 
   testWidgets('кімнати хатинки (магазин, «Спори»): картина просвічує крізь панель і там (PO 2026-12-15)', (tester) async {
@@ -96,17 +108,17 @@ void main() {
     expect(find.text('room-profile'), findsOneWidget);
     expect(o.depth.value, 2);
     expect(o.seeThrough.value, isTrue);
-    expect(shell(tester).extendBody, isTrue);
+    expect(bottomOf(tester, find.text('room-profile')), screen(tester));
 
     Navigator.of(tester.element(find.text('room-profile'))).push(MaterialPageRoute(builder: (_) => const Scaffold(body: Text('deeper'))));
     await tester.pumpAndSettle();
     expect(o.seeThrough.value, isFalse, reason: 'звичайний екран поверх кімнати — нічого не ховається під панеллю');
-    expect(shell(tester).extendBody, isFalse);
+    expect(bottomOf(tester, find.text('deeper')), screen(tester) - 72);
 
     Navigator.of(tester.element(find.text('deeper'))).pop();
     await tester.pumpAndSettle();
     expect(o.seeThrough.value, isTrue);
-    expect(shell(tester).extendBody, isTrue);
+    expect(bottomOf(tester, find.text('room-profile')), screen(tester));
   });
 
   testWidgets('панель у «Профілі» прозоріша: верх зовсім прозорий, низ — не щільніший за 0.7 (PO 2026-12-15)', (tester) async {
@@ -136,7 +148,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Прогноз'));
     await tester.pumpAndSettle();
-    expect(shell(tester).extendBody, isFalse);
+    expect(bottomOf(tester, find.byKey(const ValueKey('open-forecast'))), screen(tester) - 72, reason: 'сторінка над панеллю');
     expect(bar(tester), navBarDecoration(profile: false));
     expect(bar(tester).color!.a, lessThan(1));
     for (final l in ['Прогноз', 'Карта', 'Розпізнати', 'Безпека', 'Профіль']) {
@@ -144,5 +156,30 @@ void main() {
     }
     expect(tester.getSize(find.byKey(const ValueKey('nav-icon-map'))).width, 36, reason: 'інші вкладки поки без змін');
     expect(tester.widget<Text>(find.text('Прогноз')).style!.color, AppTheme.orange);
+  });
+
+  testWidgets('перехід між вкладками не перебудовує інші вкладки (PERF, PO 2026-12-15)', (tester) async {
+    final o = PageDepthObserver();
+    await tester.pumpWidget(app(o));
+    await tester.pumpAndSettle();
+    for (final t in ['Прогноз', 'Карта', 'Безпека']) {
+      await tester.tap(find.text(t));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Профіль'));
+    await tester.pumpAndSettle();
+    final before = Map.of(builds);
+    // туди й назад між «Профілем» (хатинка під панеллю) та іншими вкладками
+    for (final t in ['Карта', 'Профіль', 'Прогноз', 'Профіль', 'Безпека', 'Профіль']) {
+      await tester.tap(find.text(t));
+      await tester.pumpAndSettle();
+    }
+    for (final n in ['forecast', 'map', 'safety', 'profile']) {
+      expect(builds[n], before[n], reason: 'вкладка «$n» не перебудовується від переходів між вкладками');
+    }
+    // і відкрита в «Профілі» сторінка не зачіпає інші вкладки
+    await tester.tap(find.byKey(const ValueKey('open-profile')));
+    await tester.pumpAndSettle();
+    expect(builds['map'], before['map']);
   });
 }

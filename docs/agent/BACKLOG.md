@@ -616,6 +616,17 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   outline, oak shelves. The panel art (owner's workshop board) is kept only for the error/guest panels.
 - Status: done — PR #285 (merged 2026-12-14).
 
+### PERF-004 — fast tab switching (owner: Claude; direct owner request 2026-12-15)
+- Owner: switching tabs is slow, low fps is clearly visible.
+- Cause: the shell toggled `Scaffold.extendBody` when entering/leaving «Профіль» (and when a page opened in it), which
+  changed the bottom MediaQuery padding of the whole body — every tab in the IndexedStack (map included) rebuilt and
+  re-laid out on every switch. Measured in a test: 6 tab switches rebuilt each other tab 6 extra times; now 0.
+- Fix: `extendBody` is always on; a custom `navigatorContainerBuilder` (`tabBranches`) gives each tab its own constant
+  inset (ordinary tabs end above the bar; «Профіль» root and cabin rooms go under it), so a switch only changes the
+  visible index. Keyboard height is taken into account.
+- Image cache raised to 200 MB so the big cabin/porch/shop pictures are not decoded again on every return.
+- Status: PR open. Needs a check on the phone.
+
 ### PERF-003 — shop at a steady 30–40 fps (owner: Claude; direct owner request 2026-12-11)
 - Cause: glints and the lantern flame ran on tickers — a ticker asks for a frame on every vsync (60/s) and Impeller
   redraws the whole screen each frame, even when nothing changed; plus per-frame-expensive effects (blurred shadows on
