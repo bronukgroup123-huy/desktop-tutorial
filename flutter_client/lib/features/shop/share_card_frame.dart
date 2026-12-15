@@ -33,7 +33,7 @@ ShareCardFrame? shareCardFrame(String? id) => id == null ? null : kShareCardFram
 
 /// Листівка в рамці: [child] — у чистому полі рамки, зменшується, якщо не вміщується.
 class FramedShareCard extends StatelessWidget {
-  const FramedShareCard({super.key, required this.frame, required this.width, required this.child});
+  const FramedShareCard({super.key, required this.frame, required this.width, required this.child, this.layoutWidth});
 
   final ShareCardFrame frame;
   final double width;
@@ -41,6 +41,10 @@ class FramedShareCard extends StatelessWidget {
 
   /// Ширина, на якій верстається вміст (як у білої листівки 340 − поля 2×14).
   static const contentWidth = 312.0;
+
+  /// Своя ширина верстки вмісту замість [contentWidth] — напр. рівно ширина поля рамки, щоб вузький вміст
+  /// (листівка-запрошення) не зменшувався зайвий раз.
+  final double? layoutWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +76,7 @@ class FramedShareCard extends StatelessWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.center,
               // Вміст верстається на ширині звичайної листівки й пропорційно зменшується в полі рамки.
-              child: SizedBox(width: contentWidth, child: child),
+              child: SizedBox(width: layoutWidth ?? contentWidth, child: child),
             ),
           ),
         ],

@@ -47,7 +47,10 @@ class InviteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final frame = shareCardFrame(frameId);
+    final ShareCardFrame? frame = shareCardFrame(frameId);
+    final framed = frame != null;
+    // у рамці поле вужче — QR трохи менший, а напис верстається рівно на ширину поля й не дрібнішає
+    final qr = framed ? 128.0 : 150.0;
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -88,7 +91,7 @@ class InviteCard extends StatelessWidget {
                 child: QrImageView(
                   key: const ValueKey('invite-qr'),
                   data: invite.shareUrl,
-                  size: 150,
+                  size: qr,
                   padding: EdgeInsets.zero,
                   backgroundColor: Colors.white,
                   eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: kInviteGreen),
@@ -113,7 +116,12 @@ class InviteCard extends StatelessWidget {
     if (frame != null) {
       return KeyedSubtree(
         key: const ValueKey('invite-card'),
-        child: FramedShareCard(frame: frame, width: 340, child: content),
+        child: FramedShareCard(
+          frame: frame,
+          width: kInviteFramedWidth,
+          layoutWidth: kInviteFramedWidth * (1 - frame.inset.left - frame.inset.right),
+          child: content,
+        ),
       );
     }
     // звичайна листівка — кремовий папір із тонкою подвійною рамкою
@@ -145,6 +153,9 @@ class InviteCard extends StatelessWidget {
 const kInviteGreen = Color(0xFF2E4A22);
 const kInviteBrown = Color(0xFF6A4524);
 const kInvitePaper = Color(0xFFFBF3E2);
+
+/// Ширина листівки в рамці на екрані запрошення.
+const kInviteFramedWidth = 360.0;
 
 /// Гілочка папороті біля назви застосунку.
 class _Sprig extends StatelessWidget {
