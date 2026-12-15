@@ -222,6 +222,8 @@ void main() {
     ('11_settings', () => const ProfileSettingsScreen(), profile),
     ('12_avatar', () => const AvatarPickerScreen(), profile),
     ('13_friends', () => const FriendsScreen(), friends),
+    ('13_friends_day', () => FriendsScreen(clock: () => DateTime(2026, 12, 15, 12)), friends),
+    ('13_friends_night', () => FriendsScreen(clock: () => DateTime(2026, 12, 15, 19)), friends),
     ('14_friend_profile', () => const FriendProfileScreen(userId: petroId), friends),
     ('15_profile_setup', () => const ProfileSetupScreen(), setup),
     ('16_licenses', () => const LicensesScreen(), () => [catalogProvider.overrideWith((ref) => catalog)]),

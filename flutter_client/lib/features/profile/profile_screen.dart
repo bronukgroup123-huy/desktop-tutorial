@@ -133,7 +133,7 @@ class ProfileScreen extends ConsumerWidget {
                     label: 'Друзі',
                     badge: requests,
                     semantics: requests > 0 ? 'Друзі. Нових запитів: $requests' : 'Друзі: пошук за @ніком, запити в друзі',
-                    onTap: () => open(const FriendsScreen()),
+                    onTap: () => Navigator.of(context).push(seeThroughRoute(const FriendsScreen())),
                   ),
                   ChestEntry(
                     key: const ValueKey('profile-shared-picks'),
