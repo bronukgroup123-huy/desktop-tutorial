@@ -15,12 +15,15 @@ concurrency:
 jobs:
   build-store:
     name: Build signed store AAB
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: flutter_client
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         with:

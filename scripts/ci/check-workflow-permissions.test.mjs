@@ -13,6 +13,7 @@ import {
   validateCheckoutActionMajor,
   validateDataPublisherIsolation,
   validateDataWorkflowSafety,
+  validatePrivilegedWorkflowRefIsolation,
   validateProductionSecretScope,
   validateReleaseActionMajor,
   validateSetupDenoActionMajor,
@@ -34,6 +35,65 @@ test("all repository workflows declare reviewed top-level permissions", () => {
     workflows: 18,
     writeScoped: [],
   });
+});
+
+for (const file of [
+  "admin-reset-analysis-limit.yml",
+  "android-store.yml",
+  "deploy.yml",
+  "season-replay.yml",
+  "smoke-test.yml",
+]) {
+  test(`${file} keeps its production-capable job on main`, () => {
+    const source = readFileSync(resolve(root, `.github/workflows/${file}`), "utf8");
+    assert.doesNotThrow(() => validatePrivilegedWorkflowRefIsolation(file, source));
+  });
+}
+
+test("privileged workflows keep production secrets out of workflow and job scope", () => {
+  for (const file of [
+    "admin-reset-analysis-limit.yml",
+    "android-store.yml",
+    "deploy.yml",
+    "season-replay.yml",
+    "smoke-test.yml",
+  ]) {
+    const source = readFileSync(resolve(root, `.github/workflows/${file}`), "utf8");
+    assert.doesNotThrow(() => validateProductionSecretScope(file, source));
+  }
+});
+
+test("production deploy cannot regain a non-main manual path", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/deploy.yml"), "utf8").replace(
+    "    if: github.ref == 'refs/heads/main'",
+    "    if: github.ref != ''",
+  );
+  assert.throws(
+    () => validatePrivilegedWorkflowRefIsolation("deploy.yml", source),
+    /must be limited to main/,
+  );
+});
+
+test("store signing checkout cannot persist a repository credential", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/android-store.yml"), "utf8").replace(
+    "          persist-credentials: false",
+    "          persist-credentials: true",
+  );
+  assert.throws(
+    () => validatePrivilegedWorkflowRefIsolation("android-store.yml", source),
+    /checkout cannot persist/,
+  );
+});
+
+test("season replay cannot expose management credentials to pull-request code", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/season-replay.yml"), "utf8").replace(
+    "permissions:\n  contents: read",
+    "permissions:\n  contents: read\n\nenv:\n  SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}",
+  );
+  assert.throws(
+    () => validateProductionSecretScope("season-replay.yml", source),
+    /secrets are exposed at workflow scope/,
+  );
 });
 
 test("data generators are isolated from main-only release publishers", () => {

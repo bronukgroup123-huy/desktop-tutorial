@@ -26,6 +26,14 @@ const MAIN_GATED_DATA_JOBS = new Map([
   ["trails.yml", ["build", "publish"]],
 ]);
 
+const PRIVILEGED_MAIN_JOBS = new Map([
+  ["admin-reset-analysis-limit.yml", "reset"],
+  ["android-store.yml", "build-store"],
+  ["deploy.yml", "deploy"],
+  ["season-replay.yml", "replay"],
+  ["smoke-test.yml", "smoke"],
+]);
+
 function expect(errors, condition, message) {
   if (!condition) errors.push(message);
 }
@@ -108,6 +116,29 @@ function jobBlock(source, jobName) {
   if (start < 0) return "";
   const end = lines.findIndex((line, index) => index > start && /^ {2}[a-zA-Z0-9_-]+:\s*$/.test(line));
   return lines.slice(start, end < 0 ? undefined : end).join("\n");
+}
+
+export function validatePrivilegedWorkflowRefIsolation(name, source) {
+  const jobName = PRIVILEGED_MAIN_JOBS.get(name);
+  if (!jobName) throw new Error(`${name}: privileged workflow policy is not configured`);
+
+  const errors = [];
+  const block = jobBlock(source, jobName);
+  expect(errors, block.length > 0, `${name}: ${jobName} job is missing`);
+  expect(
+    errors,
+    block.includes("github.ref == 'refs/heads/main'"),
+    `${name}: ${jobName} job must be limited to main before production credentials are available`,
+  );
+  if (block.includes("actions/checkout")) {
+    expect(
+      errors,
+      block.includes("persist-credentials: false"),
+      `${name}: ${jobName} checkout cannot persist the repository credential`,
+    );
+  }
+
+  if (errors.length) throw new Error(errors.join("\n"));
 }
 
 export function validateAutonomyCredentialIsolation(source) {
@@ -600,6 +631,7 @@ export function checkRepository(root) {
     if (file === "ai-model.yml") validateAiModelPublisherIsolation(source);
     if (file === "twin-photos.yml") validateTwinPhotosPublisherIsolation(source);
     if (DATA_PUBLISHERS.has(file)) validateDataPublisherIsolation(file, source);
+    if (PRIVILEGED_MAIN_JOBS.has(file)) validatePrivilegedWorkflowRefIsolation(file, source);
     if (file === "test.yml") validateShiftedClockDeno(source);
     if (file === "basemap.yml") validateBasemapToolchain(source);
     validateCacheActionMajors(file, source);
@@ -616,6 +648,7 @@ export function checkRepository(root) {
       file === "deploy.yml" ||
       file === "smoke-test.yml" ||
       file === "wave-alerts.yml" ||
+      PRIVILEGED_MAIN_JOBS.has(file) ||
       DATA_WORKFLOWS.has(file)
     ) {
       validateProductionSecretScope(file, source);

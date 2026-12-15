@@ -41,13 +41,10 @@ concurrency:
   group: season-replay-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-  PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
-
 jobs:
   replay:
     name: Replay
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -57,6 +54,8 @@ jobs:
       IN_FOREST: ${{ github.event.inputs.forest || 'pine,deciduous,mixed' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -74,6 +73,10 @@ jobs:
 
       # Лише SELECT: правила видів і прапорці рушія, як у продакшені.
       - name: Rules from database
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
         run: |
           set -uo pipefail
           mkdir -p out
@@ -94,6 +97,7 @@ jobs:
 
       - name: Scenarios
         run: |
+          mkdir -p out
           RULES=""; [ -s out/rules.json ] && RULES="--rules out/rules.json"
           deno run --node-modules-dir=none -A scripts/season_replay/scenarios.ts $RULES --out out/scenarios.html | tee out/scenarios.txt
 
