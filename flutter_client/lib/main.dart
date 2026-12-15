@@ -130,6 +130,9 @@ Future<void> main() async {
     // Шрифти інтерфейсу, вбудовані в застосунок (UI-004).
     yield LicenseEntryWithLineBreaks(['Inter'], await rootBundle.loadString('assets/fonts/OFL-Inter.txt'));
     yield LicenseEntryWithLineBreaks(['Merriweather'], await rootBundle.loadString('assets/fonts/OFL-Merriweather.txt'));
+    yield LicenseEntryWithLineBreaks(['Old Standard TT'], await rootBundle.loadString('assets/fonts/OFL-OldStandard.txt'));
+    yield LicenseEntryWithLineBreaks(['Lobster'], await rootBundle.loadString('assets/fonts/OFL-Lobster.txt'));
+    yield LicenseEntryWithLineBreaks(['Caveat'], await rootBundle.loadString('assets/fonts/OFL-Caveat.txt'));
   });
 
   if (!SupabaseConfig.isConfigured) {

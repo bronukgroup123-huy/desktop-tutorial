@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_client/data/local/local_store.dart';
 import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/models/me.dart';
+import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/friends_repository.dart';
 import 'package:flutter_client/data/repositories/me_repository.dart';
@@ -22,6 +23,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'data/fake_adapter.dart';
 import 'profile_test.dart' show FakeMe, registered;
+import 'shop_test.dart' show item, shopJson;
 
 const shareUrl = 'https://play.google.com/store/apps/details?id=ua.mushroomradar.app&referrer=ref%3DABCD2345';
 
@@ -34,6 +36,13 @@ Map<String, dynamic> inviteJson({int left = 5}) => {
       'bonuses_left': left,
       'label': '+10 балів вам обом, коли друг пройде перший похід. Лишилось бонусів: $left з 5',
     };
+
+/// Екран запрошення цілком на одному екрані: листівка, вибір листівки, кнопки й бонуси.
+void tall(WidgetTester tester) {
+  tester.view.physicalSize = const Size(412, 1400) * 2;
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
+}
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -135,6 +144,7 @@ void main() {
   });
 
   testWidgets('Екран «Запросити друга»: код, QR із посиланням у Google Play, бонуси, копіювання', (tester) async {
+    tall(tester);
     final (api, adapter) = makeClient((RequestOptions r) => r.path.endsWith('/v1-friends/invite')
         ? FakeResponse(200, {'data': inviteJson()})
         : const FakeResponse(404, {'error': {'code': 'not_found', 'message': 'ні'}}));
@@ -148,6 +158,7 @@ void main() {
       overrides: [
         friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
         meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
+        shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(shopJson(groups: const [])))),
       ],
       child: const MaterialApp(home: InviteScreen()),
     ));
@@ -160,6 +171,8 @@ void main() {
     expect(find.textContaining('Лишилось бонусів: 5 з 5'), findsOneWidget);
     expect(find.text('Запрошено: 2 · бонусів отримано: 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('invite-share')), findsOneWidget);
+    expect(find.byKey(const ValueKey('invite-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('share-frame-card_forest')), findsNothing, reason: 'без куплених — звичайна листівка');
     await tester.ensureVisible(find.byKey(const ValueKey('invite-copy')));
     await tester.tap(find.byKey(const ValueKey('invite-copy')));
     await tester.pump();
@@ -173,6 +186,7 @@ void main() {
       overrides: [
         friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
         meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
+        shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(shopJson(groups: const [])))),
       ],
       child: const MaterialApp(home: InviteScreen()),
     ));
@@ -181,5 +195,86 @@ void main() {
     }
     expect(find.byKey(const ValueKey('invite-error')), findsOneWidget);
     expect(find.text('Повторити'), findsOneWidget);
+  });
+
+  testWidgets('Листівка запрошення: звичайна або куплена в магазині; не куплені — під замком (PO 2026-12-15)', (tester) async {
+    tall(tester);
+    final (api, _) = makeClient((RequestOptions r) => r.path.endsWith('/v1-friends/invite')
+        ? FakeResponse(200, {'data': inviteJson()})
+        : const FakeResponse(404, {'error': {'code': 'not_found', 'message': 'ні'}}));
+    final shop = shopJson(groups: [
+      {
+        'kind': 'share_card',
+        'title': 'Листівки',
+        'items': [
+          item('card_forest', 'Лісова', 40, owned: true),
+          item('card_winter', 'Зимова', 40),
+          item('card_autumn', 'Осіння', 40),
+        ],
+      },
+    ]);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
+        meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
+        shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(shop))),
+      ],
+      child: const MaterialApp(home: InviteScreen()),
+    ));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    // спершу — звичайна
+    expect(find.byKey(const ValueKey('invite-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('share-frame-card_forest')), findsNothing);
+    // куплена — відкрита, не куплені — із замочком
+    expect(find.byKey(const ValueKey('invite-card-lock-card_forest')), findsNothing);
+    expect(find.byKey(const ValueKey('invite-card-lock-card_winter')), findsOneWidget);
+    expect(find.byKey(const ValueKey('invite-card-lock-card_autumn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('invite-card-lock-plain')), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('invite-card-card_forest')));
+    await tester.tap(find.byKey(const ValueKey('invite-card-card_forest')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('share-frame-card_forest')), findsOneWidget, reason: 'листівка в рамці з магазину');
+    expect(find.byKey(const ValueKey('invite-qr')), findsOneWidget);
+    expect(find.text('ABCD2345'), findsOneWidget);
+
+    // не куплена — не вибирається, підказка «у магазині»
+    await tester.tap(find.byKey(const ValueKey('invite-card-card_winter')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('share-frame-card_winter')), findsNothing);
+    expect(find.byKey(const ValueKey('share-frame-card_forest')), findsOneWidget);
+    expect(find.text('Листівка «Зимова» — у магазині'), findsOneWidget);
+    expect(find.text('До магазину'), findsOneWidget);
+
+    // назад до звичайної
+    await tester.tap(find.byKey(const ValueKey('invite-card-plain')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('share-frame-card_forest')), findsNothing);
+  });
+
+  testWidgets('Листівка запрошення: вибрана в профілі листівка — одразу; без магазину відкрита лише вона', (tester) async {
+    tall(tester);
+    final (api, _) = makeClient((RequestOptions r) => r.path.endsWith('/v1-friends/invite')
+        ? FakeResponse(200, {'data': inviteJson()})
+        : const FakeResponse(404, {'error': {'code': 'not_found', 'message': 'ні'}}));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
+        meProvider.overrideWith(() => FakeMe(Me.fromJson({
+              ...registered(),
+              'equipped': {'share_card': 'card_autumn'},
+            }))),
+        shopProvider.overrideWith((ref) => Stream.error(Exception('offline'))),
+      ],
+      child: const MaterialApp(home: InviteScreen()),
+    ));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const ValueKey('share-frame-card_autumn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('invite-card-lock-card_autumn')), findsNothing);
+    expect(find.byKey(const ValueKey('invite-card-lock-card_forest')), findsOneWidget);
   });
 }

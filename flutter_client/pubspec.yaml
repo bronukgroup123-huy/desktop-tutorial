@@ -72,6 +72,9 @@ flutter:
     - assets/map/glyphs/noto_sans_regular/
     - assets/fonts/OFL-Inter.txt
     - assets/fonts/OFL-Merriweather.txt
+    - assets/fonts/OFL-OldStandard.txt
+    - assets/fonts/OFL-Lobster.txt
+    - assets/fonts/OFL-Caveat.txt
   # Вбудовані шрифти (UI-004): працюють офлайн з першого запуску, справжні ваги замість штучного
   # потовщення. SIL OFL 1.1; збірка — scripts/fonts/build.py.
   fonts:
@@ -96,4 +99,14 @@ flutter:
     - family: OldStandard
       fonts:
         - asset: assets/fonts/OldStandard-Bold.ttf
+          weight: 700
+    # Листівка-запрошення (PO 2026-12-15): заголовок — Lobster (файл без змін), підписи від руки — Caveat
+    # (статичні Regular/Bold з варіативного, лише латиниця й кирилиця). Обидва — SIL OFL 1.1.
+    - family: Lobster
+      fonts:
+        - asset: assets/fonts/Lobster-Regular.ttf
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat-Regular.ttf
+        - asset: assets/fonts/Caveat-Bold.ttf
           weight: 700
