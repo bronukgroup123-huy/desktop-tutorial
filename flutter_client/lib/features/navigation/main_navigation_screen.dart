@@ -51,22 +51,18 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       );
       ref.read(downloadBonusProvider.notifier).shown();
     });
-    const profileIndex = 4;
-    final pages = ref.watch(profileStackObserverProvider);
-    return ListenableBuilder(
-      listenable: Listenable.merge([pages.depth, pages.seeThrough]),
-      builder: (context, child) {
-        final profile = navigationShell.currentIndex == profileIndex;
-        // хатинка просвічує крізь панель на самій вкладці «Профіль» і в кімнатах хатинки (магазин, «Спори»);
-        // на інших екранах, відкритих у ній, сторінка закінчується над панеллю, а під панеллю — колір колод
-        return Scaffold(
-          extendBody: profile && (pages.depth.value <= 1 || pages.seeThrough.value),
-          backgroundColor: profile ? kProfileNavUnderlay : null,
-          body: navigationShell,
-          bottomNavigationBar: child,
-        );
-      },
-      child: Container(
+    const profileIndex = kTabProfile;
+    final profile = navigationShell.currentIndex == profileIndex;
+    final mq = MediaQuery.of(context);
+    final bar = 72 + mq.padding.bottom;
+    // Тіло завжди під панеллю (extendBody не перемикається): інакше при кожному переході у «Профіль» і назад
+    // змінювався відступ знизу для ВСІХ вкладок одразу — і всі п'ять (з картою) перебудовувались і
+    // перемальовувались (PERF, PO 2026-12-15). Відступ під панель тепер дає кожна вкладка сама ([tabBranches]).
+    return Scaffold(
+      extendBody: true,
+      backgroundColor: profile ? kProfileNavUnderlay : null,
+      body: _NavInsets(bar: bar, keyboard: mq.viewInsets.bottom, child: navigationShell),
+      bottomNavigationBar: Container(
         key: const ValueKey('main-nav-bar'),
         height: 72 + MediaQuery.of(context).padding.bottom,
         decoration: navBarDecoration(profile: navigationShell.currentIndex == profileIndex),
@@ -92,6 +88,81 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Номер вкладки «Профіль».
+const kTabProfile = 4;
+
+/// Висота навігаційної панелі й клавіатури — для відступів вкладок під панель.
+class _NavInsets extends InheritedWidget {
+  const _NavInsets({required this.bar, required this.keyboard, required super.child});
+
+  final double bar;
+  final double keyboard;
+
+  @override
+  bool updateShouldNotify(_NavInsets old) => old.bar != bar || old.keyboard != keyboard;
+}
+
+/// Вкладки одна над одною (як `StatefulShellRoute.indexedStack`), кожна зі своїм відступом під панель:
+/// - звичайні вкладки й екрани, відкриті в «Профілі», закінчуються над панеллю;
+/// - сама вкладка «Профіль» і кімнати хатинки (магазин, «Спори») — під панеллю, хатинка просвічує крізь неї.
+/// Перехід між вкладками змінює лише номер видимої — розміри й відступи інших вкладок не змінюються,
+/// тож вони не перебудовуються (PERF, PO 2026-12-15).
+Widget tabBranches(BuildContext context, StatefulNavigationShell shell, List<Widget> children) =>
+    _TabBranches(currentIndex: shell.currentIndex, children: children);
+
+class _TabBranches extends ConsumerWidget {
+  const _TabBranches({required this.currentIndex, required this.children});
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pages = ref.watch(profileStackObserverProvider);
+    return IndexedStack(
+      index: currentIndex,
+      children: [
+        for (final (i, child) in children.indexed)
+          Offstage(
+            offstage: i != currentIndex,
+            child: TickerMode(
+              enabled: i == currentIndex,
+              child: i == kTabProfile
+                  ? ListenableBuilder(
+                      listenable: Listenable.merge([pages.depth, pages.seeThrough]),
+                      builder: (context, child) =>
+                          _TabInset(under: pages.depth.value <= 1 || pages.seeThrough.value, child: child!),
+                      child: child,
+                    )
+                  : _TabInset(under: false, child: child),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _TabInset extends StatelessWidget {
+  const _TabInset({required this.under, required this.child});
+
+  /// Вміст іде під панель (панель прозора над хатинкою).
+  final bool under;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // однакове дерево в обох станах — інакше вкладка (з її навігатором) створювалась би наново
+    final nav = context.dependOnInheritedWidgetOfExactType<_NavInsets>();
+    final mq = MediaQuery.of(context);
+    // з клавіатурою тіло й так закінчується над нею (а панель — під нею)
+    final pad = under || nav == null ? 0.0 : (nav.bar - nav.keyboard).clamp(0.0, nav.bar);
+    return Padding(
+      padding: EdgeInsets.only(bottom: pad),
+      child: MediaQuery(data: under ? mq : mq.removePadding(removeBottom: true), child: child),
     );
   }
 }

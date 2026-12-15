@@ -101,8 +101,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: '/catalog/:id',
         builder: (c, s) => CatalogDetailScreen(speciesId: s.pathParameters['id']!, focus: s.uri.queryParameters['focus']),
       ),
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
         builder: (context, state, shell) => MainNavigationScreen(navigationShell: shell),
+        navigatorContainerBuilder: tabBranches,
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/forecast', builder: (c, s) => const ForecastScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: Routes.map, builder: (c, s) => const MapScreen())]),
@@ -123,6 +124,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Картини хатинки, ґанку, крамниці — великі; із запасом у кеші вони не декодуються наново при кожному
+  // поверненні на вкладку (типово 100 МБ — замало для всіх кімнат, PERF PO 2026-12-15).
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 200 << 20;
   // Шрифт підписів карти (SIL OFL 1.1) — у «Ліцензії бібліотек» поряд із пакетами.
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(
