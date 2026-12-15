@@ -96,6 +96,15 @@ Future<void> _loadFonts(String dir) async {
   if (engraved.existsSync()) {
     await (FontLoader('OldStandard')..addFont(Future.value(ByteData.sublistView(engraved.readAsBytesSync())))).load();
   }
+  // листівка-запрошення: Lobster і Caveat
+  for (final (family, files) in [('Lobster', ['Lobster-Regular']), ('Caveat', ['Caveat-Regular', 'Caveat-Bold'])]) {
+    final loader = FontLoader(family);
+    for (final n in files) {
+      final f = File('$dir/$n.ttf');
+      if (f.existsSync()) loader.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+    }
+    await loader.load();
+  }
   // Іконки Material — з Flutter SDK (у тестах інакше квадратики).
   final icons = File('${Platform.environment['FLUTTER_ROOT'] ?? ''}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   if (icons.existsSync()) {

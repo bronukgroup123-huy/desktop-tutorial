@@ -51,61 +51,63 @@ class InviteCard extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // шапка листівки: назва застосунку дрібними гравірованими капітелями між двома гілочками
-        const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          _Sprig(flip: true),
-          SizedBox(width: 8),
-          // великий шрифт у системі — назва зменшується, а не вилазить за листівку
+        // шапка: назва застосунку від руки між двома гілочками; великий шрифт у системі — зменшується
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const _Sprig(flip: true),
+          const SizedBox(width: 6),
           Flexible(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text('ГРИБНИЙ РАДАР',
-                  style: TextStyle(fontFamily: AppTheme.engraved, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 3, color: kInviteBrown)),
+              child: Text('Грибний Радар', style: _hand(20, bold: true, color: kInviteBrown)),
             ),
           ),
-          SizedBox(width: 8),
-          _Sprig(),
+          const SizedBox(width: 6),
+          const _Sprig(),
         ]),
-        const SizedBox(height: 10),
-        const Text('Ходімо по гриби\nразом!',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontFamily: AppTheme.engraved, fontSize: 30, height: 1.05, fontWeight: FontWeight.w700, color: kInviteGreen)),
-        const SizedBox(height: 6),
-        const _Flourish(),
-        const SizedBox(height: 12),
-        // QR — на «поштовій марці» з зубчиками
+        const SizedBox(height: 4),
+        // привітання, як на старій листівці: трохи навскіс, з розчерком пензля під ним
+        Transform.rotate(
+          angle: -0.045,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Ходімо по гриби\nразом!',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: AppTheme.greeting, fontSize: 34, height: 1.05, color: kInviteGreen)),
+            CustomPaint(size: const Size(170, 12), painter: const _BrushStroke()),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        // QR — на «поштовій марці» з зубчиками, поверх кута — поштовий штемпель
         Semantics(
           label: 'QR-код запрошення в Google Play',
           image: true,
-          child: CustomPaint(
-            painter: const _StampPainter(),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: QrImageView(
-                key: const ValueKey('invite-qr'),
-                data: invite.shareUrl,
-                size: 150,
-                padding: EdgeInsets.zero,
-                backgroundColor: Colors.white,
-                eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: kInviteGreen),
-                dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: kInviteGreen),
+          child: Stack(clipBehavior: Clip.none, children: [
+            CustomPaint(
+              painter: const _StampPainter(),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: QrImageView(
+                  key: const ValueKey('invite-qr'),
+                  data: invite.shareUrl,
+                  size: 150,
+                  padding: EdgeInsets.zero,
+                  backgroundColor: Colors.white,
+                  eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: kInviteGreen),
+                  dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: kInviteGreen),
+                ),
               ),
             ),
-          ),
+            const Positioned(right: -44, top: -24, child: IgnorePointer(child: CustomPaint(size: Size(64, 64), painter: _PostmarkPainter()))),
+          ]),
         ),
-        const SizedBox(height: 14),
-        const Text('КОД ДРУГА',
-            style: TextStyle(fontFamily: AppTheme.engraved, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 2.5, color: kInviteBrown)),
-        const SizedBox(height: 2),
+        const SizedBox(height: 12),
+        Text('код друга', style: _hand(19, color: kInviteBrown)),
         SelectableText(
           invite.code,
           key: const ValueKey('invite-code'),
-          style: const TextStyle(fontFamily: AppTheme.engraved, fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 5, color: kInviteGreen),
+          style: _hand(36, bold: true, color: kInviteGreen).copyWith(letterSpacing: 3, height: 1.0),
         ),
-        const SizedBox(height: 8),
-        const Text('Наведи камеру на марку —\nі ми одразу друзі',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontFamily: AppTheme.serif, fontSize: 13, height: 1.35, color: kInviteBrown)),
+        const SizedBox(height: 6),
+        Text('Наведи камеру на марку —\nі ми одразу друзі', textAlign: TextAlign.center, style: _hand(19, color: kInviteBrown).copyWith(height: 1.1)),
       ],
     );
     if (frame != null) {
@@ -157,18 +159,58 @@ class _Sprig extends StatelessWidget {
       );
 }
 
-/// Розчерк під заголовком: дві тонкі лінії і ромбик посередині.
-class _Flourish extends StatelessWidget {
-  const _Flourish();
+TextStyle _hand(double size, {bool bold = false, required Color color}) =>
+    TextStyle(fontFamily: AppTheme.hand, fontSize: size, fontWeight: bold ? FontWeight.w700 : FontWeight.w400, color: color);
+
+/// Розчерк пензлем під привітанням: потовщений посередині, з тоншими кінчиками.
+class _BrushStroke extends CustomPainter {
+  const _BrushStroke();
 
   @override
-  Widget build(BuildContext context) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Container(width: 54, height: 1.2, color: const Color(0x996A4524)),
-        const SizedBox(width: 6),
-        Transform.rotate(angle: 0.785, child: Container(width: 6, height: 6, color: const Color(0xFFB8862F))),
-        const SizedBox(width: 6),
-        Container(width: 54, height: 1.2, color: const Color(0x996A4524)),
-      ]);
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final path = Path()
+      ..moveTo(0, h * 0.62)
+      ..quadraticBezierTo(w * 0.35, h * 0.15, w * 0.7, h * 0.35)
+      ..quadraticBezierTo(w * 0.88, h * 0.45, w, h * 0.2)
+      ..quadraticBezierTo(w * 0.86, h * 0.75, w * 0.68, h * 0.62)
+      ..quadraticBezierTo(w * 0.36, h * 0.5, 0, h * 0.62)
+      ..close();
+    canvas.drawPath(path, Paint()..color = const Color(0xCCB8862F));
+  }
+
+  @override
+  bool shouldRepaint(_BrushStroke old) => false;
+}
+
+/// Поштовий штемпель: два кола і хвилясті лінії, коричневе чорнило, напівпрозоре — щоб QR під ним читався.
+class _PostmarkPainter extends CustomPainter {
+  const _PostmarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = const Color(0x8C6A4524);
+    final c = Offset(size.width * 0.38, size.height / 2);
+    final r = size.height * 0.4;
+    canvas.drawCircle(c, r, ink);
+    canvas.drawCircle(c, r * 0.72, ink..strokeWidth = 1);
+    ink.strokeWidth = 1.4;
+    for (var k = -1; k <= 1; k++) {
+      final y = c.dy + k * r * 0.45;
+      final p = Path()..moveTo(c.dx + r * 0.9, y);
+      for (var x = c.dx + r * 0.9; x < size.width + 10; x += 8) {
+        p.relativeQuadraticBezierTo(2, -3, 4, 0);
+        p.relativeQuadraticBezierTo(2, 3, 4, 0);
+      }
+      canvas.drawPath(p, ink);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PostmarkPainter old) => false;
 }
 
 /// Поштова марка: білий папір із зубчиками по краях і тонкою рамкою всередині.
