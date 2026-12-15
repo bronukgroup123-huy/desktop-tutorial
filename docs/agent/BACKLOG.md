@@ -116,6 +116,17 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   skips, no failures). No workflow was manually dispatched; the normal main push ran the isolated AI build and
   publisher successfully (run `49293016007`), and Tests/Security/real-handler integration also passed.
 
+### SEC-013 — isolate data pipeline publishers and production configuration (owner: Codex)
+- Goal: prevent catalog/map generator code from sharing GitHub release-write credentials, and prevent repository code
+  selected from a non-`main` ref from receiving Supabase management credentials.
+- Scope: read-only catalog/basemap/trails producers with non-persisted checkout credentials; short-lived artifacts;
+  checkout-free, main-only release publishers; main gates for every secret-bearing basemap/trails/forests/forest-type
+  job; fail-closed policy and mutation tests.
+- Status: done — PR #289 merged as `1490afe` on 2026-12-15. Hosted PR checks passed (19 successful, 9 expected skips,
+  no failures). The normal merge push ran `Catalog photos` successfully through the isolated producer/publisher
+  boundary (run `49556567000`); post-merge Tests, Security and real-handler integration also passed. No data workflow
+  was manually dispatched.
+
 ### OPS-002 — production outage: every v1 request answered 503 rate_limit_unavailable (fixed)
 - Cause: `ip_rate_limit.endpoint` CHECK allowed only ('forecast','picks','regions','catalog'); every v1-*
   endpoint failed the limiter insert. Fail-open hid it until SEC-003 made the limiter fail closed
