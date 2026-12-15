@@ -577,7 +577,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   lantern lit evening/night, fireflies over the path in the evening, the cat by the door.
 - Friends list below the picture on the porch boards; nav bar see-through as in «Профіль».
 - Perf: one 15 fps FrameClock for steam and fireflies, stops when another screen or sheet is on top or with reduced motion.
-- Status: PR open.
+- Status: done — PR #292 (merged 2026-12-15).
 
 ### UI-028 — invite postcard picker (owner: Claude; owner 2026-12-15)
 - «Запросити друга»: a postcard with QR and code — plain or in a shop share-card frame; not bought ones are locked.
