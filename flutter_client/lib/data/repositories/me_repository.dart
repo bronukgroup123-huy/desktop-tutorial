@@ -192,6 +192,17 @@ class MeRepository {
   }
 
   /// Подія, якої сервер сам не бачить (листівку надіслано) — за першу є нагорода.
+  /// Подарунок від кота (ADR-021 §21.6.4): забрати сьогоднішній. Повтор того ж дня — `awarded: false`
+  /// з підписом; до часу подарунка — [ApiException] `not_ready`.
+  Future<({bool awarded, int amount, String label})> claimCatGift() async {
+    final r = await _api.post('/v1-me/cat-gift', body: const <String, Object?>{}) as Map<String, dynamic>;
+    return (
+      awarded: r['awarded'] == true,
+      amount: (r['amount'] as num?)?.toInt() ?? 0,
+      label: r['label'] as String? ?? '',
+    );
+  }
+
   Future<void> recordMilestone(String event) async {
     await _api.post('/v1-me/milestone', body: {'event': event});
   }

@@ -50,6 +50,9 @@ class RewardFeedNotifier extends Notifier<void> {
   /// Наступні монетки полетять звідси (кнопка, якою щойно забрали нагороду).
   void from(BuildContext context) => _from = rewardOrigin(context);
 
+  /// Наступні монетки полетять із цієї точки екрана (кіт, що приніс подарунок).
+  void fromPoint(Offset global) => _from = global;
+
   Future<void> check({bool force = false}) async {
     if (_busy) {
       _again = true;

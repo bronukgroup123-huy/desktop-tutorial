@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_client/features/cat/cat_brain.dart';
+import 'package:flutter_client/features/cat/cat_clip.dart';
+import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_client/features/profile/cabin_window.dart';
 import 'package:flutter_client/features/profile/profile_cabin.dart';
 import 'package:flutter_client/features/profile/profile_chest.dart';
@@ -134,12 +137,15 @@ void main() {
     expect(taps, ['profile-learn']);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('cabin-cat')));
+    // кіт спить біля буржуйки; дотик — ворушиться (три дотики будять — test/cat_stage_test.dart)
+    final cat = tester.state<CabinCatStageState>(find.byType(CabinCatStage));
+    expect(cat.brain!.mood, CatMood.sleeping);
+    final box = tester.renderObject<RenderBox>(find.byType(CabinCatStage));
+    expect(cat.catRect()!.center.dx, greaterThan(412 * 0.6), reason: 'праворуч, біля буржуйки');
+    await tester.tapAt(box.localToGlobal(cat.catRect()!.center));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.image(const AssetImage(kCabinCatAwake)), findsOneWidget, reason: 'кіт прокинувся');
+    expect(cat.brain!.mood, CatMood.stirring);
     await tester.pumpAndSettle();
-    expect(find.image(const AssetImage(kCabinCatSleep)), findsOneWidget, reason: 'і знову спить');
 
     await tester.tap(find.byKey(const ValueKey('cabin-lantern')));
     await tester.pump(const Duration(milliseconds: 200));
@@ -153,10 +159,13 @@ void main() {
     await tester.pumpWidget(scene(reduce: true, hidden: true));
     await tester.tap(find.byKey(const ValueKey('profile-settings')));
     expect(taps, ['profile-settings']);
-    await tester.tap(find.byKey(const ValueKey('cabin-cat')));
+    final cat = tester.state<CabinCatStageState>(find.byType(CabinCatStage));
+    final box = tester.renderObject<RenderBox>(find.byType(CabinCatStage));
+    await tester.tapAt(box.localToGlobal(cat.catRect()!.center));
     await tester.tap(find.byKey(const ValueKey('cabin-lantern')));
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
     expect(tester.binding.hasScheduledFrame, isFalse);
-    expect(find.image(const AssetImage(kCabinCatSleep)), findsOneWidget);
+    expect(cabinCatClock.isRunning, isFalse, reason: 'годинник кота стоїть');
+    expect(cat.brain!.pose.clip, CatClipId.stir, reason: 'кадр не рухається — кіт там, де був');
   });
 }

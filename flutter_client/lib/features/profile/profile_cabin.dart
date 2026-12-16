@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_client/features/profile/cabin_window.dart';
 import 'package:flutter_client/features/profile/profile_chest.dart' show ChestEntry, ChestItem, kChestInk, kChestNavDelay, kChestTapAnim;
 import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShadow;
@@ -25,8 +26,6 @@ const kCabinLantern = 'assets/profile/lantern_lit.webp';
 
 /// Погашений ліхтар — удень (PO 2026-12-13: світить, щойно вечір).
 const kCabinLanternOff = 'assets/profile/lantern_unlit.webp';
-const kCabinCatSleep = 'assets/profile/cat_sleep.webp';
-const kCabinCatAwake = 'assets/profile/cat_awake.webp';
 
 String cabinObjectAsset(ChestItem item) => 'assets/profile/obj_${item.name}.webp';
 
@@ -56,8 +55,17 @@ double cabinSide(double w) => w * 0.02;
 /// Місце в заголовку шафи під кнопку налаштувань на рамі.
 const kCabinSettingsInset = 26.0;
 
+
+const kCabinCatSleep = 'assets/profile/cat_sleep.webp';
+const kCabinCatAwake = 'assets/profile/cat_awake.webp';
 /// Скільки триває «прокидання» кота.
 const kCabinCatAwakeFor = Duration(milliseconds: 2600);
+
+/// Кіт хатинки (PO 2026-12-16): розмір — пікселів екрана на одиницю ролика, частка ширини сцени;
+/// лінія підлоги під лапами — у пікселях нижньої картини (941×942); правий край сплячого кота — біля буржуйки.
+const kCabinCatScale = 0.00058;
+const kCabinCatGround = 800.0;
+const kCabinCatSleepRight = 0.95;
 
 /// Речі лежать на стільниці в шаховому порядку (PO 2026-12-13): зліва направо по черзі задній і передній ряд —
 /// сусіди зсунуті, тож речі можна зробити більшими. Верх речі й розмір — у рядках нижньої частини картини (від 730),
@@ -90,7 +98,15 @@ const kCabinLabelDrop = 13.0;
 /// Уся кімната: стіна з [cabinet] (шафа трофеїв), стіл із речами-кнопками [entries], деталі.
 class CabinScene extends StatelessWidget {
   const CabinScene(
-      {super.key, required this.cabinet, required this.entries, this.onCabinetSettings, this.cabinetHidden = false, this.cabinetBackWall = true, this.clock, this.wallCertificate});
+      {super.key,
+      required this.cabinet,
+      required this.entries,
+      this.onCabinetSettings,
+      this.cabinetHidden = false,
+      this.cabinetBackWall = true,
+      this.clock,
+      this.wallCertificate,
+      this.onCatWake});
 
   final Widget cabinet;
   final List<ChestEntry> entries;
@@ -111,6 +127,9 @@ class CabinScene extends StatelessWidget {
 
   /// Кнопка налаштувань шафи на правому верхньому куті рами.
   final VoidCallback? onCabinetSettings;
+
+  /// Кота розбудили (третій дотик) — подарунок (лише свій профіль); див. [CabinCatStage.onWake].
+  final Future<String?> Function(Offset at)? onCatWake;
 
   @override
   Widget build(BuildContext context) => CabinClock(clock: clock, builder: (context, now) => LayoutBuilder(builder: (context, c) {
@@ -180,9 +199,15 @@ class CabinScene extends StatelessWidget {
                 height: lowerH,
                 width: w,
                 child: Stack(clipBehavior: Clip.none, children: [
-                  // кіт на килимку, праворуч від чобіт
-                  // кіт біля буржуйки, на верхньому краї килимка
-                  Positioned(left: w * 0.69, width: w * 0.27, bottom: (_bottomH - 790) * k, child: const CabinCat()),
+                  // кіт (PO 2026-12-16): спить біля буржуйки на верхньому краї килимка, ходить по підлозі
+                  Positioned.fill(
+                    child: CabinCatStage(
+                      scale: w * kCabinCatScale,
+                      ground: lowerH - (_bottomH - kCabinCatGround) * k,
+                      sleepRight: w * kCabinCatSleepRight,
+                      onWake: onCatWake,
+                    ),
+                  ),
                   // спершу передній ряд, потім задній — бирки задніх речей завжди зверху
                   for (final back in [false, true])
                     for (var i = 0; i < slots.length && i < entries.length; i++)
@@ -444,7 +469,8 @@ class _CabinLanternState extends State<CabinLantern> with SingleTickerProviderSt
       );
 }
 
-/// Рудий кіт на килимку: спить; від дотику підводить голову й дивиться, потім знову засинає.
+/// Рудий кіт на килимку ґанку: спить; від дотику підводить голову й дивиться, потім знову засинає.
+/// (Кімната профілю — живий кіт [CabinCatStage]; ґанок перейде на нього наступним кроком.)
 class CabinCat extends StatefulWidget {
   const CabinCat({super.key});
 

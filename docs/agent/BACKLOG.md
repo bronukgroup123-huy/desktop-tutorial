@@ -642,10 +642,16 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   `cat_gift(user, claim)` — per-user per-day gift time (hash), random amount chosen by the server, one claim per Kyiv
   day, guest refused; `reward_award` now takes the claim's amount when set (other kinds unchanged).
   `GET v1-me?cat=1`, `POST v1-me/cat-gift`; «за що» shows «+2–5». ADR-021 §21.6.4, REWARD_CHAINS, API.md.
-- Client (next, after the owner's cat-pose art): the cat roams the cabin rooms (profile, porch, library) on a
-  deterministic schedule; walks, sleeps, washes; a small sparkle when `ready`; tap → claim → toast.
-- Status: backend done — PR #300 merged 2026-12-16. Client: in progress with the owner — cat animation clips
-  (green-screen video → keyed frames; walk cycle ready, «sits down» next; clips join through shared key poses).
+- Client part 1 (profile, owner 2026-12-16): the cat sleeps by the stove in the profile cabin; a tap makes it stir,
+  **the 3rd tap within 6 s wakes it** → `POST v1-me/cat-gift` → spores fly from the cat to the jar (reward feed);
+  no gift today → a kraft tag above the cat. Then it walks out of the room (a tap while walking — it meows once),
+  comes back after 40–90 s, sits, washes, lies down and falls asleep again by the stove.
+  Sprites: the owner's six green-screen clips (walk, sit, wash, lie, wake, meow) keyed and joined by
+  `flutter_client/tool/art/cat_sprites.py` → `assets/cat/*.webp` (animated WebP) + `cat_clips.g.dart`.
+  Walking is foot-locked (ground speed measured with optical flow, one speed for every clip); the wake clip no
+  longer slides while the cat stands up («пролітає»). Reduce motion — the cat stays still.
+- Client part 2 (next): the same cat on the porch and in the library (the gift — in any room).
+- Status: backend done — PR #300 merged 2026-12-16; client part 1 in review — PR #306 (claude/cabin-cat).
 
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.
