@@ -41,7 +41,7 @@ import {
 } from "./profile-rules.ts";
 import { type Avatar, avatarChoices, publicAvatar, validatePresetAvatar } from "./avatars.ts";
 import { countFinds, refreshTrophies, TROPHIES } from "./trophy-catalog.ts";
-import { catGiftState, claimCatGift, mySpores, sporesLabel } from "./spores.ts";
+import { catGiftState, claimCatGift, mySpores, recordMilestone, rewardFeed, rewardFeedSeen, sporesLabel } from "./spores.ts";
 import { loadEquipped } from "./shop.ts";
 
 /** Поточна версія EULA / Privacy Policy. Зміна версії → користувач знову бачить крок згоди. */
@@ -741,8 +741,10 @@ export async function handleMe(
   }
   const url = new URL(req.url);
   if (req.method === "POST") {
-    // єдина дія через POST — забрати подарунок від кота
+    // дії через POST: подарунок від кота, «анімацію показано», подія від застосунку
     if (/\/v1-me\/cat-gift$/.test(url.pathname)) return ok(await claimCatGift(ctx.db, user), req);
+    if (/\/v1-me\/rewards\/seen$/.test(url.pathname)) return ok(await rewardFeedSeen(ctx.db, user, await readJson(req)), req);
+    if (/\/v1-me\/milestone$/.test(url.pathname)) return ok(await recordMilestone(ctx.db, user, await readJson(req)), req);
     throw new HttpError(405, "method_not_allowed", "Метод не підтримується");
   }
   const params = url.searchParams;
@@ -754,6 +756,7 @@ export async function handleMe(
   }
   if (req.method === "GET" && params.has("spores")) return ok(await mySpores(ctx.db, user), req);
   if (req.method === "GET" && params.has("cat")) return ok(await catGiftState(ctx.db, user), req);
+  if (req.method === "GET" && params.has("rewards")) return ok(await rewardFeed(ctx.db, user), req);
   if (req.method === "GET" && params.has("trophies")) {
     // Трофеї — лише в акаунті (ADR-001: у гостя немає трофеїв). Перерахунок і запис нових — тут.
     if (user.isAnonymous) {

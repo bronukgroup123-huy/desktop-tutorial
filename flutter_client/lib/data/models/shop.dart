@@ -203,3 +203,39 @@ class SporesOverview {
   final List<SporesEarnWay> earn;
   final String? note;
 }
+
+// ─── Стрічка нарахувань (UI-032) ─────────────────────────────────────────────
+
+/// Одне нарахування, якого застосунок ще не показав: [id] — номер у журналі (для позначки «показано»).
+class RewardFeedItem {
+  const RewardFeedItem({required this.id, required this.amount, required this.kind, this.label});
+
+  factory RewardFeedItem.fromJson(Map<String, dynamic> j) => RewardFeedItem(
+        id: (j['id'] as num).toInt(),
+        amount: (j['amount'] as num?)?.toInt() ?? 0,
+        kind: j['kind'] as String? ?? '',
+        label: j['label'] as String?,
+      );
+
+  final int id;
+  final int amount;
+  final String kind;
+
+  /// «за першу покупку»
+  final String? label;
+}
+
+class RewardFeedPage {
+  const RewardFeedPage({required this.items, required this.balance});
+
+  factory RewardFeedPage.fromJson(Map<String, dynamic> j) => RewardFeedPage(
+        items: [
+          for (final e in (j['items'] as List<dynamic>? ?? const []))
+            if (e is Map<String, dynamic> && e['id'] is num) RewardFeedItem.fromJson(e),
+        ],
+        balance: (j['balance'] as num?)?.toInt() ?? 0,
+      );
+
+  final List<RewardFeedItem> items;
+  final int balance;
+}

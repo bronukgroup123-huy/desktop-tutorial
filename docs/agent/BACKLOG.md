@@ -606,11 +606,16 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   Wired: certificate reward (from the button), download bonus (replaces the toast; the «sign in» toast stays),
   quiz points (result), shop purchase (spend from the buy button). Client reads `amount` / `balance` the server
   already returns.
-- Phase 2 (next): «Поки вас не було» — server feed of unseen ledger/rating events with a server-side «seen» cursor;
-  every award (immediate, held by chains, the cat) plays from it.
+- Phase 2 (PR claude/reward-feed): server reward feed — `GET v1-me?rewards=1` (credited, not yet shown; server-side
+  `users.rewards_seen_id`), `POST v1-me/rewards/seen`; the app asks on start / resume / after a changing request and
+  plays every spore award from it (≤3 one by one, more — one «поки вас не було»). Certificate and download now play
+  from the feed (no double coins); points stay local (quiz result).
 - New one-time awards (owner 2026-12-16, amounts — owner): first shop purchase, each new level, first point shared with
   a friend, first friend, first hike, first analysis area formed (+ suggested: first verified find, first postcard,
   first passed test). One-time awards are NOT listed in «Як заробити».
+  Done in phase 2 (owner 2026-12-16 «Суми підтверджую»): +10 purchase / share / area / find, +15 friend / hike,
+  +5 postcard / test, +20 each level (51 / 201 / 501 / 1001); rules in `reward_rules`, cron
+  `queue_milestone_reward_claims`, not retroactive (`starts_at`), postcard via `POST v1-me/milestone`. ADR-021 §21.6.5.
 - Then: the cat client (PROD-004 front) fires a burst from the cat.
 - Status: in review — PR (claude/reward-fx).
 

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
-import 'package:flutter_client/features/rewards/reward_fx.dart';
+import 'package:flutter_client/features/rewards/reward_feed.dart';
 
 /// Сертифікат «Знавець грибів» у рамці на стіні хатинки (PO 2026-12-14): з'являється, коли пройдено всі тести
 /// «Навчання» (сервер ставить `certified_at`); власник може зняти чи повісити рамку в налаштуваннях стіни.
@@ -299,8 +299,8 @@ class _RewardButtonState extends State<_RewardButton> {
     try {
       final res = await widget.reward.claim();
       if (!mounted) return;
-      // спори злітають монетками з кнопки в банку
-      if (res.amount > 0) showReward(context, RewardCurrency.spores, res.amount, balanceAfter: res.balance, label: 'за сертифікат');
+      // спори злітають монетками з кнопки в банку (стрічка нарахувань: «за сертифікат»)
+      if (res.amount > 0) rewardFeedFrom(context);
       setState(() {
         _claimed = true;
         _label = res.label;

@@ -144,14 +144,20 @@ class _InviteBodyState extends ConsumerState<_InviteBody> {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/mushroom_invite.png');
       await file.writeAsBytes(bytes!.buffer.asUint8List(), flush: true);
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')], text: text, subject: 'Грибний Радар'));
+      _sent(await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')], text: text, subject: 'Грибний Радар')));
     } catch (_) {
       try {
-        await SharePlus.instance.share(ShareParams(text: text, subject: 'Грибний Радар'));
+        _sent(await SharePlus.instance.share(ShareParams(text: text, subject: 'Грибний Радар')));
       } catch (_) {}
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Листівку надіслано (не скасовано) — «перша листівка» (+5 спор, раз; нагорода — зі стрічки нарахувань).
+  void _sent(ShareResult r) {
+    if (r.status == ShareResultStatus.dismissed) return;
+    ref.read(meRepositoryProvider).recordMilestone('postcard').ignore();
   }
 
   @override

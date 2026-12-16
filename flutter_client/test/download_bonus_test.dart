@@ -27,10 +27,27 @@ void main() {
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
+  late FakeAdapter adapter0;
+
   (ProviderContainer, FakeAdapter) container(String? uid) {
-    final (api, adapter) = makeClient((_) => online
-        ? FakeResponse(200, {'data': {...meJson(), 'download_bonus': bonus}})
-        : const FakeResponse.offline());
+    final (api, adapter) = makeClient((o) {
+      if (!online) return const FakeResponse.offline();
+      // стрічка нарахувань: нараховане за завантаження, поки не позначено «показано»
+      if (o.queryParameters.containsKey('rewards')) {
+        final shown = adapter0.requests.any((r) => r.path.endsWith('/rewards/seen'));
+        return FakeResponse(200, {
+          'data': {
+            'items': [
+              if (bonus['awarded'] == true && !shown) {'id': 7, 'amount': 10, 'kind': 'download', 'label': 'за завантаження'},
+            ],
+            'balance': 30,
+          }
+        });
+      }
+      if (o.path.endsWith('/rewards/seen')) return const FakeResponse(200, {'data': {'seen': 7}});
+      return FakeResponse(200, {'data': {...meJson(), 'is_guest': false, 'download_bonus': bonus}});
+    });
+    adapter0 = adapter;
     final c = ProviderContainer(overrides: [
       authRepositoryProvider.overrideWithValue(FakeAuth(uid)),
       localStoreProvider.overrideWithValue(store),
@@ -43,21 +60,29 @@ void main() {
   List<Object?> sent(FakeAdapter a) =>
       [for (final r in a.requests) if (r.method == 'PATCH') (r.data as Map)['downloaded']];
 
-  test('завантажено → PATCH {downloaded}, монетки в банку (без тосту)', () async {
+  Future<void> report(ProviderContainer c, DownloadItem item) async {
+    await c.read(downloadBonusProvider.notifier).report(item);
+    await pumpEventQueue();
+  }
+
+  test('завантажено → PATCH {downloaded}, монетки зі стрічки в банку (без тосту), позначка «показано»', () async {
     final (c, a) = container('u1');
-    await c.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
+    await report(c, DownloadItem.basemap);
     expect(sent(a), ['basemap']);
     expect(c.read(downloadBonusProvider), isNull);
     final bursts = c.read(rewardFxProvider);
     expect(bursts, hasLength(1));
     expect(bursts.single.currency, RewardCurrency.spores);
     expect(bursts.single.amount, 10);
+    expect(bursts.single.balanceAfter, 30);
+    expect(bursts.single.label, 'за завантаження');
+    expect(a.requests.where((r) => r.path.endsWith('/rewards/seen')).single.data, {'upto': 7});
   });
 
   test('не нараховано, але є підпис (гість: «увійдіть…») — тост, без монеток', () async {
     bonus = {'awarded': false, 'amount': null, 'label': 'Увійдіть, щоб отримати спори'};
     final (c, _) = container('u1');
-    await c.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
+    await report(c, DownloadItem.basemap);
     expect(c.read(downloadBonusProvider), 'Увійдіть, щоб отримати спори');
     expect(c.read(rewardFxProvider), isEmpty);
     c.read(downloadBonusProvider.notifier).shown();
@@ -66,24 +91,24 @@ void main() {
 
   test('той самий вид удруге — не повідомляється (і в наступному запуску)', () async {
     final (c, a) = container('u1');
-    await c.read(downloadBonusProvider.notifier).report(DownloadItem.aiModel);
-    await c.read(downloadBonusProvider.notifier).report(DownloadItem.aiModel);
+    await report(c, DownloadItem.aiModel);
+    await report(c, DownloadItem.aiModel);
     expect(sent(a), ['ai_model']);
     final (c2, a2) = container('u1');
-    await c2.read(downloadBonusProvider.notifier).report(DownloadItem.aiModel);
+    await report(c2, DownloadItem.aiModel);
     expect(sent(a2), isEmpty);
     // інший вид — так
-    await c2.read(downloadBonusProvider.notifier).report(DownloadItem.catalogPhotos);
+    await report(c2, DownloadItem.catalogPhotos);
     expect(sent(a2), ['catalog_photos']);
   });
 
   test('без інтернету — мовчки, і наступного разу спробує ще', () async {
     online = false;
     final (c, a) = container('u1');
-    await c.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
+    await report(c, DownloadItem.basemap);
     expect(c.read(downloadBonusProvider), isNull);
     online = true;
-    await c.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
+    await report(c, DownloadItem.basemap);
     expect(sent(a).length, 2);
     expect(c.read(rewardFxProvider).single.amount, 10);
   });
@@ -91,11 +116,11 @@ void main() {
   test('без бонусу (вже отримано) — без тосту; без входу — нічого не надсилає', () async {
     bonus = {'awarded': false, 'amount': null, 'label': null};
     final (c, _) = container('u1');
-    await c.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
+    await report(c, DownloadItem.basemap);
     expect(c.read(downloadBonusProvider), isNull);
     expect(c.read(rewardFxProvider), isEmpty);
     final (c2, a2) = container(null);
-    await c2.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
+    await report(c2, DownloadItem.basemap);
     expect(a2.requests, isEmpty);
   });
 }

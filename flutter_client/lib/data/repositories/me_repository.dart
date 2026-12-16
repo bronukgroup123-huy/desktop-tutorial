@@ -3,6 +3,7 @@ import '../api/api_exception.dart';
 import '../local/local_store.dart';
 import '../models/me.dart';
 import '../models/avatars.dart';
+import '../models/shop.dart';
 import '../models/trophies.dart';
 
 /// Профіль і онбординг (`/v1-me`). Рішення «який екран далі» приймає сервер.
@@ -179,6 +180,20 @@ class MeRepository {
       amount: (bonus['amount'] as num?)?.toInt() ?? 0,
       label: bonus['label'] as String?,
     );
+  }
+
+  /// Нові нарахування спор, яких застосунок ще не показав (UI-032): для анімації монеток.
+  Future<RewardFeedPage> rewardFeed() async =>
+      RewardFeedPage.fromJson(await _api.get('/v1-me', query: {'rewards': '1'}) as Map<String, dynamic>);
+
+  /// Анімацію показано до [upto] включно.
+  Future<void> rewardsSeen(int upto) async {
+    await _api.post('/v1-me/rewards/seen', body: {'upto': upto});
+  }
+
+  /// Подія, якої сервер сам не бачить (листівку надіслано) — за першу є нагорода.
+  Future<void> recordMilestone(String event) async {
+    await _api.post('/v1-me/milestone', body: {'event': event});
   }
 
   /// Видалити акаунт назавжди (вимога Google Play).
