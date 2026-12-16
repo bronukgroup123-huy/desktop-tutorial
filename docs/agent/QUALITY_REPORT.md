@@ -841,8 +841,11 @@ handler contract.
 | `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 0 top-level write-scoped |
 | Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
 | `node --check` on both changed JS files | Pass |
+| Hosted PR checks on `9bde23c` | Pass: 15 successful, 3 expected skips, 0 failed/pending |
+| Post-merge checks on `2858fee` | Pass: Tests, Security and real-handler integration |
 | `git diff --check` | Pass |
 
-No workflow was manually dispatched, so the production Wave alerts handler was not invoked. No production data,
-secret value, Supabase/API/database configuration, B3.0b mode or Flutter/product code changed. PR #299 remains open
-without auto-merge.
+No workflow was manually dispatched. GitHub reports scheduled run `49690625408` as successful on `main` at
+`9bde23c`, but its timestamp precedes the merge metadata, so the next schedule remains the unambiguous post-merge
+runtime check. No production data, secret value, Supabase/API/database configuration, B3.0b mode or Flutter/product
+code changed. PR #299 merged as `2858fee` without agent auto-merge.
