@@ -8,6 +8,8 @@
 //   rejected: [{ label, reason_label, date_label }],                  — не зараховано (14 днів)
 //   earn: [{ id, label, amount_label, limit_label }],                 — за що (з reward_rules)
 //   note } }
+// GET  v1-me?cat=1     → { data: { available, ready, claimed, amount, label, … } } — подарунок від кота
+// POST v1-me/cat-gift  → { data: { awarded, amount, balance, label } } — забрати (раз на добу, PO 2026-12-16)
 // Нараховує лише сервер — ланцюжками перевірок (process_reward_claims). Гостю — 403.
 // ============================================================================
 
@@ -26,6 +28,7 @@ const KIND_LABELS: Record<string, string> = {
   shop: "Покупка в магазині",
   download: "Завантаження для офлайну",
   certificate: "Сертифікат знань",
+  cat_gift: "Подарунок від кота",
 };
 
 const num = (p: Params | undefined, k: string, d: number) => {
@@ -77,6 +80,8 @@ function earnLabel(r: Rule): string {
       return "Завантаження для офлайну: карта області, фото довідника, ШІ-розпізнавач";
     case "certificate":
       return "Сертифікат знань: пройдіть усі тести «Навчання» й заберіть нагороду на сертифікаті в хатинці";
+    case "cat_gift":
+      return "Подарунок від кота: раз на день знайдіть кота в одній із кімнат хатинки й торкніться його";
     default:
       return KIND_LABELS[r.kind] ?? "Спори";
   }
@@ -105,6 +110,15 @@ export function reasonLabel(reason: string | null, rule: Rule | undefined): stri
     case "revoked": return "Скасовано";
     default: return "Не зараховано";
   }
+}
+
+/** «+5» або для подарунка від кота — «+2–5» (сума випадкова в межах правила). */
+function amountLabel(r: Rule): string {
+  if (r.kind === "cat_gift") {
+    const min = num(r.params, "min", 2), max = Math.min(r.amount, num(r.params, "max", r.amount));
+    return min < max ? `+${min}–${max}` : `+${max}`;
+  }
+  return `+${r.amount}`;
 }
 
 /** «14:30» за Києвом. */
@@ -140,12 +154,12 @@ export function sporesView(raw: unknown): Record<string, unknown> {
       };
     }),
     pending: claims.filter((c) => c.status === "pending" || c.status === "held").map((c) => {
-      const amount = rule(c.kind)?.amount;
+      const rl = rule(c.kind);
       const eligible = c.status === "held" && c.eligible_at ? new Date(String(c.eligible_at)) : null;
       const sameDay = eligible && dateLabel(c.eligible_at) === dateLabel(new Date().toISOString());
       return {
         label: KIND_LABELS[String(c.kind)] ?? "Спори",
-        amount_label: amount ? `+${amount}` : null,
+        amount_label: rl?.amount ? amountLabel(rl) : null,
         status_label: eligible
           ? `Нарахується ${sameDay ? "" : `${dateLabel(c.eligible_at)} `}після ${kyivTime(c.eligible_at)}`
           : "Перевіряється",
@@ -159,7 +173,7 @@ export function sporesView(raw: unknown): Record<string, unknown> {
     earn: rules.map((x) => ({
       id: x.kind,
       label: earnLabel(x),
-      amount_label: `+${x.amount}`,
+      amount_label: amountLabel(x),
       limit_label: [
         capLabel(x.daily_cap),
         x.kind === "referral" ? `до ${num(x.params, "inviter_limit", 5)} запрошень` : null,
@@ -187,4 +201,70 @@ export async function mySpores(db: SporesDb, user: { id: string; isAnonymous: bo
     throw new HttpError(500, "db_error", "Помилка бази даних");
   }
   return sporesView(data);
+}
+
+// ─── Подарунок від кота (PO 2026-12-16) ──────────────────────────────────────
+// Кіт ходить кімнатами хатинки; раз на добу у випадковий для кожного час у нього з'являється
+// подарунок — 2–5 спор. Час, сума й одноразовість — лише в SQL (cat_gift); клієнт лише питає.
+
+const CAT_STATUS: Record<string, number> = {
+  registration_required: 403,
+  not_ready: 409,
+  reward_disabled: 409,
+};
+
+async function catRpc(db: SporesDb, user: { id: string }, claim: boolean): Promise<Record<string, unknown>> {
+  const { data, error } = await db.rpc("cat_gift", { p_user_id: user.id, p_claim: claim });
+  if (error) {
+    console.error("[v1-me] cat_gift failed:", error);
+    throw new HttpError(500, "db_error", "Помилка бази даних");
+  }
+  const r = (data ?? {}) as Record<string, unknown>;
+  if (r.ok !== true) {
+    const code = String(r.code ?? "reward_disabled");
+    throw new HttpError(CAT_STATUS[code] ?? 409, code, String(r.message ?? "Подарунок зараз недоступний"));
+  }
+  return r;
+}
+
+function catGuest(user: { isAnonymous: boolean }) {
+  // у гостя немає профілю — ні спор, ні подарунків (ADR-001); у базу не йдемо
+  if (user.isAnonymous) {
+    throw new HttpError(403, "registration_required", "Подарунки від кота — після входу через Google або Apple");
+  }
+}
+
+/** Стан подарунка на сьогодні: чи вже чекає кіт із подарунком, чи забрано. */
+export async function catGiftState(db: SporesDb, user: { id: string; isAnonymous: boolean }): Promise<Record<string, unknown>> {
+  catGuest(user);
+  const r = await catRpc(db, user, false);
+  const claimed = r.claimed === true;
+  const amount = Number(r.amount) || null;
+  return {
+    available: r.available !== false,
+    ready: r.ready === true,
+    claimed,
+    amount: claimed ? amount : null,
+    label: r.available === false
+      ? null
+      : claimed
+      ? `Сьогодні кіт уже приніс ${sporesLabel(amount ?? 0)}`
+      : r.ready === true
+      ? "Кіт щось приніс — знайдіть його в хатинці"
+      : null,
+  };
+}
+
+/** Забрати сьогоднішній подарунок. Повтор того ж дня нічого не нараховує. */
+export async function claimCatGift(db: SporesDb, user: { id: string; isAnonymous: boolean }): Promise<Record<string, unknown>> {
+  catGuest(user);
+  const r = await catRpc(db, user, true);
+  const awarded = r.awarded === true;
+  const amount = Number(r.amount) || 0;
+  return {
+    awarded,
+    amount,
+    balance: Number(r.balance) || 0,
+    label: awarded ? `+${sporesLabel(amount)} — подарунок від кота` : "Сьогодні кіт уже приніс подарунок",
+  };
 }

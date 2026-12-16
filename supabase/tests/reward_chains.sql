@@ -284,10 +284,10 @@ BEGIN
   r := public.my_spores(a);
   IF (r ->> 'balance')::int <> 13 OR jsonb_array_length(r -> 'history') <> 5
      OR NOT (r -> 'claims') @> '[{"kind":"safe_hike","status":"rejected","reason":"daily_cap"}]'
-     OR jsonb_array_length(r -> 'rules') <> 6 OR r -> 'rules' -> 0 ->> 'kind' <> 'safe_hike'
-     -- download і certificate не мають місця в порядку my_spores — ідуть останніми в будь-якому порядку
-     OR NOT (jsonb_build_array(r -> 'rules' -> 4, r -> 'rules' -> 5)
-             @> '[{"kind":"download"},{"kind":"certificate"}]') THEN
+     OR jsonb_array_length(r -> 'rules') <> 7 OR r -> 'rules' -> 0 ->> 'kind' <> 'safe_hike'
+     -- download, certificate і cat_gift не мають місця в порядку my_spores — ідуть останніми в будь-якому порядку
+     OR NOT (jsonb_build_array(r -> 'rules' -> 4, r -> 'rules' -> 5, r -> 'rules' -> 6)
+             @> '[{"kind":"download"},{"kind":"certificate"},{"kind":"cat_gift"}]') THEN
     RAISE EXCEPTION 'Test 12 failed: %', r;
   END IF;
   RAISE NOTICE 'OK ланцюжки: скасування, повтор, прострочення, ізоляція збою, екран';

@@ -576,6 +576,17 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Used by the trophy card (own and friends' profiles) and the cabinet settings.
 - Status: in review — PR (claude/cabin-sheets).
 
+### PROD-004 — cat gift: 2–5 spores once a day, any cabin room (owner: Claude; owner 2026-12-16)
+- Owner: «Так 2-5 спор, одноразово в день, в будь якій кімнаті. Тобто що б отримати бонус від кота його ще потрібно
+  пошукати. Ні в гостей ж немає профілю і тому немає ніяких нарахувань, ні рейтингу ні балів ні спор.»
+- Backend (this item): rule `cat_gift` in `reward_rules` (min 2, max 5, window 08:00–21:00 Kyiv, switch), SQL
+  `cat_gift(user, claim)` — per-user per-day gift time (hash), random amount chosen by the server, one claim per Kyiv
+  day, guest refused; `reward_award` now takes the claim's amount when set (other kinds unchanged).
+  `GET v1-me?cat=1`, `POST v1-me/cat-gift`; «за що» shows «+2–5». ADR-021 §21.6.4, REWARD_CHAINS, API.md.
+- Client (next, after the owner's cat-pose art): the cat roams the cabin rooms (profile, porch, library) on a
+  deterministic schedule; walks, sleeps, washes; a small sparkle when `ready`; tap → claim → toast.
+- Status: backend in review — PR (claude/cat-gift).
+
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.
 - Under the porch: the owner's steps down to the forest path (colour matched to the porch, top rows cross-faded
