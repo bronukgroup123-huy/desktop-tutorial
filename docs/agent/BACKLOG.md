@@ -588,6 +588,22 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   wooden buttons; passed result shows the wax seal; text fades near the corner drawings.
 - Status: in review — PR (claude/learn-library).
 
+### UI-032 — animated rewards: spore coins into the jar, honey drops into the level bar (owner: Claude; owner 2026-12-16)
+- Owner: «Нарахування хочу що б відбувались анімовано, одночасно проявляється банка спор, і якщо нарахування наприклад
+  від кота тоді спора вилітає як монетка та через весь екран і прилітає в банку і банка поповнюється. Так само як і бали.»
+  Owner's art: gold mushroom coin, honey drop (`assets/rewards/`).
+- Phase 1 (this item): app-wide layer (`MaterialApp.builder`) with a queue. Spores: the jar appears top-right on a dark
+  «glass» badge, 1–8 coins fly in arcs with a sparkle trail (coins flip), jar glows on each arrival, counter rolls up,
+  «+N спор» and a short label. Points: honey drops into the level bar, «Новий рівень: …» when the level boundary is
+  crossed. Spending is reversed (coins fly from the jar to the buy button). Haptics on arrivals, no sound.
+  Guests — nothing; reduce motion — the badge with the result, no flight.
+  Wired: certificate reward (from the button), download bonus (replaces the toast; the «sign in» toast stays),
+  quiz points (result), shop purchase (spend from the buy button). Client reads `amount` / `balance` the server
+  already returns.
+- Phase 2 (next): «Поки вас не було» — server feed of unseen ledger/rating events with a client cursor.
+- Then: the cat client (PROD-004 front) fires a burst from the cat.
+- Status: in review — PR (claude/reward-fx).
+
 ### PROD-004 — cat gift: 2–5 spores once a day, any cabin room (owner: Claude; owner 2026-12-16)
 - Owner: «Так 2-5 спор, одноразово в день, в будь якій кімнаті. Тобто що б отримати бонус від кота його ще потрібно
   пошукати. Ні в гостей ж немає профілю і тому немає ніяких нарахувань, ні рейтингу ні балів ні спор.»

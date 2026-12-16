@@ -167,7 +167,7 @@ void main() {
     var calls = 0;
     await openBig(tester, CertificateRewardAction(amount: 50, claimed: false, claim: () async {
       calls++;
-      return '+50 спор — нагорода за сертифікат знань';
+      return (label: '+50 спор — нагорода за сертифікат знань', amount: 50, balance: 120);
     }));
     expect(find.text('Отримати нагороду · +50 спор'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('certificate-reward')));

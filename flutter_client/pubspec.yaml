@@ -66,6 +66,7 @@ flutter:
     - assets/shop/wall/
     - assets/friends/
     - assets/learn/
+    - assets/rewards/
     - assets/profile/
     - assets/spores/
     - assets/profile/window/

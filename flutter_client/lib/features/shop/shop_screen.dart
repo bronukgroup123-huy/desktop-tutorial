@@ -14,6 +14,7 @@ import 'package:flutter_client/data/repositories/shop_repository.dart';
 import 'package:flutter_client/features/profile/cabin_sheet.dart';
 import 'package:flutter_client/features/profile/profile_header.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
+import 'package:flutter_client/features/rewards/reward_fx.dart';
 import 'package:flutter_client/features/shop/shop_item_photo.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_client/features/shop/cabin_room.dart';
@@ -444,12 +445,21 @@ class _ShopItemSheetState extends ConsumerState<ShopItemSheet> {
       );
       helper = 'Куплене — назавжди. Змінити можна будь-коли.';
     } else if (item.available && canAfford) {
-      action = FilledButton.icon(
-        key: const ValueKey('shop-buy'),
-        style: _ItemSheetButton.filled,
-        icon: const SporeCoin(size: 20),
-        label: Text('Купити за ${item.priceLabel}'),
-        onPressed: _busy ? null : () => _run(() async => (await repo().buy(item.id)).label),
+      action = Builder(
+        builder: (button) => FilledButton.icon(
+          key: const ValueKey('shop-buy'),
+          style: _ItemSheetButton.filled,
+          icon: const SporeCoin(size: 20),
+          label: Text('Купити за ${item.priceLabel}'),
+          onPressed: _busy
+              ? null
+              : () => _run(() async {
+                    final res = await repo().buy(item.id);
+                    // спори вилітають монетками з банки до кнопки
+                    if (button.mounted) showReward(button, RewardCurrency.spores, -item.price, balanceAfter: shop.balance - item.price);
+                    return res.label;
+                  }),
+        ),
       );
       helper = 'Куплене — назавжди. Вибрати можна будь-коли.';
     } else if (short) {

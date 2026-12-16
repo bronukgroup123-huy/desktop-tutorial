@@ -4,6 +4,7 @@ import 'package:flutter_client/data/download_bonus.dart';
 import 'package:flutter_client/data/local/local_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/me_repository.dart';
+import 'package:flutter_client/features/rewards/reward_fx.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,11 +43,23 @@ void main() {
   List<Object?> sent(FakeAdapter a) =>
       [for (final r in a.requests) if (r.method == 'PATCH') (r.data as Map)['downloaded']];
 
-  test('завантажено → PATCH {downloaded}, підпис для тосту', () async {
+  test('завантажено → PATCH {downloaded}, монетки в банку (без тосту)', () async {
     final (c, a) = container('u1');
     await c.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
     expect(sent(a), ['basemap']);
-    expect(c.read(downloadBonusProvider), '+10 спор за офлайн карту');
+    expect(c.read(downloadBonusProvider), isNull);
+    final bursts = c.read(rewardFxProvider);
+    expect(bursts, hasLength(1));
+    expect(bursts.single.currency, RewardCurrency.spores);
+    expect(bursts.single.amount, 10);
+  });
+
+  test('не нараховано, але є підпис (гість: «увійдіть…») — тост, без монеток', () async {
+    bonus = {'awarded': false, 'amount': null, 'label': 'Увійдіть, щоб отримати спори'};
+    final (c, _) = container('u1');
+    await c.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
+    expect(c.read(downloadBonusProvider), 'Увійдіть, щоб отримати спори');
+    expect(c.read(rewardFxProvider), isEmpty);
     c.read(downloadBonusProvider.notifier).shown();
     expect(c.read(downloadBonusProvider), isNull);
   });
@@ -72,7 +85,7 @@ void main() {
     online = true;
     await c.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
     expect(sent(a).length, 2);
-    expect(c.read(downloadBonusProvider), '+10 спор за офлайн карту');
+    expect(c.read(rewardFxProvider).single.amount, 10);
   });
 
   test('без бонусу (вже отримано) — без тосту; без входу — нічого не надсилає', () async {
@@ -80,6 +93,7 @@ void main() {
     final (c, _) = container('u1');
     await c.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
     expect(c.read(downloadBonusProvider), isNull);
+    expect(c.read(rewardFxProvider), isEmpty);
     final (c2, a2) = container(null);
     await c2.read(downloadBonusProvider.notifier).report(DownloadItem.basemap);
     expect(a2.requests, isEmpty);
