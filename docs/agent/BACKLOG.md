@@ -15,6 +15,20 @@ PRs appending to PROGRESS.md conflicted (#129).
 Do not take an item from the other zone without a direct owner instruction. PR #116 contains the original
 split but also stale task statuses; use it to review boundaries, not as a merge-ready state update.
 
+## Security program summary — 2026-12-16
+
+| Metric | Current state |
+|---|---|
+| Formal tracked security tasks | 15 (`SEC-001`–`SEC-015`) |
+| Implemented and merged | 15 |
+| Open numbered security implementation | 0 |
+| Clear implementation attribution | Codex 11 · Claude 3 · historical/shared 1 (`SEC-001`) |
+| Residual verification | staging checks for `SEC-001`–`SEC-004` (BLK-007); first scheduled run after the `SEC-015` merge |
+| Next audit candidate | branch-triggered Android test APK secret/configuration boundary (not yet a confirmed finding) |
+
+The counter records confirmed findings/remediations, not a claim that security review is permanently complete.
+Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-boundary gap is confirmed.
+
 ## P0 — security and correctness
 
 ### SEC-001 — protect internal Guardian jobs
@@ -143,10 +157,12 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   GitHub OIDC tokens.
 - Scope: main-only job gate before `id-token: write` is available; non-persisted checkout credential; fail-closed
   policy and mutation tests for both boundaries.
-- Status: in review — PR #299. Regression-first policy failed as expected on the old workflow (75/76; missing
-  main gate and persisted checkout credential). After the fix, focused policy passed 76/76, all Node CI tests
-  passed 107/107, policy validated 18 workflows with 0 top-level write scopes, and workflow YAML parsed 18/18.
-  No Wave alerts or other production workflow was manually dispatched.
+- Status: done — PR #299 merged as `2858fee` on 2026-12-16. Regression-first policy failed as expected on the old
+  workflow (75/76; missing main gate and persisted checkout credential). After the fix, focused policy passed
+  76/76, all Node CI tests passed 107/107, hosted PR checks passed (15 successful, 3 expected skips), and post-merge
+  Tests, Security and real-handler integration passed. No Wave alerts or other production workflow was manually
+  dispatched. GitHub reports scheduled run `49690625408` as successful on `main` / `9bde23c`, but its timestamp
+  precedes the recorded merge, so the first unambiguous scheduled run after merge remains residual verification.
 
 ### OPS-002 — production outage: every v1 request answered 503 rate_limit_unavailable (fixed)
 - Cause: `ip_rate_limit.endpoint` CHECK allowed only ('forecast','picks','regions','catalog'); every v1-*

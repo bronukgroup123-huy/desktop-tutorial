@@ -212,7 +212,7 @@ definitions or repository secrets.
 
 ## Wave alerts OIDC ref isolation
 
-SEC-015 (PR #299) found that the manual Wave alerts trigger could select an arbitrary branch while the job retained
+SEC-015 (PR #299, merged as `2858fee`) found that the manual Wave alerts trigger could select an arbitrary branch while the job retained
 `id-token: write` and executed the selected branch's `scripts/ci/run-wave-alerts.mjs`. The server-side verifier
 correctly rejects a non-main token for the Wave alerts audience, but that does not constrain the workflow runner's
 ability to request GitHub OIDC tokens for other audiences configured elsewhere.
@@ -225,6 +225,11 @@ broadened job ref or restored checkout credential persistence.
 This change does not claim that repository code on reviewed `main` is untrusted: the scheduled operation necessarily
 executes the reviewed runner with OIDC capability. Branch protection and workflow-change review remain the outer
 trust boundary.
+
+Hosted PR checks passed (15 successful, 3 expected skips), and post-merge Tests, Security and real-handler
+integration passed. GitHub reports scheduled run `49690625408` as successful on `main` at the SEC-015 head SHA, but
+its creation timestamp precedes the recorded merge timestamp; the next scheduled run is retained as the unambiguous
+post-merge runtime confirmation.
 
 ## Privacy controls observed
 

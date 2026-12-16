@@ -1605,8 +1605,13 @@ See docs/agent/BLOCKERS.md.
   failure reporting both missing boundaries. After the fix, focused policy passed 76/76, all Node CI tests passed
   107/107, repository policy reported 18 explicit workflows / 0 top-level write scopes, YAML parsed 18/18, both
   changed JS files passed `node --check`, and `git diff --check` passed.
-- Safety: no workflow was manually dispatched; Wave alerts and Supabase production were not invoked. No secret,
-  API, database, B3.0b, signing, Android or Flutter/product behavior changed. PR #299 is open without auto-merge.
+- Merge and hosted verification: PR #299 merged as `2858fee`; its head completed 15 successful checks with 3
+  expected skips, and post-merge Tests, Security and real-handler integration all passed. GitHub reports scheduled
+  run `49690625408` as successful on branch `main` at SEC-015 head `9bde23c`, but its recorded 01:12 UTC creation
+  predates the 03:28 UTC merge metadata. It is therefore not counted as the first unambiguous scheduled run after
+  merge; the next schedule remains the live confirmation.
+- Safety: no workflow was manually dispatched. No secret, API, database, B3.0b, signing, Android or Flutter/product
+  behavior changed, and no auto-merge was enabled.
 - 2026-12-15 — UI-028: «Запросити друга» sends a postcard (owner; lettering: Lobster greeting with a brush stroke, handwritten Caveat labels and code, QR on a perforated postage stamp with a postmark, plain card on cream paper; Old Standard, Lobster and Caveat licenses listed in the app): QR + code on the plain card or in a share-card frame bought in the shop; picker with «Звичайна» and the shop postcards, not bought — dimmed with a padlock and a «До магазину» hint; default — the postcard chosen in the profile. Shared as an image with the invite link. `flutter analyze` clean, `flutter test` 633 passed.
 - 2026-12-14 20:34 UTC cycle — PR #285 (UI-026: «Спори» on the attic, shop in the workshop — goods on the wall, three per row, brass price plates, burned titles, beam garland) merged; main `d9e559e` green. UI-026 marked done. No other agent PRs open, no ready task in Claude's zone.
 - 2026-12-15 — UI-029: «Друзі» redesigned as the cabin porch from the owner's art (things on the porch are the buttons; live steam, bell, lantern, fireflies, cat); friends list on the porch boards; see-through nav bar. flutter analyze clean, 634 tests passed. PR open.
