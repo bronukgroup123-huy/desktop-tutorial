@@ -576,6 +576,18 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Used by the trophy card (own and friends' profiles) and the cabinet settings.
 - Status: in review — PR (claude/cabin-sheets).
 
+### UI-031 — «Навчання» as the mushroom picker's library (owner: Claude; owner 2026-12-16)
+- Owner's art: cabin library backdrop (bookcase, window, lantern, candle, rug), 7 leather books with blank plates,
+  padlock with twine, gold ribbon bookmark, green wax seal, lined notebook page with pencil mushrooms.
+- Learn tab: modules are books on the shelves (3 / 2 / 2) — Roman number on the plate, title in gold foil; passed —
+  wax seal, open — gold ribbon hanging over the shelf (sways), locked / soon — darkened with a padlock tied below.
+  «Пройдено N з 7» brass plaque on the bookcase cornice; note pinned in the low compartment (how to get the
+  certificate, guest hint, disclaimer). Rug and floor at the bottom (room for the cat). Lantern and candle glow.
+- Tap a book → cabin sheet (scored / practice, wait notice) or why it is closed.
+- Quiz and result on the notebook page (three bands: drawings keep proportions, lines stretch), dark-wood desk,
+  wooden buttons; passed result shows the wax seal; text fades near the corner drawings.
+- Status: in review — PR (claude/learn-library).
+
 ### PROD-004 — cat gift: 2–5 spores once a day, any cabin room (owner: Claude; owner 2026-12-16)
 - Owner: «Так 2-5 спор, одноразово в день, в будь якій кімнаті. Тобто що б отримати бонус від кота його ще потрібно
   пошукати. Ні в гостей ж немає профілю і тому немає ніяких нарахувань, ні рейтингу ні балів ні спор.»

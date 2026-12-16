@@ -7,6 +7,7 @@ import 'package:flutter_client/data/models/quiz.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/quiz_repository.dart';
 import 'package:flutter_client/features/learn/learn_screen.dart';
+import 'package:flutter_client/features/learn/library_scene.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -92,13 +93,54 @@ void main() {
     await big(tester);
     await tester.pumpWidget(app(overview()));
     await frames(tester);
+    // бібліотека: табличка на шафі, книги-модулі, записка в нижній полиці
     expect(find.text('Пройдено 0 з 7'), findsOneWidget);
-    expect(find.text('Спершу пройдіть попередній модуль'), findsOneWidget);
-    expect(find.text('Готується'), findsOneWidget);
     expect(find.text('Тест навчає, але не дає дозволу їсти знайдені гриби'), findsOneWidget);
+    expect(find.text('Модуль app'), findsOneWidget, reason: 'назва — тисненням на обкладинці');
+    expect(find.text('I'), findsOneWidget);
+    // закритий — замок і «чому», без кнопок
+    expect(find.descendant(of: find.byKey(const ValueKey('learn-module-forest')), matching: find.byType(Image)), findsNWidgets(2));
+    expect(find.descendant(of: find.byKey(const ValueKey('learn-module-app')), matching: find.byType(Image)), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('learn-module-forest')));
     await frames(tester);
+    expect(find.text('Спершу пройдіть попередній модуль'), findsOneWidget);
     expect(find.byKey(const ValueKey('learn-start-practice')), findsNothing);
+    Navigator.of(tester.element(find.byKey(const ValueKey('learn-closed')))).pop();
+    await frames(tester);
+    await tester.tap(find.byKey(const ValueKey('learn-module-weather')));
+    await frames(tester);
+    expect(find.text('Готується'), findsOneWidget);
+    expect(find.byKey(const ValueKey('learn-start-practice')), findsNothing);
+  });
+
+  testWidgets('Бібліотека: сім книг — 3 / 2 / 2 на полицях; пройдений — печатка, відкритий — закладка', (tester) async {
+    expect(libraryRows(7), [3, 2, 2]);
+    expect(libraryRows(3), [3]);
+    expect(libraryRows(9), [3, 3, 3]);
+    final rects = libraryBookRects(7);
+    expect(rects.length, 7);
+    // книги не налазять одна на одну й стоять на полицях шафи
+    for (var i = 0; i < rects.length; i++) {
+      for (var j = i + 1; j < rects.length; j++) {
+        expect(rects[i].overlaps(rects[j]), isFalse, reason: '$i/$j');
+      }
+    }
+    expect(rects.map((r) => r.bottom).toSet(), {559.0, 844.0, 1147.0});
+
+    await big(tester);
+    final ov = overview(appStatus: 'passed');
+    (ov['modules'] as List).add(mod('ethics', 4, 'open'));
+    await tester.pumpWidget(app(ov));
+    await frames(tester);
+    expect(find.text('Пройдено 1 з 7'), findsOneWidget);
+    Iterable<String> assets(String id) => tester
+        .widgetList<Image>(find.descendant(of: find.byKey(ValueKey('learn-module-$id')), matching: find.byType(Image)))
+        .map((i) => (i.image as AssetImage).assetName);
+    expect(assets('app'), contains(kLibrarySeal));
+    expect(assets('forest'), contains(kLibraryPadlock));
+    expect(assets('ethics'), isNot(contains(kLibraryPadlock)));
+    // закладка — лише в відкритого модуля (звисає з полиці під книгою)
+    expect(find.image(const AssetImage(kLibraryRibbon)), findsOneWidget);
   });
 
   testWidgets('На бали: три типи питань → здача з відповідями → підсумок сервера, розбір, скарга', (tester) async {
