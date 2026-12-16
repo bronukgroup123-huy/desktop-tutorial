@@ -10,6 +10,9 @@
 //   note } }
 // GET  v1-me?cat=1     → { data: { available, ready, claimed, amount, label, … } } — подарунок від кота
 // POST v1-me/cat-gift  → { data: { awarded, amount, balance, label } } — забрати (раз на добу, PO 2026-12-16)
+// GET  v1-me?rewards=1 → { data: { items: [{ id, amount, kind, label }], balance } } — нові нарахування для анімації
+// POST v1-me/rewards/seen { upto } → { data: { seen } }       — анімацію показано до upto включно
+// POST v1-me/milestone { event: "postcard" } → { data: { recorded } } — листівку надіслано (раз; PO 2026-12-16)
 // Нараховує лише сервер — ланцюжками перевірок (process_reward_claims). Гостю — 403.
 // ============================================================================
 
@@ -29,6 +32,41 @@ const KIND_LABELS: Record<string, string> = {
   download: "Завантаження для офлайну",
   certificate: "Сертифікат знань",
   cat_gift: "Подарунок від кота",
+  first_purchase: "Перша покупка",
+  level_up: "Новий рівень",
+  first_share: "Перша точка для друга",
+  first_friend: "Перший друг",
+  first_hike: "Перший похід",
+  first_area: "Перша область для аналізу",
+  first_find: "Перша підтверджена знахідка",
+  first_postcard: "Перша листівка",
+  first_test: "Перший пройдений тест",
+};
+
+/** Разові нагороди за перші кроки й рівні — у «Як заробити» не показуються (PO 2026-12-16). */
+export const ONE_TIME_KINDS = new Set([
+  "first_purchase", "level_up", "first_share", "first_friend", "first_hike", "first_area",
+  "first_find", "first_postcard", "first_test",
+]);
+
+/** Підпис під лічильником анімації: «за першу покупку». */
+const FEED_LABELS: Record<string, string> = {
+  safe_hike: "за безпечний похід",
+  checklist: "за чек-лист",
+  trophy: "за новий трофей",
+  referral: "за запрошеного друга",
+  download: "за завантаження",
+  certificate: "за сертифікат",
+  cat_gift: "подарунок від кота",
+  first_purchase: "за першу покупку",
+  level_up: "за новий рівень",
+  first_share: "за першу точку для друга",
+  first_friend: "за першого друга",
+  first_hike: "за перший похід",
+  first_area: "за першу область",
+  first_find: "за першу знахідку",
+  first_postcard: "за першу листівку",
+  first_test: "за перший тест",
 };
 
 const num = (p: Params | undefined, k: string, d: number) => {
@@ -170,7 +208,7 @@ export function sporesView(raw: unknown): Record<string, unknown> {
       reason_label: reasonLabel(c.reason ? String(c.reason) : null, rule(c.kind)),
       date_label: dateLabel(c.event_at),
     })),
-    earn: rules.map((x) => ({
+    earn: rules.filter((x) => !ONE_TIME_KINDS.has(x.kind)).map((x) => ({
       id: x.kind,
       label: earnLabel(x),
       amount_label: amountLabel(x),
@@ -267,4 +305,68 @@ export async function claimCatGift(db: SporesDb, user: { id: string; isAnonymous
     balance: Number(r.balance) || 0,
     label: awarded ? `+${sporesLabel(amount)} — подарунок від кота` : "Сьогодні кіт уже приніс подарунок",
   };
+}
+
+// ─── Стрічка нарахувань для анімації (UI-032, PO 2026-12-16) ─────────────────
+// Застосунок питає, що нараховано, але ще не показано; програє монетки й ставить позначку «показано».
+// Разові нагороди за перші кроки сервер перевіряє тут же (reward_feed) — приходять одразу після дії.
+
+/** Нові нарахування. Гостю — порожньо (у нього немає спор), у базу не йдемо. */
+export async function rewardFeed(db: SporesDb, user: { id: string; isAnonymous: boolean }): Promise<Record<string, unknown>> {
+  if (user.isAnonymous) return { items: [], balance: 0 };
+  const { data, error } = await db.rpc("reward_feed", { p_user_id: user.id, p_limit: 20 });
+  if (error) {
+    console.error("[v1-me] reward_feed failed:", error);
+    throw new HttpError(500, "db_error", "Помилка бази даних");
+  }
+  const r = (data ?? {}) as { ok?: unknown; items?: Array<Record<string, unknown>>; balance?: unknown };
+  if (r.ok !== true) return { items: [], balance: 0 };
+  return {
+    items: (Array.isArray(r.items) ? r.items : []).map((i) => {
+      const kind = String(i.reason ?? "");
+      return { id: Number(i.id), amount: Number(i.delta) || 0, kind, label: FEED_LABELS[kind] ?? null };
+    }).filter((i) => Number.isFinite(i.id) && i.amount > 0),
+    balance: Math.max(0, Number(r.balance) || 0),
+  };
+}
+
+/** Анімацію показано до [upto] включно (лише вперед; сервер не пускає за межі свого журналу). */
+export async function rewardFeedSeen(
+  db: SporesDb,
+  user: { id: string; isAnonymous: boolean },
+  body: unknown,
+): Promise<Record<string, unknown>> {
+  const upto = (body as { upto?: unknown } | null)?.upto;
+  if (typeof upto !== "number" || !Number.isSafeInteger(upto) || upto < 0) {
+    throw new HttpError(400, "validation_error", "upto — номер останнього показаного нарахування");
+  }
+  if (user.isAnonymous) return { seen: null };
+  const { data, error } = await db.rpc("reward_feed_seen", { p_user_id: user.id, p_upto: upto });
+  if (error) {
+    console.error("[v1-me] reward_feed_seen failed:", error);
+    throw new HttpError(500, "db_error", "Помилка бази даних");
+  }
+  const seen = (data as { seen?: unknown } | null)?.seen;
+  return { seen: seen === null || seen === undefined ? null : Number(seen) };
+}
+
+const MILESTONE_EVENTS = new Set(["postcard"]);
+
+/** Подія від застосунку, якої сервер сам не бачить (листівку надіслано). Раз; нарахування — ланцюжком. */
+export async function recordMilestone(
+  db: SporesDb,
+  user: { id: string; isAnonymous: boolean },
+  body: unknown,
+): Promise<Record<string, unknown>> {
+  const event = (body as { event?: unknown } | null)?.event;
+  if (typeof event !== "string" || !MILESTONE_EVENTS.has(event)) {
+    throw new HttpError(400, "validation_error", "event — postcard");
+  }
+  if (user.isAnonymous) return { recorded: false };
+  const { data, error } = await db.rpc("record_milestone", { p_user_id: user.id, p_kind: event });
+  if (error) {
+    console.error("[v1-me] record_milestone failed:", error);
+    throw new HttpError(500, "db_error", "Помилка бази даних");
+  }
+  return { recorded: (data as { recorded?: unknown } | null)?.recorded === true };
 }

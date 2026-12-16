@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/data/providers.dart';
-import 'package:flutter_client/features/rewards/reward_fx.dart';
+import 'package:flutter_client/features/rewards/reward_feed.dart';
 
 /// Що завантажено для офлайну (PO 2026-12-06): +10 «спор» раз за кожне.
 enum DownloadItem {
@@ -13,7 +13,7 @@ enum DownloadItem {
   final String wire;
 }
 
-/// Повідомити сервер про завершене завантаження. Нараховане — монетками в банку (шар [RewardFxLayer]);
+/// Повідомити сервер про завершене завантаження. Нараховане — монетками в банку (стрічка [RewardFeedNotifier]);
 /// стан — підпис для тосту, коли нараховано без суми чи не нараховано (гостю: «увійдіть, щоб отримати…»),
 /// його показує нижня навігація; `null` — показувати нічого.
 /// Без інтернету чи при збої — мовчки: файл уже на телефоні, бонус не головне.
@@ -43,15 +43,9 @@ class DownloadBonusNotifier extends Notifier<String?> {
       await store.write(storeKey(userId, item), true);
       ref.read(meProvider.notifier).replace(r.me);
       if (r.awarded && r.amount > 0) {
-        // баланс до нарахування — лише якщо екран зі спорами вже його знає (не тягнемо зайвий запит)
-        final cached = ref.exists(sporesProvider) ? ref.read(sporesProvider).valueOrNull?.balance : null;
-        ref.read(rewardFxProvider.notifier).fire(RewardBurst(
-              currency: RewardCurrency.spores,
-              amount: r.amount,
-              balanceAfter: cached == null ? null : cached + r.amount,
-              label: 'за завантаження',
-            ));
+        // монетки в банку — зі стрічки нарахувань (там і підпис «за завантаження»), без тосту
         ref.invalidate(sporesProvider);
+        ref.read(rewardFeedProvider.notifier).check(force: true).ignore();
         return;
       }
       if (r.awarded) ref.invalidate(sporesProvider);

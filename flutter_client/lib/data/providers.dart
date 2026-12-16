@@ -47,7 +47,7 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) => AuthRepository(
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final auth = ref.watch(authRepositoryProvider);
-  return ApiClient(
+  final client = ApiClient(
     dio: Dio(BaseOptions(
       baseUrl: SupabaseConfig.functionsUrl,
       connectTimeout: const Duration(seconds: 10),
@@ -56,6 +56,8 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     publishableKey: SupabaseConfig.publishableKey,
     accessToken: () => auth.accessToken,
   );
+  ref.onDispose(client.dispose);
+  return client;
 });
 
 /// Сховище на телефоні (офлайн-режим). Створюється в main() і перевизначається.

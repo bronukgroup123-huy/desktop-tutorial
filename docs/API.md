@@ -86,6 +86,8 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
 | `GET /v1-me?trophies=1` | JWT | Трофеї-медальйони: `trophies`, `earned_count`, `total`, `new_labels` |
 | `GET /v1-me?spores=1` | JWT, не гість | Спори: баланс, журнал, «перевіряється / нараховується», «не зараховано» з причиною, за що нараховують (з `reward_rules`). Нараховує лише сервер ланцюжками перевірок ([REWARD_CHAINS.md](./REWARD_CHAINS.md)); гість → `403 registration_required` |
 | `GET /v1-me?cat=1` · `POST /v1-me/cat-gift` | JWT, не гість | Подарунок від кота (ADR-021 §21.6.4): стан на сьогодні `available`, `ready`, `claimed`, `amount`, `label` · забрати → `awarded`, `amount` (2–5), `balance`, `label`; раз на добу за Києвом, час і суму обирає сервер; до часу — `409 not_ready`, вимкнено — `409 reward_disabled`, гість — `403 registration_required` |
+| `GET /v1-me?rewards=1` · `POST /v1-me/rewards/seen` | JWT | Стрічка нарахувань (ADR-021 §21.6.5): `items` — нараховане, але ще не показане (`{id, amount, kind, label}`, до 20), `balance`; гостю — порожньо. Позначка «показано» → `{ upto }` (ціле ≥ 0, інакше `400`), рухається лише вперед; перший виклик стрічки лише ставить позначку |
+| `POST /v1-me/milestone` | JWT | Подія для одноразової нагороди: `{ event: "postcard" }` — листівку надіслано (інше — `400`); гостю — `{ recorded: false }` |
 | `GET /v1-regions/{slug}/geometry?detail=` | публічний | Кордон області (маска «острова»): `bbox`, `center`, `zoom`, `geometry`; кеш + ETag |
 | `GET /v1-forest-zones?bbox=&z=&limit=` | JWT | Ліси **тільки Home Region**: `{ data: FeatureCollection }` з `type_label`/`type_color` |
 | `POST /v1-forecast` | JWT | Прогноз у межах Home Region; рівні з підписами, **без** `score`/`probability` |

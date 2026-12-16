@@ -208,9 +208,98 @@ Deno.test("кіт POST cat-gift: +N один раз на добу; повтор 
   assertEquals(broken.status, 500);
 });
 
-Deno.test("v1-me POST: лише cat-gift; інші шляхи — 405 без запитів до бази", async () => {
+Deno.test("v1-me POST: лише cat-gift, rewards/seen, milestone; інші шляхи — 405 без запитів до бази", async () => {
   const db = mockDb({ ...RL_OK });
   const res = await runCat(db, req("POST", "http://localhost/v1-me", { name: "x" }));
   assertEquals(res.status, 405);
   assertEquals(db.calls.map((c) => c.key), ["rpc.check_and_increment_ip_rate_limit"]);
+});
+
+// ─── Перші кроки й нові рівні; стрічка нарахувань для анімації (PO 2026-12-16) ───
+
+const MILESTONE_MIGRATION = new URL("../../migrations/20261217100000_milestone_rewards.sql", import.meta.url);
+
+Deno.test("перші кроки: суми в міграції — погоджені PO 2026-12-16; у «за що» разових немає, в історії — підпис", () => {
+  const sql = Deno.readTextFileSync(MILESTONE_MIGRATION);
+  for (const [kind, amount] of [
+    ["first_purchase", 10], ["level_up", 20], ["first_share", 10], ["first_friend", 15], ["first_hike", 15],
+    ["first_area", 10], ["first_find", 10], ["first_postcard", 5], ["first_test", 5],
+  ] as const) {
+    assert(new RegExp(`\\('${kind}', ${amount}, NULL, 0,`).test(sql), `${kind} +${amount}`);
+  }
+  const v = sporesView({
+    balance: 30,
+    history: [{ delta: 20, reason: "level_up", created_at: "2026-12-17T10:00:00Z" }],
+    rules: [
+      { kind: "safe_hike", amount: 15, daily_cap: 1, hold_minutes: 120, params: {} },
+      { kind: "first_purchase", amount: 10, daily_cap: null, hold_minutes: 0, params: {} },
+      { kind: "level_up", amount: 20, daily_cap: null, hold_minutes: 0, params: {} },
+      { kind: "cat_gift", amount: 5, daily_cap: 1, hold_minutes: 0, params: { min: 2, max: 5 } },
+    ],
+  });
+  assertEquals((v.earn as Array<{ id: string }>).map((e) => e.id), ["safe_hike", "cat_gift"]);
+  assertEquals((v.history as Array<Record<string, unknown>>)[0].label, "Новий рівень");
+});
+
+const runMe = runCat;
+
+Deno.test("стрічка GET ?rewards=1: нові нарахування з підписом; гість — порожньо без бази", async () => {
+  const db = mockDb({
+    ...RL_OK,
+    "rpc.reward_feed": {
+      data: {
+        ok: true,
+        balance: 75,
+        items: [
+          { id: 41, delta: 10, reason: "first_purchase", ref: "first" },
+          { id: 42, delta: 20, reason: "level_up", ref: "level_51" },
+          { id: 43, delta: 3, reason: "cat_gift", ref: "2026-12-17" },
+        ],
+      },
+      error: null,
+    },
+  });
+  const res = await runMe(db, req("GET", "http://localhost/v1-me?rewards=1"));
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).data, {
+    balance: 75,
+    items: [
+      { id: 41, amount: 10, kind: "first_purchase", label: "за першу покупку" },
+      { id: 42, amount: 20, kind: "level_up", label: "за новий рівень" },
+      { id: 43, amount: 3, kind: "cat_gift", label: "подарунок від кота" },
+    ],
+  });
+  assertEquals(db.calls.find((c) => c.key === "rpc.reward_feed")!.args[0], { p_user_id: "u1", p_limit: 20 });
+
+  const g = mockDb({ ...RL_OK });
+  const gr = await runMe(g, req("GET", "http://localhost/v1-me?rewards=1"), true);
+  assertEquals((await gr.json()).data, { items: [], balance: 0 });
+  assertEquals(g.calls.some((c) => c.key === "rpc.reward_feed"), false);
+});
+
+Deno.test("стрічка POST rewards/seen: позначка — ціле ≥ 0, свій id; інакше 400 без бази", async () => {
+  const db = mockDb({ ...RL_OK, "rpc.reward_feed_seen": { data: { seen: 43 }, error: null } });
+  const res = await runMe(db, req("POST", "http://localhost/v1-me/rewards/seen", { upto: 43 }));
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).data, { seen: 43 });
+  assertEquals(db.calls.find((c) => c.key === "rpc.reward_feed_seen")!.args[0], { p_user_id: "u1", p_upto: 43 });
+  for (const bad of [{}, { upto: -1 }, { upto: "43" }, { upto: 1.5 }]) {
+    const d = mockDb({ ...RL_OK });
+    const r = await runMe(d, req("POST", "http://localhost/v1-me/rewards/seen", bad));
+    assertEquals(r.status, 400, JSON.stringify(bad));
+    assertEquals(d.calls.some((c) => c.key === "rpc.reward_feed_seen"), false);
+  }
+});
+
+Deno.test("подія від застосунку POST milestone: лише postcard; гість — без бази", async () => {
+  const db = mockDb({ ...RL_OK, "rpc.record_milestone": { data: { recorded: true }, error: null } });
+  const res = await runMe(db, req("POST", "http://localhost/v1-me/milestone", { event: "postcard" }));
+  assertEquals((await res.json()).data, { recorded: true });
+  assertEquals(db.calls.find((c) => c.key === "rpc.record_milestone")!.args[0], { p_user_id: "u1", p_kind: "postcard" });
+  const bad = mockDb({ ...RL_OK });
+  assertEquals((await runMe(bad, req("POST", "http://localhost/v1-me/milestone", { event: "hike" }))).status, 400);
+  const g = mockDb({ ...RL_OK });
+  const gr = await runMe(g, req("POST", "http://localhost/v1-me/milestone", { event: "postcard" }), true);
+  assertEquals((await gr.json()).data, { recorded: false });
+  assertEquals(g.calls.some((c) => c.key === "rpc.record_milestone"), false);
 });
