@@ -210,6 +210,22 @@ This control prevents manual ref selection or PR execution from crossing the pro
 does not replace branch protection and GitHub Actions policy for actors independently authorized to modify workflow
 definitions or repository secrets.
 
+## Wave alerts OIDC ref isolation
+
+SEC-015 (PR #299) found that the manual Wave alerts trigger could select an arbitrary branch while the job retained
+`id-token: write` and executed the selected branch's `scripts/ci/run-wave-alerts.mjs`. The server-side verifier
+correctly rejects a non-main token for the Wave alerts audience, but that does not constrain the workflow runner's
+ability to request GitHub OIDC tokens for other audiences configured elsewhere.
+
+The OIDC-capable job is now gated to `refs/heads/main` before permissions, secrets or repository code are available,
+and checkout does not persist the GitHub repository credential. The guarded runner, exact project audience and
+server-side immutable claim checks remain defense in depth. Repository policy and mutation tests reject either a
+broadened job ref or restored checkout credential persistence.
+
+This change does not claim that repository code on reviewed `main` is untrusted: the scheduled operation necessarily
+executes the reviewed runner with OIDC capability. Branch protection and workflow-change review remain the outer
+trust boundary.
+
 ## Privacy controls observed
 
 - Public mushroom picks use server-derived display geometry while owners receive exact coordinates.
