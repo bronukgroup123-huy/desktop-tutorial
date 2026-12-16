@@ -145,7 +145,9 @@ class _BalancePlaque extends StatelessWidget {
             key: const ValueKey('shop-balance'),
             behavior: HitTestBehavior.opaque,
             onTap: () => Navigator.of(context).push(seeThroughRoute(const SporesScreen())),
-            child: Container(
+            child: RewardTarget(
+              currency: RewardCurrency.spores,
+              builder: (context, live) => Container(
               constraints: const BoxConstraints(minHeight: 40),
               padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
               // дощечка, як вивіска «Магазин» і шкала рівня в профілі
@@ -153,12 +155,14 @@ class _BalancePlaque extends StatelessWidget {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const SporeCoin(size: 20),
                 const SizedBox(width: 6),
-                Text(shop.canBuy ? '${shop.balance}' : '—',
+                // монетки нарахувань і купівель летять саме сюди: число росте чи зменшується (UI-032)
+                Text(shop.canBuy ? '${live?.value ?? shop.balance}' : '—',
                     key: const ValueKey('shop-balance-value'),
                     style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 17, fontWeight: FontWeight.w900, color: kLevelInk)),
                 const SizedBox(width: 4),
                 const Icon(Icons.add_circle_rounded, size: 18, color: Color(0xFF9CCB6E)),
               ]),
+            ),
             ),
           ),
         ),

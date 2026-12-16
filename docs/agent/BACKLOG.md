@@ -592,10 +592,14 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Owner: «Нарахування хочу що б відбувались анімовано, одночасно проявляється банка спор, і якщо нарахування наприклад
   від кота тоді спора вилітає як монетка та через весь екран і прилітає в банку і банка поповнюється. Так само як і бали.»
   Owner's art: gold mushroom coin, honey drop (`assets/rewards/`).
-- Phase 1 (this item): app-wide layer (`MaterialApp.builder`) with a queue. Spores: the jar appears top-right on a dark
-  «glass» badge, 1–8 coins fly in arcs with a sparkle trail (coins flip), jar glows on each arrival, counter rolls up,
-  «+N спор» and a short label. Points: honey drops into the level bar, «Новий рівень: …» when the level boundary is
-  crossed. Spending is reversed (coins fly from the jar to the buy button). Haptics on arrivals, no sound.
+- Owner 2026-12-16 (review): no new level bar — drops fly into the existing one; the jar shows bottom-left; in the shop
+  spores are added / subtracted on the existing balance plaque.
+- Phase 1 (this item): app-wide layer (`MaterialApp.builder`) with a queue and `RewardTarget`s — what is already on
+  screen: the profile level bar (points), the shop balance plaque (spores). 1–8 coins / drops fly in arcs with a
+  sparkle trail (coins flip); the target glows on each arrival, its number rolls, «+N» floats by it, «Новий рівень: …»
+  on the bar. Spores with no plaque on screen — the jar appears bottom-left on a dark «glass» badge (counter, label).
+  Points wait in the queue until the level bar is visible (quiz → back to the profile). Spending is reversed (coins fly
+  from the plaque to the buy button). Haptics on arrivals, no sound.
   Guests — nothing; reduce motion — the badge with the result, no flight.
   Wired: certificate reward (from the button), download bonus (replaces the toast; the «sign in» toast stays),
   quiz points (result), shop purchase (spend from the buy button). Client reads `amount` / `balance` the server
