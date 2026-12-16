@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:flutter_client/features/profile/cabin_window.dart' show CabinClock, CabinDayPart, cabinDayPartOf;
-import 'package:flutter_client/features/profile/profile_cabin.dart' show CabinCat, CabinLantern, CabinTag;
+import 'package:flutter_client/features/profile/profile_cabin.dart' show CabinLantern, CabinTag;
+import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart' show FrameClock, FrameClockUser;
 
 /// Ґанок хатинки — вкладка «Друзі» (PO 2026-12-15): картина власника, на ній речі-кнопки.
@@ -73,7 +74,9 @@ const kPorchDoor = Rect.fromLTRB(0.0, 0.15, 0.29, 0.81);
 
 /// Ліхтар під балкою над стежкою і кіт перед дверима.
 const _lantern = (left: 0.888, top: 0.072, width: 0.072);
-const _cat = (left: 0.172, bottom: 0.975, width: 0.19);
+/// Кіт (PROD-004): правий край сплячого кота й лінія лап — частки сцени; розмір — пікселів на одиницю ролика
+/// на частку ширини (сплячий кіт ≈ чверть ширини — як у профілі).
+const _cat = (right: 0.405, ground: 0.975, scale: 0.00058);
 
 /// Вуличний килимок перед дверима — на ньому спить кіт. Лежить нижче ніжки лави й порогу дверей (ні на що не
 /// налазить), на передній частині підлоги — вона продовжується на картині сходинок.
@@ -103,7 +106,11 @@ class FriendsPorch extends StatefulWidget {
     required this.onSignpost,
     required this.onMugs,
     this.clock,
+    this.onCatWake,
   });
+
+  /// Кота розбудили (третій дотик): подарунок спор; рядок — підпис над котом, коли подарунка немає.
+  final Future<String?> Function(Offset at)? onCatWake;
 
   final int incoming;
   final int outgoing;
@@ -351,11 +358,13 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
                 child: ExcludeSemantics(child: AspectRatio(aspectRatio: 520 / 194, child: Image(image: AssetImage(kPorchDoormat), fit: BoxFit.contain))),
               ),
             ),
-            Positioned(
-              left: _cat.left * s.width,
-              width: _cat.width * s.width,
-              top: _cat.bottom * s.height - _cat.width * s.width * 293 / 396,
-              child: const CabinCat(),
+            Positioned.fill(
+              child: CabinCatStage(
+                scale: s.width * _cat.scale,
+                ground: _cat.ground * s.height,
+                sleepRight: _cat.right * s.width,
+                onWake: widget.onCatWake,
+              ),
             ),
             // бирки з кількістю — поверх речей
             if (widget.incoming > 0) _countTag(mailbox.rect(s), widget.incoming, 'porch-incoming-count'),

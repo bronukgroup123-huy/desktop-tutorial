@@ -16,8 +16,8 @@ import 'package:flutter_client/features/shop/shop_widgets.dart' show kCrispShado
 /// * Кнопки профілю — справжні речі грибника, що лежать на стільниці у два ряди (задній ряд трохи менший —
 ///   перспектива): торбинка спор, подарунок, боровики, карта, визначник, ніж. Під кожною — бирка з крафтового паперу.
 /// * Поверх картини — живі деталі: ліхтар біля віконця (від дотику гойдається, полум'я спалахує) і рудий кіт
-///   на килимку (від дотику прокидається й дивиться, потім знову засинає).
-/// Анімації — лише після дотику; у спокої нічого не малюється заново, у «зменшити анімацію» — без руху.
+///   біля буржуйки (PROD-004: спить, три дотики будять — подарунок спор; іде з кімнати й повертається спати).
+/// Ліхтар оживає лише після дотику; кіт — живий, поки екран видно; у «зменшити анімацію» — без руху.
 
 const kCabinSceneTop = 'assets/profile/cabin_scene_top.webp';
 const kCabinSceneBand = 'assets/profile/cabin_scene_band.webp';
@@ -54,12 +54,6 @@ double cabinSide(double w) => w * 0.02;
 
 /// Місце в заголовку шафи під кнопку налаштувань на рамі.
 const kCabinSettingsInset = 26.0;
-
-
-const kCabinCatSleep = 'assets/profile/cat_sleep.webp';
-const kCabinCatAwake = 'assets/profile/cat_awake.webp';
-/// Скільки триває «прокидання» кота.
-const kCabinCatAwakeFor = Duration(milliseconds: 2600);
 
 /// Кіт хатинки (PO 2026-12-16): розмір — пікселів екрана на одиницю ролика, частка ширини сцени;
 /// лінія підлоги під лапами — у пікселях нижньої картини (941×942); правий край сплячого кота — біля буржуйки.
@@ -464,52 +458,6 @@ class _CabinLanternState extends State<CabinLantern> with SingleTickerProviderSt
             },
             // пропорції картинки — щоб ліхтар мав розмір ще до розкодування
             child: AspectRatio(aspectRatio: 175 / 420, child: Image.asset(widget.lit ? kCabinLantern : kCabinLanternOff, fit: BoxFit.contain, gaplessPlayback: true)),
-          ),
-        ),
-      );
-}
-
-/// Рудий кіт на килимку ґанку: спить; від дотику підводить голову й дивиться, потім знову засинає.
-/// (Кімната профілю — живий кіт [CabinCatStage]; ґанок перейде на нього наступним кроком.)
-class CabinCat extends StatefulWidget {
-  const CabinCat({super.key});
-
-  @override
-  State<CabinCat> createState() => _CabinCatState();
-}
-
-class _CabinCatState extends State<CabinCat> with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(vsync: this, duration: kCabinCatAwakeFor);
-
-  @override
-  void dispose() {
-    _a.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: GestureDetector(
-          key: const ValueKey('cabin-cat'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            if (!MediaQuery.disableAnimationsOf(context) && !_a.isAnimating) _a.forward(from: 0);
-          },
-          child: AnimatedBuilder(
-            animation: _a,
-            builder: (context, _) {
-              final t = _a.value;
-              final awake = t > 0 && t < 1;
-              final pop = awake && t < 0.15 ? math.sin(t / 0.15 * math.pi) * 0.04 : 0.0;
-              return AspectRatio(
-                aspectRatio: 396 / 293,
-                child: Transform.scale(
-                scale: 1 + pop,
-                alignment: Alignment.bottomCenter,
-                child: Image.asset(awake ? kCabinCatAwake : kCabinCatSleep, fit: BoxFit.contain, alignment: Alignment.bottomCenter, gaplessPlayback: true),
-              ),
-              );
-            },
           ),
         ),
       );
