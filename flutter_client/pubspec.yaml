@@ -67,6 +67,7 @@ flutter:
     - assets/friends/
     - assets/learn/
     - assets/rewards/
+    - assets/cat/
     - assets/profile/
     - assets/spores/
     - assets/profile/window/
