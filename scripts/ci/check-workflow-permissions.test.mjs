@@ -353,6 +353,22 @@ test("wave alerts cannot inherit the Supabase management token", () => {
   assert.throws(() => validateWaveAlertWorkflow(source), /management token must not be exposed/);
 });
 
+test("wave alerts cannot mint an OIDC token from a manually selected non-main ref", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/wave-alerts.yml"), "utf8").replace(
+    "    if: github.ref == 'refs/heads/main'",
+    "    if: github.ref != ''",
+  );
+  assert.throws(() => validateWaveAlertWorkflow(source), /OIDC job must be limited to main/);
+});
+
+test("wave alerts checkout cannot persist the repository credential", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/wave-alerts.yml"), "utf8").replace(
+    "          persist-credentials: false",
+    "          persist-credentials: true",
+  );
+  assert.throws(() => validateWaveAlertWorkflow(source), /checkout cannot persist/);
+});
+
 test("test workflow runs all shifted Deno clocks in a non-blocking unit step", () => {
   const source = readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8");
   assert.doesNotThrow(() => validateShiftedClockDeno(source));

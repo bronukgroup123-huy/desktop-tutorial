@@ -356,9 +356,19 @@ export function validateWaveAlertWorkflow(source) {
   expect(errors, source.includes("node scripts/ci/run-wave-alerts.mjs"), "wave-alerts.yml: guarded runner script is not used");
   expect(errors, source.includes("SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}"), "wave-alerts.yml: project ref is missing");
   const block = jobBlock(source, "alerts");
+  expect(
+    errors,
+    block.includes("github.ref == 'refs/heads/main'"),
+    "wave-alerts.yml: OIDC job must be limited to main before token minting is available",
+  );
   expect(errors, block.includes("contents: read"), "wave-alerts.yml: alerts job must keep contents read-only");
   expect(errors, block.includes("id-token: write"), "wave-alerts.yml: alerts job must request an OIDC token");
   expect(errors, !block.includes("contents: write"), "wave-alerts.yml: alerts job cannot write repository contents");
+  expect(
+    errors,
+    block.includes("persist-credentials: false"),
+    "wave-alerts.yml: checkout cannot persist the repository credential",
+  );
   expect(
     errors,
     !source.includes("SUPABASE_ACCESS_TOKEN"),
