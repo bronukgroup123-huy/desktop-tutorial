@@ -566,7 +566,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   the header background animates at every scroll position (still 15 fps; stops only off-screen or in reduce motion).
 - Spores balance as a third cream chip (spore coin + «N спор») under finds and points; in the collapsed header it sits in
   the same row. Tap opens «Спори». Hidden while the balance is unknown (offline). Gallery profiles get a balance.
-- Status: in review — PR (claude/profile-header-spores).
+- Status: done — PR #281 merged 2026-12-14.
 
 ### UI-025 — cabin-style bottom sheets: trophy card and trophy cabinet settings (owner: Claude; owner 2026-12-14)
 - Owner: «налаштування шафи трофеїв та розширена інформація про трофей мають бути у відповідному стилі, а не просто
@@ -574,7 +574,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   wooden peg handle, brown ink, Merriweather titles, a diamond divider (as on the certificate), honey switches, honey
   progress groove (as the level bar). No blur.
 - Used by the trophy card (own and friends' profiles) and the cabinet settings.
-- Status: in review — PR (claude/cabin-sheets).
+- Status: done — PR #284 merged 2026-12-14.
 
 ### UI-031 — «Навчання» as the mushroom picker's library (owner: Claude; owner 2026-12-16)
 - Owner's art: cabin library backdrop (bookcase, window, lantern, candle, rug), 7 leather books with blank plates,
@@ -586,7 +586,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Tap a book → cabin sheet (scored / practice, wait notice) or why it is closed.
 - Quiz and result on the notebook page (three bands: drawings keep proportions, lines stretch), dark-wood desk,
   wooden buttons; passed result shows the wax seal; text fades near the corner drawings.
-- Status: in review — PR (claude/learn-library).
+- Status: done — PR #301 merged 2026-12-16.
 
 ### UI-032 — animated rewards: spore coins into the jar, honey drops into the level bar (owner: Claude; owner 2026-12-16)
 - Owner: «Нарахування хочу що б відбувались анімовано, одночасно проявляється банка спор, і якщо нарахування наприклад
@@ -617,7 +617,7 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   +5 postcard / test, +20 each level (51 / 201 / 501 / 1001); rules in `reward_rules`, cron
   `queue_milestone_reward_claims`, not retroactive (`starts_at`), postcard via `POST v1-me/milestone`. ADR-021 §21.6.5.
 - Then: the cat client (PROD-004 front) fires a burst from the cat.
-- Status: in review — PR (claude/reward-fx).
+- Status: done — PR #302 (phase 1) and #303 (phase 2) merged 2026-12-16; main green, deployed.
 
 ### PROD-004 — cat gift: 2–5 spores once a day, any cabin room (owner: Claude; owner 2026-12-16)
 - Owner: «Так 2-5 спор, одноразово в день, в будь якій кімнаті. Тобто що б отримати бонус від кота його ще потрібно
@@ -628,7 +628,8 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   `GET v1-me?cat=1`, `POST v1-me/cat-gift`; «за що» shows «+2–5». ADR-021 §21.6.4, REWARD_CHAINS, API.md.
 - Client (next, after the owner's cat-pose art): the cat roams the cabin rooms (profile, porch, library) on a
   deterministic schedule; walks, sleeps, washes; a small sparkle when `ready`; tap → claim → toast.
-- Status: backend in review — PR (claude/cat-gift).
+- Status: backend done — PR #300 merged 2026-12-16. Client: in progress with the owner — cat animation clips
+  (green-screen video → keyed frames; walk cycle ready, «sits down» next; clips join through shared key poses).
 
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.
@@ -928,6 +929,13 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
   confirmations, spores/shop chains, photo cleanup) and 8 `users` columns were missing from docs/DB_SCHEMA.md.
 - Status: done — PR #210 (merged 2026-12-06); section generated from a fresh DB (88 migrations) by
   `describe_tables.py` (new groups added to the script).
+
+### DOC-005 — OpenAPI and DB_SCHEMA: rewards endpoints and tables after 2026-12-06 (owner: Claude)
+- Found in the scheduled run 2026-12-16 12:34 (no ready product task): `openapi/v1.yaml` missed `GET v1-me?cat=1|rewards=1`,
+  `POST v1-me/cat-gift`, `POST v1-me/rewards/seen`, `POST v1-me/milestone`, `POST v1-quiz/certificate/reward`;
+  DB_SCHEMA missed `milestone_events` and `users.rewards_seen_id` (63 tables now).
+- Status: in review — PR (claude/doc-005). Schema section generated from a fresh DB (all migrations) by
+  `describe_tables.py` (group extended).
 
 ### DOC-003 — API.md endpoint table: endpoints added after 2026-11-25 (owner: Claude)
 - Found in the scheduled run 2026-12-03 20:34: `docs/API.md` table missed v1-friends (+invite, push), v1-quiz,

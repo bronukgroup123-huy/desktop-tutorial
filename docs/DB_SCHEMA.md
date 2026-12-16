@@ -14,7 +14,7 @@
 
 ---
 
-## Огляд таблиць (61)
+## Огляд таблиць (63)
 
 | Категорія | Таблиці |
 |---|---|
@@ -31,7 +31,7 @@
 | Підтвердження й поширення точок (ADR-019, B3.8, B9.4) | `pick_confirmations`, `point_shares` |
 | Запрошення (B9.5) | `referral_codes`, `referrals` |
 | Тести знань (ADR-023, B3.10) | `quiz_modules`, `quiz_questions`, `quiz_attempts`, `quiz_results`, `quiz_reports` |
-| Спори й магазин (ADR-021 §21.6, [REWARD_CHAINS.md](./REWARD_CHAINS.md)) | `reward_rules`, `reward_claims`, `spores_ledger`, `download_events`, `shop_items`, `user_items`, `user_equipped`; баланс — `users.spores` |
+| Спори й магазин (ADR-021 §21.6, [REWARD_CHAINS.md](./REWARD_CHAINS.md)) | `reward_rules`, `reward_claims`, `spores_ledger`, `download_events`, `milestone_events`, `shop_items`, `user_items`, `user_equipped`; баланс — `users.spores` |
 | Очищення фото (B3.0b) | `photo_cleanup_config`, `photo_cleanup_runs` (лише агрегати, без шляхів файлів) |
 | Наглядач v0 — **застарілі** | `guardian_sessions`, `guardians`, `guardian_track`, `guardian_alerts`, `guardian_notifications`, `guardian_rescue_requests`, `guardian_push_tokens`, `user_push_tokens`, `guardian_tick_log` |
 
@@ -66,6 +66,7 @@
 | `curriculum_version` | TEXT | версія програми тестів, за якою видано сертифікат |
 | `feedback_trust` | NUMERIC(3,2) NOT NULL DEFAULT 1 | довіра до відгуків «Знайшли?» (0…1, ADR-014) |
 | `spores` | INT NOT NULL DEFAULT 0 | баланс спор (≥ 0); змінюють лише ланцюжки нарахувань і покупки |
+| `rewards_seen_id` | BIGINT | позначка «показано» стрічки нарахувань — найбільший показаний `spores_ledger.id` (рухається лише вперед; `20261217100000`, ADR-021 §21.6.5) |
 
 **RLS:** `users_self_read` (SELECT `auth.uid() = id`), `users_self_update`
 (UPDATE `USING (auth.uid() = id)` + `WITH CHECK (auth.uid() = id)`,
@@ -954,6 +955,18 @@ RLS: увімкнено; політик немає — доступ лише ser
 `item`: `basemap` | `catalog_photos` | `ai_model` — завершене завантаження для офлайну (ADR-021 §21.6.2).
 Подія `basemap` також знімає вільну зміну області: до неї `v1-me` дозволяє змінювати область без обмежень (ADR-016 §16.4.5).
 RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `milestone_events`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `user_id` | uuid | так |  |
+| `kind` | text | так |  |
+| `created_at` | timestamp with time zone | так | `now()` |
+
+Ключі: `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `PRIMARY KEY (user_id, kind)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+`kind`: `postcard` — листівку-запрошення надіслано (`POST v1-me/milestone`); подія для одноразової нагороди `first_postcard` (ADR-021 §21.6.5). Гостю не записується.
 
 #### `spores_ledger`
 
