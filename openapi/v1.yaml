@@ -66,6 +66,23 @@ paths:
             earn: [{ id, label, amount_label, limit_label }] (з reward_rules), note } }. Нараховує лише сервер
             ланцюжками перевірок; клієнт нічого не нараховує. Гість — 403 registration_required.
           schema: { type: string, example: '1' }
+        - name: cat
+          in: query
+          required: false
+          description: >-
+            Подарунок від кота (ADR-021 §21.6.4): { data: { available, ready, claimed, amount, label } } — чи є
+            сьогодні (за Києвом) подарунок, чи вже час, чи забрано (amount — лише забране). Час і суму обирає сервер;
+            клієнт не знає їх наперед. Гість — 403 registration_required.
+          schema: { type: string, example: '1' }
+        - name: rewards
+          in: query
+          required: false
+          description: >-
+            Стрічка нарахувань (ADR-021 §21.6.5): { data: { items: [{ id, amount, kind, label }], balance } } —
+            нараховані, але ще не показані «спори» (до 20, без покупок і скасувань), щоб застосунок програв монетки
+            й поставив позначку POST /v1-me/rewards/seen. Перший виклик лише ставить позначку (стара історія не
+            показується). Сервер тут же перевіряє одноразові нагороди за перші кроки. Гість — порожньо.
+          schema: { type: string, example: '1' }
       responses:
         '200':
           description: Профіль
@@ -111,6 +128,98 @@ paths:
       description: 'Каскадно — профіль, точки, ділянки, згоди. Відповідь { data: { deleted: true } }.'
       responses:
         '200': { description: Акаунт видалено }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /v1-me/cat-gift:
+    post:
+      operationId: claimCatGift
+      summary: Забрати сьогоднішній подарунок від кота (2–5 «спор», раз на добу за Києвом)
+      description: >-
+        ADR-021 §21.6.4. Повтор того ж дня нічого не нараховує (awarded = false). До часу подарунка — 409 not_ready,
+        вимкнено правило — 409 reward_disabled, гість — 403 registration_required.
+      responses:
+        '200':
+          description: Результат
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [awarded, amount, balance, label]
+                    properties:
+                      awarded: { type: boolean }
+                      amount: { type: integer, minimum: 0, maximum: 5 }
+                      balance: { type: integer }
+                      label: { type: string, example: '+3 спори — подарунок від кота' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /v1-me/rewards/seen:
+    post:
+      operationId: markRewardsSeen
+      summary: Позначка «показано» для стрічки нарахувань
+      description: >-
+        ADR-021 §21.6.5. Позначка рухається лише вперед і не далі за власний останній запис журналу. Гостю —
+        { seen: null }.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upto]
+              properties:
+                upto: { type: integer, minimum: 0, description: 'Найбільший показаний id зі стрічки' }
+      responses:
+        '200':
+          description: Поточна позначка
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      seen: { type: [integer, 'null'] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /v1-me/milestone:
+    post:
+      operationId: recordMilestone
+      summary: Подія для одноразової нагороди (листівку-запрошення надіслано)
+      description: >-
+        ADR-021 §21.6.5. Лише `postcard` (інше — 400 validation_error); нагорода (+5, раз на акаунт) приходить
+        через стрічку нарахувань. Гостю — { recorded: false }.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event]
+              properties:
+                event: { type: string, enum: [postcard] }
+      responses:
+        '200':
+          description: Записано
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      recorded: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
 
@@ -840,6 +949,33 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
+  /v1-quiz/certificate/reward:
+    post:
+      operationId: claimCertificateReward
+      summary: Забрати одноразову нагороду за сертифікат знань (+50 «спор»)
+      description: >-
+        ADR-021 §21.6.3. Лише після сертифіката (усі опубліковані модулі пройдено) — інакше 409 not_certified;
+        вимкнено — 409 reward_disabled; гість — 403 registration_required. Повтор — awarded = false, claimed = true.
+      responses:
+        '200':
+          description: Результат
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      awarded: { type: boolean }
+                      amount: { type: integer, example: 50 }
+                      balance: { type: integer }
+                      claimed: { type: boolean }
+                      label: { type: string, example: '+50 спор — нагорода за сертифікат знань' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1-quiz/questions/{id}/report:
     post:
       operationId: reportQuizQuestion
