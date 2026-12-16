@@ -24,6 +24,7 @@ import 'package:flutter_client/features/navigation/main_navigation_screen.dart';
 import 'package:flutter_client/features/navigation/nav_bar_style.dart';
 import 'package:flutter_client/features/profile/profile_screen.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
+import 'package:flutter_client/features/rewards/reward_fx.dart';
 import 'package:flutter_client/features/recognize/recognize_screen.dart';
 import 'package:flutter_client/features/safety/safety_screen.dart';
 import 'package:flutter_client/features/splash/splash_screen.dart';
@@ -170,6 +171,8 @@ class MyApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       routerConfig: ref.watch(goRouterProvider),
+      // нарахування спор і балів — монетки й краплі над усім застосунком
+      builder: (context, child) => RewardFxLayer(child: child ?? const SizedBox.shrink()),
     );
   }
 }

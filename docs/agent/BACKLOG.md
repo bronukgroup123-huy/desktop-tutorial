@@ -588,6 +588,32 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   wooden buttons; passed result shows the wax seal; text fades near the corner drawings.
 - Status: in review — PR (claude/learn-library).
 
+### UI-032 — animated rewards: spore coins into the jar, honey drops into the level bar (owner: Claude; owner 2026-12-16)
+- Owner: «Нарахування хочу що б відбувались анімовано, одночасно проявляється банка спор, і якщо нарахування наприклад
+  від кота тоді спора вилітає як монетка та через весь екран і прилітає в банку і банка поповнюється. Так само як і бали.»
+  Owner's art: gold mushroom coin, honey drop (`assets/rewards/`).
+- Owner 2026-12-16 (review): no new level bar — drops fly into the existing one; the jar shows bottom-left; in the shop
+  spores are added / subtracted on the existing balance plaque.
+- Phase 1 (this item): app-wide layer (`MaterialApp.builder`) with a queue and `RewardTarget`s — what is already on
+  screen: the profile level bar (points), the shop balance plaque (spores). 1–8 coins / drops fly in arcs with a
+  sparkle trail (coins flip); the target glows on each arrival, its number rolls, «+N» floats by it, «Новий рівень: …»
+  on the bar. In the profile the jar appears in the empty spot left of the photo, under the level badge (owner
+  2026-12-16, also above the certificate dialog); elsewhere with no plaque on screen — bottom-left on a dark «glass»
+  badge (counter, label).
+  Points wait in the queue until the level bar is visible (quiz → back to the profile). Spending is reversed (coins fly
+  from the plaque to the buy button). Haptics on arrivals, no sound.
+  Guests — nothing; reduce motion — the badge with the result, no flight.
+  Wired: certificate reward (from the button), download bonus (replaces the toast; the «sign in» toast stays),
+  quiz points (result), shop purchase (spend from the buy button). Client reads `amount` / `balance` the server
+  already returns.
+- Phase 2 (next): «Поки вас не було» — server feed of unseen ledger/rating events with a server-side «seen» cursor;
+  every award (immediate, held by chains, the cat) plays from it.
+- New one-time awards (owner 2026-12-16, amounts — owner): first shop purchase, each new level, first point shared with
+  a friend, first friend, first hike, first analysis area formed (+ suggested: first verified find, first postcard,
+  first passed test). One-time awards are NOT listed in «Як заробити».
+- Then: the cat client (PROD-004 front) fires a burst from the cat.
+- Status: in review — PR (claude/reward-fx).
+
 ### PROD-004 — cat gift: 2–5 spores once a day, any cabin room (owner: Claude; owner 2026-12-16)
 - Owner: «Так 2-5 спор, одноразово в день, в будь якій кімнаті. Тобто що б отримати бонус від кота його ще потрібно
   пошукати. Ні в гостей ж немає профілю і тому немає ніяких нарахувань, ні рейтингу ні балів ні спор.»

@@ -10,9 +10,14 @@ class QuizRepository {
   Future<QuizOverview> overview() async => QuizOverview.fromJson(await _api.get('/v1-quiz') as Map<String, dynamic>);
 
   /// «Отримати нагороду» на сертифікаті: +спори один раз (сервер перевіряє сертифікат і повтор).
-  Future<({bool awarded, String label})> claimCertificateReward() async {
+  Future<({bool awarded, String label, int amount, int? balance})> claimCertificateReward() async {
     final r = await _api.post('/v1-quiz/certificate/reward', body: const <String, Object?>{}) as Map<String, dynamic>;
-    return (awarded: r['awarded'] == true, label: r['label'] as String? ?? '');
+    return (
+      awarded: r['awarded'] == true,
+      label: r['label'] as String? ?? '',
+      amount: (r['amount'] as num?)?.toInt() ?? 0,
+      balance: (r['balance'] as num?)?.toInt(),
+    );
   }
 
   /// Почати спробу: [practice] — тренування без балів (гостю — лише так).

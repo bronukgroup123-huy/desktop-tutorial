@@ -104,7 +104,7 @@ class ProfileScreen extends ConsumerWidget {
                               ref.invalidate(quizOverviewProvider);
                               ref.invalidate(sporesProvider);
                               ref.invalidate(shopProvider);
-                              return res.label;
+                              return (label: res.label, amount: res.awarded ? res.amount : 0, balance: res.balance);
                             },
                           ),
                         null => null,

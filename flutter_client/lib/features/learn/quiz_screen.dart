@@ -11,6 +11,7 @@ import 'package:flutter_client/features/learn/notebook_page.dart';
 import 'package:flutter_client/features/profile/cabin_sheet.dart' show CabinSheetProgress;
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk;
 import 'package:flutter_client/features/shop/cabin_room.dart' show CabinSign;
+import 'package:flutter_client/features/rewards/reward_fx.dart';
 
 /// Спроба тесту: по одному питанню на екрані, наприкінці — «Здати» і розбір із поясненнями (ADR-023 §23.2).
 /// Правильних відповідей клієнт не знає — їх і підсумок віддає сервер після здачі.
@@ -44,7 +45,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     setState(() => _busy = true);
     try {
       final r = await ref.read(quizRepositoryProvider).submit(widget.attempt.id, _answers);
-      if (mounted) setState(() => _result = r);
+      if (!mounted) return;
+      setState(() => _result = r);
+      // бали — медовими краплями в шкалу рівня (гостям і в тренуванні балів немає)
+      if (r.pointsAwarded > 0) showReward(context, RewardCurrency.points, r.pointsAwarded, label: 'за тест');
     } on ApiException catch (e) {
       if (mounted) showToast(context, e.userMessage, isError: true);
     } finally {

@@ -14,6 +14,7 @@ import 'package:flutter_client/data/repositories/shop_repository.dart';
 import 'package:flutter_client/features/profile/cabin_sheet.dart';
 import 'package:flutter_client/features/profile/profile_header.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
+import 'package:flutter_client/features/rewards/reward_fx.dart';
 import 'package:flutter_client/features/shop/shop_item_photo.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_client/features/shop/cabin_room.dart';
@@ -144,7 +145,9 @@ class _BalancePlaque extends StatelessWidget {
             key: const ValueKey('shop-balance'),
             behavior: HitTestBehavior.opaque,
             onTap: () => Navigator.of(context).push(seeThroughRoute(const SporesScreen())),
-            child: Container(
+            child: RewardTarget(
+              currency: RewardCurrency.spores,
+              builder: (context, live) => Container(
               constraints: const BoxConstraints(minHeight: 40),
               padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
               // дощечка, як вивіска «Магазин» і шкала рівня в профілі
@@ -152,12 +155,14 @@ class _BalancePlaque extends StatelessWidget {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const SporeCoin(size: 20),
                 const SizedBox(width: 6),
-                Text(shop.canBuy ? '${shop.balance}' : '—',
+                // монетки нарахувань і купівель летять саме сюди: число росте чи зменшується (UI-032)
+                Text(shop.canBuy ? '${live?.value ?? shop.balance}' : '—',
                     key: const ValueKey('shop-balance-value'),
                     style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 17, fontWeight: FontWeight.w900, color: kLevelInk)),
                 const SizedBox(width: 4),
                 const Icon(Icons.add_circle_rounded, size: 18, color: Color(0xFF9CCB6E)),
               ]),
+            ),
             ),
           ),
         ),
@@ -444,12 +449,21 @@ class _ShopItemSheetState extends ConsumerState<ShopItemSheet> {
       );
       helper = 'Куплене — назавжди. Змінити можна будь-коли.';
     } else if (item.available && canAfford) {
-      action = FilledButton.icon(
-        key: const ValueKey('shop-buy'),
-        style: _ItemSheetButton.filled,
-        icon: const SporeCoin(size: 20),
-        label: Text('Купити за ${item.priceLabel}'),
-        onPressed: _busy ? null : () => _run(() async => (await repo().buy(item.id)).label),
+      action = Builder(
+        builder: (button) => FilledButton.icon(
+          key: const ValueKey('shop-buy'),
+          style: _ItemSheetButton.filled,
+          icon: const SporeCoin(size: 20),
+          label: Text('Купити за ${item.priceLabel}'),
+          onPressed: _busy
+              ? null
+              : () => _run(() async {
+                    final res = await repo().buy(item.id);
+                    // спори вилітають монетками з банки до кнопки
+                    if (button.mounted) showReward(button, RewardCurrency.spores, -item.price, balanceAfter: shop.balance - item.price);
+                    return res.label;
+                  }),
+        ),
       );
       helper = 'Куплене — назавжди. Вибрати можна будь-коли.';
     } else if (short) {

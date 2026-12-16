@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/rewards/reward_fx.dart';
 
 /// Сертифікат «Знавець грибів» у рамці на стіні хатинки (PO 2026-12-14): з'являється, коли пройдено всі тести
 /// «Навчання» (сервер ставить `certified_at`); власник може зняти чи повісити рамку в налаштуваннях стіни.
@@ -236,8 +237,11 @@ class CertificateRewardAction {
 
   final int amount;
   final bool claimed;
-  final Future<String> Function() claim;
+  /// Забрати нагороду: підпис, скільки нараховано (0 — уже забрано) і баланс після.
+  final Future<CertificateClaim> Function() claim;
 }
+
+typedef CertificateClaim = ({String label, int amount, int? balance});
 
 /// Збільшений сертифікат (від дотику по рамці, PO 2026-12-14): на весь екран, щоб розгледіти й прочитати; можна
 /// ще наблизити двома пальцями. Нікуди не переходить; закривається дотиком поза ним або кнопкою «Закрити».
@@ -293,11 +297,13 @@ class _RewardButtonState extends State<_RewardButton> {
       _error = false;
     });
     try {
-      final label = await widget.reward.claim();
+      final res = await widget.reward.claim();
       if (!mounted) return;
+      // спори злітають монетками з кнопки в банку
+      if (res.amount > 0) showReward(context, RewardCurrency.spores, res.amount, balanceAfter: res.balance, label: 'за сертифікат');
       setState(() {
         _claimed = true;
-        _label = label;
+        _label = res.label;
       });
     } catch (_) {
       if (mounted) {

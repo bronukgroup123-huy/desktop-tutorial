@@ -14,6 +14,7 @@ import 'package:flutter_client/features/profile/profile_cabin.dart' show CabinSe
 import 'package:flutter_client/features/profile/profile_hero.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
+import 'package:flutter_client/features/rewards/reward_fx.dart';
 import 'package:flutter_client/features/shop/shop_screen.dart' show ShopScreen;
 import 'package:flutter_client/features/shop/spores_screen.dart' show SporesScreen;
 import 'package:flutter_client/features/shop/shop_widgets.dart';
@@ -120,6 +121,15 @@ class ProfileHeader extends StatelessWidget {
                   ),
                 ),
               ),
+            // вільне місце ліворуч від фото, під «Слідопит» — тут з'являється банка нарахованих спор (PO 2026-12-16)
+            if (photo > 0.6 && left > 70)
+              Positioned(
+                left: 0,
+                top: 52 - shrinkOffset * 0.6,
+                width: left - 6,
+                height: ProfileHeaderDelegate._row - 58,
+                child: const IgnorePointer(child: RewardTarget.jarSlot(key: ValueKey('profile-jar-slot'))),
+              ),
             Positioned(
               left: 0,
               top: lerp(10, 4),
@@ -173,7 +183,15 @@ class ProfileHeader extends StatelessWidget {
                   key: const ValueKey('profile-level-plate'),
                   padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
                   decoration: kLevelPlank,
-                  child: ProfileLevelBar(value: level.progress(me.rating), label: level.progressLabel, accent: p.accent),
+                  // сюди ж падають медові краплі нарахованих балів (UI-032)
+                  child: RewardTarget(
+                    currency: RewardCurrency.points,
+                    builder: (context, live) => ProfileLevelBar(
+                      value: live?.fill ?? level.progress(me.rating),
+                      label: live?.note ?? level.progressLabel,
+                      accent: p.accent,
+                    ),
+                  ),
                 ),
               ),
           ]);
