@@ -138,6 +138,16 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
   push completed Tests, Security, real-handler integration and the automatically triggered Supabase deploy (run
   `49617505951`). No privileged workflow was manually dispatched.
 
+### SEC-015 — isolate Wave alerts OIDC capability to reviewed main (owner: Codex)
+- Goal: prevent code selected from a manually dispatched non-`main` ref from receiving a job capable of minting
+  GitHub OIDC tokens.
+- Scope: main-only job gate before `id-token: write` is available; non-persisted checkout credential; fail-closed
+  policy and mutation tests for both boundaries.
+- Status: in review — PR #299. Regression-first policy failed as expected on the old workflow (75/76; missing
+  main gate and persisted checkout credential). After the fix, focused policy passed 76/76, all Node CI tests
+  passed 107/107, policy validated 18 workflows with 0 top-level write scopes, and workflow YAML parsed 18/18.
+  No Wave alerts or other production workflow was manually dispatched.
+
 ### OPS-002 — production outage: every v1 request answered 503 rate_limit_unavailable (fixed)
 - Cause: `ip_rate_limit.endpoint` CHECK allowed only ('forecast','picks','regions','catalog'); every v1-*
   endpoint failed the limiter insert. Fail-open hid it until SEC-003 made the limiter fail closed

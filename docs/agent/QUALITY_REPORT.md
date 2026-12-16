@@ -826,3 +826,23 @@ No privileged workflow was manually dispatched. The merge push automatically tri
 because `deploy.yml` changed; it deployed reviewed `main`, and SEC-014 itself contained no migration, Edge Function
 or product-code change. No Android Store publication, smoke mutation, admin reset or season replay was initiated,
 and no B3.0b mode or secret value was changed by SEC-014.
+
+### SEC-015 Wave alerts OIDC ref isolation — 2026-12-16, PR #299
+
+The Wave alerts job now receives `id-token: write` only on reviewed `main`, and its checkout cannot persist the
+repository credential. Policy mutations cover both controls without changing the schedule, runner or production
+handler contract.
+
+| Check | Result |
+|---|---|
+| Regression against old workflow | Expected fail: 75/76; aggregate check reported missing main gate and persisted checkout credential |
+| `node --test scripts/ci/check-workflow-permissions.test.mjs` | Pass, 76/76 |
+| `node --test scripts/ci/*.test.mjs` | Pass, 107/107 |
+| `node scripts/ci/check-workflow-permissions.mjs` | Pass: 18 explicit workflows, 0 top-level write-scoped |
+| Workflow YAML parse | Pass, 18/18 with Python/PyYAML |
+| `node --check` on both changed JS files | Pass |
+| `git diff --check` | Pass |
+
+No workflow was manually dispatched, so the production Wave alerts handler was not invoked. No production data,
+secret value, Supabase/API/database configuration, B3.0b mode or Flutter/product code changed. PR #299 remains open
+without auto-merge.

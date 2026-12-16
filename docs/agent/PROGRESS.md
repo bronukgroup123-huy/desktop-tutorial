@@ -1591,6 +1591,22 @@ See docs/agent/BLOCKERS.md.
 - Safety: no secret value, B3.0b mode, production row, signing material or Flutter/product behavior changed. No
   auto-merge was enabled. Actors authorized to edit workflow definitions remain governed by branch protection and
   GitHub Actions policy.
+
+## 2026-12-16 — SEC-015 Wave alerts OIDC ref isolation (Codex PR #299)
+- Baseline: `main` was `550f7ac`; Codex documentation PR #296 and Claude PERF/UI PRs #297–298 were already merged.
+  No Claude PR was open. This change does not touch Flutter or Claude-owned product files.
+- Found: `wave-alerts.yml` allowed `workflow_dispatch` from an arbitrary selected branch. Its job executed that
+  branch's repository script with job-scoped `id-token: write`. The Edge Function's claim checks protect its own
+  audience, but do not restrict the workflow's generic ability to request GitHub OIDC tokens for other audiences.
+- Done: the OIDC-capable job now fails closed outside `refs/heads/main`; checkout no longer persists the repository
+  credential. The existing schedule and guarded runner remain unchanged. Repository policy enforces both controls,
+  with mutations for a broadened ref gate and restored checkout credential persistence.
+- Regression-first evidence: the new policy against the old workflow produced 75 passes / 1 expected aggregate
+  failure reporting both missing boundaries. After the fix, focused policy passed 76/76, all Node CI tests passed
+  107/107, repository policy reported 18 explicit workflows / 0 top-level write scopes, YAML parsed 18/18, both
+  changed JS files passed `node --check`, and `git diff --check` passed.
+- Safety: no workflow was manually dispatched; Wave alerts and Supabase production were not invoked. No secret,
+  API, database, B3.0b, signing, Android or Flutter/product behavior changed. PR #299 is open without auto-merge.
 - 2026-12-15 — UI-028: «Запросити друга» sends a postcard (owner; lettering: Lobster greeting with a brush stroke, handwritten Caveat labels and code, QR on a perforated postage stamp with a postmark, plain card on cream paper; Old Standard, Lobster and Caveat licenses listed in the app): QR + code on the plain card or in a share-card frame bought in the shop; picker with «Звичайна» and the shop postcards, not bought — dimmed with a padlock and a «До магазину» hint; default — the postcard chosen in the profile. Shared as an image with the invite link. `flutter analyze` clean, `flutter test` 633 passed.
 - 2026-12-14 20:34 UTC cycle — PR #285 (UI-026: «Спори» on the attic, shop in the workshop — goods on the wall, three per row, brass price plates, burned titles, beam garland) merged; main `d9e559e` green. UI-026 marked done. No other agent PRs open, no ready task in Claude's zone.
 - 2026-12-15 — UI-029: «Друзі» redesigned as the cabin porch from the owner's art (things on the porch are the buttons; live steam, bell, lantern, fireflies, cat); friends list on the porch boards; see-through nav bar. flutter analyze clean, 634 tests passed. PR open.
