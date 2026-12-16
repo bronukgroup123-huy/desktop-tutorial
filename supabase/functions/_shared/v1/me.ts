@@ -12,6 +12,7 @@
 // PATCH  { downloaded: "basemap" | "catalog_photos" | "ai_model" } → { data: profile + download_bonus }
 //        Завантаження для офлайну завершено: +10 спор раз за кожне (PO 2026-12-06). Гостю — після входу.
 // GET ?spores=1 → баланс «спор», історія, за що нараховуються (B9.6a)
+// GET ?cat=1 → подарунок від кота на сьогодні; POST /v1-me/cat-gift → забрати (раз на добу, PO 2026-12-16)
 // DELETE → { data: { deleted: true } } — видалити акаунт (вимога Google Play)
 //
 // Ім'я, нік і аватар — лише після входу через Google / Apple (ADR-021 §21.2.1): гостю 403.
@@ -40,7 +41,7 @@ import {
 } from "./profile-rules.ts";
 import { type Avatar, avatarChoices, publicAvatar, validatePresetAvatar } from "./avatars.ts";
 import { countFinds, refreshTrophies, TROPHIES } from "./trophy-catalog.ts";
-import { mySpores, sporesLabel } from "./spores.ts";
+import { catGiftState, claimCatGift, mySpores, sporesLabel } from "./spores.ts";
 import { loadEquipped } from "./shop.ts";
 
 /** Поточна версія EULA / Privacy Policy. Зміна версії → користувач знову бачить крок згоди. */
@@ -716,7 +717,7 @@ export async function handleMe(
     photoStorage?: MePhotoStorage;
   },
 ): Promise<Response> {
-  assertMethod(req, ["GET", "PATCH", "DELETE"]);
+  assertMethod(req, ["GET", "POST", "PATCH", "DELETE"]);
   // deno-lint-ignore no-explicit-any
   await enforceRateLimit(deps.db as any, req, "v1-me");
   const user = await requireUser(req, deps.verify);
@@ -738,7 +739,13 @@ export async function handleMe(
     await removeAccountPhotos(deps.photoStorage, photoPaths);
     return ok({ deleted: true }, req);
   }
-  const params = new URL(req.url).searchParams;
+  const url = new URL(req.url);
+  if (req.method === "POST") {
+    // єдина дія через POST — забрати подарунок від кота
+    if (/\/v1-me\/cat-gift$/.test(url.pathname)) return ok(await claimCatGift(ctx.db, user), req);
+    throw new HttpError(405, "method_not_allowed", "Метод не підтримується");
+  }
+  const params = url.searchParams;
   const check = params.get("check_handle");
   if (req.method === "GET" && check !== null) return ok(await checkHandle(ctx, check), req);
   if (req.method === "GET" && params.has("avatars")) {
@@ -746,6 +753,7 @@ export async function handleMe(
     return ok(avatarChoices(row.avatar, Number(row.rating), user.isAnonymous), req);
   }
   if (req.method === "GET" && params.has("spores")) return ok(await mySpores(ctx.db, user), req);
+  if (req.method === "GET" && params.has("cat")) return ok(await catGiftState(ctx.db, user), req);
   if (req.method === "GET" && params.has("trophies")) {
     // Трофеї — лише в акаунті (ADR-001: у гостя немає трофеїв). Перерахунок і запис нових — тут.
     if (user.isAnonymous) {

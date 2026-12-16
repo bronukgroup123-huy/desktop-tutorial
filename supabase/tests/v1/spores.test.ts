@@ -129,3 +129,88 @@ Deno.test("спори: «за що» — завантаження для офл�
   });
   assertEquals((v.history as Array<Record<string, unknown>>)[0].label, "Завантаження для офлайну");
 });
+
+// ─── Подарунок від кота (PO 2026-12-16): 2–5 спор раз на добу, лише акаунт ────
+
+const CAT_MIGRATION = new URL("../../migrations/20261216120000_cat_gift.sql", import.meta.url);
+const runCat = (db: ReturnType<typeof mockDb>, r: Request, anon = false) =>
+  handle((x) => handleMe(x, { db, verify: verifyAs("u1", anon), now: () => NOW }))(r);
+
+Deno.test("кіт: правило в міграції — 2–5 спор, раз на добу, одразу, вікно 08:00–21:00; «за що» — «+2–5»", () => {
+  const sql = Deno.readTextFileSync(CAT_MIGRATION);
+  assert(sql.includes(`('cat_gift', 5, 1, 0, '{"min": 2, "max": 5, "from_minute": 480, "to_minute": 1260}')`));
+  assert(sql.includes(`WHEN 'cat_gift'    THEN ARRAY['account', 'hold']`));
+  assert(sql.includes("GRANT EXECUTE ON FUNCTION public.cat_gift(uuid, boolean) TO service_role;"));
+  const v = sporesView({
+    balance: 4,
+    history: [{ delta: 4, reason: "cat_gift", created_at: "2026-12-16T10:00:00Z" }],
+    claims: [],
+    rules: [{ kind: "cat_gift", amount: 5, daily_cap: 1, hold_minutes: 0, params: { min: 2, max: 5 } }],
+  });
+  assertEquals((v.earn as Array<Record<string, unknown>>)[0], {
+    id: "cat_gift",
+    label: "Подарунок від кота: раз на день знайдіть кота в одній із кімнат хатинки й торкніться його",
+    amount_label: "+2–5",
+    limit_label: "раз на добу",
+  });
+  assertEquals((v.history as Array<Record<string, unknown>>)[0].label, "Подарунок від кота");
+});
+
+Deno.test("кіт: гість → 403 без запиту до бази (і стан, і забрати)", async () => {
+  for (const r of [req("GET", "http://localhost/v1-me?cat=1"), req("POST", "http://localhost/v1-me/cat-gift", {})]) {
+    const db = mockDb({ ...RL_OK });
+    const res = await runCat(db, r, true);
+    assertEquals(res.status, 403);
+    assertEquals((await res.json()).error, "registration_required");
+    assertEquals(db.calls.some((c) => c.key === "rpc.cat_gift"), false);
+  }
+});
+
+Deno.test("кіт GET ?cat=1: стан на сьогодні — готовий / забрано / вимкнено", async () => {
+  const state = async (data: Record<string, unknown>) => {
+    const db = mockDb({ ...RL_OK, "rpc.cat_gift": { data, error: null } });
+    const res = await runCat(db, req("GET", "http://localhost/v1-me?cat=1"));
+    assertEquals(res.status, 200);
+    assertEquals(db.calls.find((c) => c.key === "rpc.cat_gift")!.args[0], { p_user_id: "u1", p_claim: false });
+    return (await res.json()).data;
+  };
+  const ready = await state({ ok: true, available: true, ready: true, claimed: false, amount: null });
+  assertEquals([ready.ready, ready.claimed, ready.amount, ready.label], [true, false, null, "Кіт щось приніс — знайдіть його в хатинці"]);
+  const waiting = await state({ ok: true, available: true, ready: false, claimed: false, available_at: "2026-12-16T15:00:00Z" });
+  assertEquals([waiting.ready, waiting.label], [false, null]);
+  assertEquals("available_at" in waiting, false, "час подарунка клієнту не розкриваємо");
+  const done = await state({ ok: true, available: true, ready: false, claimed: true, amount: 3 });
+  assertEquals([done.claimed, done.amount, done.label], [true, 3, "Сьогодні кіт уже приніс 3 спори"]);
+  const off = await state({ ok: true, available: false, ready: false, claimed: false });
+  assertEquals([off.available, off.label], [false, null]);
+});
+
+Deno.test("кіт POST cat-gift: +N один раз на добу; повтор — без нарахування; відмови SQL → HTTP", async () => {
+  const db = mockDb({ ...RL_OK, "rpc.cat_gift": { data: { ok: true, awarded: true, claimed: true, amount: 4, balance: 24 }, error: null } });
+  const res = await runCat(db, req("POST", "http://localhost/v1-me/cat-gift", {}));
+  assertEquals(res.status, 200);
+  const { data } = await res.json();
+  assertEquals(data, { awarded: true, amount: 4, balance: 24, label: "+4 спори — подарунок від кота" });
+  assertEquals(db.calls.find((c) => c.key === "rpc.cat_gift")!.args[0], { p_user_id: "u1", p_claim: true });
+
+  const again = mockDb({ ...RL_OK, "rpc.cat_gift": { data: { ok: true, awarded: false, claimed: true, amount: 4, balance: 24 }, error: null } });
+  const a = (await (await runCat(again, req("POST", "http://localhost/v1-me/cat-gift", {}))).json()).data;
+  assertEquals([a.awarded, a.label], [false, "Сьогодні кіт уже приніс подарунок"]);
+
+  for (const [code, status] of [["not_ready", 409], ["registration_required", 403], ["reward_disabled", 409]] as const) {
+    const r = await runCat(mockDb({ ...RL_OK, "rpc.cat_gift": { data: { ok: false, code, message: "текст" }, error: null } }),
+      req("POST", "http://localhost/v1-me/cat-gift", {}));
+    assertEquals(r.status, status, code);
+    assertEquals((await r.json()).error, code);
+  }
+  const broken = await runCat(mockDb({ ...RL_OK, "rpc.cat_gift": { data: null, error: { message: "boom" } } }),
+    req("POST", "http://localhost/v1-me/cat-gift", {}));
+  assertEquals(broken.status, 500);
+});
+
+Deno.test("v1-me POST: лише cat-gift; інші шляхи — 405 без запитів до бази", async () => {
+  const db = mockDb({ ...RL_OK });
+  const res = await runCat(db, req("POST", "http://localhost/v1-me", { name: "x" }));
+  assertEquals(res.status, 405);
+  assertEquals(db.calls.map((c) => c.key), ["rpc.check_and_increment_ip_rate_limit"]);
+});
