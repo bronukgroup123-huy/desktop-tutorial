@@ -154,11 +154,22 @@ class RewardLive {
 /// медовий спалах на кожному прильоті. Мішень рахується, лише поки її видно (вкладка активна, зверху
 /// не відкрито інший екран).
 class RewardTarget extends StatefulWidget {
-  const RewardTarget({super.key, required this.currency, required this.builder, this.radius = 10});
+  const RewardTarget({super.key, required this.currency, required this.builder, this.radius = 10}) : slot = false;
+
+  /// Порожнє місце, де шар сам показує банку (профіль: ліворуч від фото, під «Слідопит»). Береться й тоді,
+  /// коли над екраном відкрито діалог (сертифікат) — банку видно поверх затемнення.
+  const RewardTarget.jarSlot({super.key})
+      : currency = RewardCurrency.spores,
+        builder = _empty,
+        radius = 0,
+        slot = true;
+
+  static Widget _empty(BuildContext context, RewardLive? live) => const SizedBox.expand();
 
   final RewardCurrency currency;
   final Widget Function(BuildContext context, RewardLive? live) builder;
   final double radius;
+  final bool slot;
 
   @override
   State<RewardTarget> createState() => _RewardTargetState();
@@ -170,13 +181,19 @@ class _Targets extends ChangeNotifier {
 
   void changed() => notifyListeners();
 
+  /// Спершу — мішень на верхньому екрані; далі — місце для банки на екрані під діалогом.
   _RewardTargetState? visible(RewardCurrency c, Size screen) {
-    for (final t in _all) {
-      if (t.widget.currency != c || !t._shown) continue;
+    bool fits(_RewardTargetState t) {
       final r = t.rect;
-      if (r == null || r.isEmpty) continue;
-      if (r.bottom < 0 || r.top > screen.height || r.right < 0 || r.left > screen.width) continue;
-      return t;
+      if (r == null || r.isEmpty) return false;
+      return !(r.bottom < 0 || r.top > screen.height || r.right < 0 || r.left > screen.width);
+    }
+
+    for (final t in _all) {
+      if (t.widget.currency == c && t._onstage && t._current && fits(t)) return t;
+    }
+    for (final t in _all) {
+      if (t.widget.currency == c && t.widget.slot && t._onstage && fits(t)) return t;
     }
     return null;
   }
@@ -186,7 +203,8 @@ final _targets = _Targets();
 
 class _RewardTargetState extends State<RewardTarget> {
   final live = ValueNotifier<RewardLive?>(null);
-  bool _shown = false;
+  bool _onstage = false;
+  bool _current = false;
 
   Rect? get rect {
     final box = context.findRenderObject();
@@ -203,9 +221,11 @@ class _RewardTargetState extends State<RewardTarget> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final shown = TickerMode.valuesOf(context).enabled && (ModalRoute.isCurrentOf(context) ?? true);
-    if (shown == _shown) return;
-    _shown = shown;
+    // вкладка активна й екран не закритий іншим (непрозорим) — TickerMode; зверху нічого — поточний маршрут
+    final onstage = TickerMode.valuesOf(context).enabled, current = ModalRoute.isCurrentOf(context) ?? true;
+    if (onstage == _onstage && current == _current) return;
+    _onstage = onstage;
+    _current = current;
     // після кадру: розмір і місце вже відомі
     WidgetsBinding.instance.addPostFrameCallback((_) => _targets.changed());
   }
@@ -222,7 +242,8 @@ class _RewardTargetState extends State<RewardTarget> {
         valueListenable: live,
         builder: (context, l, _) {
           final child = widget.builder(context, l);
-          if (l == null || l.glow <= 0) return child;
+          // місце для банки світиться саме (сяйво за банкою), тут рамки не треба
+          if (l == null || l.glow <= 0 || widget.slot) return child;
           return DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(widget.radius),
@@ -470,9 +491,19 @@ class _RewardScene extends StatelessWidget {
           final fade = ((ms - tl.lastArrival - RewardTimeline.hold) / RewardTimeline.fade).clamp(0.0, 1.0);
           show = Curves.easeOutBack.transform(appear) * (1 - fade);
         }
-        final target = play.target?.rect;
-        final jar = target == null ? _jarRect(size, pad) : null;
-        final mouth = target != null ? _anchor(target) : jar!.topLeft + const Offset(14 + _kJarH * SporeJar.aspect / 2, 8 + _kJarH * 0.4);
+        final slot = play.target?.widget.slot ?? false;
+        final target = slot ? null : play.target?.rect;
+        final slotRect = slot ? play.target?.rect : null;
+        final jar = target == null && slotRect == null ? _jarRect(size, pad) : null;
+        final Offset mouth;
+        if (target != null) {
+          mouth = _anchor(target);
+        } else if (slotRect != null) {
+          final jh = _slotJarHeight(slotRect);
+          mouth = Offset(slotRect.center.dx - jh * SporeJar.aspect * 0.05, slotRect.top + jh * 0.42);
+        } else {
+          mouth = jar!.topLeft + const Offset(10 + _kJarH * SporeJar.aspect / 2, 8 + _kJarH * 0.4);
+        }
         final from = play.burst.from ?? Offset(size.width / 2, size.height * 0.55);
         return Stack(clipBehavior: Clip.none, children: [
           if (jar != null && show > 0)
@@ -487,6 +518,20 @@ class _RewardScene extends StatelessWidget {
                 ),
               ),
             ),
+          if (slotRect != null && show > 0)
+            Positioned(
+              left: slotRect.left,
+              top: slotRect.top,
+              width: slotRect.width,
+              child: Opacity(
+                opacity: show.clamp(0.0, 1.0),
+                child: Transform.scale(
+                  alignment: Alignment.topCenter,
+                  scale: 0.85 + 0.15 * show.clamp(0.0, 1.0) + 0.05 * frame.glow,
+                  child: _JarInPlace(frame: frame, play: play, jarHeight: _slotJarHeight(slotRect)),
+                ),
+              ),
+            ),
           // «+N» над мішенню: спливає й гасне
           if (target != null && show > 0) _floatingDelta(target),
           if (!reduce)
@@ -494,7 +539,10 @@ class _RewardScene extends StatelessWidget {
         ]);
       });
 
-  /// Банка зліва знизу, над нижньою панеллю.
+  /// Банка в місці профілю: до 96 заввишки, лишаючи місце під лічильник.
+  static double _slotJarHeight(Rect r) => math.min(96.0, math.max(56.0, r.height - 52));
+
+  /// Банка зліва знизу, над нижньою панеллю (екрани без таблички спор і без місця для банки).
   static Rect _jarRect(Size size, EdgeInsets pad) {
     const w = 200.0, h = _kJarH + 16;
     return Rect.fromLTWH(12, size.height - pad.bottom - 72 - 14 - h, math.min(w, size.width - 24), h);
@@ -619,6 +667,72 @@ String _deltaLabel(_Play p) {
 }
 
 const _kJarH = 80.0;
+
+const _kInkShadow = [Shadow(color: Color(0xE6000000), blurRadius: 6, offset: Offset(0, 1))];
+
+/// Банка просто на тлі профілю (без плашки): золоте сяйво, під нею лічильник, «+N спор» і підпис.
+class _JarInPlace extends StatelessWidget {
+  const _JarInPlace({required this.frame, required this.play, required this.jarHeight});
+
+  final _Frame frame;
+  final _Play play;
+  final double jarHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final glow = frame.glow;
+    return Semantics(
+      liveRegion: true,
+      label: _deltaLabel(play),
+      child: Column(key: const ValueKey('reward-jar'), mainAxisSize: MainAxisSize.min, children: [
+        Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+          Positioned(
+            left: -jarHeight * 0.45,
+            right: -jarHeight * 0.45,
+            top: -jarHeight * 0.2,
+            bottom: -jarHeight * 0.2,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [
+                  const Color(0xFFFFD36B).withValues(alpha: 0.35 + 0.45 * glow),
+                  const Color(0x00FFD36B),
+                ]),
+              ),
+            ),
+          ),
+          SporeJar(fill: frame.fill, glow: glow, height: jarHeight),
+        ]),
+        const SizedBox(height: 2),
+        if (frame.value != null)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('${frame.value}',
+                key: const ValueKey('reward-counter'),
+                style: const TextStyle(
+                    fontFamily: AppTheme.serif, fontSize: 21, fontWeight: FontWeight.w800, color: kLevelInk, height: 1.1, shadows: _kInkShadow)),
+          ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(_deltaLabel(play),
+              key: const ValueKey('reward-delta'),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
+                color: play.spend ? const Color(0xFFFFC9A8) : const Color(0xFFFFD873),
+                height: 1.15,
+                shadows: _kInkShadow,
+              )),
+        ),
+        if (play.burst.label != null && frame.done)
+          Text(play.burst.label!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: kLevelInk, height: 1.2, shadows: _kInkShadow)),
+      ]),
+    );
+  }
+}
 
 /// Банка спор зліва знизу на темній «скляній» плашці з медовою облямівкою, що спалахує на кожному прильоті;
 /// праворуч — лічильник, «+N спор» і підпис.

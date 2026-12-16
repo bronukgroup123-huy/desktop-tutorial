@@ -121,6 +121,15 @@ class ProfileHeader extends StatelessWidget {
                   ),
                 ),
               ),
+            // вільне місце ліворуч від фото, під «Слідопит» — тут з'являється банка нарахованих спор (PO 2026-12-16)
+            if (photo > 0.6 && left > 70)
+              Positioned(
+                left: 0,
+                top: 52 - shrinkOffset * 0.6,
+                width: left - 6,
+                height: ProfileHeaderDelegate._row - 58,
+                child: const IgnorePointer(child: RewardTarget.jarSlot(key: ValueKey('profile-jar-slot'))),
+              ),
             Positioned(
               left: 0,
               top: lerp(10, 4),

@@ -122,6 +122,33 @@ void main() {
     expect(find.text('plaque 100'), findsOneWidget, reason: 'після анімації — знову з даних');
   });
 
+  testWidgets("профіль: банка з'являється в місці під «Слідопит» — і поверх діалогу", (tester) async {
+    late BuildContext ctx;
+    await pump(tester,
+        user: me(),
+        balance: 100,
+        targets: [const Align(alignment: Alignment.centerLeft, child: SizedBox(width: 100, height: 140, child: RewardTarget.jarSlot()))],
+        onTap: (c) => ctx = c);
+    await tester.pump();
+    await tester.tap(find.text('go'));
+    // діалог (як збільшений сертифікат), з нього — нагорода
+    showDialog<void>(context: ctx, builder: (d) => Center(child: Builder(builder: (b) => TextButton(onPressed: () => showReward(b, RewardCurrency.spores, 50, balanceAfter: 150), child: const Text('claim')))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('claim'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final jar = find.byKey(const ValueKey('reward-jar'));
+    expect(jar, findsOneWidget);
+    final r = tester.getRect(jar);
+    expect(r.left, lessThan(100));
+    expect(r.top, inInclusiveRange(55, 80), reason: 'вгорі місця, не внизу екрана');
+    await tester.pump(Duration(milliseconds: RewardTimeline(8).lastArrival));
+    expect(find.text('150'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(jar, findsNothing);
+  });
+
   testWidgets('бали чекають, доки видно шкалу; перейшли межу — «Новий рівень» на шкалі', (tester) async {
     final show = ValueNotifier(false);
     await pump(tester,

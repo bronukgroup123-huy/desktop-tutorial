@@ -597,14 +597,20 @@ split but also stale task statuses; use it to review boundaries, not as a merge-
 - Phase 1 (this item): app-wide layer (`MaterialApp.builder`) with a queue and `RewardTarget`s — what is already on
   screen: the profile level bar (points), the shop balance plaque (spores). 1–8 coins / drops fly in arcs with a
   sparkle trail (coins flip); the target glows on each arrival, its number rolls, «+N» floats by it, «Новий рівень: …»
-  on the bar. Spores with no plaque on screen — the jar appears bottom-left on a dark «glass» badge (counter, label).
+  on the bar. In the profile the jar appears in the empty spot left of the photo, under the level badge (owner
+  2026-12-16, also above the certificate dialog); elsewhere with no plaque on screen — bottom-left on a dark «glass»
+  badge (counter, label).
   Points wait in the queue until the level bar is visible (quiz → back to the profile). Spending is reversed (coins fly
   from the plaque to the buy button). Haptics on arrivals, no sound.
   Guests — nothing; reduce motion — the badge with the result, no flight.
   Wired: certificate reward (from the button), download bonus (replaces the toast; the «sign in» toast stays),
   quiz points (result), shop purchase (spend from the buy button). Client reads `amount` / `balance` the server
   already returns.
-- Phase 2 (next): «Поки вас не було» — server feed of unseen ledger/rating events with a client cursor.
+- Phase 2 (next): «Поки вас не було» — server feed of unseen ledger/rating events with a server-side «seen» cursor;
+  every award (immediate, held by chains, the cat) plays from it.
+- New one-time awards (owner 2026-12-16, amounts — owner): first shop purchase, each new level, first point shared with
+  a friend, first friend, first hike, first analysis area formed (+ suggested: first verified find, first postcard,
+  first passed test). One-time awards are NOT listed in «Як заробити».
 - Then: the cat client (PROD-004 front) fires a burst from the cat.
 - Status: in review — PR (claude/reward-fx).
 
