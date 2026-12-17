@@ -719,6 +719,12 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   `core/ui.dart`); «Видалити акаунт» stays plain, red ink. Opens as a see-through room.
 - «Навчання» opens as a see-through room (like the shop and the porch): the library floor goes under the clear nav bar.
 - The garland is decoration only — hidden from screen readers (the settings a11y test caught it).
+- Owner 2026-12-17 (review): bigger goods — still three per row (markers four), each item fills ~90 % of its cell
+  (markers 85 %), scaled from the screen width, ×1.0…×1.5; the price plate and the title grow with it (a bit slower).
+- Settings buttons in the room's style: icons are «ink stamps» (the brand drawing in brown ink, red for «Видалити
+  акаунт») in a thin brass ring (`InkStamp`); offline data rows are notebook lines with a dashed rule, honey tick /
+  pale ring for the status; «Завантажити» is a wooden plank button; brass trash icon; a honey progress bar «N з 4»
+  under «Офлайн дані»; taps glow honey instead of grey.
 - Status: in review.
 
 ### UI-026 — «Спори» on the attic, shop in the workshop (owner: Claude; owner 2026-12-14)

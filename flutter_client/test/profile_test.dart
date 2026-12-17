@@ -197,6 +197,9 @@ void main() {
     expect(ModalRoute.of(tester.element(find.byType(ProfileSettingsScreen)))!.settings.name, kSeeThroughRoute);
     // розділи — аркуші на цвяшках; плитки на них — коричневим чорнилом, без білої картки
     expect(find.byType(PaperInk), findsNWidgets(3));
+    // іконки — «чорнильні печатки», а не кремово-зелені кружечки; скільки даних на телефоні — медова смужка
+    expect(find.byType(InkStamp), findsWidgets);
+    expect(find.byKey(const ValueKey('offline-progress')), findsOneWidget);
     expect(find.text('Житомирська область'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-offline')), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('profile-delete')), 200, scrollable: settingsScroll);

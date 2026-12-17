@@ -162,11 +162,14 @@ class ShopGoods extends StatelessWidget {
 /// в латуні шрифтом Old Standard; куплене — «Ваше», вибране — «Вибрано». [title] — назва товару під
 /// полицею світлими літерами з темною облямівкою (на полиці; у картці назва вже є заголовком).
 class PriceTag extends StatelessWidget {
-  const PriceTag({super.key, required this.item, this.title = false, this.width = 108});
+  const PriceTag({super.key, required this.item, this.title = false, this.width = 108, this.titleSize = 11.5});
 
   final ShopItem item;
   final bool title;
   final double width;
+
+  /// Розмір назви під табличкою.
+  final double titleSize;
 
   static const asset = 'assets/shop/wall/price_plate.webp';
   static const aspect = 600 / 186;
@@ -218,7 +221,7 @@ class PriceTag extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontFamily: AppTheme.serif, fontSize: 11.5, height: 1.2, fontWeight: FontWeight.w700, color: kWallInk, shadows: kWallInkHalo),
+        style: TextStyle(fontFamily: AppTheme.serif, fontSize: titleSize, height: 1.2, fontWeight: FontWeight.w700, color: kWallInk, shadows: kWallInkHalo),
       ),
     ]);
   }
@@ -353,10 +356,24 @@ class PineFrame extends StatelessWidget {
 /// Товар на полиці магазину (PO 2026-12-11): фон профілю, поличка трофеїв і листівка — у маленькій
 /// дубовій рамці (PO 2026-12-14); значок — сам по собі, без рамки; невідомий застосунку — запасна мініатюра.
 class ShelfGoods extends StatelessWidget {
-  const ShelfGoods({super.key, required this.kind, required this.itemId});
+  const ShelfGoods({super.key, required this.kind, required this.itemId, this.scale = 1});
 
   final ShopKind kind;
   final String itemId;
+
+  /// У скільки разів більший за базовий розмір: на полиці товар займає всю свою комірку (PO 2026-12-17).
+  final double scale;
+
+  /// Базова ширина найширшого товару виду — від неї рахується [scale] для комірки.
+  static double baseWidth(ShopKind kind) => switch (kind) {
+        ShopKind.profileBg || ShopKind.trophyShelf => 96,
+        ShopKind.pickMarker => 70,
+        _ => 72,
+      };
+
+  /// Масштаб, з яким товар займає частку [fill] комірки ширини [cell] (не менше базового й не більше ×1.5).
+  static double scaleFor(ShopKind kind, double cell, {double fill = 0.9}) =>
+      (cell * fill / baseWidth(kind)).clamp(1.0, 1.5);
 
   /// Найбільша висота товару над дошкою.
   static const height = 92.0;
@@ -388,7 +405,7 @@ class ShelfGoods extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = _size(kind, itemId);
+    final size = _size(kind, itemId) * scale;
     final art = _art;
     if (art == null) {
       // значок — уже з прозорим тлом, стоїть на дошці сам; невідомий — іконка виду

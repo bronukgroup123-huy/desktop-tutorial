@@ -308,6 +308,11 @@ void main() {
     Finder frameOf(String id) => find.descendant(of: find.byKey(ValueKey('shop-item-$id')), matching: find.byType(PineFrame));
     expect(frameOf('bg_birch_grove'), findsOneWidget);
     expect(frameOf('shelf_oak'), findsOneWidget);
+    // PO 2026-12-17: товар займає всю свою комірку (≈ 90 % третини ряду), а не сталі 96 px
+    final cell = tester.getSize(find.byKey(const ValueKey('shop-item-bg_birch_grove'))).width;
+    final frame = tester.getSize(frameOf('bg_birch_grove')).width;
+    expect(frame, greaterThan(96), reason: 'більший за колишній розмір');
+    expect(frame, closeTo(cell * 0.9, 2), reason: 'на всю комірку');
     await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-item-card_forest')), 300, scrollable: find.byType(Scrollable).first);
     expect(frameOf('card_forest'), findsOneWidget);
     expect(frameOf('marker_red'), findsNothing, reason: 'значок — без рамки');

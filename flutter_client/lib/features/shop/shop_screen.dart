@@ -84,7 +84,7 @@ class _ShopBody extends StatelessWidget {
         key: const ValueKey('shop-list'),
         // угорі видно балку лавки з дзвіночком і ліхтарем
         // PO 2026-12-15: товари вище — ближче до балки; знизу запас під прозору навігаційну панель
-        padding: EdgeInsets.fromLTRB(14, 52, 14, 24 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(10, 52, 10, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           if (shop.guestLabel != null) ...[
             AppCard(
@@ -217,23 +217,32 @@ class _ShelfCabinet extends StatelessWidget {
         ),
         // PO 2026-12-14: усе видно одразу — по три в ряд (значки дрібніші — по чотири), кожен ряд на своїй
         // полиці, без гортання вбік і без обрізаного товару на краю екрана.
-        Column(
-          key: ValueKey('shop-row-${shelf.kindWire}'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < shelf.items.length; i += _perRow(shelf.kind))
-              Stack(children: [
-                Positioned(left: 0, right: 0, top: ShelfGoods.rowHeight(shelf.kind), child: const PineWallShelf()),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    for (var j = i; j < i + _perRow(shelf.kind); j++)
-                      Expanded(child: j < shelf.items.length ? _ShelfItem(shop: shop, shelf: shelf, item: shelf.items[j]) : const SizedBox()),
-                  ]),
-                ),
-              ]),
-          ],
-        ),
+        // PO 2026-12-17: товар займає всю свою комірку — розмір від ширини екрана (на широкому — не більше ×1.5)
+        LayoutBuilder(builder: (context, c) {
+          final per = _perRow(shelf.kind);
+          final scale = ShelfGoods.scaleFor(shelf.kind, (c.maxWidth - 4) / per, fill: per == 4 ? 0.85 : 0.9);
+          return Column(
+            key: ValueKey('shop-row-${shelf.kindWire}'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < shelf.items.length; i += per)
+                Stack(children: [
+                  Positioned(left: 0, right: 0, top: ShelfGoods.rowHeight(shelf.kind) * scale, child: const PineWallShelf()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      for (var j = i; j < i + per; j++)
+                        Expanded(
+                          child: j < shelf.items.length
+                              ? _ShelfItem(shop: shop, shelf: shelf, item: shelf.items[j], scale: scale)
+                              : const SizedBox(),
+                        ),
+                    ]),
+                  ),
+                ]),
+            ],
+          );
+        }),
       ],
     );
   }
@@ -248,15 +257,20 @@ int _perRow(ShopKind kind) => kind == ShopKind.pickMarker ? 4 : 3;
 /// Товар на полиці: рамка (значок — без рамки) стоїть на дошці, під дошкою — латунна табличка з ціною й назва.
 /// Вибраний — з галочкою на куті; не в сезон — притемнений із замком.
 class _ShelfItem extends StatelessWidget {
-  const _ShelfItem({required this.shop, required this.shelf, required this.item});
+  const _ShelfItem({required this.shop, required this.shelf, required this.item, this.scale = 1});
 
   final ShopOverview shop;
   final ShopShelf shelf;
   final ShopItem item;
 
+  /// Масштаб товару й таблички під ним ([ShelfGoods.scaleFor]).
+  final double scale;
+
   @override
   Widget build(BuildContext context) {
     final dim = !item.owned && !item.available;
+    // табличка росте разом з товаром, але трохи повільніше — щоб не перекривала сусідні
+    final plate = kShelfPlateWidth * (1 + (scale - 1) * 0.8);
     return Semantics(
       container: true,
       button: true,
@@ -277,11 +291,11 @@ class _ShelfItem extends StatelessWidget {
           width: double.infinity,
           child: Column(children: [
             SizedBox(
-              height: ShelfGoods.rowHeight(shelf.kind),
+              height: ShelfGoods.rowHeight(shelf.kind) * scale,
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: Stack(clipBehavior: Clip.none, children: [
-                  Opacity(opacity: dim ? 0.55 : 1, child: ShelfGoods(kind: shelf.kind, itemId: item.id)),
+                  Opacity(opacity: dim ? 0.55 : 1, child: ShelfGoods(kind: shelf.kind, itemId: item.id, scale: scale)),
                   if (dim)
                     const Positioned(
                       right: -5,
@@ -304,8 +318,8 @@ class _ShelfItem extends StatelessWidget {
             // маленька латунна табличка прибита до переднього краю полиці під товаром, назва — під полицею
             // (PO 2026-12-14)
             Transform.translate(
-              offset: const Offset(0, PineShelfPainter.top + PineShelfPainter.front / 2 - kShelfPlateWidth / PriceTag.aspect / 2),
-              child: PriceTag(item: item, title: true, width: kShelfPlateWidth),
+              offset: Offset(0, PineShelfPainter.top + PineShelfPainter.front / 2 - plate / PriceTag.aspect / 2),
+              child: PriceTag(item: item, title: true, width: plate, titleSize: 11.5 * (1 + (scale - 1) * 0.6)),
             ),
           ]),
         ),
