@@ -706,6 +706,28 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - «Спори» → «Як заробити»: amounts on brass spore tokens instead of red wax seals.
 - Status: done — PR #288 (merged 2026-12-15).
 
+### UI-033 — shop in the lavka, settings in the workshop, library under a clear nav bar (owner: Claude; owner 2026-12-17)
+- Owner: the library must have the same nav bar as the profile; the workshop suits «Налаштування» better, the shop
+  needs its own picture. Owner's art: the mushroom picker's lavka (shop) 934×1684 — bell, dried herbs, brass scales on
+  the left; lantern and a shelf of jars on the right; a counter with a spore box and parcels.
+- The picture was wider than a phone, so the plank wall was stretched (vertical boards — no visible seam) and whole
+  log courses were added on the edges: 934×2004, nothing on the edges is cut. `assets/spores/lavka.webp` 224 KB.
+- Shop: `CabinRoom` on the lavka (the herb garland was tried and removed — owner 2026-12-17).
+- «Налаштування»: a cabin room too — the workshop; sections are parchment notes on nails
+  (`CabinWallNote`) with burnt titles; tiles on the paper use brown ink with no white card (`PaperInk` scope in
+  `core/ui.dart`); «Видалити акаунт» stays plain, red ink. Opens as a see-through room.
+- «Навчання» opens as a see-through room (like the shop and the porch): the library floor goes under the clear nav bar.
+- Owner 2026-12-17 (review): bigger goods — still three per row (markers four), each item fills ~90 % of its cell
+  (markers 85 %), scaled from the screen width, ×1.0…×1.5; the price plate and the title grow with it (a bit slower).
+- Settings buttons in the room's style: icons are «ink stamps» (the brand drawing in brown ink, red for «Видалити
+  акаунт») in a thin brass ring (`InkStamp`); offline data rows are notebook lines with a dashed rule, honey tick /
+  pale ring for the status; «Завантажити» is a wooden plank button; brass trash icon; a honey progress bar «N з 4»
+  under «Офлайн дані»; taps glow honey instead of grey.
+- Owner 2026-12-17: no herb garland in the shop and settings — goods and notes start right under the beam.
+  `CabinRoom` counted the app bar twice (the body already sits under it) — a 56 px empty band below the beam is gone.
+  Marker titles (four per row) keep the base size so they are not cut.
+- Status: in review.
+
 ### UI-026 — «Спори» on the attic, shop in the workshop (owner: Claude; owner 2026-12-14)
 - Owner's art (WebP): attic 282 KB (round window painted out — the jar stands there), workshop 241 KB, jar 126 KB,
   six earn drawings ~160 KB. Shared `CabinRoom` (`cabin_room.dart`): the picture fixed to the screen, transparent bar
@@ -716,7 +738,8 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   papers in turn (notebook page with a torn edge and a brass pin, kraft on green tape, burnt-edge parchment on a nail)
   with a drawing per rule and the amount on a red wax seal; history — a ledger (date margin, green plus, red minus);
   «Не зараховано» — a note on a red pushpin. «Нараховується» stays a simple note for now (owner: later).
-- Shop: the workshop wall behind the pine panels; same bar and sign; note on a brass plate.
+- Shop: the workshop wall behind the pine panels; same bar and sign; note on a brass plate. (2026-12-17: the shop moved
+  to the lavka, the workshop is now the «Налаштування» room — UI-033.)
 - Shop (PO 2026-12-14): groups sit straight on the workshop wall — no panel backgrounds; light titles with a dark
   outline, oak shelves. The panel art (owner's workshop board) is kept only for the error/guest panels.
 - Status: done — PR #285 (merged 2026-12-14).

@@ -3,9 +3,18 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/profile/cabin_sheet.dart' show kSheetPaper;
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk, kLevelPlank;
 
-/// Кімната хатинки (PO 2026-12-14): горище для «Спор», майстерня для магазину — картина власника на весь
+/// Лавка грибника (PO 2026-12-17) — тло магазину. Картина власника 934×1684, дощана стіна надставлена до 934×2004
+/// (≈ пропорція телефона), щоб ліхтар і дзвіночок по краях не обрізались.
+const kLavkaAsset = 'assets/spores/lavka.webp';
+
+/// Майстерня грибника (PO 2026-12-14; з 2026-12-17 — тло «Налаштувань», а не магазину).
+const kWorkshopAsset = 'assets/spores/workshop.webp';
+
+
+/// Кімната хатинки (PO 2026-12-14): горище для «Спор», лавка для магазину, майстерня для «Налаштувань» — картина власника на весь
 /// екран, прив'язана до екрана; угорі прозора панель з кнопкою «назад» і дерев'яною табличкою-назвою.
 /// Вміст гортається під панеллю (обрізаний по ній), картина стоїть.
 class CabinRoom extends StatelessWidget {
@@ -54,7 +63,9 @@ class CabinRoom extends StatelessWidget {
           actions: actions,
         ),
         body: LayoutBuilder(builder: (context, c) {
-          final bar = MediaQuery.paddingOf(context).top + kToolbarHeight;
+          // тіло під прозорою панеллю (extendBodyBehindAppBar): відступ зверху вже містить висоту панелі —
+          // не додаємо її вдруге (PO 2026-12-17: вміст одразу під балкою, без порожньої смуги)
+          final bar = MediaQuery.paddingOf(context).top;
           final top = math.max(bar, contentTop?.call(c.biggest) ?? bar);
           return Stack(children: [
             Positioned.fill(
@@ -132,4 +143,27 @@ class BrassPlate extends StatelessWidget {
           const Positioned(right: -15, top: 0, bottom: 0, child: Center(child: CabinNail())),
         ]),
       );
+}
+
+/// Записка на стіні кімнати: пергамент на цвяху (помилка, порожній магазин, розділ налаштувань).
+class CabinWallNote extends StatelessWidget {
+  const CabinWallNote({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(16, 20, 16, 12)});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+        Container(
+          margin: const EdgeInsets.only(top: 4),
+          padding: padding,
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.all(Radius.circular(6)),
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: kSheetPaper, stops: [0, 0.55, 1]),
+            boxShadow: [BoxShadow(color: Color(0x662A1405), offset: Offset(0, 3))],
+          ),
+          child: child,
+        ),
+        const Positioned(top: 8, child: CabinNail()),
+      ]);
 }

@@ -32,7 +32,8 @@ class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   void _openSettings(BuildContext context) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfileSettingsScreen()));
+      // майстерня просвічує крізь навігаційну панель, як у профілі (PO 2026-12-17)
+      Navigator.of(context).push(seeThroughRoute(const ProfileSettingsScreen()));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,7 +52,7 @@ class ProfileScreen extends ConsumerWidget {
         leading: const BrandIcon('learn'),
         title: 'Навчання',
         subtitle: 'Тести знань: бали, рівень «Грибознавець», сертифікат',
-        onTap: () => open(const LearnScreen()),
+        onTap: () => Navigator.of(context).push(seeThroughRoute(const LearnScreen())),
       ),
       const SizedBox(height: 8),
       AppTile(
@@ -150,7 +151,7 @@ class ProfileScreen extends ConsumerWidget {
                     item: ChestItem.learn,
                     label: 'Навчання',
                     semantics: 'Навчання: тести знань, бали, сертифікат',
-                    onTap: () => open(const LearnScreen()),
+                    onTap: () => Navigator.of(context).push(seeThroughRoute(const LearnScreen())),
                   ),
                   ChestEntry(
                     key: const ValueKey('profile-settings'),

@@ -8,6 +8,9 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/me_repository.dart';
 import 'package:flutter_client/data/models/shop.dart';
 import 'package:flutter_client/data/repositories/shop_repository.dart';
+import 'package:flutter_client/core/ui.dart' show PaperInk;
+import 'package:flutter_client/features/navigation/nav_bar_style.dart' show kSeeThroughRoute;
+import 'package:flutter_client/features/learn/learn_screen.dart' show LearnScreen;
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/profile_header.dart';
 import 'package:flutter_client/features/profile/profile_hero.dart';
@@ -189,6 +192,14 @@ void main() {
     expect(find.byKey(const ValueKey('profile-region')), findsNothing);
     expect(find.byKey(const ValueKey('profile-offline')), findsNothing);
     await openSettings(tester);
+    // майстерня грибника на весь екран і просвічує крізь навігаційну панель (PO 2026-12-17)
+    expect(find.byKey(const ValueKey('settings-workshop')), findsOneWidget);
+    expect(ModalRoute.of(tester.element(find.byType(ProfileSettingsScreen)))!.settings.name, kSeeThroughRoute);
+    // розділи — аркуші на цвяшках; плитки на них — коричневим чорнилом, без білої картки
+    expect(find.byType(PaperInk), findsNWidgets(3));
+    // іконки — «чорнильні печатки», а не кремово-зелені кружечки; скільки даних на телефоні — медова смужка
+    expect(find.byType(InkStamp), findsWidgets);
+    expect(find.byKey(const ValueKey('offline-progress')), findsOneWidget);
     expect(find.text('Житомирська область'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-offline')), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('profile-delete')), 200, scrollable: settingsScroll);
@@ -202,6 +213,21 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('profile-avatar')));
     await frames(tester);
     expect(find.byType(AvatarPickerScreen), findsOneWidget);
+  });
+
+  testWidgets('Бібліотека («Навчання») відкривається кімнатою хатинки: картина просвічує крізь панель (PO 2026-12-17)', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(const ProfileScreen(), registered()));
+    await frames(tester);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('profile-learn')), 300, scrollable: profileScroll);
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-learn')));
+    await frames(tester);
+    await tester.tap(find.byKey(const ValueKey('profile-learn')));
+    await frames(tester);
+    expect(find.byType(LearnScreen), findsOneWidget);
+    expect(ModalRoute.of(tester.element(find.byType(LearnScreen)))!.settings.name, kSeeThroughRoute);
   });
 
   testWidgets('Шапка: баланс спор під знахідками й балами, дотик відкриває «Спори»; без балансу — нічого', (tester) async {
