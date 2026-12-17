@@ -25,7 +25,15 @@ void main() {
     online = true;
     bonus = {'awarded': true, 'amount': 10, 'label': '+10 спор за офлайн карту'};
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  // LocalStore може ще дописувати файл після кінця тесту — тимчасову теку прибираємо без падіння тесту
+  // (CI main 82d8c3a: «Directory not empty» під час видалення)
+  tearDown(() {
+    try {
+      dir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // залишок у тимчасовій теці системи — не помилка тесту
+    }
+  });
 
   late FakeAdapter adapter0;
 
