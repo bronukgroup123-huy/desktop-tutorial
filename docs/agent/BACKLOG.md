@@ -656,8 +656,8 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Client part 2b (library): the cat sleeps on the braided rug under the «Навчання» bookcase, same 3 taps and gift.
   Also fixed: on a very tall screen the library picture was stretched vertically (OverflowBox took the screen
   height) — now it keeps its proportions and the floor colour continues below.
-- Status: backend done — PR #300 merged; client part 1 (profile) merged — PR #306; part 2a (porch) in review —
-  PR #307; part 2b (library) in review — PR (claude/cat-library, on top of #307).
+- Status: backend done — PR #300 merged; client part 1 (profile) merged — PR #306; part 2a (porch) —
+  PR #307 merged; part 2b (library) in review — PR #308.
 
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.
