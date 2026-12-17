@@ -653,9 +653,11 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Client part 2a (porch): the same animated cat sleeps on the doormat of the «Друзі» porch; 3 taps wake it and claim
   the same daily gift (one gift a day in total — the server decides). The old static porch cat and its two images
   are removed; the gift call is shared (`features/cat/cat_gift.dart`).
-- Client part 2b (next): the cat in the «Навчання» library (needs the floor spot in the library scene).
+- Client part 2b (library): the cat sleeps on the braided rug under the «Навчання» bookcase, same 3 taps and gift.
+  Also fixed: on a very tall screen the library picture was stretched vertically (OverflowBox took the screen
+  height) — now it keeps its proportions and the floor colour continues below.
 - Status: backend done — PR #300 merged; client part 1 (profile) merged — PR #306; part 2a (porch) in review —
-  PR (claude/cat-rooms).
+  PR #307; part 2b (library) in review — PR (claude/cat-library, on top of #307).
 
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.

@@ -7,6 +7,7 @@ import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/quiz.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/cat/cat_gift.dart';
 import 'package:flutter_client/features/learn/library_scene.dart';
 import 'package:flutter_client/features/learn/quiz_screen.dart';
 import 'package:flutter_client/features/profile/cabin_sheet.dart';
@@ -63,11 +64,18 @@ class LearnScreen extends ConsumerWidget {
                     child: OverflowBox(
                       minWidth: w,
                       maxWidth: w,
+                      // висота — лише картини: інакше на дуже видовженому екрані її розтягує на всю висоту
+                      minHeight: h,
+                      maxHeight: h,
                       alignment: Alignment.topCenter,
                       child: SizedBox(
                         width: w,
                         height: h,
-                        child: LibraryScene(overview: data, onBook: (m) => _openBook(context, ref, m, guest: guest)),
+                        child: LibraryScene(
+                          overview: data,
+                          onBook: (m) => _openBook(context, ref, m, guest: guest),
+                          onCatWake: (at) => wakeCatGift(ref, at),
+                        ),
                       ),
                     ),
                   ),
