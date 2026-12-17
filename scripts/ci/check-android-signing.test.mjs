@@ -17,9 +17,28 @@ on:
   push:
 jobs:
   build:
-    env:
-      ORG_GRADLE_PROJECT_requireReleaseSigning: 'false'
-    run: flutter build apk --release && mv app-release.apk mushroom-radar-test.apk
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build config (.env)
+        if: github.ref == 'refs/heads/main'
+        env:
+          SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: \${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      - name: Firebase config (optional)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GOOGLE_SERVICES_JSON: \${{ secrets.GOOGLE_SERVICES_JSON }}
+      - name: Unconfigured non-main build
+        if: github.ref != 'refs/heads/main'
+        run: |
+          printf 'SUPABASE_URL=\\nSUPABASE_PUBLISHABLE_KEY=\\n' > .env
+          rm -f android/app/google-services.json
+      - name: Build test APK
+        env:
+          ORG_GRADLE_PROJECT_requireReleaseSigning: 'false'
+        run: flutter build apk --release && mv app-release.apk mushroom-radar-test.apk
 `;
 
 const storeWorkflow = `
@@ -60,6 +79,47 @@ test("test workflow cannot receive a store signing secret", () => {
   assert.throws(
     () => validateAndroidSigningSeparation({ gradle, testWorkflow: unsafeTest, storeWorkflow }),
     /test APK workflow must not receive store signing secrets/,
+  );
+});
+
+test("non-main Android code cannot receive the production Supabase client config", () => {
+  const unsafeTest = testWorkflow.replace(
+    "        if: github.ref == 'refs/heads/main'",
+    "        if: github.ref != ''",
+  );
+  assert.throws(
+    () => validateAndroidSigningSeparation({ gradle, testWorkflow: unsafeTest, storeWorkflow }),
+    /Supabase client config must be limited to main/,
+  );
+});
+
+test("non-main Android code cannot receive the production Firebase client config", () => {
+  const unsafeTest = testWorkflow.replace(
+    "      - name: Firebase config (optional)\n        if: github.ref == 'refs/heads/main'",
+    "      - name: Firebase config (optional)\n        if: github.ref != ''",
+  );
+  assert.throws(
+    () => validateAndroidSigningSeparation({ gradle, testWorkflow: unsafeTest, storeWorkflow }),
+    /Firebase client config must be limited to main/,
+  );
+});
+
+test("non-main Android fallback must remove every production client config", () => {
+  const unsafeTest = testWorkflow.replace(
+    "          rm -f android/app/google-services.json",
+    "          echo keep-firebase-config",
+  );
+  assert.throws(
+    () => validateAndroidSigningSeparation({ gradle, testWorkflow: unsafeTest, storeWorkflow }),
+    /fallback must clear production client configuration/,
+  );
+});
+
+test("test APK checkout cannot persist the repository credential", () => {
+  const unsafeTest = testWorkflow.replace("persist-credentials: false", "persist-credentials: true");
+  assert.throws(
+    () => validateAndroidSigningSeparation({ gradle, testWorkflow: unsafeTest, storeWorkflow }),
+    /checkout must not persist/,
   );
 });
 

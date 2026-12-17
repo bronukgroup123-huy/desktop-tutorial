@@ -3,7 +3,7 @@ name: Android test APK
 # Тестова збірка APK для встановлення на телефон. Вона завжди підписана публічним
 # android/app/test-signing.jks і ніколи не є артефактом для Google Play.
 #  * push у main      → test APK у Artifacts + оновлений prerelease «android-latest»;
-#  * PR / інші гілки  → test APK у Artifacts (перевірка, що збірка не зламалась);
+#  * PR / інші гілки  → unconfigured test APK у Artifacts (перевірка, що збірка не зламалась);
 #  * вручну           → Actions → Android test APK → Run workflow.
 # Store AAB збирає тільки окремий ручний workflow android-store.yml.
 on:
@@ -34,6 +34,8 @@ jobs:
         working-directory: flutter_client
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         with:
@@ -56,6 +58,7 @@ jobs:
 
       # Публічні значення (URL проєкту і publishable key) — із секретів репозиторію.
       - name: Build config (.env)
+        if: github.ref == 'refs/heads/main'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
@@ -67,6 +70,7 @@ jobs:
 
       # Firebase (сповіщення «Почалась хвиля») — необов'язково: без секрету push вимкнено.
       - name: Firebase config (optional)
+        if: github.ref == 'refs/heads/main'
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
@@ -76,6 +80,14 @@ jobs:
           else
             echo "::notice::GOOGLE_SERVICES_JSON not set — push notifications disabled in this build"
           fi
+
+      # Код із PR / branch push не повинен отримувати навіть публічну конфігурацію production-проєктів.
+      # Такий APK перевіряє лише компіляцію і при запуску показує штатний екран конфігурації.
+      - name: Unconfigured non-main build
+        if: github.ref != 'refs/heads/main'
+        run: |
+          printf 'SUPABASE_URL=\nSUPABASE_PUBLISHABLE_KEY=\n' > .env
+          rm -f android/app/google-services.json
 
       - name: Dependencies
         run: flutter pub get
