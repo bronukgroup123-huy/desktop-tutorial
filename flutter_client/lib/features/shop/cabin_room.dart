@@ -3,9 +3,27 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/profile/cabin_sheet.dart' show kSheetPaper;
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk, kLevelPlank;
+import 'package:flutter_client/features/shop/shop_wall.dart' show ShopGarland, kShopBundles;
 
-/// Кімната хатинки (PO 2026-12-14): горище для «Спор», майстерня для магазину — картина власника на весь
+/// Лавка грибника (PO 2026-12-17) — тло магазину. Картина власника 934×1684, дощана стіна надставлена до 934×2004
+/// (≈ пропорція телефона), щоб ліхтар і дзвіночок по краях не обрізались.
+const kLavkaAsset = 'assets/spores/lavka.webp';
+
+/// Майстерня грибника (PO 2026-12-14; з 2026-12-17 — тло «Налаштувань», а не магазину).
+const kWorkshopAsset = 'assets/spores/workshop.webp';
+
+/// Де на картині кімнати висить мотузка з пучками: розмір картини, низ балки, вільна стіна між речами.
+typedef CabinBeam = ({double imgW, double imgH, double bottom, double left, double right});
+
+/// Лавка: між дзвіночком і ліхтарем.
+const CabinBeam kLavkaBeam = (imgW: 934, imgH: 2004, bottom: 134, left: 175, right: 765);
+
+/// Майстерня: між вішаком з інструментами й ліхтарем.
+const CabinBeam kWorkshopBeam = (imgW: 852, imgH: 1846, bottom: 128, left: 235, right: 690);
+
+/// Кімната хатинки (PO 2026-12-14): горище для «Спор», лавка для магазину, майстерня для «Налаштувань» — картина власника на весь
 /// екран, прив'язана до екрана; угорі прозора панель з кнопкою «назад» і дерев'яною табличкою-назвою.
 /// Вміст гортається під панеллю (обрізаний по ній), картина стоїть.
 class CabinRoom extends StatelessWidget {
@@ -132,4 +150,53 @@ class BrassPlate extends StatelessWidget {
           const Positioned(right: -15, top: 0, bottom: 0, child: Center(child: CabinNail())),
         ]),
       );
+}
+
+/// Мотузка з пучками трав і грибів під балкою кімнати (PO 2026-12-14): кінці прив'язані до балки на картині,
+/// тож координати — з масштабу картини (cover, по центру вгорі). Вміст гортається позаду неї.
+class CabinGarland extends StatelessWidget {
+  const CabinGarland({super.key, required this.beam});
+
+  final CabinBeam beam;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth, h = c.maxHeight;
+        final scale = math.max(w / beam.imgW, h / beam.imgH);
+        final dx = (w - beam.imgW * scale) / 2;
+        return Stack(children: [
+          Positioned(
+            left: dx + beam.left * scale,
+            width: (beam.right - beam.left) * scale,
+            top: beam.bottom * scale - 12,
+            // прикраса: від дотику лише гойдається — читачеві екрана її не показуємо
+            child: ExcludeSemantics(
+              child: ShopGarland(key: const ValueKey('shop-garland'), height: 118, items: kShopBundles.sublist(0, 5)),
+            ),
+          ),
+        ]);
+      });
+}
+
+/// Записка на стіні кімнати: пергамент на цвяху (помилка, порожній магазин, розділ налаштувань).
+class CabinWallNote extends StatelessWidget {
+  const CabinWallNote({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(16, 20, 16, 12)});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+        Container(
+          margin: const EdgeInsets.only(top: 4),
+          padding: padding,
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.all(Radius.circular(6)),
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: kSheetPaper, stops: [0, 0.55, 1]),
+            boxShadow: [BoxShadow(color: Color(0x662A1405), offset: Offset(0, 3))],
+          ),
+          child: child,
+        ),
+        const Positioned(top: 8, child: CabinNail()),
+      ]);
 }

@@ -136,7 +136,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.byKey(const ValueKey('shop-workshop')), findsOneWidget, reason: 'тло — майстерня');
+    expect(find.byKey(const ValueKey('shop-lavka')), findsOneWidget, reason: 'тло — лавка');
     // PO 2026-12-14: товари прямо на стіні — дубові рамки й крафтові бирки
     expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byWidgetPredicate((w) => w is PineFrame && w.oak)),
         findsOneWidget);

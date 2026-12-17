@@ -11,9 +11,12 @@ import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart' show trailGraphProvider;
 import 'package:flutter_client/core/ui.dart';
+import 'package:flutter_client/features/profile/cabin_sheet.dart' show CabinSheetDivider, CabinSheetTitle;
+import 'package:flutter_client/features/shop/cabin_room.dart';
 
 /// «Налаштування» з профілю (PO 2026-11-21): дані без інтернету, область, акаунт (ім'я й нік,
 /// аватар, вийти, видалити). У гостя — лише дані без інтернету й область.
+/// Вигляд (PO 2026-12-17): кімната хатинки — майстерня грибника, розділи — аркуші на цвяшках.
 class ProfileSettingsScreen extends ConsumerWidget {
   const ProfileSettingsScreen({super.key});
 
@@ -21,71 +24,98 @@ class ProfileSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider).valueOrNull;
     final guest = me == null || me.isGuest;
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text('Налаштування', style: AppTheme.appBarTitle),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: ListView(
+    // майстерня грибника (PO 2026-12-17): картина на весь екран, розділи — аркуші на цвяшках на її стіні
+    return CabinRoom(
+      asset: kWorkshopAsset,
+      title: 'Налаштування',
+      backgroundKey: const ValueKey('settings-workshop'),
+      overlay: const CabinGarland(beam: kWorkshopBeam),
+      child: ListView(
         key: const ValueKey('settings-list'),
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        // угорі — мотузка з пучками під балкою; знизу — запас під прозору навігаційну панель
+        padding: EdgeInsets.fromLTRB(26, 64, 26, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          const SectionTitle('Дані без інтернету'),
-          const _OfflineGroup(),
-          const SectionTitle('Область'),
-          AppTile(
-            key: const ValueKey('profile-region'),
-            leading: const BrandIcon('region'),
-            title: me?.homeRegion?.name ?? 'Область не вибрано',
-            subtitle: me?.regionChange.reasonLabel ?? '',
-            // Без області — на карту, там вибір (ADR-016 §16.4).
-            onTap: me != null && me.homeRegion == null ? () => context.go('/map') : null,
+          const _Note(title: 'Дані без інтернету', child: _OfflineGroup()),
+          _Note(
+            title: 'Область',
+            child: AppTile(
+              key: const ValueKey('profile-region'),
+              leading: const BrandIcon('region'),
+              title: me?.homeRegion?.name ?? 'Область не вибрано',
+              subtitle: me?.regionChange.reasonLabel ?? '',
+              // Без області — на карту, там вибір (ADR-016 §16.4).
+              onTap: me != null && me.homeRegion == null ? () => context.go('/map') : null,
+            ),
           ),
-          if (!guest) ...[
-            const SectionTitle('Акаунт'),
-            AppTile(
-              key: const ValueKey('settings-identity'),
-              leading: const BrandIcon('id_card'),
-              title: 'Ім\'я й нік',
-              subtitle: [me.name ?? '', if (me.handle != null) '@${me.handle}'].where((x) => x.isNotEmpty).join(' · '),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EditIdentityScreen())),
+          if (!guest)
+            _Note(
+              title: 'Акаунт',
+              child: Column(children: [
+                AppTile(
+                  key: const ValueKey('settings-identity'),
+                  leading: const BrandIcon('id_card'),
+                  title: 'Ім\'я й нік',
+                  subtitle: [me.name ?? '', if (me.handle != null) '@${me.handle}'].where((x) => x.isNotEmpty).join(' · '),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EditIdentityScreen())),
+                ),
+                const CabinSheetDivider(),
+                AppTile(
+                  key: const ValueKey('settings-avatar'),
+                  leading: const BrandIcon('avatar'),
+                  title: 'Аватар',
+                  subtitle: 'Готові аватари за рівнями',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AvatarPickerScreen())),
+                ),
+                const CabinSheetDivider(),
+                AppTile(
+                  key: const ValueKey('profile-sign-out'),
+                  leading: const BrandIcon('logout'),
+                  title: 'Вийти',
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    ref.read(authRepositoryProvider).signOut();
+                  },
+                ),
+                const CabinSheetDivider(),
+                // небезпечна дія — проста, червоним чорнилом, без прикрас (PO 2026-12-17)
+                AppTile(
+                  key: const ValueKey('profile-delete'),
+                  leading: const BrandIcon('delete'),
+                  title: 'Видалити акаунт',
+                  subtitle: 'Назавжди: профіль, точки, ділянки, рейтинг',
+                  danger: true,
+                  onTap: () async {
+                    if (await _confirmDelete(context, ref) && context.mounted) Navigator.of(context).pop();
+                  },
+                ),
+              ]),
             ),
-            const SizedBox(height: 8),
-            AppTile(
-              key: const ValueKey('settings-avatar'),
-              leading: const BrandIcon('avatar'),
-              title: 'Аватар',
-              subtitle: 'Готові аватари за рівнями',
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AvatarPickerScreen())),
-            ),
-            const SizedBox(height: 8),
-            AppTile(
-              key: const ValueKey('profile-sign-out'),
-              leading: const BrandIcon('logout'),
-              title: 'Вийти',
-              onTap: () {
-                Navigator.of(context).pop();
-                ref.read(authRepositoryProvider).signOut();
-              },
-            ),
-            const SizedBox(height: 8),
-            AppTile(
-              key: const ValueKey('profile-delete'),
-              leading: const BrandIcon('delete'),
-              title: 'Видалити акаунт',
-              subtitle: 'Назавжди: профіль, точки, ділянки, рейтинг',
-              danger: true,
-              onTap: () async {
-                if (await _confirmDelete(context, ref) && context.mounted) Navigator.of(context).pop();
-              },
-            ),
-          ],
         ],
       ),
     );
   }
+}
+
+/// Розділ налаштувань — аркуш пергаменту на цвяху: випалений заголовок, нижче плитки коричневим чорнилом.
+class _Note extends StatelessWidget {
+  const _Note({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: CabinWallNote(
+          padding: const EdgeInsets.fromLTRB(6, 20, 6, 8),
+          child: PaperInk(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Semantics(header: true, child: CabinSheetTitle(title)),
+              child,
+            ]),
+          ),
+        ),
+      );
 }
 
 Future<bool> _confirmDelete(BuildContext context, WidgetRef ref) async {
@@ -151,7 +181,7 @@ class _OfflineGroupState extends ConsumerState<_OfflineGroup> {
           trailing: AnimatedRotation(
             turns: _open ? 0.5 : 0,
             duration: const Duration(milliseconds: 200),
-            child: const Icon(Icons.expand_more_rounded, color: AppTheme.darkGreen),
+            child: const Icon(Icons.expand_more_rounded, color: PaperInk.ink),
           ),
           onTap: () => setState(() => _open = !_open),
         ),
@@ -272,6 +302,8 @@ class _DataRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: AppCard(
+          // на аркуші — ледь світліша смужка паперу замість білої картки
+          color: const Color(0x40FFFFFF),
           padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
           child: Row(
               children: [
@@ -281,17 +313,17 @@ class _DataRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.darkGreen)),
+                      Text(title, style: const TextStyle(fontFamily: AppTheme.serif, fontWeight: FontWeight.w700, color: PaperInk.ink)),
                       Row(children: [
                         Icon(ready ? Icons.check_circle_rounded : Icons.cloud_download_outlined, size: 14, color: ready ? AppTheme.success : AppTheme.warning),
                         const SizedBox(width: 4),
-                        Flexible(child: Text(status, style: TextStyle(fontSize: 13, color: AppTheme.textMuted))),
+                        Flexible(child: Text(status, style: const TextStyle(fontSize: 13, color: PaperInk.muted))),
                       ]),
                     ],
                   ),
                 ),
-                if (!ready) TextButton(onPressed: onGet, child: const Text('Завантажити')),
-                if (onDelete != null) IconButton(tooltip: 'Видалити з телефону', onPressed: onDelete, icon: const Icon(Icons.delete_outline_rounded)),
+                if (!ready) TextButton(style: TextButton.styleFrom(foregroundColor: const Color(0xFF9A5A1E)), onPressed: onGet, child: const Text('Завантажити')),
+                if (onDelete != null) IconButton(tooltip: 'Видалити з телефону', onPressed: onDelete, icon: const Icon(Icons.delete_outline_rounded, color: PaperInk.muted)),
               ],
             ),
         ),

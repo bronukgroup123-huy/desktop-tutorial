@@ -91,8 +91,11 @@ class AppTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = danger ? AppTheme.errorRed : AppTheme.darkGreen;
+    final paper = PaperInk.of(context);
+    final ink = danger ? AppTheme.errorRed : (paper ? PaperInk.ink : AppTheme.darkGreen);
+    final muted = paper ? PaperInk.muted : AppTheme.textMuted;
     return AppCard(
+      color: paper ? Colors.transparent : AppTheme.surface,
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
       child: Row(
@@ -103,11 +106,12 @@ class AppTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
+                Text(title,
+                    style: TextStyle(fontFamily: paper ? AppTheme.serif : null, fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
                 if (subtitle != null && subtitle!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(subtitle!, style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+                    child: Text(subtitle!, style: TextStyle(fontSize: 13, color: muted)),
                   ),
               ],
             ),
@@ -119,11 +123,28 @@ class AppTile extends StatelessWidget {
               decoration: BoxDecoration(color: AppTheme.accentOrange, borderRadius: BorderRadius.circular(10)),
               child: Text('$badge', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
             ),
-          trailing ?? (onTap == null ? const SizedBox.shrink() : const Icon(Icons.chevron_right_rounded, color: AppTheme.textMuted)),
+          trailing ?? (onTap == null ? const SizedBox.shrink() : Icon(Icons.chevron_right_rounded, color: muted)),
         ],
       ),
     );
   }
+}
+
+/// Плитки на аркуші паперу хатинки (PO 2026-12-17, «Налаштування» в майстерні): без білої картки, коричневим
+/// чорнилом — як записка на стіні. Кольори — ті самі, що в `cabin_sheet.dart`.
+class PaperInk extends InheritedWidget {
+  const PaperInk({super.key, required super.child});
+
+  /// Темне чорнило на пергаменті.
+  static const ink = Color(0xFF3E2512);
+
+  /// Приглушене чорнило — пояснення.
+  static const muted = Color(0xFF7A5534);
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PaperInk>() != null;
+
+  @override
+  bool updateShouldNotify(PaperInk oldWidget) => false;
 }
 
 /// Заголовок розділу всередині екрана: Merriweather 17, жирний ([AppTheme.sectionTitle]).
