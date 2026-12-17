@@ -9,6 +9,32 @@ const SIGNING_SECRETS = [
   "ANDROID_KEY_PASSWORD",
 ];
 
+const CLIENT_CONFIG_SECRETS = [
+  "SUPABASE_URL",
+  "SUPABASE_PUBLISHABLE_KEY",
+  "GOOGLE_SERVICES_JSON",
+];
+
+function stepBlock(source, name) {
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex((line) => line === `      - name: ${name}`);
+  if (start < 0) return "";
+  const end = lines.findIndex(
+    (line, index) => index > start && /^ {6}- (?:name:|uses:)/.test(line),
+  );
+  return lines.slice(start, end < 0 ? undefined : end).join("\n");
+}
+
+function checkoutBlock(source) {
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^ {6}- uses: actions\/checkout@/.test(line));
+  if (start < 0) return "";
+  const end = lines.findIndex(
+    (line, index) => index > start && /^ {6}- (?:name:|uses:)/.test(line),
+  );
+  return lines.slice(start, end < 0 ? undefined : end).join("\n");
+}
+
 export function validateAndroidSigningSeparation({ gradle, testWorkflow, storeWorkflow }) {
   const errors = [];
 
@@ -33,6 +59,43 @@ export function validateAndroidSigningSeparation({ gradle, testWorkflow, storeWo
   }
   if (/flutter build\s+appbundle/.test(testWorkflow)) {
     errors.push("test APK workflow must not produce an Android App Bundle");
+  }
+
+  const checkout = checkoutBlock(testWorkflow);
+  if (!checkout.includes("persist-credentials: false")) {
+    errors.push("test APK checkout must not persist the repository credential");
+  }
+
+  const buildConfig = stepBlock(testWorkflow, "Build config (.env)");
+  const firebaseConfig = stepBlock(testWorkflow, "Firebase config (optional)");
+  const nonMainConfig = stepBlock(testWorkflow, "Unconfigured non-main build");
+  const mainGate = "if: github.ref == 'refs/heads/main'";
+  const nonMainGate = "if: github.ref != 'refs/heads/main'";
+
+  if (!buildConfig.includes(mainGate)) {
+    errors.push("test APK Supabase client config must be limited to main");
+  }
+  if (!firebaseConfig.includes(mainGate)) {
+    errors.push("test APK Firebase client config must be limited to main");
+  }
+  for (const name of CLIENT_CONFIG_SECRETS) {
+    const protectedBlock = name === "GOOGLE_SERVICES_JSON" ? firebaseConfig : buildConfig;
+    if (!protectedBlock.includes(`secrets.${name}`)) {
+      errors.push(`test APK main-only config is missing ${name}`);
+    }
+    const outsideProtectedStep = testWorkflow.replace(protectedBlock, "");
+    if (outsideProtectedStep.includes(`secrets.${name}`)) {
+      errors.push(`test APK exposes ${name} outside its main-only step`);
+    }
+  }
+  if (!nonMainConfig.includes(nonMainGate)) {
+    errors.push("test APK non-main fallback must be limited to non-main refs");
+  }
+  if (
+    !nonMainConfig.includes("SUPABASE_URL=\\nSUPABASE_PUBLISHABLE_KEY=\\n") ||
+    !nonMainConfig.includes("rm -f android/app/google-services.json")
+  ) {
+    errors.push("test APK non-main fallback must clear production client configuration");
   }
 
   if (!/^\s{2}workflow_dispatch:\s*$/m.test(storeWorkflow)) {
