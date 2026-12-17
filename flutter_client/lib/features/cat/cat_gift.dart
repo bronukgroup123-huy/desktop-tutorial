@@ -7,10 +7,15 @@ import 'package:flutter_client/features/rewards/reward_feed.dart';
 
 /// Кота розбудили трьома дотиками (PO 2026-12-16) — сьогоднішній подарунок: спори летять від кота в банку
 /// (стрічка нарахувань). Підпис над котом — коли подарунка немає: ще не час або сьогодні вже був.
-/// Гостю — нічого (у гостя немає спор).
+/// Гостю — лише підпис [kCatGuestNote] (у гостя немає спор).
+/// Підпис над котом для гостя.
+const kCatGuestNote = 'Подарунки кота — після входу';
+
 Future<String?> wakeCatGift(WidgetRef ref, Offset at) async {
   final me = ref.read(meProvider).valueOrNull;
-  if (me == null || me.isGuest) return null;
+  if (me == null) return null;
+  // у гостя немає спор (PO 2026-12-17) — лише підказка
+  if (me.isGuest) return kCatGuestNote;
   try {
     final r = await ref.read(meRepositoryProvider).claimCatGift();
     if (r.awarded) {

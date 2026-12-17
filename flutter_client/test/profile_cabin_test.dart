@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_client/features/cat/cat_brain.dart';
+import 'package:flutter_client/features/cat/cat_life.dart';
 import 'package:flutter_client/features/cat/cat_clip.dart';
 import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_client/features/profile/cabin_window.dart';
@@ -11,6 +11,14 @@ import 'package:google_fonts/google_fonts.dart';
 /// «Хатинка грибника» (PO 2026-12-12): одна картина кімнати, шафа на стіні, кнопки — речі на столі, ліхтар і кіт.
 
 void main() {
+  // кіт (PO 2026-12-17) — один на весь застосунок; у тесті — свій, з нерухомим часом
+  const catNow = 1797000000000;
+  late CatLife catLife;
+  setUp(() {
+    catLife = CatLife(now: () => catNow, seed: 1);
+    CatLife.debugInstance = catLife;
+  });
+  tearDown(() => CatLife.debugInstance = null);
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
   late List<String> taps;
@@ -27,6 +35,7 @@ void main() {
             child: SizedBox(
               width: width,
               child: CabinScene(
+                cat: true,
                 onCabinetSettings: () => taps.add('cabinet-settings'),
                 cabinetHidden: hidden,
                 cabinetBackWall: backWall,
@@ -127,6 +136,7 @@ void main() {
 
   testWidgets('Дотик до речі: оживає, екран — трохи згодом; ліхтар і кіт оживають і знову стихають', (tester) async {
     tall(tester);
+    catLife.debugSleepIn(CatRoom.profile, at: catNow);
     await tester.pumpWidget(scene(hidden: true));
     await tester.pump();
     expect(tester.binding.hasScheduledFrame, isFalse, reason: 'у спокої нічого не малюється заново');
@@ -137,15 +147,18 @@ void main() {
     expect(taps, ['profile-learn']);
     await tester.pumpAndSettle();
 
-    // кіт спить біля буржуйки; дотик — ворушиться (три дотики будять — test/cat_stage_test.dart)
-    final cat = tester.state<CabinCatStageState>(find.byType(CabinCatStage));
-    expect(cat.brain!.mood, CatMood.sleeping);
-    final box = tester.renderObject<RenderBox>(find.byType(CabinCatStage));
-    expect(cat.catRect()!.center.dx, greaterThan(412 * 0.6), reason: 'праворуч, біля буржуйки');
-    await tester.tapAt(box.localToGlobal(cat.catRect()!.center));
+    // кіт спить біля буржуйки нерухомо; дотик — ворушиться (три дотики будять — test/cat_stage_test.dart)
+    catLife.debugSleepIn(CatRoom.profile, at: catNow);
     await tester.pump();
-    expect(cat.brain!.mood, CatMood.stirring);
-    await tester.pumpAndSettle();
+    final cat = tester.state<CabinCatStageState>(find.byType(CabinCatStage));
+    expect(cat.pose!.clip, CatClipId.sleep);
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: 'сплячий кіт нерухомий');
+    final box = tester.renderObject<RenderBox>(find.byType(CabinCatStage));
+    expect(cat.sleepingBody()!.center.dx, greaterThan(412 * 0.6), reason: 'праворуч, біля буржуйки');
+    await tester.tapAt(box.localToGlobal(cat.sleepingBody()!.center));
+    await tester.pump();
+    expect(cat.taps, 1);
+    expect(cat.pose!.clip, CatClipId.stir);
 
     await tester.tap(find.byKey(const ValueKey('cabin-lantern')));
     await tester.pump(const Duration(milliseconds: 200));
@@ -159,13 +172,15 @@ void main() {
     await tester.pumpWidget(scene(reduce: true, hidden: true));
     await tester.tap(find.byKey(const ValueKey('profile-settings')));
     expect(taps, ['profile-settings']);
+    catLife.debugSleepIn(CatRoom.profile, at: catNow);
+    await tester.pump();
     final cat = tester.state<CabinCatStageState>(find.byType(CabinCatStage));
     final box = tester.renderObject<RenderBox>(find.byType(CabinCatStage));
-    await tester.tapAt(box.localToGlobal(cat.catRect()!.center));
+    await tester.tapAt(box.localToGlobal(cat.sleepingBody()!.center));
     await tester.tap(find.byKey(const ValueKey('cabin-lantern')));
     await tester.pump(const Duration(seconds: 2));
     expect(tester.binding.hasScheduledFrame, isFalse);
     expect(cabinCatClock.isRunning, isFalse, reason: 'годинник кота стоїть');
-    expect(cat.brain!.pose.clip, CatClipId.stir, reason: 'кадр не рухається — кіт там, де був');
+    expect(cat.pose!.clip, CatClipId.sleep, reason: 'без руху — кіт спить, як спав');
   });
 }

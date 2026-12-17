@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'package:flutter_client/features/profile/cabin_window.dart' show CabinClock, CabinDayPart, cabinDayPartOf;
 import 'package:flutter_client/features/profile/profile_cabin.dart' show CabinLantern, CabinTag;
+import 'package:flutter_client/features/cat/cat_life.dart';
 import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart' show FrameClock, FrameClockUser;
 
@@ -74,9 +75,8 @@ const kPorchDoor = Rect.fromLTRB(0.0, 0.15, 0.29, 0.81);
 
 /// Ліхтар під балкою над стежкою і кіт перед дверима.
 const _lantern = (left: 0.888, top: 0.072, width: 0.072);
-/// Кіт (PROD-004): правий край сплячого кота й лінія лап — частки сцени; розмір — пікселів на одиницю ролика
-/// на частку ширини (сплячий кіт ≈ чверть ширини — як у профілі).
-const _cat = (right: 0.405, ground: 0.975, scale: 0.00058);
+/// Лінія лап кота — частка висоти сцени (місце на килимку — [kCatRooms]).
+const _catGround = 0.975;
 
 /// Вуличний килимок перед дверима — на ньому спить кіт. Лежить нижче ніжки лави й порогу дверей (ні на що не
 /// налазить), на передній частині підлоги — вона продовжується на картині сходинок.
@@ -360,9 +360,9 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
             ),
             Positioned.fill(
               child: CabinCatStage(
-                scale: s.width * _cat.scale,
-                ground: _cat.ground * s.height,
-                sleepRight: _cat.right * s.width,
+                room: CatRoom.porch,
+                scale: s.width * kCatScale,
+                ground: _catGround * s.height,
                 onWake: widget.onCatWake,
               ),
             ),

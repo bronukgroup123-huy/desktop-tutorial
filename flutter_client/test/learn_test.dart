@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_client/data/models/quiz.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/quiz_repository.dart';
-import 'package:flutter_client/features/cat/cat_brain.dart';
+import 'package:flutter_client/features/cat/cat_clip.dart';
+import 'package:flutter_client/features/cat/cat_life.dart';
 import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_client/features/learn/learn_screen.dart';
 import 'package:flutter_client/features/learn/library_scene.dart';
@@ -52,6 +53,14 @@ final result = {
 };
 
 void main() {
+  // кіт (PO 2026-12-17) — один на весь застосунок; у тесті — свій, з нерухомим часом
+  const catNow = 1797000000000;
+  late CatLife catLife;
+  setUp(() {
+    catLife = CatLife(now: () => catNow, seed: 1);
+    CatLife.debugInstance = catLife;
+  });
+  tearDown(() => CatLife.debugInstance = null);
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
   late List<RequestOptions> sent;
@@ -145,15 +154,16 @@ void main() {
     expect(find.image(const AssetImage(kLibraryRibbon)), findsOneWidget);
   });
 
-  testWidgets('Бібліотека: кіт спить на килимку під шафою; три дотики будять', (tester) async {
+  testWidgets('Бібліотека: кіт, коли він тут, спить на килимку під шафою; три дотики будять', (tester) async {
     await big(tester);
+    catLife.debugSleepIn(CatRoom.library, at: catNow);
     await tester.pumpWidget(app(overview()));
     await frames(tester);
     final stage = tester.widget<CabinCatStage>(find.byType(CabinCatStage));
     expect(stage.onWake, isNotNull, reason: 'подарунок можна знайти й у бібліотеці');
     final cat = tester.state<CabinCatStageState>(find.byType(CabinCatStage));
     final box = tester.renderObject<RenderBox>(find.byType(CabinCatStage));
-    final r = cat.catRect()!;
+    final r = cat.sleepingBody()!;
     // килимок — під шафою (низ шафи ≈ 1400 з 1846 рядків картини), посередині
     expect(r.top, greaterThan(box.size.height * 1400 / 1846 - 30));
     expect(r.center.dx, closeTo(box.size.width / 2, box.size.width * 0.12));
@@ -161,8 +171,7 @@ void main() {
       await tester.tapAt(box.localToGlobal(r.center));
       await tester.pump();
     }
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(cat.brain!.mood, CatMood.waking);
+    expect(catLife.stepAt(catNow).clip, CatClipId.wake);
   });
 
   testWidgets('На бали: три типи питань → здача з відповідями → підсумок сервера, розбір, скарга', (tester) async {

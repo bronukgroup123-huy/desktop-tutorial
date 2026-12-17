@@ -656,8 +656,18 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Client part 2b (library): the cat sleeps on the braided rug under the «Навчання» bookcase, same 3 taps and gift.
   Also fixed: on a very tall screen the library picture was stretched vertically (OverflowBox took the screen
   height) — now it keeps its proportions and the floor colour continues below.
-- Status: backend done — PR #300 merged; client part 1 (profile) merged — PR #306; part 2a (porch) —
-  PR #307 merged; part 2b (library) in review — PR #308.
+- Client part 3 — the cat's own life (owner 2026-12-17): «Кіт коли спить він має бути не рухомий. Кіт має бути лише
+  в якійсь одній кімнаті… Кіт має жити своїм життям».
+  - One cat for the whole app (`CatLife`), always in one room only (profile, porch, library); the schedule depends
+    on time alone and is saved between launches; after a long absence the cat simply sleeps in some room.
+  - Sleeps still (one frame, no frame timer); wakes by itself, strolls, sits, washes, lies down; walks out of the
+    room to another one, enters from the edge. Balance: sleep ≈ 63 %, sit/wash/lie ≈ 11 %, walk ≈ 5 %, on the way
+    between rooms ≈ 20 %; ≈ 4 min in a room.
+  - Gift only when woken (3 taps on the sleeping cat); then it walks out to another room. Taps on a walking cat —
+    it meows once. Guest: tag «Подарунки кота — після входу». No cat in a friend's profile.
+  - Reduce motion: no walking on screen — the cat disappears and appears.
+- Status: backend done — PR #300 merged; client parts 1, 2a, 2b merged — PRs #306, #307, #308; part 3 (own life)
+  in review — PR (claude/cat-life).
 
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.

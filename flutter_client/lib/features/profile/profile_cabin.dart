@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/cat/cat_life.dart';
 import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_client/features/profile/cabin_window.dart';
 import 'package:flutter_client/features/profile/profile_chest.dart' show ChestEntry, ChestItem, kChestInk, kChestNavDelay, kChestTapAnim;
@@ -55,11 +56,8 @@ double cabinSide(double w) => w * 0.02;
 /// Місце в заголовку шафи під кнопку налаштувань на рамі.
 const kCabinSettingsInset = 26.0;
 
-/// Кіт хатинки (PO 2026-12-16): розмір — пікселів екрана на одиницю ролика, частка ширини сцени;
-/// лінія підлоги під лапами — у пікселях нижньої картини (941×942); правий край сплячого кота — біля буржуйки.
-const kCabinCatScale = 0.00058;
+/// Лінія підлоги під лапами кота — у пікселях нижньої картини (941×942). Місця кота — [kCatRooms].
 const kCabinCatGround = 800.0;
-const kCabinCatSleepRight = 0.95;
 
 /// Речі лежать на стільниці в шаховому порядку (PO 2026-12-13): зліва направо по черзі задній і передній ряд —
 /// сусіди зсунуті, тож речі можна зробити більшими. Верх речі й розмір — у рядках нижньої частини картини (від 730),
@@ -100,7 +98,8 @@ class CabinScene extends StatelessWidget {
       this.cabinetBackWall = true,
       this.clock,
       this.wallCertificate,
-      this.onCatWake});
+      this.onCatWake,
+      this.cat = false});
 
   final Widget cabinet;
   final List<ChestEntry> entries;
@@ -124,6 +123,9 @@ class CabinScene extends StatelessWidget {
 
   /// Кота розбудили (третій дотик) — подарунок (лише свій профіль); див. [CabinCatStage.onWake].
   final Future<String?> Function(Offset at)? onCatWake;
+
+  /// Чи тут живе кіт (лише у власному профілі — PO 2026-12-17; у профілі друга кота немає).
+  final bool cat;
 
   @override
   Widget build(BuildContext context) => CabinClock(clock: clock, builder: (context, now) => LayoutBuilder(builder: (context, c) {
@@ -193,15 +195,16 @@ class CabinScene extends StatelessWidget {
                 height: lowerH,
                 width: w,
                 child: Stack(clipBehavior: Clip.none, children: [
-                  // кіт (PO 2026-12-16): спить біля буржуйки на верхньому краї килимка, ходить по підлозі
-                  Positioned.fill(
-                    child: CabinCatStage(
-                      scale: w * kCabinCatScale,
-                      ground: lowerH - (_bottomH - kCabinCatGround) * k,
-                      sleepRight: w * kCabinCatSleepRight,
-                      onWake: onCatWake,
+                  // кіт (PROD-004): коли він у профілі — улюблене місце біля буржуйки, ходить по підлозі
+                  if (cat)
+                    Positioned.fill(
+                      child: CabinCatStage(
+                        room: CatRoom.profile,
+                        scale: w * kCatScale,
+                        ground: lowerH - (_bottomH - kCabinCatGround) * k,
+                        onWake: onCatWake,
+                      ),
                     ),
-                  ),
                   // спершу передній ряд, потім задній — бирки задніх речей завжди зверху
                   for (final back in [false, true])
                     for (var i = 0; i < slots.length && i < entries.length; i++)
