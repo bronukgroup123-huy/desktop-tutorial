@@ -712,19 +712,20 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   the left; lantern and a shelf of jars on the right; a counter with a spore box and parcels.
 - The picture was wider than a phone, so the plank wall was stretched (vertical boards — no visible seam) and whole
   log courses were added on the edges: 934×2004, nothing on the edges is cut. `assets/spores/lavka.webp` 224 KB.
-- Shop: `CabinRoom` on the lavka; the herb garland hangs between the bell and the lantern (`CabinGarland`, beam
-  coordinates per picture: `kLavkaBeam`, `kWorkshopBeam`).
-- «Налаштування»: a cabin room too — the workshop with the same garland; sections are parchment notes on nails
+- Shop: `CabinRoom` on the lavka (the herb garland was tried and removed — owner 2026-12-17).
+- «Налаштування»: a cabin room too — the workshop; sections are parchment notes on nails
   (`CabinWallNote`) with burnt titles; tiles on the paper use brown ink with no white card (`PaperInk` scope in
   `core/ui.dart`); «Видалити акаунт» stays plain, red ink. Opens as a see-through room.
 - «Навчання» opens as a see-through room (like the shop and the porch): the library floor goes under the clear nav bar.
-- The garland is decoration only — hidden from screen readers (the settings a11y test caught it).
 - Owner 2026-12-17 (review): bigger goods — still three per row (markers four), each item fills ~90 % of its cell
   (markers 85 %), scaled from the screen width, ×1.0…×1.5; the price plate and the title grow with it (a bit slower).
 - Settings buttons in the room's style: icons are «ink stamps» (the brand drawing in brown ink, red for «Видалити
   акаунт») in a thin brass ring (`InkStamp`); offline data rows are notebook lines with a dashed rule, honey tick /
   pale ring for the status; «Завантажити» is a wooden plank button; brass trash icon; a honey progress bar «N з 4»
   under «Офлайн дані»; taps glow honey instead of grey.
+- Owner 2026-12-17: no herb garland in the shop and settings — goods and notes start right under the beam.
+  `CabinRoom` counted the app bar twice (the body already sits under it) — a 56 px empty band below the beam is gone.
+  Marker titles (four per row) keep the base size so they are not cut.
 - Status: in review.
 
 ### UI-026 — «Спори» on the attic, shop in the workshop (owner: Claude; owner 2026-12-14)

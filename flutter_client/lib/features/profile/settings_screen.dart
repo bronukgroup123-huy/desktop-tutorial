@@ -18,7 +18,7 @@ import 'package:flutter_client/features/shop/cabin_room.dart';
 
 /// «Налаштування» з профілю (PO 2026-11-21): дані без інтернету, область, акаунт (ім'я й нік,
 /// аватар, вийти, видалити). У гостя — лише дані без інтернету й область.
-/// Вигляд (PO 2026-12-17): кімната хатинки — майстерня грибника, розділи — аркуші на цвяшках.
+/// Вигляд (PO 2026-12-17): кімната хатинки — майстерня грибника, розділи — аркуші на цвяшках одразу під балкою.
 class ProfileSettingsScreen extends ConsumerWidget {
   const ProfileSettingsScreen({super.key});
 
@@ -31,11 +31,10 @@ class ProfileSettingsScreen extends ConsumerWidget {
       asset: kWorkshopAsset,
       title: 'Налаштування',
       backgroundKey: const ValueKey('settings-workshop'),
-      overlay: const CabinGarland(beam: kWorkshopBeam),
       child: ListView(
         key: const ValueKey('settings-list'),
-        // угорі — мотузка з пучками під балкою; знизу — запас під прозору навігаційну панель
-        padding: EdgeInsets.fromLTRB(26, 64, 26, 24 + MediaQuery.paddingOf(context).bottom),
+        // PO 2026-12-17: без мотузки — аркуші одразу під балкою; знизу — запас під прозору навігаційну панель
+        padding: EdgeInsets.fromLTRB(26, 10, 26, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           const _Note(title: 'Дані без інтернету', child: _OfflineGroup()),
           _Note(

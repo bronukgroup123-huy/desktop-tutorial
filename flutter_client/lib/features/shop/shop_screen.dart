@@ -40,8 +40,6 @@ class ShopScreen extends ConsumerWidget {
       backgroundKey: const ValueKey('shop-lavka'),
       // гаманець — дерев'яна табличка в заголовку, а не окрема картка (PO 2026-12-11)
       actions: [if (shop.valueOrNull case final s?) _BalancePlaque(shop: s)],
-      // мотузка з пучками прив'язана до балки над інструментами; товари гортаються позаду неї
-      overlay: const CabinGarland(beam: kLavkaBeam),
       child: RefreshIndicator(
         // «Потягнути вниз» чекає саме свіжий магазин (без збереженого), а поточний лишається на екрані.
         onRefresh: () async {
@@ -82,9 +80,8 @@ class _ShopBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
         key: const ValueKey('shop-list'),
-        // угорі видно балку лавки з дзвіночком і ліхтарем
-        // PO 2026-12-15: товари вище — ближче до балки; знизу запас під прозору навігаційну панель
-        padding: EdgeInsets.fromLTRB(10, 52, 10, 24 + MediaQuery.paddingOf(context).bottom),
+        // PO 2026-12-17: без мотузки з пучками — товари одразу під балкою; знизу запас під прозору навігаційну панель
+        padding: EdgeInsets.fromLTRB(10, 6, 10, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           if (shop.guestLabel != null) ...[
             AppCard(
@@ -319,7 +316,13 @@ class _ShelfItem extends StatelessWidget {
             // (PO 2026-12-14)
             Transform.translate(
               offset: Offset(0, PineShelfPainter.top + PineShelfPainter.front / 2 - plate / PriceTag.aspect / 2),
-              child: PriceTag(item: item, title: true, width: plate, titleSize: 11.5 * (1 + (scale - 1) * 0.6)),
+              // значки — по чотири в ряд, комірка вузька: назва лишається звичайного розміру, щоб не обрізалась
+              child: PriceTag(
+                item: item,
+                title: true,
+                width: plate,
+                titleSize: shelf.kind == ShopKind.pickMarker ? 11.5 : 11.5 * (1 + (scale - 1) * 0.6),
+              ),
             ),
           ]),
         ),

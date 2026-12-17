@@ -124,7 +124,7 @@ void main() {
     return (adapter.requests, posts);
   }
 
-  testWidgets('Стіна майстерні: групи без фону панелей, мотузка з пучками; дотик до пучка нічого не відкриває', (tester) async {
+  testWidgets('Стіна лавки: групи без фону панелей, без мотузки з пучками, одразу під балкою', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
@@ -141,14 +141,12 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byWidgetPredicate((w) => w is PineFrame && w.oak)),
         findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byType(PriceTag)), findsOneWidget);
-    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — лише над фонами профілю');
+    // PO 2026-12-17: мотузки з пучками під балкою лавки немає — товари одразу під балкою
+    expect(find.byKey(const ValueKey('shop-garland')), findsNothing);
     expect(tester.binding.transientCallbackCount, 0, reason: 'у спокої — жодного тікера (PERF)');
-    await tester.tap(find.byKey(const ValueKey('shop-bundle-porcini')));
-    await tester.pump(const Duration(milliseconds: 16));
-    await tester.pump(const Duration(milliseconds: 200));
-    final garland = tester.state<ShopGarlandState>(find.byKey(const ValueKey('shop-garland')));
-    expect(garland.angleOf(kShopBundles.indexWhere((b) => b.name == 'porcini')).abs(), greaterThan(0.05));
-    expect(find.byType(BottomSheet), findsNothing);
+    final top = tester.getTopLeft(find.byKey(const ValueKey('shop-shelf-profile_bg'))).dy;
+    expect(top, lessThan(MediaQuery.paddingOf(tester.element(find.byType(ShopScreen))).top + kToolbarHeight + 20),
+        reason: 'перша група — одразу під панеллю з назвою');
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -162,7 +160,7 @@ void main() {
     for (final k in ['shop-lantern-scene', 'shop-compass-scene', 'shop-postcards']) {
       expect(find.byKey(ValueKey(k)), findsNothing, reason: k);
     }
-    expect(find.byKey(const ValueKey('shop-garland')), findsOneWidget, reason: 'пучки — на мотузці під балкою майстерні');
+    expect(find.byKey(const ValueKey('shop-garland')), findsNothing, reason: 'мотузку з пучками прибрано (PO 2026-12-17)');
     // віджети лишаються в коді — повісимо деінде
     expect(parkedShopDecor(ShopKind.trophyShelf), isNotNull);
     expect(parkedShopDecor(ShopKind.pickMarker), isNotNull);
