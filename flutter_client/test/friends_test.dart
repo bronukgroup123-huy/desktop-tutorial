@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_client/data/models/friends.dart';
+import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/friends_repository.dart';
 import 'package:flutter_client/features/friends/friend_profile_screen.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'data/fake_adapter.dart';
+import 'profile_test.dart' show FakeMe, registered;
 import 'safety_test.dart' show frames, phone;
 
 const petroId = '22222222-2222-4222-8222-222222222222';
@@ -56,7 +58,7 @@ void main() {
   late FakeAdapter adapter;
   late List<Map<String, dynamic>> posted;
 
-  Widget app(Widget home, {double bottomInset = 0}) {
+  Widget app(Widget home, {double bottomInset = 0, bool guestUser = false}) {
     posted = [];
     final (api, a) = makeClient((r) {
       if (r.method == 'PUT') return const FakeResponse(200, {'data': {'registered': true}});
@@ -112,6 +114,8 @@ void main() {
       overrides: [
         friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
         friendsProvider.overrideWith((ref) => ref.watch(friendsRepositoryProvider).overview()),
+        // акаунт — у гостя кота немає
+        meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), if (guestUser) 'is_guest': true}))),
       ],
       child: MaterialApp(
         // навігаційна панель застосунку над вмістом (Scaffold з extendBody дає вмісту такий відступ)
@@ -246,6 +250,14 @@ void main() {
     }
     expect(catLife.stepAt(catNow).clip, CatClipId.wake, reason: 'прокинувся');
     expect(posted, isEmpty, reason: 'дотики до кота — не дії з друзями');
+  });
+
+  testWidgets('Друзі — ґанок: у гостя кота немає зовсім', (tester) async {
+    phone(tester);
+    catLife.debugSleepIn(CatRoom.porch, at: catNow);
+    await tester.pumpWidget(app(const FriendsScreen(), guestUser: true));
+    await frames(tester);
+    expect(find.byType(CabinCatStage), findsNothing);
   });
 
   testWidgets('Друзі — ґанок: кіт в іншій кімнаті — на ґанку його немає; у профілі друга кота немає', (tester) async {

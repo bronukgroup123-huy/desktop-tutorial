@@ -107,10 +107,14 @@ class FriendsPorch extends StatefulWidget {
     required this.onMugs,
     this.clock,
     this.onCatWake,
+    this.cat = false,
   });
 
   /// Кота розбудили (третій дотик): подарунок спор; рядок — підпис над котом, коли подарунка немає.
   final Future<String?> Function(Offset at)? onCatWake;
+
+  /// Чи тут може бути кіт (лише в акаунті — у гостя кота немає, PO 2026-12-17).
+  final bool cat;
 
   final int incoming;
   final int outgoing;
@@ -358,14 +362,15 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
                 child: ExcludeSemantics(child: AspectRatio(aspectRatio: 520 / 194, child: Image(image: AssetImage(kPorchDoormat), fit: BoxFit.contain))),
               ),
             ),
-            Positioned.fill(
-              child: CabinCatStage(
-                room: CatRoom.porch,
-                scale: s.width * kCatScale,
-                ground: _catGround * s.height,
-                onWake: widget.onCatWake,
+            if (widget.cat)
+              Positioned.fill(
+                child: CabinCatStage(
+                  room: CatRoom.porch,
+                  scale: s.width * kCatScale,
+                  ground: _catGround * s.height,
+                  onWake: widget.onCatWake,
+                ),
               ),
-            ),
             // бирки з кількістю — поверх речей
             if (widget.incoming > 0) _countTag(mailbox.rect(s), widget.incoming, 'porch-incoming-count'),
             if (widget.friends != null) _countTag(mugs, widget.friends!, 'porch-friends-count'),

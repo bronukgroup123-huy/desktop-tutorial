@@ -124,6 +124,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                 blocked: data?.blocked.length ?? 0,
                 friends: data?.friends.length,
                 clock: widget.clock,
+                cat: ref.watch(meProvider).valueOrNull?.isGuest == false,
                 onCatWake: (at) => wakeCatGift(ref, at),
                 // екрани з власним тлом — над панеллю, нічого не ховається під нею
                 onDoor: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InviteScreen())),

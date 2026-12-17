@@ -122,12 +122,22 @@ void main() {
     expect(find.text('plaque 100'), findsOneWidget, reason: 'після анімації — знову з даних');
   });
 
-  testWidgets("профіль: банка з'являється в місці під «Слідопит» — і поверх діалогу", (tester) async {
+  testWidgets('профіль: банки немає — спори летять на баланс спор, і з-під діалогу сертифіката (підсвічено)', (tester) async {
     late BuildContext ctx;
     await pump(tester,
         user: me(),
         balance: 100,
-        targets: [const Align(alignment: Alignment.centerLeft, child: SizedBox(width: 100, height: 140, child: RewardTarget.jarSlot()))],
+        targets: [
+          const RewardTarget.noJar(),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: RewardTarget(
+              currency: RewardCurrency.spores,
+              underDialogs: true,
+              builder: (context, live) => Text('pill ${live?.value ?? 100}', key: const ValueKey('pill')),
+            ),
+          ),
+        ],
         onTap: (c) => ctx = c);
     await tester.pump();
     await tester.tap(find.text('go'));
@@ -138,15 +148,26 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    final jar = find.byKey(const ValueKey('reward-jar'));
-    expect(jar, findsOneWidget);
-    final r = tester.getRect(jar);
-    expect(r.left, lessThan(100));
-    expect(r.top, inInclusiveRange(55, 80), reason: 'вгорі місця, не внизу екрана');
+    expect(find.byKey(const ValueKey('reward-jar')), findsNothing, reason: 'у профілі банки немає');
     await tester.pump(Duration(milliseconds: RewardTimeline(8).lastArrival));
-    expect(find.text('150'), findsOneWidget);
+    expect(find.text('pill 150'), findsOneWidget, reason: 'лічильник на плашці виріс');
     await tester.pumpAndSettle();
-    expect(jar, findsNothing);
+    expect(find.text('pill 100'), findsOneWidget, reason: 'після анімації — знову з даних');
+  });
+
+  testWidgets('профіль: плашки балансу не видно — монетки летять і гаснуть, банки немає', (tester) async {
+    await pump(tester,
+        user: me(),
+        balance: 100,
+        targets: [const RewardTarget.noJar()],
+        onTap: (c) => showReward(c, RewardCurrency.spores, 3, balanceAfter: 103));
+    await tester.pump();
+    await start(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('reward-jar')), findsNothing);
+    expect(find.byKey(const ValueKey('reward-token-0')), findsOneWidget, reason: 'монетки летять');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('reward-jar')), findsNothing);
   });
 
   testWidgets('бали чекають, доки видно шкалу; перейшли межу — «Новий рівень» на шкалі', (tester) async {

@@ -121,15 +121,8 @@ class ProfileHeader extends StatelessWidget {
                   ),
                 ),
               ),
-            // вільне місце ліворуч від фото, під «Слідопит» — тут з'являється банка нарахованих спор (PO 2026-12-16)
-            if (photo > 0.6 && left > 70)
-              Positioned(
-                left: 0,
-                top: 52 - shrinkOffset * 0.6,
-                width: left - 6,
-                height: ProfileHeaderDelegate._row - 58,
-                child: const IgnorePointer(child: RewardTarget.jarSlot(key: ValueKey('profile-jar-slot'))),
-              ),
+            // у профілі банки немає (PO 2026-12-17): спори від кота летять на баланс спор; не видно — лише політ
+            const Positioned(left: 0, top: 0, width: 0, height: 0, child: RewardTarget.noJar(key: ValueKey('profile-no-jar'))),
             Positioned(
               left: 0,
               top: lerp(10, 4),
@@ -251,11 +244,20 @@ class ProfileSporesStat extends ConsumerWidget {
       key: const ValueKey('profile-spores'),
       behavior: HitTestBehavior.opaque,
       onTap: () => Navigator.of(context).push(seeThroughRoute(const SporesScreen())),
-      child: ProfileStat(
-        leading: const SporeCoin(size: 16),
-        value: '$balance',
-        label: profilePlural(balance, 'спора', 'спори', 'спор'),
-        accent: accent,
+      // сюди летять монетки нарахованих спор (кіт, сертифікат) — і з-під діалогу сертифіката (PO 2026-12-17)
+      child: RewardTarget(
+        currency: RewardCurrency.spores,
+        underDialogs: true,
+        radius: 12,
+        builder: (context, live) {
+          final n = live?.value ?? balance;
+          return ProfileStat(
+            leading: const SporeCoin(size: 16),
+            value: '$n',
+            label: profilePlural(n, 'спора', 'спори', 'спор'),
+            accent: accent,
+          );
+        },
       ),
     );
   }

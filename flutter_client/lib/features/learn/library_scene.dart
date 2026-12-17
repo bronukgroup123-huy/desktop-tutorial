@@ -92,7 +92,7 @@ List<Rect> libraryBookRects(int n) {
 const _roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 
 class LibraryScene extends StatefulWidget {
-  const LibraryScene({super.key, required this.overview, required this.onBook, this.onCatWake});
+  const LibraryScene({super.key, required this.overview, required this.onBook, this.onCatWake, this.cat = false});
 
   /// Поки не завантажено — порожня шафа.
   final QuizOverview? overview;
@@ -100,6 +100,9 @@ class LibraryScene extends StatefulWidget {
 
   /// Кота розбудили (третій дотик): подарунок спор; рядок — підпис над котом, коли подарунка немає.
   final Future<String?> Function(Offset at)? onCatWake;
+
+  /// Чи тут може бути кіт (лише в акаунті — у гостя кота немає, PO 2026-12-17).
+  final bool cat;
 
   @override
   State<LibraryScene> createState() => _LibrarySceneState();
@@ -140,14 +143,15 @@ class _LibrarySceneState extends State<LibraryScene> with FrameClockUser<Library
             ),
           if (o != null) Positioned.fromRect(rect: px(_note), child: _Note(overview: o)),
           // кіт (PROD-004), коли він у бібліотеці: улюблене місце — посередині плетеного килимка
-          Positioned.fill(
-            child: CabinCatStage(
-              room: CatRoom.library,
-              scale: c.maxWidth * kCatScale,
-              ground: _catGround * s,
-              onWake: widget.onCatWake,
+          if (widget.cat)
+            Positioned.fill(
+              child: CabinCatStage(
+                room: CatRoom.library,
+                scale: c.maxWidth * kCatScale,
+                ground: _catGround * s,
+                onWake: widget.onCatWake,
+              ),
             ),
-          ),
         ]);
       });
 }

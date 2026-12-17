@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/quiz.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/quiz_repository.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'data/fake_adapter.dart';
+import 'profile_test.dart' show FakeMe, registered;
 import 'safety_test.dart' show frames;
 
 Map<String, dynamic> mod(String id, int pos, String status, {String? next, int? best}) => {
@@ -65,7 +67,7 @@ void main() {
 
   late List<RequestOptions> sent;
 
-  Widget app(Map<String, dynamic> ov) {
+  Widget app(Map<String, dynamic> ov, {bool guestUser = false}) {
     final (api, adapter) = makeClient((r) {
       if (r.method == 'GET') return FakeResponse(200, {'data': ov});
       if (r.path.endsWith('/attempts')) {
@@ -77,7 +79,11 @@ void main() {
     });
     sent = adapter.requests;
     return ProviderScope(
-      overrides: [quizRepositoryProvider.overrideWithValue(QuizRepository(api))],
+      overrides: [
+        quizRepositoryProvider.overrideWithValue(QuizRepository(api)),
+        // акаунт — у гостя кота немає
+        meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), if (guestUser) 'is_guest': true}))),
+      ],
       child: const MaterialApp(home: LearnScreen()),
     );
   }
@@ -172,6 +178,14 @@ void main() {
       await tester.pump();
     }
     expect(catLife.stepAt(catNow).clip, CatClipId.wake);
+  });
+
+  testWidgets('Гість: кота в бібліотеці немає зовсім', (tester) async {
+    await big(tester);
+    catLife.debugSleepIn(CatRoom.library, at: catNow);
+    await tester.pumpWidget(app(overview(guest: 'Бали за тести — після входу'), guestUser: true));
+    await frames(tester);
+    expect(find.byType(CabinCatStage), findsNothing);
   });
 
   testWidgets('На бали: три типи питань → здача з відповідями → підсумок сервера, розбір, скарга', (tester) async {

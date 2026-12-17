@@ -613,9 +613,10 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Phase 1 (this item): app-wide layer (`MaterialApp.builder`) with a queue and `RewardTarget`s — what is already on
   screen: the profile level bar (points), the shop balance plaque (spores). 1–8 coins / drops fly in arcs with a
   sparkle trail (coins flip); the target glows on each arrival, its number rolls, «+N» floats by it, «Новий рівень: …»
-  on the bar. In the profile the jar appears in the empty spot left of the photo, under the level badge (owner
-  2026-12-16, also above the certificate dialog); elsewhere with no plaque on screen — bottom-left on a dark «glass»
-  badge (counter, label).
+  on the bar. Profile (owner 2026-12-17): **no jar at all** — spores (cat gift, certificate +50, one-time awards) fly
+  to the «Спори» balance plaque by the photo; from under the certificate dialog the plaque is lit above the dimming;
+  if the plaque is scrolled away, the coins just fly and fade. Elsewhere with no plaque on screen — the jar
+  bottom-left on a dark «glass» badge (counter, label).
   Points wait in the queue until the level bar is visible (quiz → back to the profile). Spending is reversed (coins fly
   from the plaque to the buy button). Haptics on arrivals, no sound.
   Guests — nothing; reduce motion — the badge with the result, no flight.
@@ -643,7 +644,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   day, guest refused; `reward_award` now takes the claim's amount when set (other kinds unchanged).
   `GET v1-me?cat=1`, `POST v1-me/cat-gift`; «за що» shows «+2–5». ADR-021 §21.6.4, REWARD_CHAINS, API.md.
 - Client part 1 (profile, owner 2026-12-16): the cat sleeps by the stove in the profile cabin; a tap makes it stir,
-  **the 3rd tap within 6 s wakes it** → `POST v1-me/cat-gift` → spores fly from the cat to the jar (reward feed);
+  **the 3rd tap within 6 s wakes it** → `POST v1-me/cat-gift` → spores fly from the cat to the balance plaque (reward feed);
   no gift today → a kraft tag above the cat. Then it walks out of the room (a tap while walking — it meows once),
   comes back after 40–90 s, sits, washes, lies down and falls asleep again by the stove.
   Sprites: the owner's six green-screen clips (walk, sit, wash, lie, wake, meow) keyed and joined by
@@ -664,7 +665,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
     room to another one, enters from the edge. Balance: sleep ≈ 63 %, sit/wash/lie ≈ 11 %, walk ≈ 5 %, on the way
     between rooms ≈ 20 %; ≈ 4 min in a room.
   - Gift only when woken (3 taps on the sleeping cat); then it walks out to another room. Taps on a walking cat —
-    it meows once. Guest: tag «Подарунки кота — після входу». No cat in a friend's profile.
+    it meows once. Guests have no cat at all (owner 2026-12-17). No cat in a friend's profile.
   - Reduce motion: no walking on screen — the cat disappears and appears.
 - Status: backend done — PR #300 merged; client parts 1, 2a, 2b merged — PRs #306, #307, #308; part 3 (own life)
   in review — PR (claude/cat-life).

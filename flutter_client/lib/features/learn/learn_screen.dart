@@ -74,6 +74,7 @@ class LearnScreen extends ConsumerWidget {
                         child: LibraryScene(
                           overview: data,
                           onBook: (m) => _openBook(context, ref, m, guest: guest),
+                          cat: ref.watch(meProvider).valueOrNull?.isGuest == false,
                           onCatWake: (at) => wakeCatGift(ref, at),
                         ),
                       ),
