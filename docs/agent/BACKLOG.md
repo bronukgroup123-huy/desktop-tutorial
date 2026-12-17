@@ -650,8 +650,12 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   `flutter_client/tool/art/cat_sprites.py` → `assets/cat/*.webp` (animated WebP) + `cat_clips.g.dart`.
   Walking is foot-locked (ground speed measured with optical flow, one speed for every clip); the wake clip no
   longer slides while the cat stands up («пролітає»). Reduce motion — the cat stays still.
-- Client part 2 (next): the same cat on the porch and in the library (the gift — in any room).
-- Status: backend done — PR #300 merged 2026-12-16; client part 1 in review — PR #306 (claude/cabin-cat).
+- Client part 2a (porch): the same animated cat sleeps on the doormat of the «Друзі» porch; 3 taps wake it and claim
+  the same daily gift (one gift a day in total — the server decides). The old static porch cat and its two images
+  are removed; the gift call is shared (`features/cat/cat_gift.dart`).
+- Client part 2b (next): the cat in the «Навчання» library (needs the floor spot in the library scene).
+- Status: backend done — PR #300 merged; client part 1 (profile) merged — PR #306; part 2a (porch) in review —
+  PR (claude/cat-rooms).
 
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.

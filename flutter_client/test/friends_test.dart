@@ -9,6 +9,8 @@ import 'package:flutter_client/features/friends/friends_porch.dart' show porchCl
 import 'package:flutter_client/features/friends/friends_screen.dart';
 import 'package:flutter_client/features/friends/invite_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_client/features/cat/cat_brain.dart';
+import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'data/fake_adapter.dart';
@@ -215,6 +217,27 @@ void main() {
     expect(find.text('Групові походи з друзями — скоро'), findsOneWidget);
     expect(posted, isEmpty);
     semantics.dispose();
+  });
+
+  testWidgets('Друзі — ґанок: кіт спить на килимку; три дотики будять (подарунок — як у профілі)', (tester) async {
+    phone(tester);
+    await tester.pumpWidget(app(const FriendsScreen()));
+    await frames(tester);
+    final stage = tester.widget<CabinCatStage>(find.byType(CabinCatStage));
+    expect(stage.onWake, isNotNull, reason: 'подарунок можна знайти й на ґанку');
+    final cat = tester.state<CabinCatStageState>(find.byType(CabinCatStage));
+    expect(cat.brain!.mood, CatMood.sleeping);
+    final box = tester.renderObject<RenderBox>(find.byType(CabinCatStage));
+    // спить ліворуч — на килимку перед дверима
+    expect(cat.catRect()!.center.dx, lessThan(box.size.width * 0.45));
+    for (var i = 0; i < 3; i++) {
+      await tester.tapAt(box.localToGlobal(cat.catRect()!.center));
+      await tester.pump();
+    }
+    // кіт прокидається з наступного кадру свого годинника
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(cat.brain!.mood, CatMood.waking);
+    expect(posted, isEmpty, reason: 'дотики до кота — не дії з друзями');
   });
 
   testWidgets('Профіль друга: лише аватар із рівнем, трофеї й подарунки — без балів і друзів; «Видалити з друзів» — після підтвердження', (tester) async {

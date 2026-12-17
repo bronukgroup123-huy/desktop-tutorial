@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/features/friends/invite_screen.dart';
+import 'package:flutter_client/features/cat/cat_gift.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/core/toast.dart';
@@ -123,6 +124,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                 blocked: data?.blocked.length ?? 0,
                 friends: data?.friends.length,
                 clock: widget.clock,
+                onCatWake: (at) => wakeCatGift(ref, at),
                 // екрани з власним тлом — над панеллю, нічого не ховається під нею
                 onDoor: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InviteScreen())),
                 onMugs: () => _sheet(const _FriendsSheet()),
