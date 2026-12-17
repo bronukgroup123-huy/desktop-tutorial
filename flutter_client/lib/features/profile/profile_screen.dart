@@ -89,6 +89,7 @@ class ProfileScreen extends ConsumerWidget {
             child: CabinScene(
               cabinet: const _TrophiesCard(),
               onCabinetSettings: () => showCabinetSettings(context, certified: certifiedAt != null),
+              cat: true,
               onCatWake: (at) => wakeCatGift(ref, at),
               cabinetHidden: ref.watch(cabinetHiddenProvider),
               cabinetBackWall: ref.watch(cabinetBackWallProvider),

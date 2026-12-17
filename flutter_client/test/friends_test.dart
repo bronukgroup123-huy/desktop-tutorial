@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_client/data/models/friends.dart';
+import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/friends_repository.dart';
 import 'package:flutter_client/features/friends/friend_profile_screen.dart';
@@ -9,11 +10,13 @@ import 'package:flutter_client/features/friends/friends_porch.dart' show porchCl
 import 'package:flutter_client/features/friends/friends_screen.dart';
 import 'package:flutter_client/features/friends/invite_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_client/features/cat/cat_brain.dart';
+import 'package:flutter_client/features/cat/cat_clip.dart';
+import 'package:flutter_client/features/cat/cat_life.dart';
 import 'package:flutter_client/features/cat/cat_stage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'data/fake_adapter.dart';
+import 'profile_test.dart' show FakeMe, registered;
 import 'safety_test.dart' show frames, phone;
 
 const petroId = '22222222-2222-4222-8222-222222222222';
@@ -37,6 +40,14 @@ final report = act('report', 'Поскаржитися', 'menu');
 final block = act('block', 'Заблокувати', 'danger', 'Заблокувати @Петро?');
 
 void main() {
+  // кіт (PO 2026-12-17) — один на весь застосунок; у тесті — свій, з нерухомим часом
+  const catNow = 1797000000000;
+  late CatLife catLife;
+  setUp(() {
+    catLife = CatLife(now: () => catNow, seed: 1);
+    CatLife.debugInstance = catLife;
+  });
+  tearDown(() => CatLife.debugInstance = null);
   test('FriendCard: кнопки й меню розділено за style із сервера', () {
     final c = FriendCard.fromJson(card(irynaId, 'Ірина', 'incoming', [act('accept', 'Прийняти', 'primary'), act('decline', 'Відхилити', 'secondary'), report, block]));
     expect(c.buttons.map((a) => a.id), ['accept', 'decline']);
@@ -47,7 +58,7 @@ void main() {
   late FakeAdapter adapter;
   late List<Map<String, dynamic>> posted;
 
-  Widget app(Widget home, {double bottomInset = 0}) {
+  Widget app(Widget home, {double bottomInset = 0, bool guestUser = false}) {
     posted = [];
     final (api, a) = makeClient((r) {
       if (r.method == 'PUT') return const FakeResponse(200, {'data': {'registered': true}});
@@ -103,6 +114,8 @@ void main() {
       overrides: [
         friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
         friendsProvider.overrideWith((ref) => ref.watch(friendsRepositoryProvider).overview()),
+        // акаунт — у гостя кота немає
+        meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), if (guestUser) 'is_guest': true}))),
       ],
       child: MaterialApp(
         // навігаційна панель застосунку над вмістом (Scaffold з extendBody дає вмісту такий відступ)
@@ -219,25 +232,45 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('Друзі — ґанок: кіт спить на килимку; три дотики будять (подарунок — як у профілі)', (tester) async {
+  testWidgets('Друзі — ґанок: кіт, коли він тут, спить на килимку; три дотики будять (подарунок — як у профілі)', (tester) async {
     phone(tester);
+    catLife.debugSleepIn(CatRoom.porch, at: catNow);
     await tester.pumpWidget(app(const FriendsScreen()));
     await frames(tester);
     final stage = tester.widget<CabinCatStage>(find.byType(CabinCatStage));
     expect(stage.onWake, isNotNull, reason: 'подарунок можна знайти й на ґанку');
     final cat = tester.state<CabinCatStageState>(find.byType(CabinCatStage));
-    expect(cat.brain!.mood, CatMood.sleeping);
+    expect(cat.pose!.clip, CatClipId.sleep);
     final box = tester.renderObject<RenderBox>(find.byType(CabinCatStage));
     // спить ліворуч — на килимку перед дверима
-    expect(cat.catRect()!.center.dx, lessThan(box.size.width * 0.45));
+    expect(cat.sleepingBody()!.center.dx, lessThan(box.size.width * 0.45));
     for (var i = 0; i < 3; i++) {
-      await tester.tapAt(box.localToGlobal(cat.catRect()!.center));
+      await tester.tapAt(box.localToGlobal(cat.sleepingBody()!.center));
       await tester.pump();
     }
-    // кіт прокидається з наступного кадру свого годинника
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(cat.brain!.mood, CatMood.waking);
+    expect(catLife.stepAt(catNow).clip, CatClipId.wake, reason: 'прокинувся');
     expect(posted, isEmpty, reason: 'дотики до кота — не дії з друзями');
+  });
+
+  testWidgets('Друзі — ґанок: у гостя кота немає зовсім', (tester) async {
+    phone(tester);
+    catLife.debugSleepIn(CatRoom.porch, at: catNow);
+    await tester.pumpWidget(app(const FriendsScreen(), guestUser: true));
+    await frames(tester);
+    expect(find.byType(CabinCatStage), findsNothing);
+  });
+
+  testWidgets('Друзі — ґанок: кіт в іншій кімнаті — на ґанку його немає; у профілі друга кота немає', (tester) async {
+    phone(tester);
+    catLife.debugSleepIn(CatRoom.library, at: catNow);
+    await tester.pumpWidget(app(const FriendsScreen()));
+    await frames(tester);
+    expect(tester.state<CabinCatStageState>(find.byType(CabinCatStage)).pose, isNull);
+    await tester.pumpWidget(const SizedBox());
+    catLife.debugSleepIn(CatRoom.profile, at: catNow);
+    await tester.pumpWidget(app(const FriendProfileScreen(userId: petroId)));
+    await frames(tester);
+    expect(find.byType(CabinCatStage), findsNothing);
   });
 
   testWidgets('Профіль друга: лише аватар із рівнем, трофеї й подарунки — без балів і друзів; «Видалити з друзів» — після підтвердження', (tester) async {

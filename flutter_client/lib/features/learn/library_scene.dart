@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:flutter_client/features/cat/cat_life.dart';
 import 'package:flutter_client/features/cat/cat_stage.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
@@ -20,8 +21,8 @@ const kLibraryBackdrop = 'assets/learn/library.webp';
 /// Пропорції картини (852 × 1846).
 const kLibraryAspect = 852 / 1846;
 
-/// Кіт на килимку (частки ширини; лінія лап — у пікселях картини): сплячий кіт ≈ чверть ширини, як у профілі.
-const _cat = (right: 0.63, ground: 1565.0, scale: 0.00058);
+/// Лінія лап кота — у пікселях картини (місце на плетеному килимку — [kCatRooms]).
+const _catGround = 1565.0;
 const _w = 852.0;
 
 /// Колір підлоги — якщо екран ширший за картину й під нею лишається місце.
@@ -91,7 +92,7 @@ List<Rect> libraryBookRects(int n) {
 const _roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 
 class LibraryScene extends StatefulWidget {
-  const LibraryScene({super.key, required this.overview, required this.onBook, this.onCatWake});
+  const LibraryScene({super.key, required this.overview, required this.onBook, this.onCatWake, this.cat = false});
 
   /// Поки не завантажено — порожня шафа.
   final QuizOverview? overview;
@@ -99,6 +100,9 @@ class LibraryScene extends StatefulWidget {
 
   /// Кота розбудили (третій дотик): подарунок спор; рядок — підпис над котом, коли подарунка немає.
   final Future<String?> Function(Offset at)? onCatWake;
+
+  /// Чи тут може бути кіт (лише в акаунті — у гостя кота немає, PO 2026-12-17).
+  final bool cat;
 
   @override
   State<LibraryScene> createState() => _LibrarySceneState();
@@ -138,15 +142,16 @@ class _LibrarySceneState extends State<LibraryScene> with FrameClockUser<Library
               child: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: c.maxWidth * 0.62), child: _Plaque(overview: o))),
             ),
           if (o != null) Positioned.fromRect(rect: px(_note), child: _Note(overview: o)),
-          // кіт (PROD-004) спить на плетеному килимку — посередині, лапи на килимку
-          Positioned.fill(
-            child: CabinCatStage(
-              scale: c.maxWidth * _cat.scale,
-              ground: _cat.ground * s,
-              sleepRight: c.maxWidth * _cat.right,
-              onWake: widget.onCatWake,
+          // кіт (PROD-004), коли він у бібліотеці: улюблене місце — посередині плетеного килимка
+          if (widget.cat)
+            Positioned.fill(
+              child: CabinCatStage(
+                room: CatRoom.library,
+                scale: c.maxWidth * kCatScale,
+                ground: _catGround * s,
+                onWake: widget.onCatWake,
+              ),
             ),
-          ),
         ]);
       });
 }
