@@ -706,6 +706,14 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - «Спори» → «Як заробити»: amounts on brass spore tokens instead of red wax seals.
 - Status: done — PR #288 (merged 2026-12-15).
 
+### UI-034 — map wallpaper moves only on a noticeable tilt (owner: Claude; owner 2026-12-17)
+- Owner: remove the slight constant drift of the background behind the map; it should move only on stronger swings.
+- Dead zone ≈ 6° (1.0 m/s² of acceleration difference): hand tremor, steps and light rocking do not move it; past it
+  the shift starts softly (smoothstep, no jerk) and reaches full at ≈ 20° (3.4 m/s², was 15°). Sensor smoothing raised
+  (lerp 0.2 → 0.12) so a single jolt does not twitch it. Any usual phone position still becomes the centre.
+- Values proposed to the owner; not confirmed yet — two constants in `map_wallpaper.dart` if the feel needs tuning.
+- Status: in review.
+
 ### UI-033 — shop in the lavka, settings in the workshop, library under a clear nav bar (owner: Claude; owner 2026-12-17)
 - Owner: the library must have the same nav bar as the profile; the workshop suits «Налаштування» better, the shop
   needs its own picture. Owner's art: the mushroom picker's lavka (shop) 934×1684 — bell, dried herbs, brass scales on

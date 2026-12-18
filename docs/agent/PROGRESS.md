@@ -1636,3 +1636,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-17 — UI-033 (owner): shop on the owner's new lavka picture (wall stretched to phone proportions), «Налаштування» in the workshop with parchment notes, library and settings open under the clear nav bar
 - 2026-12-17 — UI-033 review (owner): shop goods fill their cell (3 per row, ×1.0…1.5 by screen width); settings buttons as ink stamps in brass rings, notebook rows, wooden «Завантажити», honey progress
 - 2026-12-17 — UI-033 review (owner): garland removed from the shop and settings, content right under the beam (fixed CabinRoom double app-bar offset)
+- 2026-12-18 00:34 UTC cycle — #312 merged, main green. UI-034 (owner request): map wallpaper dead zone ≈6°, full shift ≈20°, stronger smoothing; PR opened
