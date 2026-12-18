@@ -24,14 +24,11 @@ import 'package:flutter_client/features/shop/spores_screen.dart';
 
 /// «Магазин» (B9.6c, ADR-021 §21.6.1).
 /// Вітрина лавки (PO 2026-12-18, `shop_vitrina.dart`): одна картина, на ній речі-кнопки, як у профілі — картини на
-/// стіні (фони профілю), на прилавку поличка (шафи трофеїв), скринька зі спорами, бляшанка зі значками й стійка з
+/// стіні (фони профілю), на гаку торбинка «Мої покупки», на прилавку поличка (шафи трофеїв), скринька зі спорами, бляшанка зі значками й стійка з
 /// листівками. Дотик — річ оживає й відкриває панель на дощаній стіні з товарами на полицях і паперовими цінниками.
 /// Дотик до товару — картка: купити, вибрати або чому ще не можна. Ціни, статуси й покупка — лише на сервері; гість лише дивиться.
 class ShopScreen extends ConsumerWidget {
-  const ShopScreen({super.key, this.now});
-
-  /// Час для ліхтаря на гаку (у тестах і знімках — фіксований).
-  final DateTime? now;
+  const ShopScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,9 +45,9 @@ class ShopScreen extends ConsumerWidget {
           : ShopVitrina(
               key: const ValueKey('shop-list'),
               shop: data,
-              now: now,
               onShelf: (s) => openShopShelf(context, s.kindWire),
               onSpores: () => Navigator.of(context).push(seeThroughRoute(const SporesScreen())),
+              onPurchases: () => openMyPurchases(context),
               wallNote: _wallNote(data),
               counterNote: data.note == null ? null : BrassPlate(data.note!, key: const ValueKey('shop-note')),
             ),
@@ -114,6 +111,15 @@ Future<void> openShopShelf(BuildContext context, String kindWire) => showModalBo
       builder: (_) => ShopShelfPanel(kindWire: kindWire),
     );
 
+/// Відкрити «Мої покупки» (торбинка на гаку): усе куплене з усіх груп — тут же й вибрати.
+Future<void> openMyPurchases(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (_) => const ShopPurchasesPanel(),
+    );
+
 /// Панель групи товарів: дощана стіна вітрини, полиці з товарами й цінниками.
 class ShopShelfPanel extends ConsumerWidget {
   const ShopShelfPanel({super.key, required this.kindWire});
@@ -124,11 +130,70 @@ class ShopShelfPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider).valueOrNull;
     final shelf = shop?.shelves.where((s) => s.kindWire == kindWire).firstOrNull;
+    return _WallSheet(
+      key: ValueKey('shop-shelf-sheet-$kindWire'),
+      children: shop == null || shelf == null ? null : [RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf))],
+    );
+  }
+}
+
+/// «Мої покупки» (PO 2026-12-18): куплене з усіх груп на одній стіні, кожна група — своя полиця. Дотик — та сама
+/// картка товару: «Вибрати» або «Повернути стандартний». Нічого не куплено (чи гість) — записка, що тут буде.
+class ShopPurchasesPanel extends ConsumerWidget {
+  const ShopPurchasesPanel({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shop = ref.watch(shopProvider).valueOrNull;
+    final owned = [
+      if (shop != null)
+        for (final s in shop.shelves)
+          if (s.items.where((i) => i.owned).toList() case final items when items.isNotEmpty)
+            ShopShelf(kind: s.kind, kindWire: s.kindWire, title: s.title, hint: s.hint, equippedId: s.equippedId, items: items),
+    ];
+    return _WallSheet(
+      key: const ValueKey('shop-purchases'),
+      children: shop == null
+          ? null
+          : [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(6, 0, 4, 8),
+                child: Align(alignment: Alignment.centerLeft, child: BurnedTitle('Мої покупки')),
+              ),
+              if (owned.isEmpty)
+                CabinWallNote(
+                  key: const ValueKey('shop-purchases-empty'),
+                  child: Text(
+                    shop.canBuy
+                        ? 'Тут лежатимуть ваші покупки — фони, шафи, значки й листівки. Звідси їх зручно вибирати.'
+                        : shop.guestLabel ?? 'Покупки — після входу.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: kSheetInk),
+                  ),
+                )
+              else
+                for (final s in owned) ...[
+                  RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: s)),
+                  const SizedBox(height: 8),
+                ],
+            ],
+    );
+  }
+}
+
+/// Нижня панель-стіна: та сама дощана стіна, що й на вітрині, темна рамка, кілочок-ручка; вміст гортається.
+/// [children] == null — магазин ще вантажиться.
+class _WallSheet extends StatelessWidget {
+  const _WallSheet({super.key, required this.children});
+
+  final List<Widget>? children;
+
+  @override
+  Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.86),
       child: Container(
-        key: ValueKey('shop-shelf-sheet-$kindWire'),
         clipBehavior: Clip.antiAlias,
         decoration: const BoxDecoration(
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -156,11 +221,11 @@ class ShopShelfPanel extends ConsumerWidget {
             ),
           ),
           Flexible(
-            child: shop == null || shelf == null
+            child: children == null
                 ? const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: Color(0xFFFFF1D6))))
                 : SingleChildScrollView(
                     padding: EdgeInsets.fromLTRB(10, 4, 10, 18 + bottom),
-                    child: RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children!),
                   ),
           ),
         ]),

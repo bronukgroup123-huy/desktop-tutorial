@@ -3,12 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/data/models/shop.dart';
-import 'package:flutter_client/features/profile/cabin_window.dart' show cabinLanternLit;
-import 'package:flutter_client/features/profile/profile_cabin.dart' show CabinLantern, CabinTag;
+import 'package:flutter_client/features/profile/profile_cabin.dart' show CabinTag;
 
 /// Вітрина лавки (PO 2026-12-18): одна картина — балка, дощана стіна, прилавок, підлога — і на ній речі-кнопки,
 /// як у профілі. Картини на стіні — фони профілю, на прилавку — поличка (шафи трофеїв), скринька зі спорами,
-/// бляшанка зі значками й обертова стійка з листівками. Дотик — річ оживає й відкриває свої товари.
+/// бляшанка зі значками й обертова стійка з листівками; на гаку під балкою — торбинка «Мої покупки». Дотик — річ оживає й відкриває свої товари.
 const kVitrinaAsset = 'assets/shop/vitrina/bg.webp';
 
 /// Дощана стіна з тієї ж картини — тло панелі з товарами.
@@ -25,8 +24,10 @@ typedef VitrinaSpot = ({double left, double width, double bottom, double aspect}
 
 /// Що стоїть на вітрині.
 enum VitrinaThing {
-  // ліворуч від гака з ліхтарем (x≈705), нижче балки
-  paintings('assets/shop/vitrina/paintings.webp', 'Фони профілю', (left: 40, width: 620, bottom: 700, aspect: 940 / 597)),
+  // ліворуч від гака з торбинкою (x≈705), нижче балки
+  paintings('assets/shop/vitrina/paintings.webp', 'Фони профілю', (left: 40, width: 556, bottom: 690, aspect: 940 / 597)),
+  // торбинка петлею на гаку картини (вершина петлі — y≈205, по центру гака x≈705); PO 2026-12-18 — замість ліхтаря
+  bag('assets/shop/vitrina/bag.webp', 'Мої покупки', (left: 620, width: 170, bottom: 205 + 170 * 427 / 230, aspect: 230 / 427)),
   shelf('assets/shop/vitrina/shelf.webp', 'Шафи трофеїв', (left: 40, width: 240, bottom: kVitrinaCounter, aspect: 370 / 401)),
   spores('assets/shop/vitrina/spores.webp', 'Спори', (left: 284, width: 132, bottom: kVitrinaCounter, aspect: 210 / 288)),
   pins('assets/shop/vitrina/pins.webp', 'Значки', (left: 420, width: 200, bottom: kVitrinaCounter, aspect: 310 / 287)),
@@ -70,7 +71,7 @@ class ShopVitrina extends StatelessWidget {
     required this.shop,
     required this.onShelf,
     required this.onSpores,
-    this.now,
+    required this.onPurchases,
     this.wallNote,
     this.counterNote,
   });
@@ -79,8 +80,8 @@ class ShopVitrina extends StatelessWidget {
   final void Function(ShopShelf shelf) onShelf;
   final VoidCallback onSpores;
 
-  /// Час для ліхтаря (у тестах — фіксований).
-  final DateTime? now;
+  /// Торбинка «Мої покупки».
+  final VoidCallback onPurchases;
 
   /// Записка на стіні між картинами й прилавком (гість, порожні полиці).
   final Widget? wallNote;
@@ -91,7 +92,6 @@ class ShopVitrina extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final f = VitrinaFit(c.biggest);
-        final lit = cabinLanternLit(now ?? DateTime.now());
         final shelves = {for (final s in shop.shelves) if (VitrinaThing.forKind(s.kind) case final t?) t: s};
         final others = [for (final s in shop.shelves) if (VitrinaThing.forKind(s.kind) == null && s.items.isNotEmpty) s];
 
@@ -118,11 +118,10 @@ class ShopVitrina extends StatelessWidget {
         }
 
         return Stack(clipBehavior: Clip.none, children: [
-          // ліхтар на гаку під балкою: увечері горить, як у хатинці
-          Positioned(left: f.x(670), top: f.y(200), width: f.len(70), child: CabinLantern(lit: lit)),
           for (final MapEntry(key: t, value: s) in shelves.entries)
             thing(t, semantics: '${s.title}: ${_count(s.items.length)}', onTap: () => onShelf(s)),
           thing(VitrinaThing.spores, semantics: 'Спори: як заробити', onTap: onSpores),
+          thing(VitrinaThing.bag, semantics: 'Мої покупки: вибрати куплене', onTap: onPurchases),
           if (wallNote != null || others.isNotEmpty)
             Positioned(
               left: f.x(70),
@@ -227,8 +226,8 @@ class _VitrinaObjectState extends State<VitrinaObject> with SingleTickerProvider
   Widget build(BuildContext context) {
     final t = widget.thing;
     final h = widget.height;
-    // картини висять на мотузці — гойдаються від верху; решта стоїть на прилавку — від низу
-    final pivot = t == VitrinaThing.paintings ? Alignment.topCenter : Alignment.bottomCenter;
+    // картини й торбинка висять — гойдаються від верху; решта стоїть на прилавку — від низу
+    final pivot = t == VitrinaThing.paintings || t == VitrinaThing.bag ? Alignment.topCenter : Alignment.bottomCenter;
     // дотики — лише сама річ і її бирка: порожнє місце довкола вузької речі не заступає сусідів
     return Semantics(
       button: true,
@@ -281,6 +280,8 @@ class _VitrinaObjectState extends State<VitrinaObject> with SingleTickerProvider
   return switch (thing) {
     // картини гойдаються на мотузках
     VitrinaThing.paintings => (dy: 0, angle: 0.035 * wave, sx: 1, sy: 1),
+    // торбинка розгойдується на гаку
+    VitrinaThing.bag => (dy: 0, angle: 0.12 * wave, sx: 1, sy: 1),
     // поличка ледь підстрибує
     VitrinaThing.shelf => (dy: -0.05 * hop * fade, angle: 0.03 * wave, sx: 1, sy: 1),
     // скринька підскакує, ніби спори всередині ворушаться

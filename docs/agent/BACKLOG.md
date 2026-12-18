@@ -710,12 +710,16 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   «Спори», a tin of map pins → «Значок точок», a postcard rack → «Листівки». Short kraft tags under them; the full
   group title is read by the screen reader. Tap: the object comes alive (sway / hop / spin, 0.6 s) and opens its
   panel; reduce motion — opens at once. A group the server does not sell — no object; an unknown new kind — a tag on
-  the wall. The lantern hangs on the picture's hook and is lit in the evening, like in the cabin.
+  the wall.
 - Panel of a group: the same plank wall (`wall.webp`), goods on pine shelves with brass prices as before (three per
   row, markers four); item card unchanged. The panel watches the shop — after buying or equipping it updates in place.
 - Guest / empty shop — a parchment note on the wall between the paintings and the counter; the server note — on a
   brass plate on the counter front. Balance plaque in the app bar unchanged.
-- The lavka picture (`assets/spores/lavka.webp`) is no longer used — deleted. Assets: `assets/shop/vitrina/` ≈ 480 KB.
+- Owner 2026-12-18: the lantern was too small for the hook; instead of it a useful thing — a kraft bag «Мої покупки»
+  (owner's art) hangs by its twine loop on the picture's hook and sways on tap. It opens everything bought, from all
+  groups, on the same plank wall — each group its own shelf; the item card there equips or returns the default. Nothing
+  bought yet — a note; a guest — how to buy. The paintings are a bit narrower so the bag's tag does not cover them.
+- The lavka picture (`assets/spores/lavka.webp`) is no longer used — deleted. Assets: `assets/shop/vitrina/` ≈ 510 KB.
 - Status: in review.
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)

@@ -188,6 +188,47 @@ void main() {
     expect(find.byType(SporesScreen), findsOneWidget);
   });
 
+  testWidgets('Торбинка «Мої покупки»: усе куплене з усіх груп, звідси й вибрати', (tester) async {
+    final (_, posts) = await pumpShop(tester,
+        onPost: (_) => const FakeResponse(200, {
+              'data': {'ok': true}
+            }));
+    expect(find.byKey(const ValueKey('shop-scene-bag')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('shop-scene-bag')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shop-purchases')), findsOneWidget);
+    // куплене — так, некуплене — ні; група без покупок — без полиці
+    expect(find.byKey(const ValueKey('shop-item-bg_birch_grove')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shop-item-bg_pine_forest')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shop-item-bg_fireflies')), findsNothing);
+    expect(find.byKey(const ValueKey('shop-shelf-pick_marker')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('shop-item-bg_pine_forest')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shop-equip')));
+    await tester.pumpAndSettle();
+    expect(posts, [
+      {'action': 'equip', 'kind': 'profile_bg', 'item_id': 'bg_pine_forest'}
+    ]);
+    expect(find.byKey(const ValueKey('shop-purchases')), findsOneWidget, reason: 'торбинка лишається відкритою');
+  });
+
+  testWidgets('Торбинка порожня — записка; у гостя — як купувати', (tester) async {
+    await pumpShop(tester, shop: shopJson(groups: [
+      {'kind': 'pick_marker', 'title': 'Значок моїх точок', 'items': [item('marker_red', 'Червоний гриб', 30)]},
+    ]));
+    await tester.tap(find.byKey(const ValueKey('shop-scene-bag')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shop-purchases-empty')), findsOneWidget);
+    expect(find.textContaining('Тут лежатимуть ваші покупки'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await pumpShop(tester, shop: shopJson(guest: true, groups: [
+      {'kind': 'pick_marker', 'title': 'Значок моїх точок', 'items': [item('marker_red', 'Червоний гриб', 30)]},
+    ]));
+    await tester.tap(find.byKey(const ValueKey('shop-scene-bag')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-purchases-empty')), matching: find.textContaining('після входу')), findsOneWidget);
+  });
+
   testWidgets('Ліхтар, компас і листівки поки зняті зі стіни — групи компактні (PO 2026-12-15)', (tester) async {
     await pumpShop(tester, shop: shopJson(groups: [
       {'kind': 'profile_bg', 'title': 'Фон профілю', 'items': [item('bg_fireflies', 'Нічні світлячки', 80)]},

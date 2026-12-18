@@ -289,6 +289,8 @@ void main() {
     // Вітрина (PO 2026-12-18): гість — записка на стіні; панель групи — товари на дощаній стіні.
     ('34_shop_guest', () => const ShopScreen(),
         () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson({..._shopArt(), ...shopJson(guest: true, groups: _shopArt()['groups'] as List<Map<String, dynamic>>)})))]),
+    ('34_shop_purchases', () => const Scaffold(backgroundColor: Color(0xFF3A2414), body: Align(alignment: Alignment.bottomCenter, child: ShopPurchasesPanel())),
+        () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopArt())))]),
     for (final kind in ['profile_bg', 'pick_marker'])
       ('34_shop_panel_$kind', () => Scaffold(backgroundColor: const Color(0xFF3A2414), body: Align(alignment: Alignment.bottomCenter, child: ShopShelfPanel(kindWire: kind))),
           () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopArt())))]),
