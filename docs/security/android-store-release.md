@@ -6,9 +6,18 @@ uploads an artifact for review and does not publish it to Google Play.
 
 ## Before enabling hosted signing
 
-1. Protect `main` in GitHub Settings → Rules: require a PR and the relevant
-   Tests, Security, integration and Android checks. Review which actors can
-   bypass the rules. A branch condition in a workflow is not a branch ruleset.
+1. Protect `main` in GitHub Settings → Rules: require a PR and start with
+   reliable job checks that report on every PR, such as the jobs from Tests
+   and Security. Verify the exact check names on a recent PR and review who
+   can bypass the rules. A branch condition in a workflow is not a ruleset.
+   - Do not make `Build test APK` universally required as configured today.
+     Its workflow filters by changed paths, so unrelated PRs would wait for
+     a check that never reports. If Android must block merging, first add a
+     gate that reports on every PR and passes only for out-of-scope changes
+     or a successful in-scope APK build. Verify it on both kinds of PR.
+   - Treat real-handler Integration as a separate candidate after verifying
+     its reliability across PRs. It uses local Supabase and is not currently
+     a deployment prerequisite; deployment calls the reusable Tests workflow.
 2. Prefer owner-held local upload signing if a hosted build is unnecessary.
    Otherwise create a dedicated GitHub Environment for Android store signing
    and restrict deployment to the branch named exactly `main`. Agree on any
