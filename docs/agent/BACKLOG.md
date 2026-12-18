@@ -716,7 +716,9 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Guest / empty shop — a parchment note on the wall between the paintings and the counter; the server note — on a
   brass plate on the counter front. Balance plaque in the app bar unchanged.
 - Owner 2026-12-18: the lantern was too small for the hook; instead of it a useful thing — a kraft bag «Мої покупки»
-  (owner's art) hangs by its twine loop on the picture's hook and sways on tap. It opens everything bought, from all
+  (owner's art) hangs by its twine loop on the picture's hook and sways on tap. The loop goes through the hook: its
+  inner edge rests on the bottom of the hook, and the hook's left half (cut from the same picture, `hook_front.webp`)
+  is drawn over the rope — one strand behind the hook, the other in front. It opens everything bought, from all
   groups, on the same plank wall — each group its own shelf; the item card there equips or returns the default. Nothing
   bought yet — a note; a guest — how to buy. The paintings are a bit narrower so the bag's tag does not cover them.
 - The lavka picture (`assets/spores/lavka.webp`) is no longer used — deleted. Assets: `assets/shop/vitrina/` ≈ 510 KB.

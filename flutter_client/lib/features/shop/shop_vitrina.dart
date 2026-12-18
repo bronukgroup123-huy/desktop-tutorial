@@ -13,6 +13,10 @@ const kVitrinaAsset = 'assets/shop/vitrina/bg.webp';
 /// Дощана стіна з тієї ж картини — тло панелі з товарами.
 const kVitrinaWallAsset = 'assets/shop/vitrina/wall.webp';
 
+/// Ліва половина гака, вирізана з тієї ж картини, і її місце на картині.
+const kHookFrontAsset = 'assets/shop/vitrina/hook_front.webp';
+const kHookFront = Rect.fromLTWH(680, 192, 28, 36);
+
 /// Розмір картини у пікселях: місця речей нижче — у цих координатах.
 const kVitrinaSize = Size(830, 1896);
 
@@ -26,8 +30,9 @@ typedef VitrinaSpot = ({double left, double width, double bottom, double aspect}
 enum VitrinaThing {
   // ліворуч від гака з торбинкою (x≈705), нижче балки
   paintings('assets/shop/vitrina/paintings.webp', 'Фони профілю', (left: 40, width: 556, bottom: 690, aspect: 940 / 597)),
-  // торбинка петлею на гаку картини (вершина петлі — y≈205, по центру гака x≈705); PO 2026-12-18 — замість ліхтаря
-  bag('assets/shop/vitrina/bag.webp', 'Мої покупки', (left: 620, width: 170, bottom: 205 + 170 * 427 / 230, aspect: 230 / 427)),
+  // торбинка петлею на гаку картини (PO 2026-12-18 — замість ліхтаря): петля по центру гака (x 705), її внутрішній
+  // край лежить на дні гака (y≈217) — верх петлі на 5.5 px вище
+  bag('assets/shop/vitrina/bag.webp', 'Мої покупки', (left: 635, width: 140, bottom: 211.5 + 140 * 427 / 230, aspect: 230 / 427)),
   shelf('assets/shop/vitrina/shelf.webp', 'Шафи трофеїв', (left: 40, width: 240, bottom: kVitrinaCounter, aspect: 370 / 401)),
   spores('assets/shop/vitrina/spores.webp', 'Спори', (left: 284, width: 132, bottom: kVitrinaCounter, aspect: 210 / 288)),
   pins('assets/shop/vitrina/pins.webp', 'Значки', (left: 420, width: 200, bottom: kVitrinaCounter, aspect: 310 / 287)),
@@ -122,6 +127,14 @@ class ShopVitrina extends StatelessWidget {
             thing(t, semantics: '${s.title}: ${_count(s.items.length)}', onTap: () => onShelf(s)),
           thing(VitrinaThing.spores, semantics: 'Спори: як заробити', onTap: onSpores),
           thing(VitrinaThing.bag, semantics: 'Мої покупки: вибрати куплене', onTap: onPurchases),
+          // ліва половина гака (з вістрям) — поверх мотузки: петля проходить крізь гак, а не висить перед ним
+          Positioned(
+            left: f.x(kHookFront.left),
+            top: f.y(kHookFront.top),
+            width: f.len(kHookFront.width),
+            height: f.len(kHookFront.height),
+            child: const IgnorePointer(child: Image(image: AssetImage(kHookFrontAsset), fit: BoxFit.fill)),
+          ),
           if (wallNote != null || others.isNotEmpty)
             Positioned(
               left: f.x(70),
