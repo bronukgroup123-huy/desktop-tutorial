@@ -722,7 +722,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   groups, on the same plank wall — each group its own shelf; the item card there equips or returns the default. Nothing
   bought yet — a note; a guest — how to buy. The paintings are a bit narrower so the bag's tag does not cover them.
 - The lavka picture (`assets/spores/lavka.webp`) is no longer used — deleted. Assets: `assets/shop/vitrina/` ≈ 510 KB.
-- Status: in review.
+- Status: done — PR #315 (merged 2026-12-18).
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
@@ -769,7 +769,8 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Owner 2026-12-17: no herb garland in the shop and settings — goods and notes start right under the beam.
   `CabinRoom` counted the app bar twice (the body already sits under it) — a 56 px empty band below the beam is gone.
   Marker titles (four per row) keep the base size so they are not cut.
-- Status: in review.
+- Status: done — PR #312 (merged 2026-12-17). The shop moved to the showcase scene (UI-036), the settings to light
+  paper (UI-035); the lavka and workshop pictures are removed.
 
 ### UI-026 — «Спори» on the attic, shop in the workshop (owner: Claude; owner 2026-12-14)
 - Owner's art (WebP): attic 282 KB (round window painted out — the jar stands there), workshop 241 KB, jar 126 KB,
@@ -1039,7 +1040,7 @@ and when the PR is open/merged. Details, ADR links and acceptance criteria are i
 - Found in the scheduled run 2026-12-16 12:34 (no ready product task): `openapi/v1.yaml` missed `GET v1-me?cat=1|rewards=1`,
   `POST v1-me/cat-gift`, `POST v1-me/rewards/seen`, `POST v1-me/milestone`, `POST v1-quiz/certificate/reward`;
   DB_SCHEMA missed `milestone_events` and `users.rewards_seen_id` (63 tables now).
-- Status: in review — PR (claude/doc-005). Schema section generated from a fresh DB (all migrations) by
+- Status: done — PR #305 (merged 2026-12-16). Schema section generated from a fresh DB (all migrations) by
   `describe_tables.py` (group extended).
 
 ### DOC-003 — API.md endpoint table: endpoints added after 2026-11-25 (owner: Claude)
