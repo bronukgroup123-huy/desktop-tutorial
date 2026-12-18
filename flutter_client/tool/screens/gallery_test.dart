@@ -286,6 +286,14 @@ void main() {
           cabinetHiddenProvider.overrideWith(() => LocalFlag('gallery_cabinet_hidden', initial: true)),
         ]),
     ('34_shop_art', () => const ShopScreen(), () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopArt())))]),
+    // Вітрина (PO 2026-12-18): гість — записка на стіні; панель групи — товари на дощаній стіні.
+    ('34_shop_guest', () => const ShopScreen(),
+        () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson({..._shopArt(), ...shopJson(guest: true, groups: _shopArt()['groups'] as List<Map<String, dynamic>>)})))]),
+    ('34_shop_purchases', () => const Scaffold(backgroundColor: Color(0xFF3A2414), body: Align(alignment: Alignment.bottomCenter, child: ShopPurchasesPanel())),
+        () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopArt())))]),
+    for (final kind in ['profile_bg', 'pick_marker'])
+      ('34_shop_panel_$kind', () => Scaffold(backgroundColor: const Color(0xFF3A2414), body: Align(alignment: Alignment.bottomCenter, child: ShopShelfPanel(kindWire: kind))),
+          () => [shopProvider.overrideWith((ref) => Stream.value(ShopOverview.fromJson(_shopArt())))]),
     // Картка товару (PO 2026-12-11): фото в сосновій рамці зліва, опис-записка, гаманець, дія за станом.
     for (final (id, label) in [
       ('bg_fireflies', 'short'),
@@ -329,7 +337,7 @@ void main() {
     ],
   ];
   // Довгі екрани — висока «сторінка», щоб побачити все.
-  const tall = {'04_species', '18_analysis', '21_quiz_result', '22_shop', '32_profile_default', '33_profile_shop', '33_profile_hidden', '33_profile_glass', '34_shop_art', '14_friend_profile'};
+  const tall = {'04_species', '18_analysis', '21_quiz_result', '32_profile_default', '33_profile_shop', '33_profile_hidden', '33_profile_glass', '14_friend_profile'};
 
   for (final (name, screen, overrides) in screens) {
     testWidgets(name, (tester) async {

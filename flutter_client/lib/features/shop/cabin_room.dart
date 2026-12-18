@@ -6,13 +6,8 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/features/profile/cabin_sheet.dart' show kSheetPaper;
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk, kLevelPlank;
 
-/// Лавка грибника (PO 2026-12-17) — тло магазину. Картина власника 934×1684, дощана стіна надставлена до 934×2004
-/// (≈ пропорція телефона), щоб ліхтар і дзвіночок по краях не обрізались.
-const kLavkaAsset = 'assets/spores/lavka.webp';
 
-
-
-/// Кімната хатинки (PO 2026-12-14): горище для «Спор», лавка для магазину — картина власника на весь
+/// Кімната хатинки (PO 2026-12-14): горище для «Спор», бібліотека для «Навчання» — картина власника на весь
 /// екран, прив'язана до екрана; угорі прозора панель з кнопкою «назад» і дерев'яною табличкою-назвою.
 /// Вміст гортається під панеллю (обрізаний по ній), картина стоїть.
 class CabinRoom extends StatelessWidget {

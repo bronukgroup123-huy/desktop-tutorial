@@ -1638,3 +1638,6 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-17 — UI-033 review (owner): garland removed from the shop and settings, content right under the beam (fixed CabinRoom double app-bar offset)
 - 2026-12-18 00:34 UTC cycle — #312 merged, main green. UI-034 (owner request): map wallpaper dead zone ≈6°, full shift ≈20°, stronger smoothing; PR opened
 - 2026-12-18 12:34 UTC cycle — #313 merged. UI-035 (owner): calm settings on light paper (no room picture, workshop asset removed); shop showcase scene waits for owner's art
+- 2026-12-18 — UI-036 (owner): shop as a showcase scene on the owner's art — paintings, trophy shelf, spore chest, pin tin and postcard rack are buttons; each opens its goods on the plank wall; lavka picture removed
+- 2026-12-18 — UI-036 (owner): kraft bag «Мої покупки» on the hook instead of the lantern — all owned goods in one panel, equip from there
+- 2026-12-18 16:34 UTC cycle — #314 merged by the owner; #315 (UI-036 shop showcase) conflicted with it (removed asset constants, PROGRESS) — main merged in, resolved; no new PR (owner is reviewing #315)

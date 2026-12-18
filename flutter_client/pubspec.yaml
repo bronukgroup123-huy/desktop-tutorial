@@ -64,6 +64,7 @@ flutter:
     - assets/shop/pick_marker/
     - assets/shop/share_card/
     - assets/shop/wall/
+    - assets/shop/vitrina/
     - assets/friends/
     - assets/learn/
     - assets/rewards/

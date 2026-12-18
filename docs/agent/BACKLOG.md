@@ -700,6 +700,30 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Next (separate task): the friends tab as the cabin porch — waiting for the owner's generated art.
 - Status: done — PR #291 (merged 2026-12-15).
 
+### UI-036 — the shop as a showcase scene (owner: Claude; owner 2026-12-18)
+- Owner: the shop and settings rooms did not work — a room used as wallpaper behind a list of goods competes with it.
+  Chosen: «Магазин як вітрина-сцена» (settings — calm, UI-035). Owner's art: one picture 830×1896 (beam with an iron
+  hook, plank wall, counter, floor) and five objects on magenta, keyed to transparent WebP (despill, no pink halo).
+- `shop_vitrina.dart`: the picture fills the screen (cover, top centre, as `CabinRoom`); objects are placed in picture
+  pixels, so they stay on the wall and the counter on any phone. Each object is a button, like the profile table:
+  three framed paintings on the wall → «Фон профілю»; on the counter a trophy shelf → «Шафа трофеїв», a spore chest →
+  «Спори», a tin of map pins → «Значок точок», a postcard rack → «Листівки». Short kraft tags under them; the full
+  group title is read by the screen reader. Tap: the object comes alive (sway / hop / spin, 0.6 s) and opens its
+  panel; reduce motion — opens at once. A group the server does not sell — no object; an unknown new kind — a tag on
+  the wall.
+- Panel of a group: the same plank wall (`wall.webp`), goods on pine shelves with brass prices as before (three per
+  row, markers four); item card unchanged. The panel watches the shop — after buying or equipping it updates in place.
+- Guest / empty shop — a parchment note on the wall between the paintings and the counter; the server note — on a
+  brass plate on the counter front. Balance plaque in the app bar unchanged.
+- Owner 2026-12-18: the lantern was too small for the hook; instead of it a useful thing — a kraft bag «Мої покупки»
+  (owner's art) hangs by its twine loop on the picture's hook and sways on tap. The loop goes through the hook: its
+  inner edge rests on the bottom of the hook, and the hook's left half (cut from the same picture, `hook_front.webp`)
+  is drawn over the rope — one strand behind the hook, the other in front. It opens everything bought, from all
+  groups, on the same plank wall — each group its own shelf; the item card there equips or returns the default. Nothing
+  bought yet — a note; a guest — how to buy. The paintings are a bit narrower so the bag's tag does not cover them.
+- The lavka picture (`assets/spores/lavka.webp`) is no longer used — deleted. Assets: `assets/shop/vitrina/` ≈ 510 KB.
+- Status: in review.
+
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
 - Nav bar in «Профіль» more transparent; shop and «Спори» show their picture through it.
@@ -714,11 +738,8 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   rings), hairline rules, «Завантажити» as a light honey link (contrast ≈ 4.9:1), thin honey progress «N з 4»,
   «Видалити акаунт» separate at the bottom in red ink. Opens as an ordinary screen above the nav bar.
   The workshop picture is no longer used anywhere — removed (241 KB).
-- Shop (waiting for the owner's art): a full-screen showcase scene like the profile; each category is an object
-  (paintings → profile backgrounds, postcard spinner → postcards, sample shelf → trophy shelves, tin of pins →
-  markers, spore box → «Спори»); tap → a panel with that category's goods. Layout 1080×2340 and prompts given to the
-  owner (background without objects + each object separately on a flat green background).
-- Status: settings in review; shop blocked on art.
+- Shop: the owner generated the art (objects on magenta instead of green) — done as UI-036.
+- Status: done — PR #314 (merged 2026-12-18).
 
 ### UI-034 — map wallpaper moves only on a noticeable tilt (owner: Claude; owner 2026-12-17)
 - Owner: remove the slight constant drift of the background behind the map; it should move only on stronger swings.
