@@ -29,7 +29,14 @@ jobs:
           # Нові ключі (publishable / secret), якщо є; інакше — застарілі anon / service_role.
           ANON_KEY=$(echo "$RESULT" | jq -er 'first(.[] | select(.type=="publishable") | .api_key) // first(.[] | select(.name=="anon") | .api_key)')
           SERVICE_KEY=$(echo "$RESULT" | jq -er 'first(.[] | select(.type=="secret") | .api_key) // first(.[] | select(.name=="service_role") | .api_key)')
-          echo "Keys: $(echo "$RESULT" | jq -r '[.[] | select(.api_key != null) | (.type // "legacy") + ":" + .name] | join(", ")')"
+          # Credentials go to runner commands/outputs only after shape validation.
+          jwt_re='^[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+$'
+          if ! [[ "$ANON_KEY" =~ ^sb_publishable_[A-Za-z0-9_-]+$ || "$ANON_KEY" =~ $jwt_re ]]; then
+            echo "::error::Invalid publishable/anon key format"; exit 1
+          fi
+          if ! [[ "$SERVICE_KEY" =~ ^sb_secret_[A-Za-z0-9_-]+$ || "$SERVICE_KEY" =~ $jwt_re ]]; then
+            echo "::error::Invalid secret/service-role key format"; exit 1
+          fi
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_KEY"
           echo "anon_key=$ANON_KEY" >> "$GITHUB_OUTPUT"
@@ -75,19 +82,17 @@ jobs:
           TEST_EMAIL: smoke-test@mushroomradar.dev
           TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
         run: |
-          JWT=$(curl -s -X POST \
+          set -euo pipefail
+          JWT=$(curl -sS --fail -X POST \
             "https://$PROJECT_ID.supabase.co/auth/v1/token?grant_type=password" \
-            -H "apikey: $ANON_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASSWORD\"}" \
-            | jq -r '.access_token')
-          if [ "$JWT" = "null" ] || [ -z "$JWT" ]; then
-            echo "Login failed"
-            exit 1
+            -H "apikey: $ANON_KEY" -H "Content-Type: application/json" \
+            -d "$(jq -n --arg e "$TEST_EMAIL" --arg p "$TEST_PASSWORD" '{email: $e, password: $p}')" \
+            | jq -er '.access_token | strings')
+          if ! [[ "$JWT" =~ ^[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+$ ]]; then
+            echo "::error::Invalid user JWT format"; exit 1
           fi
           echo "::add-mask::$JWT"
-          echo "jwt=$JWT" >> $GITHUB_OUTPUT
-          echo "JWT length: ${#JWT}"
+          echo "jwt=$JWT" >> "$GITHUB_OUTPUT"
 
       # Після деплою: живі v1-ендпоінти відповідають, внутрішні — лише service_role,
       # застарілі Guardian v0 (ADR-022, SEC-005) видалені.
