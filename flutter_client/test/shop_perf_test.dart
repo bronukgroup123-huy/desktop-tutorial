@@ -43,6 +43,10 @@ void main() {
 
   testWidgets('відкрита картка товару: магазин під нею стоїть, живе лише фото (30 кадрів/с)', (tester) async {
     await pumpShopForPerf(tester, shopJson(groups: groups));
+    await tester.tap(find.byKey(const ValueKey('shop-scene-paintings')));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     await tester.tap(find.byKey(const ValueKey('shop-item-bg_pine_forest')));
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 50));

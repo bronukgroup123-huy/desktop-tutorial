@@ -124,10 +124,11 @@ void main() {
     return (adapter.requests, posts);
   }
 
-  testWidgets('Стіна лавки: групи без фону панелей, без мотузки з пучками, одразу під балкою', (tester) async {
+  testWidgets('Вітрина: одна картина, речі-кнопки на своїх місцях; товари — у панелі на дощаній стіні', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
+    final semantics = tester.ensureSemantics();
     final (api, _) = makeClient((_) => FakeResponse(200, {'data': shopJson()}));
     await tester.pumpWidget(ProviderScope(
       overrides: [shopRepositoryProvider.overrideWithValue(ShopRepository(api))],
@@ -136,18 +137,55 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.byKey(const ValueKey('shop-lavka')), findsOneWidget, reason: 'тло — лавка');
-    // PO 2026-12-14: товари прямо на стіні — дубові рамки й крафтові бирки
-    expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byWidgetPredicate((w) => w is PineFrame && w.oak)),
+    expect(find.byKey(const ValueKey('shop-vitrina')), findsOneWidget, reason: 'тло — вітрина');
+    // PO 2026-12-18: товарів на стіні немає — лише речі; для кожної групи із сервера — своя
+    expect(find.byKey(const ValueKey('shop-item-bg_birch_grove')), findsNothing);
+    expect(find.byKey(const ValueKey('shop-scene-paintings')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shop-scene-pins')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shop-scene-spores')), findsOneWidget, reason: 'скринька зі спорами — завжди');
+    expect(find.byKey(const ValueKey('shop-scene-shelf')), findsNothing, reason: 'шаф у продажу немає — і полички немає');
+    expect(find.byKey(const ValueKey('shop-scene-postcards')), findsNothing);
+    expect(find.bySemanticsLabel('Фон профілю: 4 товари'), findsOneWidget);
+    expect(find.bySemanticsLabel('Спори: як заробити'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0, reason: 'у спокої — жодного тікера (PERF)');
+    // речі на прилавку стоять на одній лінії, і все — в межах екрана
+    final w = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    final spores = tester.getRect(find.byKey(const ValueKey('shop-scene-spores')));
+    final pins = tester.getRect(find.byKey(const ValueKey('shop-scene-pins')));
+    expect(spores.bottom, closeTo(pins.bottom, 1));
+    for (final r in [spores, pins, tester.getRect(find.byKey(const ValueKey('shop-scene-paintings')))]) {
+      expect(r.left, greaterThanOrEqualTo(0));
+      expect(r.right, lessThanOrEqualTo(w));
+    }
+    expect(tester.getRect(find.byKey(const ValueKey('shop-scene-paintings'))).bottom, lessThan(pins.top), reason: 'картини — на стіні над прилавком');
+    // дотик — річ оживає (тікер), панель відкривається трохи згодом
+    await tester.tap(find.byKey(const ValueKey('shop-scene-paintings')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    expect(find.byKey(const ValueKey('shop-shelf-sheet-profile_bg')), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shop-shelf-sheet-profile_bg')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byWidgetPredicate((x) => x is PineFrame && x.oak)),
         findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('shop-item-bg_birch_grove')), matching: find.byType(PriceTag)), findsOneWidget);
-    // PO 2026-12-17: мотузки з пучками під балкою лавки немає — товари одразу під балкою
-    expect(find.byKey(const ValueKey('shop-garland')), findsNothing);
-    expect(tester.binding.transientCallbackCount, 0, reason: 'у спокої — жодного тікера (PERF)');
-    final top = tester.getTopLeft(find.byKey(const ValueKey('shop-shelf-profile_bg'))).dy;
-    expect(top, lessThan(MediaQuery.paddingOf(tester.element(find.byType(ShopScreen))).top + kToolbarHeight + 20),
-        reason: 'перша група — одразу під панеллю з назвою');
+    semantics.dispose();
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Скринька — «Спори»; новий вид товарів без речі — бирка на стіні', (tester) async {
+    await pumpShop(tester, shop: shopJson(groups: [
+      ...shopJson()['groups'] as List<Map<String, dynamic>>,
+      {'kind': 'hat', 'title': 'Капелюхи', 'items': [item('hat_straw', 'Солом\'яний', 20)]},
+    ]));
+    expect(find.byKey(const ValueKey('shop-scene-other-hat')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('shop-scene-other-hat')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shop-item-hat_straw')), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shop-scene-spores')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SporesScreen), findsOneWidget);
   });
 
   testWidgets('Ліхтар, компас і листівки поки зняті зі стіни — групи компактні (PO 2026-12-15)', (tester) async {
@@ -165,6 +203,7 @@ void main() {
     expect(parkedShopDecor(ShopKind.trophyShelf), isNotNull);
     expect(parkedShopDecor(ShopKind.pickMarker), isNotNull);
     expect(parkedShopDecor(ShopKind.shareCard), isNotNull);
+    await openShelf(tester, 'trophy_shelf');
     // назва одразу над полицею: від верху групи до першого товару — лише висота назви
     final group = tester.getTopLeft(find.byKey(const ValueKey('shop-shelf-trophy_shelf'))).dy;
     final row = tester.getTopLeft(find.byKey(const ValueKey('shop-row-trophy_shelf'))).dy;
@@ -175,6 +214,8 @@ void main() {
     await pumpShop(tester);
     const hint = 'Шапка вашого профілю. Рамка рівня лишається за рівень';
     expect(find.text(hint), findsNothing);
+    await openShelf(tester, 'profile_bg');
+    expect(find.text(hint), findsNothing, reason: 'і в панелі групи — лише товари');
     expect(find.byType(PineWallShelf), findsWidgets);
     await tapItem(tester, 'bg_fireflies');
     await tester.pumpAndSettle();
@@ -185,14 +226,16 @@ void main() {
     final semantics = tester.ensureSemantics();
     await pumpShop(tester);
     expect(balanceShown(tester), '40');
+    await openShelf(tester, 'profile_bg');
     expect(find.byKey(const ValueKey('shop-shelf-profile_bg')), findsOneWidget);
-    expect(find.byKey(const ValueKey('shop-shelf-pick_marker')), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w is BurnedTitle && w.text == 'Фон профілю'), findsOneWidget);
     expect(find.bySemanticsLabel('Фон профілю'), findsOneWidget, reason: 'назва читається один раз, хоч і намальована шарами');
     expect(find.text('Вибрано'), findsOneWidget, reason: 'цінник вибраного');
     expect(find.text('Ваше'), findsOneWidget, reason: 'цінник купленого');
     expect(find.text('150'), findsOneWidget);
     expect(find.byIcon(Icons.lock_clock_rounded), findsOneWidget, reason: 'не в сезон');
+    await openShelf(tester, 'pick_marker');
+    expect(find.byKey(const ValueKey('shop-shelf-pick_marker')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Червоний гриб\. Можна купити\. Ціна: 30 спор$')), findsOneWidget);
     semantics.dispose();
   });
@@ -291,6 +334,7 @@ void main() {
       {'kind': 'pick_marker', 'title': 'Значок моїх точок', 'items': [item('marker_red', 'Червоний гриб', 30)]},
       {'kind': 'share_card', 'title': 'Листівки', 'items': [item('card_forest', 'Лісова', 40)]},
     ]));
+    await openShelf(tester, 'profile_bg');
     // PO 2026-12-14: по три фони в ряд, кожна трійка на своїй полиці; усе видно, без гортання вбік
     expect(find.descendant(of: find.byKey(const ValueKey('shop-row-profile_bg')), matching: find.byType(SingleChildScrollView)), findsNothing);
     const ids = ['bg_birch_grove', 'bg_pine_forest', 'bg_misty_morning', 'bg_fireflies', 'bg_winter', 'bg_autumn'];
@@ -305,14 +349,16 @@ void main() {
     }
     Finder frameOf(String id) => find.descendant(of: find.byKey(ValueKey('shop-item-$id')), matching: find.byType(PineFrame));
     expect(frameOf('bg_birch_grove'), findsOneWidget);
-    expect(frameOf('shelf_oak'), findsOneWidget);
     // PO 2026-12-17: товар займає всю свою комірку (≈ 90 % третини ряду), а не сталі 96 px
     final cell = tester.getSize(find.byKey(const ValueKey('shop-item-bg_birch_grove'))).width;
     final frame = tester.getSize(frameOf('bg_birch_grove')).width;
     expect(frame, greaterThan(96), reason: 'більший за колишній розмір');
     expect(frame, closeTo(cell * 0.9, 2), reason: 'на всю комірку');
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('shop-item-card_forest')), 300, scrollable: find.byType(Scrollable).first);
+    await openShelf(tester, 'trophy_shelf');
+    expect(frameOf('shelf_oak'), findsOneWidget);
+    await openShelf(tester, 'share_card');
     expect(frameOf('card_forest'), findsOneWidget);
+    await openShelf(tester, 'pick_marker');
     expect(frameOf('marker_red'), findsNothing, reason: 'значок — без рамки');
   });
 
@@ -513,9 +559,31 @@ void stillWall(WidgetTester tester) {
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 }
 
-/// Товари тепер на панелях стіни, нижче мотузки — спершу прокрутити до товару, тоді торкнутися.
+/// Річ вітрини для групи товарів.
+const _sceneOf = {'profile_bg': 'paintings', 'trophy_shelf': 'shelf', 'pick_marker': 'pins', 'share_card': 'postcards'};
+
+/// Відкрити панель групи [kind] дотиком до її речі на вітрині (відкриту панель іншої групи — спершу закрити).
+Future<void> openShelf(WidgetTester tester, String kind) async {
+  if (find.byKey(ValueKey('shop-shelf-sheet-$kind')).evaluate().isNotEmpty) return;
+  if (find.byType(ShopShelfPanel).evaluate().isNotEmpty) {
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.byKey(ValueKey('shop-scene-${_sceneOf[kind]}')));
+  await tester.pumpAndSettle();
+  expect(find.byKey(ValueKey('shop-shelf-sheet-$kind')), findsOneWidget);
+}
+
+/// Товари — у панелях груп (PO 2026-12-18): відкрити панель, де є товар, прокрутити до нього, торкнутися.
 Future<void> tapItem(WidgetTester tester, String id) async {
   final item = find.byKey(ValueKey('shop-item-$id'));
+  if (item.evaluate().isEmpty) {
+    for (final kind in _sceneOf.keys) {
+      if (find.byKey(ValueKey('shop-scene-${_sceneOf[kind]}')).evaluate().isEmpty) continue;
+      await openShelf(tester, kind);
+      if (item.evaluate().isNotEmpty) break;
+    }
+  }
   await tester.ensureVisible(item);
   await tester.pumpAndSettle();
   await tester.tap(item);

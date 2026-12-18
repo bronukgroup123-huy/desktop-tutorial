@@ -6,10 +6,6 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/features/profile/cabin_sheet.dart' show kSheetPaper;
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk, kLevelPlank;
 
-/// Лавка грибника (PO 2026-12-17) — тло магазину. Картина власника 934×1684, дощана стіна надставлена до 934×2004
-/// (≈ пропорція телефона), щоб ліхтар і дзвіночок по краях не обрізались.
-const kLavkaAsset = 'assets/spores/lavka.webp';
-
 /// Майстерня грибника (PO 2026-12-14; з 2026-12-17 — тло «Налаштувань», а не магазину).
 const kWorkshopAsset = 'assets/spores/workshop.webp';
 

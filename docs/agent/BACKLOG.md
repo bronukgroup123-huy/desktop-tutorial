@@ -700,6 +700,24 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Next (separate task): the friends tab as the cabin porch — waiting for the owner's generated art.
 - Status: done — PR #291 (merged 2026-12-15).
 
+### UI-036 — the shop as a showcase scene (owner: Claude; owner 2026-12-18)
+- Owner: the shop and settings rooms did not work — a room used as wallpaper behind a list of goods competes with it.
+  Chosen: «Магазин як вітрина-сцена» (settings — calm, UI-035). Owner's art: one picture 830×1896 (beam with an iron
+  hook, plank wall, counter, floor) and five objects on magenta, keyed to transparent WebP (despill, no pink halo).
+- `shop_vitrina.dart`: the picture fills the screen (cover, top centre, as `CabinRoom`); objects are placed in picture
+  pixels, so they stay on the wall and the counter on any phone. Each object is a button, like the profile table:
+  three framed paintings on the wall → «Фон профілю»; on the counter a trophy shelf → «Шафа трофеїв», a spore chest →
+  «Спори», a tin of map pins → «Значок точок», a postcard rack → «Листівки». Short kraft tags under them; the full
+  group title is read by the screen reader. Tap: the object comes alive (sway / hop / spin, 0.6 s) and opens its
+  panel; reduce motion — opens at once. A group the server does not sell — no object; an unknown new kind — a tag on
+  the wall. The lantern hangs on the picture's hook and is lit in the evening, like in the cabin.
+- Panel of a group: the same plank wall (`wall.webp`), goods on pine shelves with brass prices as before (three per
+  row, markers four); item card unchanged. The panel watches the shop — after buying or equipping it updates in place.
+- Guest / empty shop — a parchment note on the wall between the paintings and the counter; the server note — on a
+  brass plate on the counter front. Balance plaque in the app bar unchanged.
+- The lavka picture (`assets/spores/lavka.webp`) is no longer used — deleted. Assets: `assets/shop/vitrina/` ≈ 480 KB.
+- Status: in review.
+
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
 - Nav bar in «Профіль» more transparent; shop and «Спори» show their picture through it.

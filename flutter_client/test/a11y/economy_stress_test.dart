@@ -227,10 +227,13 @@ void main() {
   testWidgets('Магазин: усі три полиці відмальовано (тест не проходить «порожнім»)', (tester) async {
     await pumpStress(tester, const ShopScreen(), stressCases[1], overrides: shop());
     expect(find.byKey(const ValueKey('shop-balance')), findsOneWidget);
-    for (final kind in ['profile_bg', 'trophy_shelf', 'pick_marker']) {
-      final shelf = find.byKey(ValueKey('shop-shelf-$kind'), skipOffstage: false);
-      await tester.scrollUntilVisible(shelf, 300, scrollable: find.byType(Scrollable).first);
-      expect(shelf, findsOneWidget, reason: kind);
+    // PO 2026-12-18: вітрина — кожна група відкривається дотиком до своєї речі
+    for (final (kind, thing) in [('profile_bg', 'paintings'), ('trophy_shelf', 'shelf'), ('pick_marker', 'pins')]) {
+      await tester.tap(find.byKey(ValueKey('shop-scene-$thing')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('shop-shelf-$kind')), findsOneWidget, reason: kind);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
     }
   });
 

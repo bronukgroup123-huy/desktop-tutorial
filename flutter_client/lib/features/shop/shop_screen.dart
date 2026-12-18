@@ -18,92 +18,156 @@ import 'package:flutter_client/features/rewards/reward_fx.dart';
 import 'package:flutter_client/features/shop/shop_item_photo.dart';
 import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_client/features/shop/cabin_room.dart';
+import 'package:flutter_client/features/shop/shop_vitrina.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart';
 import 'package:flutter_client/features/shop/spores_screen.dart';
 
-/// «Магазин» (B9.6c, ADR-021 §21.6.1; вигляд — PO 2026-12-02: товари лежать на полицях).
-/// Кожна група товарів — окрема панель «живої» стіни з соснових дощок (PO 2026-12-11,
-/// `shop_wall.dart`): сонячні відблиски, у першої — мотузка із сушеними травами й грибами, що
-/// розгойдуються від дотику. На панелі — дубові полиці з товарами й паперовими цінниками в «спорах». Дотик — картка товару: купити, вибрати або чому ще не можна.
-/// Ціни, статуси й покупка — лише на сервері; гість лише дивиться.
+/// «Магазин» (B9.6c, ADR-021 §21.6.1).
+/// Вітрина лавки (PO 2026-12-18, `shop_vitrina.dart`): одна картина, на ній речі-кнопки, як у профілі — картини на
+/// стіні (фони профілю), на прилавку поличка (шафи трофеїв), скринька зі спорами, бляшанка зі значками й стійка з
+/// листівками. Дотик — річ оживає й відкриває панель на дощаній стіні з товарами на полицях і паперовими цінниками.
+/// Дотик до товару — картка: купити, вибрати або чому ще не можна. Ціни, статуси й покупка — лише на сервері; гість лише дивиться.
 class ShopScreen extends ConsumerWidget {
-  const ShopScreen({super.key});
+  const ShopScreen({super.key, this.now});
+
+  /// Час для ліхтаря на гаку (у тестах і знімках — фіксований).
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider);
-    // лавка грибника (PO 2026-12-17; до того — майстерня, тепер вона в «Налаштуваннях»): картина на весь екран,
-    // товари стоять на полицях просто на її дощаній стіні
+    final data = shop.valueOrNull;
     return CabinRoom(
-      asset: kLavkaAsset,
+      asset: kVitrinaAsset,
       title: 'Магазин',
-      backgroundKey: const ValueKey('shop-lavka'),
+      backgroundKey: const ValueKey('shop-vitrina'),
       // гаманець — дерев'яна табличка в заголовку, а не окрема картка (PO 2026-12-11)
-      actions: [if (shop.valueOrNull case final s?) _BalancePlaque(shop: s)],
-      child: RefreshIndicator(
-        // «Потягнути вниз» чекає саме свіжий магазин (без збереженого), а поточний лишається на екрані.
-        onRefresh: () async {
-          await ref.read(shopRepositoryProvider).forgetCached();
-          return ref.refresh(shopProvider.future);
-        },
-        child: shop.when(
-          loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFFFFF1D6))),
-          error: (e, _) => ListView(
-            padding: const EdgeInsets.fromLTRB(24, 80, 24, 24),
-            children: [
-              CabinWallNote(
-                child: Column(children: [
-                  Text(
-                    e is ApiException ? e.userMessage : 'Не вдалося відкрити магазин. Перевірте інтернет.',
-                    key: const ValueKey('shop-error'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: kSheetInk),
+      actions: [if (data != null) _BalancePlaque(shop: data)],
+      overlay: data == null
+          ? null
+          : ShopVitrina(
+              key: const ValueKey('shop-list'),
+              shop: data,
+              now: now,
+              onShelf: (s) => openShopShelf(context, s.kindWire),
+              onSpores: () => Navigator.of(context).push(seeThroughRoute(const SporesScreen())),
+              wallNote: _wallNote(data),
+              counterNote: data.note == null ? null : BrassPlate(data.note!, key: const ValueKey('shop-note')),
+            ),
+      child: data != null
+          // вміст не потрібен — речі вітрини лежать поверх (overlay); порожнє місце тримає розмір кімнати
+          ? const SizedBox.expand()
+          : shop.when(
+              data: (_) => const SizedBox.expand(),
+              loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFFFFF1D6))),
+              error: (e, _) => ListView(
+                padding: const EdgeInsets.fromLTRB(24, 80, 24, 24),
+                children: [
+                  CabinWallNote(
+                    child: Column(children: [
+                      Text(
+                        e is ApiException ? e.userMessage : 'Не вдалося відкрити магазин. Перевірте інтернет.',
+                        key: const ValueKey('shop-error'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: kSheetInk),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(onPressed: () => ref.invalidate(shopProvider), child: const Text('Повторити')),
+                    ]),
                   ),
-                  const SizedBox(height: 8),
-                  TextButton(onPressed: () => ref.invalidate(shopProvider), child: const Text('Повторити')),
-                ]),
+                ],
               ),
-            ],
+            ),
+    );
+  }
+
+  /// Записка на стіні: гостю — як купувати; порожні полиці — що товари ще будуть.
+  static Widget? _wallNote(ShopOverview shop) {
+    final empty = shop.shelves.every((s) => s.items.isEmpty);
+    if (shop.guestLabel == null && !empty) return null;
+    return CabinWallNote(
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 10),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (empty)
+          const Text(
+            'Полиці поки порожні — товари з\'являться незабаром. А спори вже можна заробляти.',
+            key: ValueKey('shop-empty'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: kSheetInk, fontSize: 13.5),
           ),
-          data: (s) => _ShopBody(shop: s),
-        ),
-      ),
+        if (empty && shop.guestLabel != null) const SizedBox(height: 6),
+        if (shop.guestLabel != null)
+          Text(shop.guestLabel!,
+              key: const ValueKey('shop-guest'), textAlign: TextAlign.center, style: const TextStyle(color: kSheetInk, fontSize: 13.5)),
+      ]),
     );
   }
 }
 
-class _ShopBody extends StatelessWidget {
-  const _ShopBody({required this.shop});
+/// Відкрити панель групи [kindWire]: дощана стіна з товарами на полицях. Панель бере свіжий магазин —
+/// після покупки чи вибору одразу видно новий стан.
+Future<void> openShopShelf(BuildContext context, String kindWire) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (_) => ShopShelfPanel(kindWire: kindWire),
+    );
 
-  final ShopOverview shop;
+/// Панель групи товарів: дощана стіна вітрини, полиці з товарами й цінниками.
+class ShopShelfPanel extends ConsumerWidget {
+  const ShopShelfPanel({super.key, required this.kindWire});
+
+  final String kindWire;
 
   @override
-  Widget build(BuildContext context) => ListView(
-        key: const ValueKey('shop-list'),
-        // PO 2026-12-17: без мотузки з пучками — товари одразу під балкою; знизу запас під прозору навігаційну панель
-        padding: EdgeInsets.fromLTRB(10, 6, 10, 24 + MediaQuery.paddingOf(context).bottom),
-        children: [
-          if (shop.guestLabel != null) ...[
-            AppCard(
-              key: const ValueKey('shop-guest'),
-              color: AppTheme.tint,
-              child: Text(shop.guestLabel!, style: const TextStyle(color: AppTheme.darkGreen)),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shop = ref.watch(shopProvider).valueOrNull;
+    final shelf = shop?.shelves.where((s) => s.kindWire == kindWire).firstOrNull;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.86),
+      child: Container(
+        key: ValueKey('shop-shelf-sheet-$kindWire'),
+        clipBehavior: Clip.antiAlias,
+        decoration: const BoxDecoration(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          color: Color(0xFF6A3C1C),
+          // та сама дощана стіна, що й на вітрині, — товари ніби на ній і висять
+          image: DecorationImage(image: AssetImage(kVitrinaWallAsset), fit: BoxFit.cover, alignment: Alignment.topCenter),
+          border: Border(
+            top: BorderSide(color: Color(0xFF3B2213), width: 5),
+            left: BorderSide(color: Color(0xFF3B2213), width: 2),
+            right: BorderSide(color: Color(0xFF3B2213), width: 2),
+          ),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // кілочок-ручка, як у панелях хатинки
+          Center(
+            child: Container(
+              margin: const EdgeInsets.only(top: 9, bottom: 4),
+              width: 44,
+              height: 6,
+              decoration: BoxDecoration(
+                color: const Color(0xFF3B2213),
+                borderRadius: BorderRadius.circular(3),
+                border: Border(bottom: BorderSide(color: const Color(0xFFFFF1D6).withValues(alpha: 0.5))),
+              ),
             ),
-            const SizedBox(height: 14),
-          ],
-          if (shop.shelves.isEmpty)
-            const _EmptyShop()
-          else
-            for (final shelf in shop.shelves) ...[
-              // кожна група — окремий шар: прокрутка не перемальовує полицю й картинки
-              RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
-              const SizedBox(height: 10),
-            ],
-          if (shop.note != null) BrassPlate(shop.note!, key: const ValueKey('shop-note')),
-        ],
-      );
+          ),
+          Flexible(
+            child: shop == null || shelf == null
+                ? const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: Color(0xFFFFF1D6))))
+                : SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(10, 4, 10, 18 + bottom),
+                    child: RepaintBoundary(child: _ShelfCabinet(shop: shop, shelf: shelf)),
+                  ),
+          ),
+        ]),
+      ),
+    );
+  }
 }
-
 
 /// Живі елементи груп (ліхтар, компас, листівки на прищіпках) поки зняті зі стіни (PO 2026-12-15): без них групи
 /// компактніші. Віджети й картинки лишаються — повісимо в іншому місці.
@@ -162,33 +226,6 @@ class _BalancePlaque extends StatelessWidget {
             ),
           ),
         ),
-      );
-}
-
-/// Ще нічого не продається (товари вмикаються, коли готові картинки): мотузка з пучками й записка на стіні.
-class _EmptyShop extends StatelessWidget {
-  const _EmptyShop();
-
-  @override
-  Widget build(BuildContext context) => Column(
-        key: const ValueKey('shop-empty'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const ShopGarland(key: ValueKey('shop-garland'), height: 140),
-          const CabinWallNote(
-            child: Column(children: [
-              Icon(Icons.storefront_rounded, size: 40, color: kSheetInk),
-              SizedBox(height: 8),
-              Text(
-                'Полиці поки порожні — товари з\'являться незабаром. А спори вже можна заробляти.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: kSheetInk),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 18),
-          const PineWallShelf(),
-        ],
       );
 }
 
