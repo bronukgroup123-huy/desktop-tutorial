@@ -706,13 +706,27 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - «Спори» → «Як заробити»: amounts on brass spore tokens instead of red wax seals.
 - Status: done — PR #288 (merged 2026-12-15).
 
+### UI-035 — calm settings; shop as a showcase scene (owner: Claude; owner 2026-12-18)
+- Owner didn't like the shop and settings rooms. Analysis: unlike the profile (objects in the scene ARE the buttons),
+  both were a painting used as wallpaper with a recoloured list on top — art and UI compete, nothing reads well.
+- Settings (done here): calm — no room picture. One material: warm light paper full width (`kSettingsPaper`), a
+  narrow walnut beam bar with the wooden name sign, plain ink section titles, one-colour brown icons (`InkStamp`, no
+  rings), hairline rules, «Завантажити» as a light honey link (contrast ≈ 4.9:1), thin honey progress «N з 4»,
+  «Видалити акаунт» separate at the bottom in red ink. Opens as an ordinary screen above the nav bar.
+  The workshop picture is no longer used anywhere — removed (241 KB).
+- Shop (waiting for the owner's art): a full-screen showcase scene like the profile; each category is an object
+  (paintings → profile backgrounds, postcard spinner → postcards, sample shelf → trophy shelves, tin of pins →
+  markers, spore box → «Спори»); tap → a panel with that category's goods. Layout 1080×2340 and prompts given to the
+  owner (background without objects + each object separately on a flat green background).
+- Status: settings in review; shop blocked on art.
+
 ### UI-034 — map wallpaper moves only on a noticeable tilt (owner: Claude; owner 2026-12-17)
 - Owner: remove the slight constant drift of the background behind the map; it should move only on stronger swings.
 - Dead zone ≈ 6° (1.0 m/s² of acceleration difference): hand tremor, steps and light rocking do not move it; past it
   the shift starts softly (smoothstep, no jerk) and reaches full at ≈ 20° (3.4 m/s², was 15°). Sensor smoothing raised
   (lerp 0.2 → 0.12) so a single jolt does not twitch it. Any usual phone position still becomes the centre.
 - Values proposed to the owner; not confirmed yet — two constants in `map_wallpaper.dart` if the feel needs tuning.
-- Status: in review.
+- Status: done — PR #313 (merged 2026-12-18).
 
 ### UI-033 — shop in the lavka, settings in the workshop, library under a clear nav bar (owner: Claude; owner 2026-12-17)
 - Owner: the library must have the same nav bar as the profile; the workshop suits «Налаштування» better, the shop
