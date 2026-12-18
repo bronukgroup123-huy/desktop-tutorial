@@ -32,8 +32,8 @@ class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   void _openSettings(BuildContext context) =>
-      // майстерня просвічує крізь навігаційну панель, як у профілі (PO 2026-12-17)
-      Navigator.of(context).push(seeThroughRoute(const ProfileSettingsScreen()));
+      // PO 2026-12-18: спокійні налаштування — звичайний екран над панеллю (не кімната хатинки)
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfileSettingsScreen()));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

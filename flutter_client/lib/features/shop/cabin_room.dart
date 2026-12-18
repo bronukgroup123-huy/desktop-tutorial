@@ -6,11 +6,8 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/features/profile/cabin_sheet.dart' show kSheetPaper;
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk, kLevelPlank;
 
-/// Майстерня грибника (PO 2026-12-14; з 2026-12-17 — тло «Налаштувань», а не магазину).
-const kWorkshopAsset = 'assets/spores/workshop.webp';
 
-
-/// Кімната хатинки (PO 2026-12-14): горище для «Спор», лавка для магазину, майстерня для «Налаштувань» — картина власника на весь
+/// Кімната хатинки (PO 2026-12-14): горище для «Спор», бібліотека для «Навчання» — картина власника на весь
 /// екран, прив'язана до екрана; угорі прозора панель з кнопкою «назад» і дерев'яною табличкою-назвою.
 /// Вміст гортається під панеллю (обрізаний по ній), картина стоїть.
 class CabinRoom extends StatelessWidget {

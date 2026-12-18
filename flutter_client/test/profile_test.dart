@@ -192,12 +192,11 @@ void main() {
     expect(find.byKey(const ValueKey('profile-region')), findsNothing);
     expect(find.byKey(const ValueKey('profile-offline')), findsNothing);
     await openSettings(tester);
-    // майстерня грибника на весь екран і просвічує крізь навігаційну панель (PO 2026-12-17)
-    expect(find.byKey(const ValueKey('settings-workshop')), findsOneWidget);
-    expect(ModalRoute.of(tester.element(find.byType(ProfileSettingsScreen)))!.settings.name, kSeeThroughRoute);
-    // розділи — аркуші на цвяшках; плитки на них — коричневим чорнилом, без білої картки
-    expect(find.byType(PaperInk), findsNWidgets(3));
-    // іконки — «чорнильні печатки», а не кремово-зелені кружечки; скільки даних на телефоні — медова смужка
+    // PO 2026-12-18: спокійно — світлий папір на всю ширину, звичайний екран над панеллю (не кімната хатинки)
+    expect(find.byKey(const ValueKey('settings-paper')), findsOneWidget);
+    expect(ModalRoute.of(tester.element(find.byType(ProfileSettingsScreen)))!.settings.name, isNot(kSeeThroughRoute));
+    expect(find.byType(PaperInk), findsOneWidget, reason: 'один матеріал — без окремих записок');
+    // іконки — однотонне коричневе чорнило; скільки даних на телефоні — тонка медова смужка
     expect(find.byType(InkStamp), findsWidgets);
     expect(find.byKey(const ValueKey('offline-progress')), findsOneWidget);
     expect(find.text('Житомирська область'), findsOneWidget);
