@@ -66,12 +66,23 @@ void main() {
     test('у звичному положенні — по центру', () {
       expect(mapWallpaperShift(fast: const Offset(1, 7), rest: const Offset(1, 7)), Offset.zero);
     });
-    test('обмежений −1…1 і відгукується на нахил', () {
+    test('обмежений −1…1 і відгукується на сильний нахил', () {
       final s = mapWallpaperShift(fast: const Offset(9, -9), rest: Offset.zero);
       expect(s, const Offset(1, 1));
-      final small = mapWallpaperShift(fast: const Offset(1, 0), rest: Offset.zero);
-      expect(small.dx, closeTo(0.4, 1e-9));
-      expect(small.dy, 0);
+      expect(mapWallpaperShift(fast: const Offset(mapWallpaperFullTiltMs2, 0), rest: Offset.zero).dx, 1);
+    });
+    test('мертва зона: дрібний нахил (≈ до 6°) фон не зсуває (PO 2026-12-17)', () {
+      for (final v in [0.3, 0.7, mapWallpaperDeadZoneMs2]) {
+        expect(mapWallpaperShift(fast: Offset(v, -v), rest: Offset.zero), Offset.zero, reason: '$v');
+      }
+    });
+    test('за мертвою зоною — м\'який старт, далі росте до повного', () {
+      double at(double v) => mapWallpaperShift(fast: Offset(v, 0), rest: Offset.zero).dx;
+      expect(at(mapWallpaperDeadZoneMs2 + 0.1), allOf(greaterThan(0), lessThan(0.02)), reason: 'без ривка');
+      final mid = (mapWallpaperDeadZoneMs2 + mapWallpaperFullTiltMs2) / 2;
+      expect(at(mid), closeTo(0.5, 1e-9));
+      expect(at(mid + 0.5), greaterThan(at(mid)));
+      expect(at(-mid), closeTo(-0.5, 1e-9), reason: 'в інший бік — симетрично');
     });
   });
 
@@ -111,6 +122,18 @@ void main() {
       expect(shift.dx, greaterThan(0));
       expect(shift.dx, lessThanOrEqualTo(400 * mapWallpaperMargin + 1e-9));
       expect(shift.dy, 0);
+    });
+
+    testWidgets('тремтіння руки й кроки — фон стоїть на місці', (tester) async {
+      final events = await pump(tester);
+      events.add(_tilt(0, 0));
+      await tester.pump();
+      for (var i = 0; i < 60; i++) {
+        // поштовхи ±0,8 м/с² (крок, тремтіння) навколо звичного положення
+        events.add(_tilt(i.isEven ? 0.8 : -0.8, i % 3 == 0 ? 0.6 : -0.4));
+        await tester.pump();
+      }
+      expect(_translation(tester), Offset.zero);
     });
 
     testWidgets('«зменшити анімацію» — датчик не слухається, фон стоїть', (tester) async {

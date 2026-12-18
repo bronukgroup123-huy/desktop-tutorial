@@ -7,14 +7,18 @@ import 'package:sensors_plus/sensors_plus.dart';
 ///
 /// Карта поза областю прозора (Android `translucentTextureView`), тож картинка видна там,
 /// де немає «землі» області. Вона не масштабується разом з картою — чітка на будь-якому
-/// наближенні й ніколи не змінюється; лише трохи зсувається від нахилу телефона.
+/// наближенні й ніколи не змінюється; лише трохи зсувається від помітного нахилу телефона (дрібний рух — ні).
 const mapWallpaperAsset = 'assets/textures/map_wallpaper.webp';
 
 /// Запас для руху: картинка більша за екран на цю частку з кожного боку.
 const mapWallpaperMargin = 0.04;
 
-/// Нахил (м/с² різниці прискорення), що дає повний зсув: ≈ 15° від звичного положення.
-const _fullTiltMs2 = 2.5;
+/// Мертва зона (м/с² різниці прискорення): ≈ 6° від звичного положення. Тремтіння руки, кроки й легке
+/// погойдування фон не зсувають — він рухається лише від помітного нахилу (PO 2026-12-17).
+const mapWallpaperDeadZoneMs2 = 1.0;
+
+/// Нахил, що дає повний зсув: ≈ 20° від звичного положення.
+const mapWallpaperFullTiltMs2 = 3.4;
 
 /// Шпалери — лише на Android: прозора карта є тільки там (на iOS — фон-полотно під картою).
 bool get mapWallpaperSupported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -23,8 +27,16 @@ bool get mapWallpaperSupported => !kIsWeb && defaultTargetPlatform == TargetPlat
 ///
 /// [rest] повільно наздоганяє [fast], тож будь-яке звичне положення телефона — це «центр»,
 /// а фон відгукується лише на рух і плавно повертається на місце.
+///
+/// Нахил до [mapWallpaperDeadZoneMs2] — нуль; далі зсув м'яко (без ривка) росте до повного при
+/// [mapWallpaperFullTiltMs2].
 Offset mapWallpaperShift({required Offset fast, required Offset rest}) {
-  double axis(double v) => (v / _fullTiltMs2).clamp(-1.0, 1.0).toDouble();
+  double axis(double v) {
+    final t = ((v.abs() - mapWallpaperDeadZoneMs2) / (mapWallpaperFullTiltMs2 - mapWallpaperDeadZoneMs2)).clamp(0.0, 1.0);
+    if (t == 0) return 0;
+    return v.sign * t * t * (3 - 2 * t);
+  }
+
   // Нахил праворуч (x датчика зменшується) — фон зсувається ліворуч, як глибший шар.
   return Offset(axis(fast.dx - rest.dx), -axis(fast.dy - rest.dy));
 }
@@ -85,7 +97,8 @@ class _MapWallpaperState extends State<MapWallpaper> with WidgetsBindingObserver
 
   void _onTilt(AccelerometerEvent e) {
     final v = Offset(e.x, e.y);
-    final fast = _fast = _fast == null ? v : Offset.lerp(_fast, v, 0.2)!;
+    // сильніше згладжування: одиночний поштовх датчика (крок, удар) не смикає фон
+    final fast = _fast = _fast == null ? v : Offset.lerp(_fast, v, 0.12)!;
     final rest = _rest = _rest == null ? v : Offset.lerp(_rest, fast, 0.02)!;
     final next = mapWallpaperShift(fast: fast, rest: rest);
     // Перебудова лише помітних змін (≈ 0,5 % зсуву), щоб не навантажувати кадри.
