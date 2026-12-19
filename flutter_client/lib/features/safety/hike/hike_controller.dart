@@ -108,7 +108,8 @@ class HikeState {
   /// Захід сонця в день походу біля старту.
   DateTime? get sunset {
     if (route.isEmpty) return null;
-    return sunTimes((lat: route.first.lat, lng: route.first.lng), startedAt ?? DateTime.now())?.sunset;
+    final at = (lat: route.first.lat, lng: route.first.lng);
+    return sunTimes(at, solarDate(at, startedAt ?? DateTime.now()))?.sunset;
   }
 
   HikeState copyWith({

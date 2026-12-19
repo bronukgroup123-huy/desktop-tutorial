@@ -169,20 +169,19 @@ class _NotDownloadedAi extends AiModelController {
       );
 }
 
-void main() {
-  final tag = Platform.environment['SHOT_TAG'] ?? 'current';
-  final fonts = Platform.environment['SHOT_FONTS'] ?? 'assets/fonts';
-  TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
-    await _loadFonts(fonts);
-  });
-  setUp(() {
-    CatalogPhotoCache.clear();
-    CatalogPhotoCache.fetcher = (_) async => null;
-    CatalogPhotoCache.directory = () async => null;
-  });
+/// Екран вітрини: назва, екран і підміни провайдерів (дані без мережі).
+typedef GalleryScreen = (String, Widget Function(), List<Override> Function());
 
+/// Без мережі й диска для фото довідника — перед кожним екраном вітрини.
+void gallerySetUp() {
+  CatalogPhotoCache.clear();
+  CatalogPhotoCache.fetcher = (_) async => null;
+  CatalogPhotoCache.directory = () async => null;
+}
+
+/// Усі екрани вітрини з даними. Ті самі екрани перевіряє `test/a11y/gallery_stress_test.dart`
+/// на малому телефоні, з великим шрифтом і в альбомній орієнтації.
+List<GalleryScreen> galleryScreens() {
   final species = catalog.species.firstWhere((s) => s.id == 'boletus_edulis');
   final photoDir = Directory.systemTemp.createTempSync('shot');
   final photo = File('${photoDir.path}/p.jpg')..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xD9]);
@@ -212,7 +211,7 @@ void main() {
     ];
   }
 
-  final screens = <(String, Widget Function(), List<Override> Function())>[
+  return <GalleryScreen>[
     ('01_auth', () => const AuthScreen(), () => []),
     ('02_forecast', () => const ForecastScreen(),
         () => [analysisOverviewProvider.overrideWith((ref) => overview(areas: [areaJson(withResult: true)]))]),
@@ -358,6 +357,19 @@ void main() {
       ('31_${id}_night', () => _cabinetPage(_cabinetShelves(), id: id, lit: true), () => []),
     ],
   ];
+}
+
+void main() {
+  final tag = Platform.environment['SHOT_TAG'] ?? 'current';
+  final fonts = Platform.environment['SHOT_FONTS'] ?? 'assets/fonts';
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    await _loadFonts(fonts);
+  });
+  setUp(gallerySetUp);
+
+  final screens = galleryScreens();
   // Довгі екрани — висока «сторінка», щоб побачити все.
   const tall = {'04_species', '18_analysis', '21_quiz_result', '32_profile_default', '33_profile_shop', '33_profile_hidden', '33_profile_glass', '14_friend_profile'};
 
@@ -581,8 +593,11 @@ Widget _cabinetPage(List<CabinetShelf> shelves, {bool lit = false, String id = '
               children: [
                 Icon(Icons.emoji_events_rounded, size: 20, color: Color(0xFFF9C66B)),
                 SizedBox(width: 6),
-                Text('Трофеї', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: AppTheme.backgroundColor)),
-                Spacer(),
+                Expanded(
+                  child: Text('Трофеї',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: AppTheme.backgroundColor)),
+                ),
                 Text('5 з 24', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFF9C66B))),
               ],
             ),

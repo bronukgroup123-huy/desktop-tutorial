@@ -770,6 +770,17 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   Empty / error — one pinned note. No new art.
 - Status: done — PR #322 (merged 2026-12-19).
 
+### QA-010 — hidden-bug audit: time of day, solar date, small screens / big font (owner: Claude; owner 2026-12-19)
+- Owner: «Які подібні проблеми ще можемо впіймати або знайти?» (after the porch vanished by day, #324).
+- Time of day: full suite run at local 00:38 / 06:40 / 18:42 / 21:44 (TZ shift). Found: hike «Час повертатися» took
+  the sunset of the phone's calendar day — wrong near midnight / for another time zone. Fixed: `solarDate` (day by the
+  sun at the route start) + test under 5 time zones. All 12 window season×daypart pictures exist.
+- Stack sizing: no other non-Positioned empty child in a loose Stack.
+- Overflows (gallery at 320×568, 360×640 font ×2, landscape ×1.3): terms screen — «Продовжити» unreachable on a small
+  phone (150 px); region picker (353 px); analysis day tiles and the «best day» line. All fixed.
+- New permanent test `test/a11y/gallery_stress_test.dart`: every gallery screen × 3 stress cases, no overflow (174).
+- Status: in review.
+
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
 - Nav bar in «Профіль» more transparent; shop and «Спори» show their picture through it.
