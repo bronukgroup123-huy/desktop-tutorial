@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Supabase session and OAuth PKCE state share the legacy Flutter preferences. -->
+    <exclude domain="sharedpref" path="FlutterSharedPreferences.xml"/>
+    <exclude domain="sharedpref" path="FlutterSharedPreferences.xml.bak"/>
+</full-backup-content>
