@@ -1646,3 +1646,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-19 — UI-038 (owner): porch roof (owner's art) above the friends porch instead of the flat band; rafters stand on the porch beam
 - 2026-12-19 — UI-039 (owner): «Показати на карті» first in a friend's point card (map tab, camera, gold rings 7 s), Google Maps second; friends' points glow on the map
 - 2026-12-19 — UI-039: «Точки від друзів» as the porch map (Hero from the wall) with pinned kraft notes on porch logs; place icon → our map
+- 2026-12-19 — main red after #322 merge: friends porch shrank to 0 by day under the roof (non-Positioned empty box in the scene Stack); fixed + day/evening/night test

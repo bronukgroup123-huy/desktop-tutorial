@@ -723,6 +723,10 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - The picture is cut where the rafters meet its bottom beam and covers the porch's own top strip (rafter stubs,
   62/1448 of the porch), so the roof's rafters stand right on the porch beam — no seam. Full width, sign over the dark
   left part; on a screen where the status bar + app bar are taller than the picture the same dark ceiling fills above.
+- Fix 2026-12-19 (main red after #322): by day the porch scene put a non-Positioned empty box in its Stack (no
+  fireflies), and inside the roof Stack (loose constraints) that shrank the whole scene to 0 — door, mugs, map stopped
+  taking taps by day only (night runs passed). The empty box is Positioned now, the roof Stack passes the list width
+  through; a test checks the porch at day / evening / night.
 - Status: done — PR #321 (merged 2026-12-19).
 
 ### UI-036 — the shop as a showcase scene (owner: Claude; owner 2026-12-18)
@@ -764,7 +768,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   from the porch picture, repeated down). Points are kraft notes pinned with brass pins, slightly askew: mushroom,
   name, from whom and when; tap — the pick card; the place icon on a note — straight to our map with the rings.
   Empty / error — one pinned note. No new art.
-- Status: in review.
+- Status: done — PR #322 (merged 2026-12-19).
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.

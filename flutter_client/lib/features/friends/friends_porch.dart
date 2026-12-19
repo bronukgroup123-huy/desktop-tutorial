@@ -281,8 +281,9 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
             // світлячки над стежкою — лише ввечері й уночі
             CabinClock(
               clock: widget.clock,
+              // удень — порожнє місце, але теж Positioned: не-Positioned дитина задавала б розмір усій сцені
               builder: (context, now) => cabinDayPartOf(now) == CabinDayPart.day
-                  ? const SizedBox.shrink()
+                  ? const Positioned(left: 0, top: 0, width: 0, height: 0, child: SizedBox.shrink())
                   : Positioned.fromRect(
                       rect: frac(_forest),
                       child: IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: _FirefliesPainter(porchClock)))),

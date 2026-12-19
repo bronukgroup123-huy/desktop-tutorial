@@ -6,7 +6,7 @@ import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/friends_repository.dart';
 import 'package:flutter_client/features/friends/friend_profile_screen.dart';
-import 'package:flutter_client/features/friends/friends_porch.dart' show porchClock;
+import 'package:flutter_client/features/friends/friends_porch.dart' show FriendsPorch, porchClock;
 import 'package:flutter_client/features/friends/friends_screen.dart';
 import 'package:flutter_client/features/friends/invite_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -187,6 +187,20 @@ void main() {
     expect(porchClock.isRunning, isFalse, reason: 'поверх відкрито інший екран — ґанок не малює кадрів');
     expect(find.text('Запросити друга'), findsWidgets);
   });
+
+  // Регресія: удень (без світлячків) сцена ґанку під стріхою стискалась до нуля — речі не реагували на дотик.
+  for (final (part, hour) in [('день', 12), ('вечір', 19), ('ніч', 2)]) {
+    testWidgets('Друзі — ґанок ($part): сцена на всю ширину, двері реагують на дотик', (tester) async {
+      phone(tester);
+      await tester.pumpWidget(app(FriendsScreen(clock: () => DateTime(2026, 12, 15, hour))));
+      await frames(tester);
+      final porch = tester.getSize(find.byType(FriendsPorch));
+      expect(porch.width, tester.view.physicalSize.width / tester.view.devicePixelRatio);
+      await tester.tap(find.byKey(const ValueKey('porch-door')));
+      await frames(tester);
+      expect(find.byType(InviteScreen), findsOneWidget);
+    });
+  }
 
   testWidgets('Друзі — ґанок: книга гостей → пошук за ніком → «Додати в друзі» → «Запит надіслано»', (tester) async {
     phone(tester);
