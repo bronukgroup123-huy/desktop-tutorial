@@ -1641,3 +1641,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-18 — UI-036 (owner): shop as a showcase scene on the owner's art — paintings, trophy shelf, spore chest, pin tin and postcard rack are buttons; each opens its goods on the plank wall; lavka picture removed
 - 2026-12-18 — UI-036 (owner): kraft bag «Мої покупки» on the hook instead of the lantern — all owned goods in one panel, equip from there
 - 2026-12-18 16:34 UTC cycle — #314 merged by the owner; #315 (UI-036 shop showcase) conflicted with it (removed asset constants, PROGRESS) — main merged in, resolved; no new PR (owner is reviewing #315)
+- 2026-12-18 20:34 UTC cycle — #315 (UI-036 shop showcase) merged, main green, no open agent PRs. No backend/API changes since DOC-005, so no doc drift; stale BACKLOG statuses fixed (UI-033 #312, UI-036 #315, DOC-005 #305)
