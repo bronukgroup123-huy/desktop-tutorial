@@ -123,7 +123,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
             key: const ValueKey('friends-list'),
             padding: EdgeInsets.zero,
             children: [
-              Stack(children: [
+              // passthrough: ґанок отримує ширину списку, як без стріхи
+              Stack(fit: StackFit.passthrough, children: [
                 Padding(
                   padding: EdgeInsets.only(top: under),
                   child: FriendsPorch(
