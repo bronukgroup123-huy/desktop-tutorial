@@ -111,40 +111,49 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       body: LayoutBuilder(builder: (context, c) {
         // ґанок на всю ширину; нижче, до самого низу екрана (і під прозорою панеллю), — ті самі дошки підлоги
         final porch = c.maxWidth / kPorchAspect;
+        // стріха під табличкою «Друзі»: крокви лягають на балку ґанку, накриваючи його верхню смужку
+        final roof = math.max(c.maxWidth / kPorchRoofAspect, top);
+        final under = roof - porch * kPorchRoofSeam;
         // сходинки — до низу екрана; на низькому екрані (альбомна) хоча б верхні сходинки, прогорнувши
-        final floor = math.max(c.maxHeight - top - porch, c.maxWidth / kPorchStepsAspect * 0.45);
+        final floor = math.max(c.maxHeight - under - porch, c.maxWidth / kPorchStepsAspect * 0.45);
         return RefreshIndicator(
           edgeOffset: top,
           onRefresh: () => ref.refresh(friendsProvider.future),
           child: ListView(
             key: const ValueKey('friends-list'),
-            padding: EdgeInsets.only(top: top),
+            padding: EdgeInsets.zero,
             children: [
-              FriendsPorch(
-                key: _porchKey,
-                incoming: data?.incoming.length ?? 0,
-                outgoing: data?.outgoing.length ?? 0,
-                blocked: data?.blocked.length ?? 0,
-                friends: data?.friends.length,
-                clock: widget.clock,
-                cat: ref.watch(meProvider).valueOrNull?.isGuest == false,
-                onCatWake: (at) => wakeCatGift(ref, at),
-                // екрани з власним тлом — над панеллю, нічого не ховається під нею
-                onDoor: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InviteScreen())),
-                onMugs: () => _sheet(const _FriendsSheet()),
-                onMailbox: () => _sheet(const _IncomingSheet()),
-                onLetters: () => _sheet(const _OutgoingSheet()),
-                onGuestbook: () => _sheet(const _SearchSheet()),
-                onMap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SharedPicksScreen())),
-                onChest: () => _sheet(const _BlockedSheet()),
-                onSignpost: () => showToast(context, 'Групові походи з друзями — скоро'),
-                floor: floor,
-                floorChild: error != null
-                    ? _Note(error, key: const ValueKey('friends-error'), onDark: true)
-                    : overview.isLoading && data == null
-                        ? const Center(child: CircularProgressIndicator(color: kLevelInk))
-                        : null,
-              ),
+              Stack(children: [
+                Padding(
+                  padding: EdgeInsets.only(top: under),
+                  child: FriendsPorch(
+                    key: _porchKey,
+                    incoming: data?.incoming.length ?? 0,
+                    outgoing: data?.outgoing.length ?? 0,
+                    blocked: data?.blocked.length ?? 0,
+                    friends: data?.friends.length,
+                    clock: widget.clock,
+                    cat: ref.watch(meProvider).valueOrNull?.isGuest == false,
+                    onCatWake: (at) => wakeCatGift(ref, at),
+                    // екрани з власним тлом — над панеллю, нічого не ховається під нею
+                    onDoor: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InviteScreen())),
+                    onMugs: () => _sheet(const _FriendsSheet()),
+                    onMailbox: () => _sheet(const _IncomingSheet()),
+                    onLetters: () => _sheet(const _OutgoingSheet()),
+                    onGuestbook: () => _sheet(const _SearchSheet()),
+                    onMap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SharedPicksScreen())),
+                    onChest: () => _sheet(const _BlockedSheet()),
+                    onSignpost: () => showToast(context, 'Групові походи з друзями — скоро'),
+                    floor: floor,
+                    floorChild: error != null
+                        ? _Note(error, key: const ValueKey('friends-error'), onDark: true)
+                        : overview.isLoading && data == null
+                            ? const Center(child: CircularProgressIndicator(color: kLevelInk))
+                            : null,
+                  ),
+                ),
+                Positioned(left: 0, right: 0, top: 0, child: PorchRoof(height: roof)),
+              ]),
             ],
           ),
         );
