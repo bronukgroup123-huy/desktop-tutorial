@@ -793,7 +793,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   and widget tests.
 - First run found 4 tests that built «today» with the phone's clock while the app used another day (forecast weather
   age, safety weather card, analysis today scene, learn pause) — fixed by the same clock in tests.
-- Status: in review.
+- Status: in review — PR #327.
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
