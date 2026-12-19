@@ -1,3 +1,4 @@
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -213,7 +214,7 @@ class WeatherHazardsCard extends ConsumerWidget {
   const WeatherHazardsCard({super.key});
 
   static String _today() {
-    final n = DateTime.now();
+    final n = clock.now();
     return '${n.year.toString().padLeft(4, '0')}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
   }
 
@@ -335,7 +336,7 @@ class ChecklistNotifier extends AsyncNotifier<Set<String>> {
   static const key = 'safety_checklist';
 
   static String today() {
-    final n = DateTime.now();
+    final n = clock.now();
     return '${n.year}-${n.month}-${n.day}';
   }
 

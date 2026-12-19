@@ -3,13 +3,14 @@ import '../api/api_exception.dart';
 import '../local/local_store.dart';
 import '../local/offline_result.dart';
 import '../models/forecast.dart';
+import 'package:flutter_client/core/app_clock.dart';
 
 /// Прогноз для точки в межах Home Region (`POST /v1-forecast`).
 ///
 /// Кожен успішний прогноз зберігається на телефоні: без інтернету показуємо
 /// останній відомий прогноз для цієї точки з датою («Дані від …»).
 class ForecastRepository {
-  ForecastRepository(this._api, this._store, {DateTime Function()? now}) : _now = now ?? DateTime.now;
+  ForecastRepository(this._api, this._store, {DateTime Function()? now}) : _now = now ?? clock.now;
 
   final ApiClient _api;
   final LocalStore _store;

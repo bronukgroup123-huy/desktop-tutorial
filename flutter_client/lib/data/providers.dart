@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'dart:io' show Directory;
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -384,7 +385,7 @@ final forecastProvider = FutureProvider.autoDispose.family<OfflineResult<Forecas
   (ref, p) => ref.watch(forecastRepositoryProvider).fetchForecast(
         lat: p.lat,
         lng: p.lng,
-        date: DateTime.now(),
+        date: clock.now(),
         forestType: p.forestType,
       ),
 );

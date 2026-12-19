@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
@@ -77,7 +78,7 @@ class RecognitionHistory {
     final dir = await directory();
     if (dir == null) return null;
     await dir.create(recursive: true);
-    final at = now ?? DateTime.now();
+    final at = now ?? clock.now();
     final id = at.microsecondsSinceEpoch.toString();
     final thumb = '$id.jpg';
     try {

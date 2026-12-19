@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
@@ -76,7 +77,7 @@ Map<String, dynamic> watched({bool alarm = true}) => {
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
-  tearDown(() => HikeController.now = DateTime.now);
+  tearDown(() => HikeController.now = clock.now);
 
   test('Розбір: огляд Наглядача, мій похід із «Все добре?», картка з текстом для 112', () {
     final o = GuardianOverview.fromJson({
