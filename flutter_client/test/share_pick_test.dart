@@ -266,4 +266,38 @@ void main() {
     expect(find.byKey(const ValueKey('pick-open-in-maps')), findsOneWidget);
     expect(find.byKey(const ValueKey('pick-show-on-map')), findsNothing);
   });
+
+  testWidgets('«Точки від друзів»: значок місця на картці — одразу на нашу карту, точку підсвічено', (tester) async {
+    final (api, _) = makeClient((r) => const FakeResponse(200, {
+          'data': {
+            'picks': [
+              {
+                'id': pickId, 'lat': 50.45, 'lng': 30.52, 'is_exact': true, 'species_id': 'boletus_edulis',
+                'name_label': 'Білий гриб', 'shared_from_label': 'Від @Олена', 'date_label': '20 листопада 2026 р.',
+              },
+            ],
+          },
+        }));
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, __) => const SharedPicksScreen()),
+      GoRoute(
+        path: '/map',
+        builder: (context, _) => Scaffold(
+          body: Consumer(builder: (context, ref, _) {
+            final p = ref.watch(mapFocusPointProvider);
+            return Text('map ${p?.latitude},${p?.longitude} ${ref.watch(mapHighlightPickProvider)}');
+          }),
+        ),
+      ),
+    ]);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [picksRepositoryProvider.overrideWithValue(PicksRepository(api, uploads: Dio()))],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Білий гриб'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('shared-pick-map-$pickId')));
+    await tester.pumpAndSettle();
+    expect(find.text('map 50.45,30.52 $pickId'), findsOneWidget);
+  });
 }

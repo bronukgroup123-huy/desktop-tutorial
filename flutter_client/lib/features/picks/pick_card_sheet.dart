@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
@@ -189,6 +190,13 @@ class _PickCardContent extends StatelessWidget {
 
 /// Дії автора над своєю точкою (B3.4). Які кнопки показати — вирішує сервер (`actions`);
 /// ліміти й правила видимості перевіряє він же, клієнт лише показує його відповідь.
+/// «Показати на карті»: вкладка «Карта», камера на точку, точка кілька секунд дзвенить кільцями.
+void showPickOnMap(WidgetRef ref, GoRouter router, {required String id, required LatLng point}) {
+  ref.read(mapHighlightPickProvider.notifier).state = id;
+  ref.read(mapFocusPointProvider.notifier).state = point;
+  router.go('/map');
+}
+
 /// Посилання, що відкриває місце в Google Картах (застосунок, якщо встановлений, інакше браузер).
 Uri googleMapsUri(double lat, double lng) => Uri.https('www.google.com', '/maps/search/', {
       'api': '1',
@@ -321,10 +329,8 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
   void _showOnMap() {
     final router = GoRouter.of(context);
     final pick = widget.card.pick;
-    ref.read(mapHighlightPickProvider.notifier).state = pick.id;
-    ref.read(mapFocusPointProvider.notifier).state = pick.point;
     Navigator.of(context).pop();
-    router.go('/map');
+    showPickOnMap(ref, router, id: pick.id, point: pick.point);
   }
 
   Future<void> _openInMaps() async {

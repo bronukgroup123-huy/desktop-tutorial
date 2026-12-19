@@ -759,6 +759,11 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   tab is visible and there are friends' points; reduce motion — steady glow and a still ring. Two circle layers under
   the markers (`app_picks_shared_glow`, `app_pick_focus_ring`), the feature gets `shared`. No server change: friends'
   points were already on the map in the home region.
+- Owner 2026-12-19 («мапа ж є на стіні в вкладці друзі»): the «Точки від друзів» screen is the porch's own map — it
+  flies from the porch wall to the top of the screen (Hero), on the same porch logs (`logs.webp`, a two-log strip cut
+  from the porch picture, repeated down). Points are kraft notes pinned with brass pins, slightly askew: mushroom,
+  name, from whom and when; tap — the pick card; the place icon on a note — straight to our map with the rings.
+  Empty / error — one pinned note. No new art.
 - Status: in review.
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
