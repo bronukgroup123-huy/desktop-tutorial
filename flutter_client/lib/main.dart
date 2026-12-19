@@ -30,6 +30,7 @@ import 'package:flutter_client/features/recognize/recognize_screen.dart';
 import 'package:flutter_client/features/safety/safety_screen.dart';
 import 'package:flutter_client/features/splash/splash_screen.dart';
 import 'package:flutter_client/core/push.dart';
+import 'package:flutter_client/features/profile/app_prefs.dart';
 
 // ─── Маршрути ───────────────────────────────────────────────────────────────
 
@@ -173,7 +174,9 @@ class MyApp extends ConsumerWidget {
       theme: AppTheme.lightTheme,
       routerConfig: ref.watch(goRouterProvider),
       // нарахування спор і балів — монетки й краплі над усім застосунком
-      builder: (context, child) => RewardFeedWatcher(child: RewardFxLayer(child: child ?? const SizedBox.shrink())),
+      // «Менше анімації» з налаштувань (PO 2026-12-19) — так само, як вимкнена анімація в телефоні
+      builder: (context, child) =>
+          ReduceMotionScope(child: RewardFeedWatcher(child: RewardFxLayer(child: child ?? const SizedBox.shrink()))),
     );
   }
 }
