@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_client/data/models/analysis.dart';
@@ -245,7 +246,7 @@ void main() {
   });
 
   testWidgets('Сьогодні: сцена — частина доби, що триває (сонце), а не «Дощ» на весь день', (tester) async {
-    final n = DateTime.now();
+    final n = clock.now();
     final today = '${n.year.toString().padLeft(4, '0')}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
     final json = daysJson();
     final days = [for (final d in json['days'] as List) Map<String, dynamic>.from(d as Map)];

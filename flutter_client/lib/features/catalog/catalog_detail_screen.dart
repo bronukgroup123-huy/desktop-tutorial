@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -348,7 +349,7 @@ class _Header extends StatelessWidget {
           children: [
             EdibilityBadge(label: badge.label, color: Color(badge.color)),
             if (s.redListed) _Tag(text: s.rarity.isEmpty ? '📕 Червона книга' : '📕 Червона книга · ${s.rarity}', color: const Color(0xffb7791f)),
-            if (s.inSeason(DateTime.now().month)) const _Tag(key: ValueKey('catalog-in-season'), text: '🍂 Зараз сезон', color: AppTheme.success),
+            if (s.inSeason(clock.now().month)) const _Tag(key: ValueKey('catalog-in-season'), text: '🍂 Зараз сезон', color: AppTheme.success),
             if (s.top20) const _Tag(text: '⭐ Топ-20', color: Color(0xff7b4fb5)),
             if (s.popular) const _Tag(text: '🍲 Популярний', color: Color(0xff2f6fb3)),
           ],

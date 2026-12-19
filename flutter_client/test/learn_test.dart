@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/quiz.dart';
 import 'package:flutter_client/data/providers.dart';
@@ -238,7 +239,7 @@ void main() {
 
   testWidgets('Пауза після невдалої спроби — лише тренування з поясненням; гість — лише тренування', (tester) async {
     await big(tester);
-    final later = DateTime.now().add(const Duration(hours: 5)).toUtc().toIso8601String();
+    final later = clock.now().add(const Duration(hours: 5)).toUtc().toIso8601String();
     await tester.pumpWidget(app(overview(next: later)));
     await frames(tester);
     await tester.tap(find.byKey(const ValueKey('learn-module-app')));

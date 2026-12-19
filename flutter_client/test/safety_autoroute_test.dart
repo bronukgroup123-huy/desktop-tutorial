@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/safety/hike/compass_screen.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
@@ -16,7 +17,7 @@ import 'support/memory_store.dart';
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
-  tearDown(() => HikeController.now = DateTime.now);
+  tearDown(() => HikeController.now = clock.now);
 
   late FakeHikeDevice device;
   late ProviderContainer c;

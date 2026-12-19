@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -58,7 +59,7 @@ class RewardFeedNotifier extends Notifier<void> {
       _again = true;
       return;
     }
-    final now = DateTime.now();
+    final now = clock.now();
     if (!force && _last != null && now.difference(_last!) < minGap) return;
     final me = ref.read(meProvider).valueOrNull;
     if (me == null || me.isGuest) return;
