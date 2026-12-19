@@ -17,6 +17,8 @@
     <application
         android:label="Грибний Радар"
         android:name="${applicationName}"
+        android:fullBackupContent="@xml/auth_backup_rules"
+        android:dataExtractionRules="@xml/auth_data_extraction_rules"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
