@@ -4,9 +4,21 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml"/>
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml.bak"/>
+        <exclude domain="sharedpref" path="mushroom_radar_auth.xml"/>
+        <exclude domain="sharedpref" path="mushroom_radar_auth.xml.bak"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:mushroom_radar_auth.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:mushroom_radar_auth.xml.bak"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:mushroom_radar_auth.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:mushroom_radar_auth.xml.bak"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml"/>
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml.bak"/>
+        <exclude domain="sharedpref" path="mushroom_radar_auth.xml"/>
+        <exclude domain="sharedpref" path="mushroom_radar_auth.xml.bak"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:mushroom_radar_auth.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:mushroom_radar_auth.xml.bak"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:mushroom_radar_auth.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:mushroom_radar_auth.xml.bak"/>
     </device-transfer>
 </data-extraction-rules>

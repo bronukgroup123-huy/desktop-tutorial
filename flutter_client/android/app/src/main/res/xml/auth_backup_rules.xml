@@ -3,4 +3,10 @@
     <!-- Supabase session and OAuth PKCE state share the legacy Flutter preferences. -->
     <exclude domain="sharedpref" path="FlutterSharedPreferences.xml"/>
     <exclude domain="sharedpref" path="FlutterSharedPreferences.xml.bak"/>
+    <exclude domain="sharedpref" path="mushroom_radar_auth.xml"/>
+    <exclude domain="sharedpref" path="mushroom_radar_auth.xml.bak"/>
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:mushroom_radar_auth.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:mushroom_radar_auth.xml.bak"/>
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:mushroom_radar_auth.xml"/>
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:mushroom_radar_auth.xml.bak"/>
 </full-backup-content>
