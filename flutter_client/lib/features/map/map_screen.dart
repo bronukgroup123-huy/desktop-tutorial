@@ -431,11 +431,15 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     }
   }
 
+  /// Значок стоїть низом картинки на точці, а під ніжкою гриба ще 6 px відступу — світіння під саму ніжку.
+  static const _underStem = [0, -6];
+
   static ml.CircleLayerProperties _glowProps(double radius, double opacity) => ml.CircleLayerProperties(
         circleColor: kSharedGlowColor,
         circleRadius: radius,
         circleOpacity: opacity,
-        circleBlur: 0.7,
+        circleBlur: 0.55,
+        circleTranslate: _underStem,
         circlePitchAlignment: 'map',
       );
 
@@ -444,8 +448,9 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
         circleOpacity: 0,
         circleRadius: radius,
         circleStrokeColor: kSharedGlowColor,
-        circleStrokeWidth: 3,
+        circleStrokeWidth: 3.5,
         circleStrokeOpacity: opacity,
+        circleTranslate: _underStem,
         circlePitchAlignment: 'map',
       );
 
@@ -472,7 +477,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
       final t = _pulseClock.elapsedMilliseconds / 1000;
       if (_hasShared) {
         final b = 0.5 - 0.5 * cos(t * 2 * pi / 2.4); // вдих-видих за 2.4 с
-        await c.setLayerProperties(MapLayers.sharedGlow, _glowProps(11 + 8 * b, 0.22 + 0.33 * b));
+        await c.setLayerProperties(MapLayers.sharedGlow, _glowProps(14 + 10 * b, 0.5 + 0.35 * b));
       }
       if (_ringActive) {
         await _showRing();
@@ -494,7 +499,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     final c = _ml;
     if (c == null || !_styleReady) return;
     try {
-      await c.setLayerProperties(MapLayers.sharedGlow, _glowProps(15, 0.4));
+      await c.setLayerProperties(MapLayers.sharedGlow, _glowProps(18, 0.6));
       if (_ringActive) {
         await _showRing();
         await c.setLayerProperties(MapLayers.focusRing, _ringProps(24, 0.9));
