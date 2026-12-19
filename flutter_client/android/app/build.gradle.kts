@@ -12,19 +12,21 @@ plugins {
 // щоб оновлення ставились поверх попередніх. Store workflow передає Gradle-властивість
 // requireReleaseSigning=true: без повного справжнього ключа така збірка падає, а не відкочується
 // до тестового підпису.
-val keystoreProperties = Properties().apply {
-    val file = rootProject.file("key.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
-}
-val releasePropertyNames = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
-val configuredReleaseProperties = releasePropertyNames
-    .filter { !keystoreProperties.getProperty(it).isNullOrBlank() }
-val hasReleaseKey = configuredReleaseProperties.size == releasePropertyNames.size
 val requireReleaseSigningValue = providers.gradleProperty("requireReleaseSigning").orNull
 if (requireReleaseSigningValue != null && requireReleaseSigningValue !in setOf("true", "false")) {
     throw GradleException("requireReleaseSigning must be true or false")
 }
 val requireReleaseSigning = requireReleaseSigningValue == "true"
+val useTestSigning = requireReleaseSigningValue == "false"
+
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (!useTestSigning && file.exists()) file.inputStream().use { load(it) }
+}
+val releasePropertyNames = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val configuredReleaseProperties = releasePropertyNames
+    .filter { !keystoreProperties.getProperty(it).isNullOrBlank() }
+val hasReleaseKey = configuredReleaseProperties.size == releasePropertyNames.size
 
 if (configuredReleaseProperties.isNotEmpty() && !hasReleaseKey) {
     val missing = releasePropertyNames.filter { keystoreProperties.getProperty(it).isNullOrBlank() }

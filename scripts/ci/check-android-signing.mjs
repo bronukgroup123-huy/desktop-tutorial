@@ -20,7 +20,7 @@ function stepBlock(source, name) {
   const start = lines.findIndex((line) => line === `      - name: ${name}`);
   if (start < 0) return "";
   const end = lines.findIndex(
-    (line, index) => index > start && /^ {6}- (?:name:|uses:)/.test(line),
+    (line, index) => index > start && /^ {0,6}\S/.test(line),
   );
   return lines.slice(start, end < 0 ? undefined : end).join("\n");
 }
@@ -30,7 +30,7 @@ function checkoutBlock(source) {
   const start = lines.findIndex((line) => /^ {6}- uses: actions\/checkout@/.test(line));
   if (start < 0) return "";
   const end = lines.findIndex(
-    (line, index) => index > start && /^ {6}- (?:name:|uses:)/.test(line),
+    (line, index) => index > start && /^ {0,6}\S/.test(line),
   );
   return lines.slice(start, end < 0 ? undefined : end).join("\n");
 }
@@ -98,6 +98,27 @@ export function validateAndroidSigningSeparation({ gradle, testWorkflow, storeWo
     errors.push("test APK non-main fallback must clear production client configuration");
   }
 
+  if (!gradle.includes('val useTestSigning = requireReleaseSigningValue == "false"') ||
+      !gradle.includes("if (!useTestSigning && file.exists())")) {
+    errors.push("explicit test mode must ignore store key properties");
+  }
+  const storeActions = [...storeWorkflow.matchAll(/^\s*(?:- )?uses:\s*([^\s#]+)/gm)];
+  if (!storeActions.length || storeActions.some(([, ref]) => !/^[\w./-]+@[0-9a-f]{40}$/.test(ref))) {
+    errors.push("store bundle workflow actions must be pinned to full commit SHAs");
+  }
+  if (/^\s*cache:\s*(?:gradle|true)\s*$/m.test(storeWorkflow)) {
+    errors.push("store bundle workflow must not reuse dependency caches");
+  }
+  const dependencyStep = stepBlock(storeWorkflow, "Dependencies");
+  const signingStep = stepBlock(storeWorkflow, "Build signed store AAB");
+  if (!dependencyStep || !signingStep || storeWorkflow.indexOf(dependencyStep) >= storeWorkflow.indexOf(signingStep) ||
+      !signingStep.includes("flutter build appbundle --release --no-pub")) {
+    errors.push("store dependencies must resolve before signing, with no pub resolution in the signing step");
+  }
+  if (!signingStep.includes("trap 'rm -f android/key.properties android/app/release.jks' EXIT") ||
+      !signingStep.includes("unset KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD")) {
+    errors.push("store signing must discard secret variables and remove signing material in the signing step");
+  }
   if (!/^\s{2}workflow_dispatch:\s*$/m.test(storeWorkflow)) {
     errors.push("store bundle workflow must be manual-only");
   }
@@ -105,8 +126,11 @@ export function validateAndroidSigningSeparation({ gradle, testWorkflow, storeWo
     errors.push("store bundle workflow must not run on push or pull_request");
   }
   for (const name of SIGNING_SECRETS) {
-    if (!storeWorkflow.includes(`secrets.${name}`)) {
-      errors.push(`store bundle workflow is missing ${name}`);
+    if (!signingStep.includes(`secrets.${name}`)) {
+      errors.push(`store signing step is missing ${name}`);
+    }
+    if (signingStep && storeWorkflow.replace(signingStep, "").includes(`secrets.${name}`)) {
+      errors.push(`store bundle workflow exposes ${name} outside the signing step`);
     }
   }
   if (

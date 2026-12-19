@@ -3,6 +3,8 @@ import test from "node:test";
 import { validateAndroidSigningSeparation } from "./check-android-signing.mjs";
 
 const gradle = `
+val useTestSigning = requireReleaseSigningValue == "false"
+if (!useTestSigning && file.exists()) file.inputStream().use { load(it) }
 val hasReleaseKey = true
 val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning").orNull == "true"
 if (configured.isNotEmpty() && !hasReleaseKey) {
@@ -45,18 +47,25 @@ const storeWorkflow = `
 on:
   workflow_dispatch:
 jobs:
-  build:
-    env:
-      A: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      B: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      C: \${{ secrets.ANDROID_KEY_ALIAS }}
-      D: \${{ secrets.ANDROID_KEY_PASSWORD }}
-      ORG_GRADLE_PROJECT_requireReleaseSigning: 'true'
-    run: |
-      missing=0
-      for secret_name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do true; done
-      if [ "$missing" -ne 0 ]; then exit 1; fi
-      flutter build appbundle --release
+  build-store:
+    steps:
+      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v7
+      - name: Dependencies
+        run: flutter pub get
+      - name: Build signed store AAB
+        env:
+          A: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          B: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          C: \${{ secrets.ANDROID_KEY_ALIAS }}
+          D: \${{ secrets.ANDROID_KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_requireReleaseSigning: 'true'
+        run: |
+          missing=0
+          for secret_name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do true; done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          trap 'rm -f android/key.properties android/app/release.jks' EXIT
+          unset KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+          flutter build appbundle --release --no-pub
 `;
 
 test("valid setup separates test APK from a fail-closed store AAB", () => {
@@ -155,3 +164,26 @@ test("partial signing configuration must be rejected by Gradle", () => {
     /Gradle must reject partial release signing configuration/,
   );
 });
+
+test("explicit test signing ignores release properties", () => {
+  const unsafe = gradle.replace("!useTestSigning && file.exists()", "file.exists()");
+  assert.throws(
+    () => validateAndroidSigningSeparation({ gradle: unsafe, testWorkflow, storeWorkflow }),
+    /explicit test mode must ignore store key properties/,
+  );
+});
+
+for (const [name, changed, error] of [
+  ["floating action", storeWorkflow.replace(/@[0-9a-f]{40} # v7/, "@v7"), /pinned to full commit SHAs/],
+  ["dependency cache", storeWorkflow.replace("# v7", "# v7\n        with:\n          cache: gradle"), /must not reuse dependency caches/],
+  ["dependency resolution during signing", storeWorkflow.replace(" --no-pub", ""), /no pub resolution/],
+  ["cleanup removal", storeWorkflow.replace("trap 'rm -f", "echo 'rm -f"), /remove signing material/],
+  ["unscoped secrets", storeWorkflow + "\nenv:\n  KEY: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}", /exposes ANDROID_KEYSTORE_BASE64 outside/],
+]) {
+  test(`store signing rejects ${name}`, () => {
+    assert.throws(
+      () => validateAndroidSigningSeparation({ gradle, testWorkflow, storeWorkflow: changed }),
+      error,
+    );
+  });
+}

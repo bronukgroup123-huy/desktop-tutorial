@@ -13,6 +13,7 @@ import {
   validateCheckoutActionMajor,
   validateDataPublisherIsolation,
   validateDataWorkflowSafety,
+  validateSecurityScanCheckout,
   validatePrivilegedWorkflowRefIsolation,
   validateProductionSecretScope,
   validateReleaseActionMajor,
@@ -636,4 +637,13 @@ test("basemap source cache follows the pinned Planetiler version", () => {
     "key: planetiler-sources-${{ steps.week.outputs.week }}",
   );
   assert.throws(() => validateBasemapToolchain(source), /source cache must include the pinned version/);
+});
+
+test("secret scan does not leave checkout credentials in the scanned worktree", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/security.yml"), "utf8");
+  assert.doesNotThrow(() => validateSecurityScanCheckout(source));
+  assert.throws(
+    () => validateSecurityScanCheckout(source.replace("persist-credentials: false", "persist-credentials: true")),
+    /Gitleaks checkout must not persist/,
+  );
 });

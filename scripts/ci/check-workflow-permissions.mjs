@@ -406,6 +406,22 @@ export function validateShiftedClockDeno(source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+// Store signing additionally requires an immutable pin (validated by check-android-signing).
+function matchesActionMajor(name, match, requiredMajor) {
+  if (match[1] === requiredMajor) return true;
+  if (name !== "android-store.yml" || !/^[0-9a-f]{40}$/.test(match[1])) return false;
+  const suffix = match.input.slice(match.index + match[0].length).split(/\r?\n/, 1)[0];
+  return suffix.trim() === `# ${requiredMajor}`;
+}
+
+export function validateSecurityScanCheckout(source) {
+  const block = jobBlock(source, "gitleaks");
+  const step = block.match(/^ {6}- uses: actions\/checkout@[^\n]+(?:\r?\n {8}[^\n]+)*/m)?.[0] ?? "";
+  if (!/^ {10}persist-credentials: false\s*$/m.test(step)) {
+    throw new Error("security.yml: the Gitleaks checkout must not persist the repository credential");
+  }
+}
+
 export function validateArtifactActionMajors(name, source) {
   const errors = [];
   const requiredMajors = new Map([
@@ -418,7 +434,7 @@ export function validateArtifactActionMajors(name, source) {
     for (const match of source.matchAll(pattern)) {
       expect(
         errors,
-        match[1] === requiredMajor,
+        matchesActionMajor(name, match, requiredMajor),
         `${name}: ${action} must use ${requiredMajor}, found ${match[1]}`,
       );
     }
@@ -459,7 +475,7 @@ export function validateCheckoutActionMajor(name, source) {
   for (const match of source.matchAll(pattern)) {
     expect(
       errors,
-      match[1] === "v7",
+      matchesActionMajor(name, match, "v7"),
       `${name}: actions/checkout must use v7, found ${match[1]}`,
     );
   }
@@ -519,7 +535,7 @@ export function validateSetupJavaActionMajor(name, source) {
   for (const match of source.matchAll(pattern)) {
     expect(
       errors,
-      match[1] === "v6",
+      matchesActionMajor(name, match, "v6"),
       `${name}: actions/setup-java must use v6, found ${match[1]}`,
     );
   }
@@ -636,6 +652,7 @@ export function checkRepository(root) {
     const result = validateWorkflowPermissions(basename(file), source);
     if (result.writes.length) writeScoped.push(file);
     if (file === "smoke-test.yml") validateSmokeSecretMasking(source);
+    if (file === "security.yml") validateSecurityScanCheckout(source);
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
     if (file === "codex-autonomy.yml") validateAutonomyCredentialIsolation(source);
     if (file === "ai-model.yml") validateAiModelPublisherIsolation(source);
