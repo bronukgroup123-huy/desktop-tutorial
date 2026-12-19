@@ -20,6 +20,7 @@ import 'package:flutter_client/features/friends/friends_porch.dart';
 import 'package:flutter_client/features/profile/cabin_sheet.dart';
 import 'package:flutter_client/features/picks/shared_picks_screen.dart';
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk;
+import 'package:flutter_client/features/profile/app_prefs.dart';
 import 'package:flutter_client/features/shop/cabin_room.dart' show CabinSign;
 import 'package:flutter_client/features/profile/user_avatar.dart';
 
@@ -47,6 +48,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 
   Future<void> _registerPush() async {
     if (kIsWeb || !PushService.available) return;
+    // сповіщення вимкнули в налаштуваннях (PO 2026-12-19) — не реєструвати токен знову
+    if (await pushTurnedOff(ref)) return;
     try {
       // ignore: deprecated_member_use
       final token = await FirebaseMessaging.instance.getToken();

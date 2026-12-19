@@ -8,14 +8,15 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/catalog/catalog_offline.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
+import 'package:flutter_client/features/profile/settings_permissions.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart' show trailGraphProvider;
 import 'package:flutter_client/core/ui.dart';
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk;
 import 'package:flutter_client/features/shop/cabin_room.dart' show CabinSign;
 
-/// «Налаштування» з профілю (PO 2026-11-21): дані без інтернету, область, акаунт (ім'я й нік,
-/// аватар, вийти, видалити). У гостя — лише дані без інтернету й область.
+/// «Налаштування» з профілю (PO 2026-11-21): дані без інтернету, область, сповіщення й дозволи, вигляд
+/// («Менше анімації»), акаунт (ім'я й нік, аватар, вийти, видалити). У гостя — без сповіщень і акаунта.
 /// Вигляд (PO 2026-12-18): спокійно — світлий папір на всю ширину, прості заголовки, однотонні коричневі іконки.
 class ProfileSettingsScreen extends ConsumerWidget {
   const ProfileSettingsScreen({super.key});
@@ -61,6 +62,11 @@ class ProfileSettingsScreen extends ConsumerWidget {
                 // Без області — на карту, там вибір (ADR-016 §16.4).
                 onTap: me != null && me.homeRegion == null ? () => context.go('/map') : null,
               ),
+              // PO 2026-12-19: сповіщення вимкнути / ввімкнути знову; місцезнаходження — стан і де змінити
+              const _Section('Сповіщення й дозволи'),
+              PermissionRows(registered: !guest, divider: const _Rule()),
+              const _Section('Вигляд'),
+              const ReduceMotionTile(),
               if (!guest) ...[
                 const _Section('Акаунт'),
                 AppTile(

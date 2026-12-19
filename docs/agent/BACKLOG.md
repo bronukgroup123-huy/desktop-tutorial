@@ -700,6 +700,23 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Next (separate task): the friends tab as the cabin porch — waiting for the owner's generated art.
 - Status: done — PR #291 (merged 2026-12-15).
 
+### UI-037 — settings: notifications & permissions, reduce motion; first-run permission prompt (owner: Claude; owner 2026-12-19)
+- Owner: «Зараз всі додатки просять доступ … відразу після встановлення, ми також … а в налаштуваннях дати можливість
+  це все відключити, або знову включити». No separate cat switch — «Менше анімації» is enough.
+- First run (`permissions_intro.dart`): right after entering the app, once, a cabin sheet «Щоб нічого не пропустити»
+  explains notifications (account only: friend requests, Guardian alarms, waves on your areas) and location (points,
+  hike, SOS), then «Дозволити» shows the system dialogs, «Пізніше» — none. Nothing to ask (already decided / phone
+  silent / no Firebase in the build) — no sheet. Asked flag in the local store — never asked twice.
+- Settings → «Сповіщення й дозволи»: notifications switch — off: confirm (warns that SOS and «не повернувся вчасно»
+  alarms stop), FCM token deleted on this phone, local flag `pref_push_on=false` so «Друзі» does not register it again;
+  on: system permission, the token goes to `PUT v1-friends/push`. Blocked in the phone — the row opens phone settings.
+  Location — state («Дозволено» / «Дозволити» / «Змінити»); not asked yet → system dialog, otherwise phone settings
+  (an app cannot revoke its own permission). States re-read when returning from phone settings.
+- Settings → «Вигляд» → «Менше анімації»: app-wide `disableAnimations` (background, table objects, cat, glints) —
+  every live element already honours it; turning it on does not rebuild screens. The phone's own setting wins.
+- No server change: the server drops a device whose token FCM rejects. Guests see only location.
+- Status: in review.
+
 ### UI-036 — the shop as a showcase scene (owner: Claude; owner 2026-12-18)
 - Owner: the shop and settings rooms did not work — a room used as wallpaper behind a list of goods competes with it.
   Chosen: «Магазин як вітрина-сцена» (settings — calm, UI-035). Owner's art: one picture 830×1896 (beam with an iron

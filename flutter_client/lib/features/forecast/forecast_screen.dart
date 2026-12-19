@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +16,7 @@ import 'package:flutter_client/features/analysis/forest_area.dart';
 import 'package:flutter_client/features/analysis/forest_refine_sheet.dart';
 import 'package:flutter_client/features/forecast/forecast_view.dart' show ForecastInfoCard;
 import 'package:flutter_client/core/push.dart';
+import 'package:flutter_client/features/profile/app_prefs.dart';
 import 'package:flutter_client/features/forecast/home_widget_sync.dart';
 import 'package:flutter_client/features/forecast/share_forecast.dart';
 
@@ -140,6 +143,8 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
       return;
     }
     setState(() => _pushHidden = true);
+    // увімкнули хвилі — отже, сповіщення на цьому телефоні знову ввімкнені (якщо вимикали в налаштуваннях)
+    unawaited(ref.read(pushOnProvider.notifier).set(true));
     try {
       await ref.read(localStoreProvider).write(_pushKey, true);
     } catch (_) {}

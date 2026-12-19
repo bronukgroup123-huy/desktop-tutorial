@@ -11,6 +11,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/core/device_permissions.dart';
+import 'package:flutter_client/core/push.dart';
+import 'package:flutter_client/features/navigation/permissions_intro.dart';
+import 'package:flutter_client/features/profile/cabin_sheet.dart';
 import 'package:flutter_client/data/models/analysis.dart';
 import 'package:flutter_client/data/models/avatars.dart';
 import 'package:flutter_client/data/models/me.dart';
@@ -220,6 +224,14 @@ void main() {
     ('09_rescue_card', () => const RescueCardScreen(), safety),
     ('10_profile', () => const ProfileScreen(), profile),
     ('11_settings', () => const ProfileSettingsScreen(), profile),
+    ('11_settings_permissions', () {
+      PushService.availableForTest = true;
+      return const ProfileSettingsScreen();
+    }, () => [...profile(), devicePermissionsProvider.overrideWithValue(const _GalleryDevice())]),
+    ('11_permissions_intro', () => const Scaffold(
+          backgroundColor: Color(0xFF3A2414),
+          body: Align(alignment: Alignment.bottomCenter, child: CabinSheet(child: PermissionsIntro(push: true, location: true))),
+        ), () => []),
     ('12_avatar', () => const AvatarPickerScreen(), profile),
     ('13_friends', () => const FriendsScreen(), friends),
     ('13_friends_day', () => FriendsScreen(clock: () => DateTime(2026, 12, 15, 12)), friends),
@@ -339,6 +351,7 @@ void main() {
   // Довгі екрани — висока «сторінка», щоб побачити все.
   const tall = {'04_species', '18_analysis', '21_quiz_result', '32_profile_default', '33_profile_shop', '33_profile_hidden', '33_profile_glass', '14_friend_profile'};
 
+  tearDown(() => PushService.availableForTest = false);
   for (final (name, screen, overrides) in screens) {
     testWidgets(name, (tester) async {
       tester.view.physicalSize = Size(412, tall.contains(name) ? 4200 : 1500) * 2;
@@ -653,3 +666,14 @@ List<Override> _invite(String? equipped) => [
             },
           ])))),
     ];
+
+/// Вітрина: телефон уже дозволив сповіщення й місцезнаходження.
+class _GalleryDevice extends DevicePermissions {
+  const _GalleryDevice();
+
+  @override
+  Future<Access> pushAccess() async => Access.granted;
+
+  @override
+  Future<Access> locationAccess() async => Access.granted;
+}

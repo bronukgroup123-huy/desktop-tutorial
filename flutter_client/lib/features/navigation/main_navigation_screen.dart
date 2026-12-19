@@ -6,6 +6,7 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/download_bonus.dart';
 import 'package:flutter_client/features/friends/referral.dart';
 import 'package:flutter_client/features/navigation/nav_bar_style.dart';
+import 'package:flutter_client/features/navigation/permissions_intro.dart';
 
 class MainNavigationScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -30,6 +31,8 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
           SnackBar(key: const ValueKey('referral-snack'), content: Text(label), duration: const Duration(seconds: 6)),
         );
       }
+      // одразу після першого входу — сповіщення й місцезнаходження з поясненням (PO 2026-12-19)
+      if (mounted) await maybeAskPermissions(context, ref);
     });
   }
 
