@@ -667,8 +667,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   - Gift only when woken (3 taps on the sleeping cat); then it walks out to another room. Taps on a walking cat —
     it meows once. Guests have no cat at all (owner 2026-12-17). No cat in a friend's profile.
   - Reduce motion: no walking on screen — the cat disappears and appears.
-- Status: backend done — PR #300 merged; client parts 1, 2a, 2b merged — PRs #306, #307, #308; part 3 (own life)
-  in review — PR (claude/cat-life).
+- Status: done — backend PR #300; client parts 1, 2a, 2b, 3 — PRs #306, #307, #308, #310 (all merged).
 
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.
