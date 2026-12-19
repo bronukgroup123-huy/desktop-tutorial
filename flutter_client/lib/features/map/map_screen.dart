@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' show Point;
+import 'dart:math' show Point, cos;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -36,6 +36,7 @@ import 'package:flutter_client/features/picks/pick_card_sheet.dart';
 import 'package:flutter_client/features/safety/hike/compass_screen.dart' show routePath;
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
 import 'package:flutter_client/features/safety/guardian/watched_hikes.dart';
+import 'package:flutter_client/features/map/map_focus.dart';
 import 'package:flutter_client/data/models/guardian.dart';
 
 /// Карта Home Region (план v8.2 §3.2, ADR-015 §15.2).
@@ -362,6 +363,145 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
 
   RegionGeometry get _g => widget.geometry;
 
+  // Точки від друзів (PO 2026-12-19): золоте світіння під ними «дихає»; після «Показати на карті» від точки
+  // кілька секунд розходяться кільця. Лише поки вкладку видно й анімацію не вимкнено; ~11 кадрів/с.
+  Timer? _pulse;
+  final _pulseClock = Stopwatch();
+  bool _pulseBusy = false;
+  bool _animate = true;
+  bool _hasShared = false;
+  String? _ringPick;
+  DateTime _ringUntil = DateTime(0);
+  bool _ringShown = false;
+  Timer? _ringStop;
+
+  bool get _ringActive => _ringPick != null && _ringUntil.isAfter(DateTime.now());
+
+  @override
+  void dispose() {
+    _pulse?.cancel();
+    _ringStop?.cancel();
+    super.dispose();
+  }
+
+  /// Камера на точку з іншої вкладки; точка від друга — ближче й з кільцями.
+  void _focusPoint(LatLng p) {
+    if (_ml == null || !_styleReady) return; // карта ще створюється — наведемо, коли стиль буде готовий
+    ref.read(mapFocusPointProvider.notifier).state = null;
+    final pick = ref.read(mapHighlightPickProvider);
+    if (pick == null) {
+      _moveTo(p, 15);
+      return;
+    }
+    ref.read(mapHighlightPickProvider.notifier).state = null;
+    final b = _g.bounds;
+    final inside = p.latitude >= b.southWest.latitude &&
+        p.latitude <= b.northEast.latitude &&
+        p.longitude >= b.southWest.longitude &&
+        p.longitude <= b.northEast.longitude;
+    if (!inside) {
+      showToast(context, 'Ця точка в іншій області — на вашій карті її не видно. Відкрийте її в Google Картах.', isError: true);
+      return;
+    }
+    _moveTo(p, 16);
+    _ringPick = pick;
+    _ringUntil = DateTime.now().add(kPickHighlightFor);
+    _ringShown = false;
+    _ringStop?.cancel();
+    _ringStop = Timer(kPickHighlightFor, () => unawaited(_hideRing()));
+    _updatePulse();
+  }
+
+  /// Запустити чи зупинити «дихання» залежно від того, чи є що й чи можна анімувати.
+  void _updatePulse() {
+    if (!mounted) return;
+    final run = _animate && _styleReady && (_hasShared || _ringActive);
+    if (run && _pulse == null) {
+      _pulseClock
+        ..reset()
+        ..start();
+      _pulse = Timer.periodic(const Duration(milliseconds: 90), (_) => unawaited(_tick()));
+    } else if (!run && _pulse != null) {
+      _pulse!.cancel();
+      _pulse = null;
+      _pulseClock.stop();
+      unawaited(_rest());
+    } else if (!run) {
+      unawaited(_rest());
+    }
+  }
+
+  static ml.CircleLayerProperties _glowProps(double radius, double opacity) => ml.CircleLayerProperties(
+        circleColor: kSharedGlowColor,
+        circleRadius: radius,
+        circleOpacity: opacity,
+        circleBlur: 0.7,
+        circlePitchAlignment: 'map',
+      );
+
+  static ml.CircleLayerProperties _ringProps(double radius, double opacity) => ml.CircleLayerProperties(
+        circleColor: kSharedGlowColor,
+        circleOpacity: 0,
+        circleRadius: radius,
+        circleStrokeColor: kSharedGlowColor,
+        circleStrokeWidth: 3,
+        circleStrokeOpacity: opacity,
+        circlePitchAlignment: 'map',
+      );
+
+  Future<void> _showRing() async {
+    if (_ringShown) return;
+    await _ml?.setLayerFilter(MapLayers.focusRing, ['==', ['get', 'pick_id'], _ringPick]);
+    _ringShown = true;
+  }
+
+  Future<void> _hideRing() async {
+    _ringPick = null;
+    if (!_ringShown) return;
+    _ringShown = false;
+    try {
+      await _ml?.setLayerFilter(MapLayers.focusRing, ['==', ['get', 'pick_id'], '']);
+    } catch (_) {}
+  }
+
+  Future<void> _tick() async {
+    final c = _ml;
+    if (c == null || _pulseBusy || !mounted) return;
+    _pulseBusy = true;
+    try {
+      final t = _pulseClock.elapsedMilliseconds / 1000;
+      if (_hasShared) {
+        final b = 0.5 - 0.5 * cos(t * 2 * pi / 2.4); // вдих-видих за 2.4 с
+        await c.setLayerProperties(MapLayers.sharedGlow, _glowProps(11 + 8 * b, 0.22 + 0.33 * b));
+      }
+      if (_ringActive) {
+        await _showRing();
+        final q = (t % 1.3) / 1.3; // кільце розходиться й тане
+        await c.setLayerProperties(MapLayers.focusRing, _ringProps(12 + 34 * q, 1 - q));
+      } else if (_ringPick != null) {
+        await _hideRing();
+      }
+    } catch (_) {
+      // стиль перезавантажується — наступний кадр спробує знову
+    } finally {
+      _pulseBusy = false;
+    }
+    if (!_hasShared && !_ringActive) _updatePulse();
+  }
+
+  /// Без анімації: світіння рівне, кільце підсвіченої точки — нерухоме, доки не мине час.
+  Future<void> _rest() async {
+    final c = _ml;
+    if (c == null || !_styleReady) return;
+    try {
+      await c.setLayerProperties(MapLayers.sharedGlow, _glowProps(15, 0.4));
+      if (_ringActive) {
+        await _showRing();
+        await c.setLayerProperties(MapLayers.focusRing, _ringProps(24, 0.9));
+      }
+    } catch (_) {}
+  }
+
   /// «Оновити офлайн карту»: нова версія (щомісяця — нові ліси й дороги) замінює стару.
   Future<void> _updateBasemap() async {
     final files = _g.basemap;
@@ -448,7 +588,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
           final props = _propsOf(h);
           final pickId = props['pick_id'];
           if (pickId is String) {
-            if (mounted) showPickCard(context, pickId);
+            if (mounted) showPickCard(context, pickId, onMap: true);
             return;
           }
           final areaId = props['area_id'];
@@ -744,7 +884,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
         for (final p in picks)
           {
             'type': 'Feature',
-            'properties': {'pick_id': p.id, 'icon': _iconName(p)},
+            'properties': {'pick_id': p.id, 'icon': _iconName(p), 'shared': p.isShared},
             'geometry': {
               'type': 'Point',
               'coordinates': [p.point.longitude, p.point.latitude],
@@ -859,11 +999,10 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     setState(() {}); // перебудова передасть шари застосунку
     final area = ref.read(mapFocusAreaProvider);
     if (area != null) _focusArea(area);
+    _ringShown = false; // новий стиль — фільтр кілець знову порожній
     final point = ref.read(mapFocusPointProvider);
-    if (point != null) {
-      _moveTo(point, 15);
-      ref.read(mapFocusPointProvider.notifier).state = null;
-    }
+    if (point != null) _focusPoint(point);
+    _updatePulse();
   }
 
   @override
@@ -898,13 +1037,16 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     });
     final watched = ref.watch(watchedHikesProvider).valueOrNull ?? const <HikeDetail>[];
     ref.listen(mapFocusPointProvider, (_, p) {
-      if (p == null) return;
-      _moveTo(p, 15);
-      ref.read(mapFocusPointProvider.notifier).state = null;
+      if (p != null) _focusPoint(p);
     });
+    _animate = TickerMode.valuesOf(context).enabled && !MediaQuery.disableAnimationsOf(context);
+    _hasShared = picks.any((p) => p.isShared);
     // Шари застосунку на карті — після кадру й лише змінене.
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _syncOverlays(picks: picks, areas: areas, square: square, pin: forestLabel, hike: hike, watched: watched),
+      (_) {
+        _syncOverlays(picks: picks, areas: areas, square: square, pin: forestLabel, hike: hike, watched: watched);
+        _updatePulse();
+      },
     );
 
     return Scaffold(

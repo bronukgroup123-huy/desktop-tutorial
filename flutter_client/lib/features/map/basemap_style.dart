@@ -41,7 +41,16 @@ abstract final class MapSources {
 abstract final class MapLayers {
   static const picks = 'app_picks';
   static const areaLabels = 'app_area_labels';
+
+  /// Точки від друзів: золоте світіння на землі під значком, що «дихає» (PO 2026-12-19).
+  static const sharedGlow = 'app_picks_shared_glow';
+
+  /// «Показати на карті»: кільця, що розходяться від підсвіченої точки.
+  static const focusRing = 'app_pick_focus_ring';
 }
+
+/// Колір світіння точок від друзів — латунь і мед хатинки.
+const kSharedGlowColor = '#f2b33d';
 
 const _font = [glyphFontStack];
 const _textColor = '#2f3a33';
@@ -506,6 +515,36 @@ List<Map<String, dynamic>> appLayers() => [
           'text-allow-overlap': true,
         },
         'paint': {'text-color': '#4c1d95', 'text-halo-color': _halo, 'text-halo-width': 2},
+      },
+      // Під точками від друзів — золоте світіння (екран карти змушує його «дихати»).
+      {
+        'id': MapLayers.sharedGlow,
+        'type': 'circle',
+        'source': MapSources.picks,
+        'filter': ['==', ['get', 'shared'], true],
+        'paint': {
+          'circle-color': kSharedGlowColor,
+          'circle-radius': 14,
+          'circle-opacity': 0.4,
+          'circle-blur': 0.7,
+          'circle-pitch-alignment': 'map',
+        },
+      },
+      // Кільця підсвіченої точки — фільтр і розмір задає екран карти.
+      {
+        'id': MapLayers.focusRing,
+        'type': 'circle',
+        'source': MapSources.picks,
+        'filter': ['==', ['get', 'pick_id'], ''],
+        'paint': {
+          'circle-color': kSharedGlowColor,
+          'circle-opacity': 0,
+          'circle-radius': 12,
+          'circle-stroke-color': kSharedGlowColor,
+          'circle-stroke-width': 3,
+          'circle-stroke-opacity': 0,
+          'circle-pitch-alignment': 'map',
+        },
       },
       // Тук-туки: значок гриба (картинку додає екран карти; ім'я — у властивості `icon`).
       {

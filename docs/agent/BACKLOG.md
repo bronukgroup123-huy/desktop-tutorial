@@ -741,6 +741,18 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - The lavka picture (`assets/spores/lavka.webp`) is no longer used — deleted. Assets: `assets/shop/vitrina/` ≈ 510 KB.
 - Status: done — PR #315 (merged 2026-12-18).
 
+### UI-039 — friend's point opens on our map; friends' points glow on the map (owner: Claude; owner 2026-12-19)
+- Owner: «Чому точка від друзів відкривається лише в гугл картах? В першу чергу … на нашій карті…, а додатково …
+  гугл карті. Також позначення точки від друга на карті має відображатись по іншому можливо навіть з анімацією.»
+- Pick card opened outside the map (points from friends) — first button «Показати на карті»: the card closes, the
+  «Карта» tab opens, the camera flies to the point (z16) and gold rings spread from it for 7 s. «Відкрити в Google
+  Картах» stays below. A point outside the home region (not on our map) — a toast pointing to Google Maps.
+- Map: under every friend's point a soft gold glow on the ground «breathes» (2.4 s); ~11 frames/s, only while the map
+  tab is visible and there are friends' points; reduce motion — steady glow and a still ring. Two circle layers under
+  the markers (`app_picks_shared_glow`, `app_pick_focus_ring`), the feature gets `shared`. No server change: friends'
+  points were already on the map in the home region.
+- Status: in review.
+
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
 - Nav bar in «Профіль» more transparent; shop and «Спори» show their picture through it.

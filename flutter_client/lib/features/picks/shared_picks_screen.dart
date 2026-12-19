@@ -8,7 +8,8 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/picks/pick_card_sheet.dart';
 
 /// «Точки від друзів» (B9.4, ADR-021 §21.5): приватні точки, якими з вами поділилися друзі.
-/// Тап — картка з точним місцем, фото й «Відкрити в Google Картах». Точка зникає зі списку,
+/// Тап — картка з точним місцем і фото: «Показати на карті» (наша карта, точка дзвенить кільцями) і
+/// «Відкрити в Google Картах». Точка зникає зі списку,
 /// коли друг відкликав доступ, видалив її, зробив публічною або ви більше не друзі.
 class SharedPicksScreen extends ConsumerWidget {
   const SharedPicksScreen({super.key});
