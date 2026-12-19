@@ -717,6 +717,14 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - No server change: the server drops a device whose token FCM rejects. Guests see only location.
 - Status: in review.
 
+### UI-038 — friends tab: porch roof under the sign (owner: Claude; owner 2026-12-19)
+- The top of «Друзі» was a flat dark band behind the «Друзі» sign. Owner's art: the porch roof seen from below —
+  rafters, plank ceiling, a swallow nest on the right (2172×724 → `assets/friends/roof.webp` 1086×333, 55 KB).
+- The picture is cut where the rafters meet its bottom beam and covers the porch's own top strip (rafter stubs,
+  62/1448 of the porch), so the roof's rafters stand right on the porch beam — no seam. Full width, sign over the dark
+  left part; on a screen where the status bar + app bar are taller than the picture the same dark ceiling fills above.
+- Status: in review.
+
 ### UI-036 — the shop as a showcase scene (owner: Claude; owner 2026-12-18)
 - Owner: the shop and settings rooms did not work — a room used as wallpaper behind a list of goods competes with it.
   Chosen: «Магазин як вітрина-сцена» (settings — calm, UI-035). Owner's art: one picture 830×1896 (beam with an iron

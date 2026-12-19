@@ -34,6 +34,32 @@ const kPorchAspect = 1086 / 1448;
 
 /// Колір балок над картиною (під панеллю з назвою) і дощок під нею.
 const kPorchBeam = Color(0xFF3B1F0E);
+
+/// Стріха над ґанком (PO 2026-12-19): крокви з гніздом ластівки під табличкою «Друзі». Обрізана там, де крокви лягають
+/// на балку, — і накриває верх ґанку з обрізками крокв ([kPorchRoofSeam]), тож крокви стріхи стоять прямо на його балці.
+const kPorchRoof = 'assets/friends/roof.webp';
+const kPorchRoofAspect = 1086 / 333;
+
+/// Частка висоти ґанку над його балкою (обрізки крокв), яку накриває стріха.
+const kPorchRoofSeam = 62 / 1448;
+
+/// Стріха на всю ширину; вища за малюнок (статус-бар на вузькому екрані) — зверху та сама темна стеля.
+class PorchRoof extends StatelessWidget {
+  const PorchRoof({super.key, required this.height});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: height,
+        child: const DecoratedBox(
+          decoration: BoxDecoration(
+            color: kPorchBeam,
+            image: DecorationImage(image: AssetImage(kPorchRoof), fit: BoxFit.fitWidth, alignment: Alignment.bottomCenter),
+          ),
+        ),
+      );
+}
 const kPorchFloor = Color(0xFF5B3218);
 
 /// Пара, світлячки — 15 кадрів/с на одному таймері (як спори в профілі).
