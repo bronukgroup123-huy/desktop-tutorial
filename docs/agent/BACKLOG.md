@@ -779,7 +779,19 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Overflows (gallery at 320×568, 360×640 font ×2, landscape ×1.3): terms screen — «Продовжити» unreachable on a small
   phone (150 px); region picker (353 px); analysis day tiles and the «best day» line. All fixed.
 - New permanent test `test/a11y/gallery_stress_test.dart`: every gallery screen × 3 stress cases, no overflow (174).
-- Status: in review.
+- Not done: other dates (faketime hung) → QA-011.
+- Status: in review — PR #326.
+
+### QA-011 — run the full suite on other dates: summer, New Year's Eve, 29 Feb (owner: Claude; owner 2026-12-19)
+- Owner: «Тоді запам'ятай що треба прогнати тести в майбутньому.» Follow-up of QA-010: tests ran at other hours of
+  the day, but not on other dates — libfaketime hung `flutter test` (pub on TLS, then the test runner itself).
+- Plan: read the time through `clock.now()` (package `clock`, already in the lock file as a transitive dependency —
+  add it to pubspec) in the 16 lib files that call `DateTime.now()`; then a test helper `withClock(Clock.fixed(…))`
+  runs the date-dependent tests (window season, lantern, porch, cat, hike, forecast days, gifts, certificate) on
+  2027-07-15 12:00, 2027-04-10 20:30, 2026-12-31 23:50, 2028-02-29 08:00. Retry faketime only on the test process
+  (`--no-pub`, `FAKETIME_DONT_FAKE_MONOTONIC=1`) if that is simpler.
+- Done when: those 4 dates pass, and a test guards against new bare `DateTime.now()` in lib.
+- Status: open (next free cycle).
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.

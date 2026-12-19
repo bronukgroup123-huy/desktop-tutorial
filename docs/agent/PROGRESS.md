@@ -1648,3 +1648,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-19 — UI-039: «Точки від друзів» as the porch map (Hero from the wall) with pinned kraft notes on porch logs; place icon → our map
 - 2026-12-19 — main red after #322 merge: friends porch shrank to 0 by day under the roof (non-Positioned empty box in the scene Stack); fixed + day/evening/night test
 - 2026-12-19 — QA-010 (owner): hidden-bug audit — hike sunset by solar date at the route, terms/region picker/analysis overflows fixed, all gallery screens under small-screen / big-font / landscape stress test
+- 2026-12-19 — QA-011 queued (owner): full suite on other dates (summer, New Year's Eve, 29 Feb) via `clock.now()` + `withClock`
