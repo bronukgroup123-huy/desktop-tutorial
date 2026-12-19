@@ -1,6 +1,7 @@
 """Check default Flutter auth preferences are excluded from Android backups."""
 
 from pathlib import Path
+import re
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -8,7 +9,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 ANDROID_MAIN = ROOT / "flutter_client/android/app/src/main"
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
-AUTH_FILES = {"FlutterSharedPreferences.xml", "FlutterSharedPreferences.xml.bak"}
+AUTH_STORAGE = ROOT / "flutter_client/lib/core/android_auth_storage.dart"
 
 
 class AndroidAuthBackupTest(unittest.TestCase):
@@ -30,7 +31,21 @@ class AndroidAuthBackupTest(unittest.TestCase):
             for node in rules.findall("exclude")
             if node.get("domain") == "sharedpref"
         }
-        self.assertTrue(AUTH_FILES <= excluded)
+        # Match the namespace configured by the app, not a second copy of it.
+        namespace = re.search(r"storageNamespace:\s*'([a-z0-9_]+)'", AUTH_STORAGE.read_text())
+        self.assertIsNotNone(namespace)
+        name = namespace.group(1)
+        auth_files = {
+            pref + suffix
+            for pref in (
+                "FlutterSharedPreferences",
+                name,
+                f"FlutterSecureKeyStorage:{name}",
+                f"FlutterSecureStorageConfiguration:{name}",
+            )
+            for suffix in (".xml", ".xml.bak")
+        }
+        self.assertEqual(auth_files - excluded, set())
         self.assertNotIn(".", excluded)
         self.assertFalse(rules.findall("include"))
 

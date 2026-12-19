@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:flutter_client/core/android_auth_storage.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/supabase_config.dart';
 import 'package:flutter_client/data/local/local_store.dart';
@@ -147,10 +148,19 @@ Future<void> main() async {
     return;
   }
 
-  await Supabase.initialize(
-    url: SupabaseConfig.url,
-    publishableKey: SupabaseConfig.publishableKey,
-  );
+  try {
+    await Supabase.initialize(
+      url: SupabaseConfig.url,
+      publishableKey: SupabaseConfig.publishableKey,
+      authOptions: await authOptionsForPlatform(SupabaseConfig.url),
+    );
+  } on AndroidAuthStorageException {
+    runApp(const _MisconfiguredApp(
+      message: 'Не вдалося відкрити захищене сховище входу. '
+          'Закрийте застосунок і відкрийте його знову. Не очищайте його дані.',
+    ));
+    return;
+  }
 
   // Сповіщення «Почалась хвиля»: Firebase — лише якщо налаштований у збірці (не блокує запуск).
   unawaited(PushService.init());
@@ -181,24 +191,25 @@ class MyApp extends ConsumerWidget {
   }
 }
 
-/// Збірка без `--dart-define-from-file=.env` — підказка розробнику замість падіння.
+/// Помилка конфігурації або недоступного сховища до запуску застосунку.
 class _MisconfiguredApp extends StatelessWidget {
-  const _MisconfiguredApp();
+  const _MisconfiguredApp({
+    this.message = 'Не задано SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY.\n'
+        'Запустіть: flutter run --dart-define-from-file=.env',
+  });
+
+  final String message;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const Scaffold(
+      home: Scaffold(
         body: Center(
           child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Не задано SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY.\n'
-              'Запустіть: flutter run --dart-define-from-file=.env',
-              textAlign: TextAlign.center,
-            ),
+            padding: const EdgeInsets.all(24),
+            child: Text(message, textAlign: TextAlign.center),
           ),
         ),
       ),
