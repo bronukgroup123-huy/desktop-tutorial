@@ -1,6 +1,7 @@
 // B9.4b: поділитися приватною точкою з другом (ADR-021 §21.5).
 // Кнопку «Поділитися з другом» показує лише сервер; вибір друзів; список «Бачать N друзів» з «Прибрати»;
-// у друга — «Від @нік», точне місце, лише «Відкрити в Google Картах»; екран «Точки від друзів».
+// у друга — «Від @нік», точне місце, «Показати на карті» (наша карта) і «Відкрити в Google Картах»;
+// екран «Точки від друзів».
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -10,10 +11,13 @@ import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/pick.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/picks_repository.dart';
+import 'package:flutter_client/features/map/map_focus.dart';
 import 'package:flutter_client/features/picks/pick_card_sheet.dart';
+import 'package:flutter_client/features/safety/guardian/watched_hikes.dart' show mapFocusPointProvider;
 import 'package:flutter_client/features/picks/shared_picks_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'data/fake_adapter.dart';
@@ -172,13 +176,16 @@ void main() {
       expect(find.text('Цю точку вже бачать усі ваші друзі.'), findsOneWidget);
     });
 
-    testWidgets('точка від друга: «Від @нік», точне місце, лише «Відкрити в Google Картах»', (tester) async {
+    testWidgets('точка від друга: «Від @нік», точне місце, спершу «Показати на карті», далі Google Карти', (tester) async {
       card = friendsCard();
       await tester.pumpWidget(app());
       await open(tester);
       expect(find.byKey(const ValueKey('pick-shared-from')), findsOneWidget);
       expect(find.textContaining('Від @Олена. Друг поділився з вами точним місцем'), findsOneWidget);
       expect(find.byKey(const ValueKey('pick-open-in-maps')), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const ValueKey('pick-show-on-map'))).dy,
+          lessThan(tester.getTopLeft(find.byKey(const ValueKey('pick-open-in-maps'))).dy),
+          reason: 'наша карта — перша');
       for (final k in ['pick-share', 'pick-make-public', 'pick-edit-description', 'pick-delete']) {
         expect(find.byKey(ValueKey(k)), findsNothing, reason: k);
       }
@@ -206,5 +213,91 @@ void main() {
     await tester.pumpWidget(app());
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byKey(const ValueKey('shared-picks-empty')), findsOneWidget);
+  });
+
+  testWidgets('«Показати на карті»: картка закривається, вкладка «Карта», камера на точку, точку підсвічено', (tester) async {
+    final (api, _) = makeClient((r) => FakeResponse(200, {'data': friendsCard()}));
+    final router = GoRouter(routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, _) => Scaffold(
+          body: TextButton(onPressed: () => showPickCard(context, pickId), child: const Text('open')),
+        ),
+      ),
+      GoRoute(
+        path: '/map',
+        builder: (context, _) => Scaffold(
+          body: Consumer(builder: (context, ref, _) {
+            final p = ref.watch(mapFocusPointProvider);
+            return Text('map ${p?.latitude},${p?.longitude} ${ref.watch(mapHighlightPickProvider)}');
+          }),
+        ),
+      ),
+    ]);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [picksRepositoryProvider.overrideWithValue(PicksRepository(api, uploads: Dio()))],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.tap(find.text('open'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.ensureVisible(find.byKey(const ValueKey('pick-show-on-map')));
+    await tester.tap(find.byKey(const ValueKey('pick-show-on-map')));
+    await tester.pumpAndSettle();
+    expect(find.text('map 50.45,30.52 $pickId'), findsOneWidget);
+    expect(find.byKey(const ValueKey('pick-show-on-map')), findsNothing, reason: 'картку закрито');
+  });
+
+  testWidgets('Картка, відкрита з самої карти, — без «Показати на карті»', (tester) async {
+    final (api, _) = makeClient((r) => FakeResponse(200, {'data': friendsCard()}));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [picksRepositoryProvider.overrideWithValue(PicksRepository(api, uploads: Dio()))],
+      child: MaterialApp(
+        home: Scaffold(
+          body: Builder(builder: (context) => TextButton(onPressed: () => showPickCard(context, pickId, onMap: true), child: const Text('open'))),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const ValueKey('pick-open-in-maps')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pick-show-on-map')), findsNothing);
+  });
+
+  testWidgets('«Точки від друзів»: значок місця на картці — одразу на нашу карту, точку підсвічено', (tester) async {
+    final (api, _) = makeClient((r) => const FakeResponse(200, {
+          'data': {
+            'picks': [
+              {
+                'id': pickId, 'lat': 50.45, 'lng': 30.52, 'is_exact': true, 'species_id': 'boletus_edulis',
+                'name_label': 'Білий гриб', 'shared_from_label': 'Від @Олена', 'date_label': '20 листопада 2026 р.',
+              },
+            ],
+          },
+        }));
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, __) => const SharedPicksScreen()),
+      GoRoute(
+        path: '/map',
+        builder: (context, _) => Scaffold(
+          body: Consumer(builder: (context, ref, _) {
+            final p = ref.watch(mapFocusPointProvider);
+            return Text('map ${p?.latitude},${p?.longitude} ${ref.watch(mapHighlightPickProvider)}');
+          }),
+        ),
+      ),
+    ]);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [picksRepositoryProvider.overrideWithValue(PicksRepository(api, uploads: Dio()))],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Білий гриб'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('shared-pick-map-$pickId')));
+    await tester.pumpAndSettle();
+    expect(find.text('map 50.45,30.52 $pickId'), findsOneWidget);
   });
 }

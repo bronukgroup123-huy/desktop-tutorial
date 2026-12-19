@@ -87,6 +87,8 @@ const kPorchBell = PorchSpot('assets/friends/bell.webp', left: 0.300, width: 0.1
 const kPorchLetters = PorchSpot('assets/friends/letters.webp', left: 0.430, width: 0.385, aspect: 640 / 303, top: 0.118);
 const kPorchMailbox = PorchSpot('assets/friends/mailbox.webp', left: 0.300, width: 0.168, aspect: 324 / 380, top: 0.325);
 const kPorchMailboxOpen = PorchSpot('assets/friends/mailbox_open.webp', left: 0.305, width: 0.156, aspect: 301 / 380, top: 0.325);
+/// Мапа на стіні ґанку й на екрані «Точки від друзів» — одна річ, що перелітає між ними.
+const kFriendsMapHero = 'friends-map';
 const kPorchMap = PorchSpot('assets/friends/map.webp', left: 0.530, width: 0.265, aspect: 460 / 427, top: 0.300);
 const kPorchMugs = PorchSpot('assets/friends/mugs.webp', left: 0.345, width: 0.170, aspect: 460 / 293, bottom: 0.690);
 
@@ -325,7 +327,8 @@ class _FriendsPorchState extends State<FriendsPorch> with TickerProviderStateMix
               rect: kPorchMap.rect(s),
               label: 'Мапа: точки від друзів',
               onTap: widget.onMap,
-              child: Image.asset(kPorchMap.asset, fit: BoxFit.contain),
+              // мапа «перелітає» зі стіни ґанку на екран «Точки від друзів»
+              child: Hero(tag: kFriendsMapHero, child: Image.asset(kPorchMap.asset, fit: BoxFit.contain)),
             ),
             if (widget.blocked > 0)
               _Thing(

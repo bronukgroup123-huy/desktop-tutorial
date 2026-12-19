@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
@@ -8,11 +10,14 @@ import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/pick.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/forecast/forecast_view.dart';
+import 'package:flutter_client/features/map/map_focus.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart' show replyFindStarterProvider;
+import 'package:flutter_client/features/safety/guardian/watched_hikes.dart' show mapFocusPointProvider;
 
 /// Картка тук-тука (тап по точці на карті): фото, назва, опис, дата, статус.
 /// Усі підписи — із сервера; для чужих точок місце показано приблизно.
-Future<void> showPickCard(BuildContext context, String pickId) => showModalBottomSheet<void>(
+/// [onMap] — картку відкрили з самої карти; інакше (точки від друзів) перша кнопка — «Показати на карті».
+Future<void> showPickCard(BuildContext context, String pickId, {bool onMap = false}) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -22,15 +27,18 @@ Future<void> showPickCard(BuildContext context, String pickId) => showModalBotto
         initialChildSize: 0.6,
         minChildSize: 0.3,
         maxChildSize: 0.92,
-        builder: (context, controller) => PickCardView(pickId: pickId, scrollController: controller),
+        builder: (context, controller) => PickCardView(pickId: pickId, scrollController: controller, onMap: onMap),
       ),
     );
 
 class PickCardView extends ConsumerWidget {
-  const PickCardView({super.key, required this.pickId, this.scrollController});
+  const PickCardView({super.key, required this.pickId, this.scrollController, this.onMap = true});
 
   final String pickId;
   final ScrollController? scrollController;
+
+  /// Відкрито з карти — кнопки «Показати на карті» не треба.
+  final bool onMap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -57,16 +65,17 @@ class PickCardView extends ConsumerWidget {
           ],
         ),
       ),
-      data: (c) => _PickCardContent(card: c, scrollController: scrollController),
+      data: (c) => _PickCardContent(card: c, scrollController: scrollController, onMap: onMap),
     );
   }
 }
 
 class _PickCardContent extends StatelessWidget {
-  const _PickCardContent({required this.card, this.scrollController});
+  const _PickCardContent({required this.card, this.scrollController, required this.onMap});
 
   final PickCard card;
   final ScrollController? scrollController;
+  final bool onMap;
 
   @override
   Widget build(BuildContext context) {
@@ -170,9 +179,9 @@ class _PickCardContent extends StatelessWidget {
             color: AppTheme.accentOrange,
           ),
         ],
-        if (card.actions.isNotEmpty) ...[
+        if (card.actions.isNotEmpty || !onMap) ...[
           const SizedBox(height: 16),
-          _OwnPickActions(card: card),
+          _OwnPickActions(card: card, onMap: onMap),
         ],
       ],
     );
@@ -181,6 +190,13 @@ class _PickCardContent extends StatelessWidget {
 
 /// Дії автора над своєю точкою (B3.4). Які кнопки показати — вирішує сервер (`actions`);
 /// ліміти й правила видимості перевіряє він же, клієнт лише показує його відповідь.
+/// «Показати на карті»: вкладка «Карта», камера на точку, точка кілька секунд дзвенить кільцями.
+void showPickOnMap(WidgetRef ref, GoRouter router, {required String id, required LatLng point}) {
+  ref.read(mapHighlightPickProvider.notifier).state = id;
+  ref.read(mapFocusPointProvider.notifier).state = point;
+  router.go('/map');
+}
+
 /// Посилання, що відкриває місце в Google Картах (застосунок, якщо встановлений, інакше браузер).
 Uri googleMapsUri(double lat, double lng) => Uri.https('www.google.com', '/maps/search/', {
       'api': '1',
@@ -193,9 +209,10 @@ final externalLauncherProvider = Provider<Future<bool> Function(Uri uri)>(
 );
 
 class _OwnPickActions extends ConsumerStatefulWidget {
-  const _OwnPickActions({required this.card});
+  const _OwnPickActions({required this.card, required this.onMap});
 
   final PickCard card;
+  final bool onMap;
 
   @override
   ConsumerState<_OwnPickActions> createState() => _OwnPickActionsState();
@@ -308,6 +325,14 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
     if (label != null && mounted) showToast(context, label!);
   }
 
+  /// Наша карта — головне (PO 2026-12-19): вкладка «Карта», камера на точку, точка дзвенить кільцями.
+  void _showOnMap() {
+    final router = GoRouter.of(context);
+    final pick = widget.card.pick;
+    Navigator.of(context).pop();
+    showPickOnMap(ref, router, id: pick.id, point: pick.point);
+  }
+
   Future<void> _openInMaps() async {
     final p = widget.card.pick.point;
     var opened = false;
@@ -322,6 +347,14 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
     final repo = ref.read(picksRepositoryProvider);
     final actions = widget.card.actions;
     final buttons = <Widget>[
+      // Точки від друзів: спершу — на нашій карті, Google Карти — додатково.
+      if (!widget.onMap)
+        FilledButton.icon(
+          key: const ValueKey('pick-show-on-map'),
+          onPressed: _busy ? null : _showOnMap,
+          icon: const Icon(Icons.place_outlined),
+          label: const Text('Показати на карті'),
+        ),
       // Чужа публічна точка: відповісти своєю знахідкою (B3.8b). Кнопку показує сервер лише тим, хто може.
       if (actions.contains('reply_found') && widget.card.pick.speciesId != null)
         FilledButton.icon(

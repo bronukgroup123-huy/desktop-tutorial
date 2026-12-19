@@ -715,7 +715,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Settings → «Вигляд» → «Менше анімації»: app-wide `disableAnimations` (background, table objects, cat, glints) —
   every live element already honours it; turning it on does not rebuild screens. The phone's own setting wins.
 - No server change: the server drops a device whose token FCM rejects. Guests see only location.
-- Status: in review.
+- Status: done — PR #319 (merged 2026-12-19).
 
 ### UI-038 — friends tab: porch roof under the sign (owner: Claude; owner 2026-12-19)
 - The top of «Друзі» was a flat dark band behind the «Друзі» sign. Owner's art: the porch roof seen from below —
@@ -723,7 +723,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - The picture is cut where the rafters meet its bottom beam and covers the porch's own top strip (rafter stubs,
   62/1448 of the porch), so the roof's rafters stand right on the porch beam — no seam. Full width, sign over the dark
   left part; on a screen where the status bar + app bar are taller than the picture the same dark ceiling fills above.
-- Status: in review.
+- Status: done — PR #321 (merged 2026-12-19).
 
 ### UI-036 — the shop as a showcase scene (owner: Claude; owner 2026-12-18)
 - Owner: the shop and settings rooms did not work — a room used as wallpaper behind a list of goods competes with it.
@@ -748,6 +748,23 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   bought yet — a note; a guest — how to buy. The paintings are a bit narrower so the bag's tag does not cover them.
 - The lavka picture (`assets/spores/lavka.webp`) is no longer used — deleted. Assets: `assets/shop/vitrina/` ≈ 510 KB.
 - Status: done — PR #315 (merged 2026-12-18).
+
+### UI-039 — friend's point opens on our map; friends' points glow on the map (owner: Claude; owner 2026-12-19)
+- Owner: «Чому точка від друзів відкривається лише в гугл картах? В першу чергу … на нашій карті…, а додатково …
+  гугл карті. Також позначення точки від друга на карті має відображатись по іншому можливо навіть з анімацією.»
+- Pick card opened outside the map (points from friends) — first button «Показати на карті»: the card closes, the
+  «Карта» tab opens, the camera flies to the point (z16) and gold rings spread from it for 7 s. «Відкрити в Google
+  Картах» stays below. A point outside the home region (not on our map) — a toast pointing to Google Maps.
+- Map: under every friend's point a soft gold glow on the ground «breathes» (2.4 s); ~11 frames/s, only while the map
+  tab is visible and there are friends' points; reduce motion — steady glow and a still ring. Two circle layers under
+  the markers (`app_picks_shared_glow`, `app_pick_focus_ring`), the feature gets `shared`. No server change: friends'
+  points were already on the map in the home region.
+- Owner 2026-12-19 («мапа ж є на стіні в вкладці друзі»): the «Точки від друзів» screen is the porch's own map — it
+  flies from the porch wall to the top of the screen (Hero), on the same porch logs (`logs.webp`, a two-log strip cut
+  from the porch picture, repeated down). Points are kraft notes pinned with brass pins, slightly askew: mushroom,
+  name, from whom and when; tap — the pick card; the place icon on a note — straight to our map with the rings.
+  Empty / error — one pinned note. No new art.
+- Status: in review.
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.

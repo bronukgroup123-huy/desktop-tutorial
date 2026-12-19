@@ -62,6 +62,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:flutter_client/data/models/pick.dart' show SharedPick;
+import 'package:flutter_client/features/picks/shared_picks_screen.dart';
 
 import '../../test/a11y/more_stress_test.dart' show friendsRepo;
 import '../../test/analysis_days_test.dart' show daysJson;
@@ -236,6 +238,14 @@ void main() {
     ('13_friends', () => const FriendsScreen(), friends),
     ('13_friends_day', () => FriendsScreen(clock: () => DateTime(2026, 12, 15, 12)), friends),
     ('13_friends_night', () => FriendsScreen(clock: () => DateTime(2026, 12, 15, 19)), friends),
+    ('14_shared_picks', () => const SharedPicksScreen(), () => [
+          sharedPicksProvider.overrideWith((ref) async => const [
+                SharedPick(id: 'p1', point: LatLng(50.45, 30.52), nameLabel: 'Білий гриб', sharedFromLabel: 'Від @Олена', dateLabel: '20 листопада 2026 р.'),
+                SharedPick(id: 'p2', point: LatLng(50.46, 30.50), nameLabel: 'Лисички', sharedFromLabel: 'Від @Петро', dateLabel: '18 листопада 2026 р.'),
+                SharedPick(id: 'p3', point: LatLng(50.44, 30.55), nameLabel: 'Підберезник', sharedFromLabel: 'Від @Олена', dateLabel: '2 листопада 2026 р.'),
+              ]),
+        ]),
+    ('14_shared_picks_empty', () => const SharedPicksScreen(), () => [sharedPicksProvider.overrideWith((ref) async => const <SharedPick>[])]),
     ('14_friend_profile', () => const FriendProfileScreen(userId: petroId), friends),
     ('15_profile_setup', () => const ProfileSetupScreen(), setup),
     ('16_licenses', () => const LicensesScreen(), () => [catalogProvider.overrideWith((ref) => catalog)]),
