@@ -170,6 +170,13 @@ void main() {
       expect(device.economyCalls, [false]); // підписка на місця відновлена
     });
 
+    test('День походу — за сонцем на місці, не за поясом телефона', () {
+      // захід у Києві ~16:10 UTC; о 15:20 UTC у поясі UTC+9 вже наступна дата, але день походу той самий
+      final at = DateTime.utc(2026, 9, 20, 15, 20);
+      expect(solarDate(start, at), DateTime(2026, 9, 20));
+      expect(solarDate(start, DateTime.utc(2026, 9, 20, 23, 30)), DateTime(2026, 9, 21), reason: 'після півночі за сонцем — новий день');
+    });
+
     test('«Час повертатися» — за годину до заходу сонця, один раз', () async {
       final sunset = sunTimes(start, DateTime(2026, 9, 20))!.sunset;
       HikeController.now = () => sunset.subtract(const Duration(minutes: 50));

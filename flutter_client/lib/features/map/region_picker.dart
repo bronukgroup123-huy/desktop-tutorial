@@ -79,74 +79,96 @@ class _RegionPickerState extends ConsumerState<RegionPicker> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.map_rounded, size: 32, color: AppTheme.darkGreen),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    widget.currentSlug == null ? 'Оберіть свою область' : 'Змінити область',
-                    style: AppTheme.screenTitle,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const RegionLimitCard(),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('region-search'),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search_rounded),
-                hintText: 'Пошук області',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-            ),
-            const SizedBox(height: 4),
+            // Заголовок, пояснення й пошук гортаються разом зі списком: на малому екрані з великим шрифтом
+            // інакше на список не лишалось місця (PO 2026-12-19, перевірка 360×640 ×2); «Обрати» — завжди внизу.
             Expanded(
-              child: regions.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        e is ApiException ? e.userMessage : 'Не вдалося завантажити області.',
-                        textAlign: TextAlign.center,
-                      ),
-                      TextButton(onPressed: () => ref.invalidate(regionsProvider), child: const Text('Повторити')),
-                    ],
-                  ),
-                ),
-                data: (list) {
-                  final shown = list
-                      .where((r) => r.slug != widget.currentSlug)
-                      .where((r) => _query.isEmpty || r.name.toLowerCase().contains(_query))
-                      .toList();
-                  if (shown.isEmpty) return const Center(child: Text('Нічого не знайдено'));
-                  return ListView.builder(
-                    key: const ValueKey('region-list'),
-                    itemCount: shown.length,
-                    itemBuilder: (context, i) {
-                      final r = shown[i];
-                      final on = r.slug == selected?.slug;
-                      return ListTile(
-                        key: ValueKey('region-${r.slug}'),
-                        dense: true,
-                        title: Text(r.name),
-                        selected: on,
-                        selectedColor: AppTheme.darkGreen,
-                        trailing: Icon(
-                          on ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                          color: on ? AppTheme.darkGreen : AppTheme.hairline,
+              child: CustomScrollView(
+                key: const ValueKey('region-list'),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.map_rounded, size: 32, color: AppTheme.darkGreen),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                widget.currentSlug == null ? 'Оберіть свою область' : 'Змінити область',
+                                style: AppTheme.screenTitle,
+                              ),
+                            ),
+                          ],
                         ),
-                        onTap: () => setState(() => _selected = r),
-                      );
+                        const SizedBox(height: 12),
+                        const RegionLimitCard(),
+                        const SizedBox(height: 12),
+                        TextField(
+                          key: const ValueKey('region-search'),
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search_rounded),
+                            hintText: 'Пошук області',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                    ),
+                  ),
+                  ...regions.when(
+                    loading: () => const [SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))],
+                    error: (e, _) => [
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                e is ApiException ? e.userMessage : 'Не вдалося завантажити області.',
+                                textAlign: TextAlign.center,
+                              ),
+                              TextButton(onPressed: () => ref.invalidate(regionsProvider), child: const Text('Повторити')),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                    data: (list) {
+                      final shown = list
+                          .where((r) => r.slug != widget.currentSlug)
+                          .where((r) => _query.isEmpty || r.name.toLowerCase().contains(_query))
+                          .toList();
+                      if (shown.isEmpty) {
+                        return const [SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('Нічого не знайдено')))];
+                      }
+                      return [
+                        SliverList.builder(
+                          itemCount: shown.length,
+                          itemBuilder: (context, i) {
+                            final r = shown[i];
+                            final on = r.slug == selected?.slug;
+                            return ListTile(
+                              key: ValueKey('region-${r.slug}'),
+                              dense: true,
+                              title: Text(r.name),
+                              selected: on,
+                              selectedColor: AppTheme.darkGreen,
+                              trailing: Icon(
+                                on ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                                color: on ? AppTheme.darkGreen : AppTheme.hairline,
+                              ),
+                              onTap: () => setState(() => _selected = r),
+                            );
+                          },
+                        ),
+                      ];
                     },
-                  );
-                },
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 8),

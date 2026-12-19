@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -41,41 +43,58 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
     final label = ref.watch(meProvider.select((m) => m.valueOrNull?.onboarding.nextStepLabel));
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(label ?? 'Умови використання', style: AppTheme.screenTitle),
-              const SizedBox(height: 8),
-              Text(
-                'Грибний Радар допомагає планувати похід, але не замінює знань: '
-                'не їжте гриб, у якому не впевнені на 100%.',
-                style: TextStyle(color: AppTheme.textMuted),
+        // великий шрифт / малий екран: усе гортається, «Продовжити» завжди досяжна; інакше — внизу екрана
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: math.max(0, box.maxHeight - 40)),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(label ?? 'Умови використання', style: AppTheme.screenTitle),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Грибний Радар допомагає планувати похід, але не замінює знань: '
+                        'не їжте гриб, у якому не впевнені на 100%.',
+                        style: TextStyle(color: AppTheme.textMuted),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CheckboxListTile(
+                        key: const ValueKey('terms-accept'),
+                        value: _accepted,
+                        onChanged: (v) => setState(() => _accepted = v ?? false),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Я приймаю Умови використання та Політику конфіденційності'),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        key: const ValueKey('terms-continue'),
+                        onPressed: _accepted && !_submitting ? _submit : null,
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                        child: _submitting
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Text('Продовжити'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const Spacer(),
-              CheckboxListTile(
-                key: const ValueKey('terms-accept'),
-                value: _accepted,
-                onChanged: (v) => setState(() => _accepted = v ?? false),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Я приймаю Умови використання та Політику конфіденційності'),
-              ),
-              const SizedBox(height: 8),
-              FilledButton(
-                key: const ValueKey('terms-continue'),
-                onPressed: _accepted && !_submitting ? _submit : null,
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                child: _submitting
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Text('Продовжити'),
-              ),
-            ],
+            ),
           ),
         ),
       ),

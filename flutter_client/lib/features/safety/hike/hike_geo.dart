@@ -63,6 +63,13 @@ double smoothAngle(double prev, double next, [double k = 0.15]) {
   return (prev + d * k + 360) % 360;
 }
 
+/// Календарний день на місці [p] за сонцем (середній сонячний час), а не за годинником телефона: із телефоном
+/// в іншому часовому поясі місцева дата вже може бути завтрашньою, і захід рахувався б на завтра.
+DateTime solarDate(Geo p, DateTime at) {
+  final solar = at.toUtc().add(Duration(minutes: (p.lng * 4).round()));
+  return DateTime(solar.year, solar.month, solar.day);
+}
+
 /// Схід і захід сонця (алгоритм NOAA, зеніт 90,833°) на дату [day] у місцевому часі телефона.
 /// `null` — полярний день / ніч (в Україні не буває).
 ({DateTime sunrise, DateTime sunset})? sunTimes(Geo p, DateTime day) {

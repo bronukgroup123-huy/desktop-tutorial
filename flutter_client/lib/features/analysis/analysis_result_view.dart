@@ -276,7 +276,9 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
                   children: [
                     const Icon(Icons.star_rounded, size: 18, color: AppTheme.accentOrange),
                     const SizedBox(width: 6),
-                    Text(best.label, style: const TextStyle(fontWeight: FontWeight.w600, color: AppTheme.darkGreen)),
+                    Flexible(
+                      child: Text(best.label, style: const TextStyle(fontWeight: FontWeight.w600, color: AppTheme.darkGreen)),
+                    ),
                   ],
                 ),
               ),
@@ -443,8 +445,11 @@ class _DayTile extends StatelessWidget {
             onTap: onTap,
             child: SizedBox(
               width: 76,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+              // великий шрифт: плитка фіксованої висоти — вміст зменшується, а не вилазить
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     label,
@@ -456,6 +461,7 @@ class _DayTile extends StatelessWidget {
                   const SizedBox(height: 6),
                   child,
                 ],
+              ),
               ),
             ),
           ),
