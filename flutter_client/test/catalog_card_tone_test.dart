@@ -78,6 +78,11 @@ void main() {
     // мох не закриває позначку їстівності
     final badge = tester.getRect(find.byType(EdibilityBadge));
     expect(cardRect.bottom - badge.bottom, greaterThanOrEqualTo(kMossFringeClearance - 1));
+    // верх: мох звисає з верхнього краю, трохи над карткою
+    final top = tester.getRect(find.byKey(ValueKey('catalog-card-moss-top-${s.id}')));
+    expect(top.top, lessThan(cardRect.top));
+    expect(top.bottom, greaterThan(cardRect.top));
+    expect(top.bottom - cardRect.top, lessThan(40), reason: 'не закриває фото гриба');
     // дотик по моху відкриває картку
     expect(find.descendant(of: find.byType(IgnorePointer), matching: moss), findsOneWidget);
   });

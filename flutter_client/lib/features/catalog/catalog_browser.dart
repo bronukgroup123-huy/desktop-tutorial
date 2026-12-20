@@ -519,6 +519,10 @@ const double kMossFringeOverhang = 8; // < проміжку сітки (10), щ�
 const double kMossFringeBelow = 10;
 /// Нижній відступ тексту, щоб мох не закривав позначку їстівності.
 const double kMossFringeClearance = 28;
+/// Верхня кромка: мох звисає з верхнього краю (дзеркально по вертикалі).
+const bool kMossCapDrape = true;
+const double kMossCapHeight = 34;
+const double kMossCapAbove = 6;
 
 /// Стабільно для виду (не залежить від позиції в списку чи запуску).
 bool mossFlipped(String id) => id.codeUnits.fold(0, (a, c) => a + c).isOdd;
@@ -539,6 +543,25 @@ class CatalogCard extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(child: _cardBody(context, tone, badge, color)),
+        // верх: мох звисає з верхнього краю картки (PO 2026-12-20)
+        Positioned(
+          left: -kMossFringeOverhang,
+          right: -kMossFringeOverhang,
+          top: -kMossCapAbove,
+          height: kMossCapHeight,
+          child: IgnorePointer(
+            child: Transform.flip(
+              flipX: !mossFlipped(species.id),
+              flipY: kMossCapDrape,
+              child: Image.asset(
+                kMossFringeAsset,
+                key: ValueKey('catalog-card-moss-top-${species.id}'),
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.medium,
+              ),
+            ),
+          ),
+        ),
         Positioned(
           left: -kMossFringeOverhang,
           right: -kMossFringeOverhang,
@@ -584,8 +607,8 @@ class CatalogCard extends StatelessWidget {
                   CatalogPhoto(name: species.thumb, speciesId: species.id),
                   if (species.inSeason(clock.now().month))
                     Positioned(
-                      left: 6,
-                      top: 6,
+                      left: 8,
+                      top: kMossCapHeight - kMossCapAbove - 6, // під мохом верхнього краю
                       child: Container(
                         key: ValueKey('season-now-${species.id}'),
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
