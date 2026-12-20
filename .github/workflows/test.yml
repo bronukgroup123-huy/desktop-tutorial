@@ -242,6 +242,24 @@ jobs:
       - name: Tests
         run: flutter test
 
+      - name: Flutter tests at a summer date (informational)
+        id: flutter_july
+        # QA-011: do not extend the reusable test gate for production deploys.
+        if: ${{ github.event_name == 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          TEST_NOW: '2027-07-15 12:00'
+          TZ: Europe/Kyiv
+        run: flutter test --no-pub
+
+      - name: Report summer Flutter test outcome
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (steps.flutter_july.outcome == 'success' || steps.flutter_july.outcome == 'failure') }}
+        env:
+          JULY_OUTCOME: ${{ steps.flutter_july.outcome }}
+        run: |
+          printf '### QA-011: Summer Flutter tests\n\nDate: `2027-07-15 12:00` (`Europe/Kyiv`)\n\nOutcome: **%s** (informational)\n' "$JULY_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+
   migrations:
     name: Migrations apply on a fresh database
     runs-on: ubuntu-latest
