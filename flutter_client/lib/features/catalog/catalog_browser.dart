@@ -180,7 +180,7 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
                     crossAxisCount: 2,
                     mainAxisSpacing: 10,
                     crossAxisSpacing: 10,
-                    childAspectRatio: 0.74,
+                    childAspectRatio: 0.68,
                   ),
                   itemBuilder: (context, i) => CatalogCard(species: list[i]),
                 ),
@@ -512,6 +512,17 @@ class _MossNote extends StatelessWidget {
 }
 
 /// Картка виду в сітці: фото, назва, латина, значок їстівності.
+/// Кромка моху під мінікарткою (вирізана з генерації власника, пурпурний фон).
+const kMossFringeAsset = 'assets/textures/moss_fringe.webp';
+const double kMossFringeHeight = 52;
+const double kMossFringeOverhang = 8; // < проміжку сітки (10), щоб не лізти на сусіда
+const double kMossFringeBelow = 10;
+/// Нижній відступ тексту, щоб мох не закривав позначку їстівності.
+const double kMossFringeClearance = 28;
+
+/// Стабільно для виду (не залежить від позиції в списку чи запуску).
+bool mossFlipped(String id) => id.codeUnits.fold(0, (a, c) => a + c).isOdd;
+
 class CatalogCard extends StatelessWidget {
   const CatalogCard({super.key, required this.species});
 
@@ -522,6 +533,40 @@ class CatalogCard extends StatelessWidget {
     final tone = cardTone(species);
     final badge = tone == null ? edibilityBadge(species) : (label: tone.label, color: tone.color);
     final color = Color(badge.color);
+    // Картка «виростає» з моху: кромка моху лежить поверх низу картки,
+    // трохи виходить за краї й нижче (PO 2026-12-20).
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(child: _cardBody(context, tone, badge, color)),
+        Positioned(
+          left: -kMossFringeOverhang,
+          right: -kMossFringeOverhang,
+          bottom: -kMossFringeBelow,
+          height: kMossFringeHeight,
+          child: IgnorePointer(
+            // половина карток — дзеркально, щоб мох не повторювався однаково
+            child: Transform.flip(
+              flipX: mossFlipped(species.id),
+              child: Image.asset(
+                kMossFringeAsset,
+                key: ValueKey('catalog-card-moss-${species.id}'),
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.medium,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _cardBody(
+    BuildContext context,
+    ({String label, int color, double strength, double reach})? tone,
+    ({String label, int color}) badge,
+    Color color,
+  ) {
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
@@ -567,7 +612,7 @@ class CatalogCard extends StatelessWidget {
                       ),
                     ),
               child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, kMossFringeClearance),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

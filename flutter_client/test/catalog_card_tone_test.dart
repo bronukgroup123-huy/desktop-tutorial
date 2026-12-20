@@ -61,5 +61,30 @@ void main() {
 
   test('мох — плитка з assets', () {
     expect(kMossAsset, 'assets/textures/moss.webp');
+    expect(kMossFringeAsset, 'assets/textures/moss_fringe.webp');
+  });
+
+  testWidgets('картка виростає з моху: кромка внизу, ширша за картку, не ловить дотиків', (tester) async {
+    final s = sp('edible');
+    await card(tester, s);
+    final moss = find.byKey(ValueKey('catalog-card-moss-${s.id}'));
+    expect(moss, findsOneWidget);
+    final cardRect = tester.getRect(find.byType(CatalogCard));
+    final mossRect = tester.getRect(moss);
+    expect(mossRect.width, greaterThan(cardRect.width), reason: 'виходить за краї');
+    expect(mossRect.width - cardRect.width, lessThan(20), reason: 'не лізе на сусідню картку (проміжок 10)');
+    expect(mossRect.bottom, greaterThan(cardRect.bottom));
+    expect(mossRect.top, lessThan(cardRect.bottom));
+    // мох не закриває позначку їстівності
+    final badge = tester.getRect(find.byType(EdibilityBadge));
+    expect(cardRect.bottom - badge.bottom, greaterThanOrEqualTo(kMossFringeClearance - 1));
+    // дотик по моху відкриває картку
+    expect(find.descendant(of: find.byType(IgnorePointer), matching: moss), findsOneWidget);
+  });
+
+  test('дзеркало моху стабільне для виду і різне між видами', () {
+    expect(mossFlipped('boletus_edulis'), mossFlipped('boletus_edulis'));
+    final ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    expect(ids.map(mossFlipped).toSet(), {true, false});
   });
 }
