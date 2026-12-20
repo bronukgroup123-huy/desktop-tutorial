@@ -1655,4 +1655,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-20 — UI-041 (owner): room pictures decoded in the background after start; bottom tabs — new tab at once underneath, old one fades out on top after the new one painted (no white flash)
 - 2026-12-20 — UI-041 (owner): the map starts in the background 2 s after app start (preloaded branch + gate), opens at once
 - 2026-12-20 — UI-042 (owner): «Розпізнати» on the owner's moss; mini cards tinted from the bottom by edibility (danger first) and grown over with moss on all four sides; expanded card unchanged
-- 2026-12-20 — UI-042 (owner): «Розпізнати» nav bar — frosted moss-green glass; moss background muted; moss pictures pre-decoded with the room art
+- 2026-12-20 — UI-043 (owner): «Розпізнати» nav bar — frosted moss-green glass; moss background muted; moss pictures pre-decoded with the room art
