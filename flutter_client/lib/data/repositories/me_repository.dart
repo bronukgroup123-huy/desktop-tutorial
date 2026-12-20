@@ -18,13 +18,11 @@ class MeRepository {
     Future<bool> Function()? mapOnDevice,
     OfflineCache? offlineCache,
   })  : _store = store,
-        _userId = userId,
         _mapOnDevice = mapOnDevice,
         _offline = offlineCache ?? OfflineCache(store, () => userId?.call());
 
   final ApiClient _api;
   final LocalStore? _store;
-  final String? Function()? _userId;
 
   /// Чи є на телефоні офлайн карта — сервер дозволяє змінити область без неї раз на 30 днів
   /// (ADR-016 §16.4.6). `null` (тести) — не повідомляємо, сервер вважає, що карта є.
@@ -40,35 +38,41 @@ class MeRepository {
 
   static const cacheKey = 'me_profile';
 
+  OfflineCacheScope captureCacheSession() => _offline.captureSession();
+
   /// Профіль із сервера (і зберегти на телефоні).
-  Future<Me> fetchMe() async {
+  Future<Me> fetchMe() => _fetchMe(captureCacheSession());
+
+  Future<Me> _fetchMe(OfflineCacheScope scope) => scope.run(() async {
     final onDevice = await _deviceHasMap();
-    return _save(await _api.get('/v1-me', query: onDevice == null ? null : {'map_on_device': onDevice ? '1' : '0'}));
-  }
+    scope.requireCurrent();
+    return _save(await _api.get('/v1-me', query: onDevice == null ? null : {'map_on_device': onDevice ? '1' : '0'}), scope);
+  });
 
   /// Збережений профіль цього ж користувача; `null` — немає або належить іншому.
-  Future<Me?> cached() async {
-    final uid = _userId?.call();
-    if (_store == null || uid == null) return null;
-    final entry = await _store.read(cacheKey);
-    final data = entry?.data;
-    if (data is! Map || data['user_id'] != uid || data['me'] is! Map) return null;
+  Future<Me?> cached() => _cached(captureCacheSession());
+
+  Future<Me?> _cached(OfflineCacheScope scope) async {
     try {
-      return Me.fromJson(Map<String, dynamic>.from(data['me'] as Map));
+      final data = await _readOwned(cacheKey, scope);
+      if (!scope.isCurrent() || data?['me'] is! Map) return null;
+      return Me.fromJson(Map<String, dynamic>.from(data!['me'] as Map));
     } catch (_) {
-      await _store.delete(cacheKey); // формат змінився — візьмемо з сервера
       return null;
     }
   }
 
   /// З сервера, а без інтернету — збережений профіль (якщо є).
-  Future<Me> fetchMeOrCached() async {
-    try {
-      return await fetchMe();
-    } on ApiException catch (e) {
-      if (!e.isNetworkError) rethrow;
-      return await cached() ?? (throw e);
-    }
+  Future<Me> fetchMeOrCached() {
+    final scope = captureCacheSession();
+    return scope.run(() async {
+      try {
+        return await _fetchMe(scope);
+      } on ApiException catch (e) {
+        if (!e.isNetworkError) rethrow;
+        return await _cached(scope) ?? (throw e);
+      }
+    });
   }
 
   /// Забути збережений профіль (вихід з акаунта).
@@ -101,18 +105,16 @@ class MeRepository {
   Future<Me> updateIdentity({required String name, required String handle}) => _patch({'name': name, 'handle': handle});
 
   /// Трофеї-медальйони: сервер перераховує, записує нові й віддає каталог (за що й скільки).
-  Future<TrophiesOverview> trophies() async {
-    final raw = await _api.get('/v1-me', query: {'trophies': '1'}) as Map<String, dynamic>;
-    final uid = _userId?.call();
-    if (_store != null && uid != null) {
-      try {
-        // «нові трофеї» — лише в цій відповіді: зі збереженої копії вітання не повторюється
-        await _store.write(trophiesCacheKey, {'user_id': uid, 'trophies': {...raw}..remove('new_labels')});
-      } catch (_) {
-        // Кеш — лише прискорення: збій запису не заважає шафі.
-      }
-    }
-    return TrophiesOverview.fromJson(raw);
+  Future<TrophiesOverview> trophies() {
+    final scope = captureCacheSession();
+    return scope.run(() async {
+      final raw = await _api.get('/v1-me', query: {'trophies': '1'}) as Map<String, dynamic>;
+      scope.requireCurrent();
+      final result = TrophiesOverview.fromJson(raw);
+      // Не повторюємо вітання зі збереженої копії.
+      await _writeOwned(trophiesCacheKey, 'trophies', {...raw}..remove('new_labels'), scope);
+      return result;
+    });
   }
 
   static const trophiesCacheKey = 'me_trophies';
@@ -120,12 +122,11 @@ class MeRepository {
   /// Збережені на телефоні трофеї цього ж користувача — шафа показує їх одразу при запуску, поки йде запит
   /// (PO 2026-12-14: «дошка постійно завантажується»). `null` — немає або інший акаунт.
   Future<TrophiesOverview?> cachedTrophies() async {
-    final uid = _userId?.call();
-    if (_store == null || uid == null) return null;
+    final scope = captureCacheSession();
     try {
-      final data = (await _store.read(trophiesCacheKey))?.data;
-      if (data is! Map || data['user_id'] != uid || data['trophies'] is! Map) return null;
-      return TrophiesOverview.fromJson(Map<String, dynamic>.from(data['trophies'] as Map));
+      final data = await _readOwned(trophiesCacheKey, scope);
+      if (!scope.isCurrent() || data?['trophies'] is! Map) return null;
+      return TrophiesOverview.fromJson(Map<String, dynamic>.from(data!['trophies'] as Map));
     } catch (_) {
       return null;
     }
@@ -135,21 +136,16 @@ class MeRepository {
 
   /// Сертифікат знань на стіні хатинки (PO 2026-12-14): дата з сервера зберігається на телефоні для цього ж
   /// акаунта, щоб рамка не зникала без мережі й не «блимала» при запуску. Сертифікат не відкликається.
-  Future<void> saveCertifiedAt(DateTime at) async {
-    final uid = _userId?.call();
-    if (_store == null || uid == null) return;
-    try {
-      await _store.write(certifiedCacheKey, {'user_id': uid, 'at': at.toUtc().toIso8601String()});
-    } catch (_) {}
-  }
+  Future<void> saveCertifiedAt(DateTime at, {OfflineCacheScope? scope}) =>
+      _writeOwned(certifiedCacheKey, 'at', at.toUtc().toIso8601String(),
+          scope ?? captureCacheSession());
 
-  Future<DateTime?> cachedCertifiedAt() async {
-    final uid = _userId?.call();
-    if (_store == null || uid == null) return null;
+  Future<DateTime?> cachedCertifiedAt({OfflineCacheScope? scope}) async {
+    final bound = scope ?? captureCacheSession();
     try {
-      final data = (await _store.read(certifiedCacheKey))?.data;
-      if (data is! Map || data['user_id'] != uid || data['at'] is! String) return null;
-      return DateTime.tryParse(data['at'] as String)?.toLocal();
+      final data = await _readOwned(certifiedCacheKey, bound);
+      if (!bound.isCurrent() || data?['at'] is! String) return null;
+      return DateTime.tryParse(data!['at'] as String)?.toLocal();
     } catch (_) {
       return null;
     }
@@ -174,18 +170,22 @@ class MeRepository {
   /// Активувати код запрошення з Play Install Referrer (B9.5). Невдалий код — не помилка:
   /// сервер відповідає 200 з `referral: { applied: false, label }`.
   Future<({Me me, bool applied, String? label})> redeemReferral(String code) async {
+    final scope = captureCacheSession();
     final raw = await _api.patch('/v1-me', body: {'referral_code': code}) as Map<String, dynamic>;
     final referral = raw['referral'] is Map ? Map<String, dynamic>.from(raw['referral'] as Map) : const <String, dynamic>{};
-    return (me: await _save(raw), applied: referral['applied'] == true, label: referral['label'] as String?);
+    scope.requireCurrent();
+    return (me: await _save(raw, scope), applied: referral['applied'] == true, label: referral['label'] as String?);
   }
 
   /// Завантаження для офлайну завершено (`basemap` / `catalog_photos` / `ai_model`) — бонус «спор»
   /// раз за кожне (PO 2026-12-06). Підпис для тосту — із сервера.
   Future<({Me me, bool awarded, int amount, String? label})> reportDownload(String item) async {
+    final scope = captureCacheSession();
     final raw = await _api.patch('/v1-me', body: {'downloaded': item}) as Map<String, dynamic>;
     final bonus = raw['download_bonus'] is Map ? Map<String, dynamic>.from(raw['download_bonus'] as Map) : const <String, dynamic>{};
+    scope.requireCurrent();
     return (
-      me: await _save(raw),
+      me: await _save(raw, scope),
       awarded: bonus['awarded'] == true,
       amount: (bonus['amount'] as num?)?.toInt() ?? 0,
       label: bonus['label'] as String?,
@@ -223,22 +223,37 @@ class MeRepository {
     await clearCache();
   }
 
-  Future<Me> _patch(Map<String, Object> body) async {
-    final onDevice = await _deviceHasMap();
-    return _save(await _api.patch('/v1-me', body: {...body, if (onDevice != null) 'map_on_device': onDevice}));
+  Future<Me> _patch(Map<String, Object> body) {
+    final scope = captureCacheSession();
+    return scope.run(() async {
+      final onDevice = await _deviceHasMap();
+      scope.requireCurrent();
+      return _save(await _api.patch('/v1-me', body: {...body, if (onDevice != null) 'map_on_device': onDevice}), scope);
+    });
   }
 
-  Future<Me> _save(Object? raw) async {
+  Future<Me> _save(Object? raw, OfflineCacheScope scope) async {
+    scope.requireCurrent();
     final json = raw as Map<String, dynamic>;
     final me = Me.fromJson(json);
-    final uid = _userId?.call();
-    if (_store != null && uid != null) {
-      try {
-        await _store.write(cacheKey, {'user_id': uid, 'me': json});
-      } catch (_) {
-        // не вдалося записати — працюємо без збереженої копії
-      }
-    }
+    await _writeOwned(cacheKey, 'me', json, scope);
+    scope.requireCurrent();
     return me;
+  }
+
+  Future<Map?> _readOwned(String key, OfflineCacheScope scope) async {
+    if (_store == null || scope.userId == null || !scope.isCurrent()) return null;
+    final data = (await _store.read(key))?.data;
+    return scope.isCurrent() && data is Map && data['user_id'] == scope.userId ? data : null;
+  }
+
+  Future<void> _writeOwned(String key, String field, Object? value, OfflineCacheScope scope) async {
+    final uid = scope.userId;
+    if (_store == null || uid == null || !scope.isCurrent()) return;
+    try {
+      await _store.writeIf(key, {'user_id': uid, field: value}, canCommit: scope.isCurrent);
+    } catch (_) {
+      // Збій кешу не заважає екрану.
+    }
   }
 }

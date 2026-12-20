@@ -201,12 +201,14 @@ final quizOverviewProvider = FutureProvider.autoDispose<QuizOverview>((ref) => r
 /// «Навчання» оновлює [quizOverviewProvider] — сертифікат з'являється на стіні одразу.
 final certifiedAtProvider = FutureProvider.autoDispose<DateTime?>((ref) async {
   final repo = ref.watch(meRepositoryProvider);
+  final scope = repo.captureCacheSession();
   try {
     final at = (await ref.watch(quizOverviewProvider.future)).certifiedAt;
-    if (at != null) await repo.saveCertifiedAt(at);
-    return at;
+    if (!scope.isCurrent()) return null;
+    if (at != null) await repo.saveCertifiedAt(at, scope: scope);
+    return scope.isCurrent() ? at : null;
   } catch (_) {
-    return repo.cachedCertifiedAt();
+    return repo.cachedCertifiedAt(scope: scope);
   }
 });
 

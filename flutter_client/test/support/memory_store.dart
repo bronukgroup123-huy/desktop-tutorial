@@ -16,5 +16,10 @@ class MemoryStore extends LocalStore {
   Future<void> write(String key, Object? value, {String? etag, DateTime? savedAt}) async => data[key] = value;
 
   @override
+  Future<void> writeIf(String key, Object? value, {required bool Function() canCommit}) async {
+    if (canCommit()) await write(key, value);
+  }
+
+  @override
   Future<Uint8List?> readBytes(String key) async => null;
 }

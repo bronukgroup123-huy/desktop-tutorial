@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/local/local_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_client/data/models/shop.dart';
@@ -32,6 +33,11 @@ class MemoryStore extends LocalStore {
 
   @override
   Future<void> write(String key, Object? value, {String? etag, DateTime? savedAt}) async => data[key] = jsonDecode(jsonEncode(value));
+
+  @override
+  Future<void> writeIf(String key, Object? value, {required bool Function() canCommit}) async {
+    if (canCommit()) await write(key, value);
+  }
 
   @override
   Future<void> deleteByPrefix(String prefix, {String? except, String? keepPrefix}) async =>
@@ -500,6 +506,31 @@ void main() {
       await noUser.shop();
       expect(store.data, isEmpty);
       expect(adapter.requests.where((r) => r.method == 'GET').length, 3);
+    });
+
+    test('a previous session cannot update another balance cache', () async {
+      final store = MemoryStore();
+      var uid = 'test-a';
+      final started = Completer<void>();
+      final answer = Completer<FakeResponse>();
+      final (api, _) = makeClient((_) {
+        if (uid == 'test-a') {
+          started.complete();
+          return answer.future;
+        }
+        return FakeResponse(200, {'data': shopJson(balance: 90)});
+      });
+      final repo = ShopRepository(api, store: store, userId: () => uid);
+      final pending = repo.shop();
+      final assertion = expectLater(pending,
+          throwsA(isA<ApiException>().having((e) => e.code, 'code', 'session_changed')));
+      await started.future;
+      uid = 'test-b';
+      expect((await repo.shop()).balance, 90);
+      answer.complete(FakeResponse(200, {'data': shopJson(balance: 40)}));
+      await assertion;
+      expect((await repo.cachedShop())?.balance, 90);
+      expect(store.data.keys, ['shop_test-b']);
     });
 
     test('зіпсований запис — як немає', () async {

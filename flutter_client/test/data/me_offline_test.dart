@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/local/local_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/auth_repository.dart';
@@ -71,6 +72,41 @@ void main() {
       slug = 'lvivska';
       await repo('u1').changeRegion('lvivska');
       expect((await repo('u1').cached())!.homeRegion!.slug, 'lvivska');
+    });
+  });
+
+  group('Profile cache session boundary', () {
+    test('a completed older profile request cannot replace the current profile', () async {
+      var uid = 'test-a';
+      final started = Completer<void>();
+      final answer = Completer<FakeResponse>();
+      final (api, _) = makeClient((_) {
+        if (uid == 'test-a') {
+          started.complete();
+          return answer.future;
+        }
+        return FakeResponse(200, {'data': _me('lvivska')});
+      });
+      final repo = MeRepository(api, store: store, userId: () => uid);
+      final pending = repo.fetchMe();
+      final assertion = expectLater(pending,
+          throwsA(isA<ApiException>().having((e) => e.code, 'code', 'session_changed')));
+      await started.future;
+      uid = 'test-b';
+      expect((await repo.fetchMe()).homeRegion?.slug, 'lvivska');
+      answer.complete(FakeResponse(200, {'data': _me('kyivska')}));
+      await assertion;
+      expect((await repo.cached())?.homeRegion?.slug, 'lvivska');
+    });
+
+    test('a certificate is saved only for its originating session', () async {
+      var uid = 'test-a';
+      final (api, _) = makeClient((_) => const FakeResponse.offline());
+      final repo = MeRepository(api, store: store, userId: () => uid);
+      final original = repo.captureCacheSession();
+      uid = 'test-b';
+      await repo.saveCertifiedAt(DateTime.utc(2026, 12, 14), scope: original);
+      expect(await store.read(MeRepository.certifiedCacheKey), isNull);
     });
   });
 
