@@ -794,6 +794,18 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   age, safety weather card, analysis today scene, learn pause) — fixed by the same clock in tests.
 - Status: done — PR #327 (merged 2026-12-20).
 
+### UI-041 — tab switch: no white flash, opens at once (owner: Claude; owner 2026-12-20)
+- Owner: «При переході з вкладки на вкладку, по перше довго відкривається інша вкладка. І при переході блимає білий
+  фон.»
+- Causes: the big room pictures (porch, library, attic, shop, cabin; ~6 MB each decoded) were decoded only when a
+  room was first opened — for a few frames the room stood empty (light background), then the art popped in. And the
+  UI-040 cross-fade faded the NEW tab in from transparent, so an unpainted new tab showed through.
+- Fix: `room_art_warmup.dart` — the room pictures are decoded in the background after start (800 ms delay, one by one
+  with a frame between), so rooms open at once. Bottom tabs: the new tab is shown at once underneath (taps work
+  immediately); the previous one lies on top and fades out in 150 ms, starting only after the new tab painted its
+  first frame — no empty screen shows through. «Менше анімації» — instant.
+- Status: in review.
+
 ### UI-040 — cat gift exactly once a day; tabs work offline; smoother, faster transitions (owner: Claude; owner 2026-12-20)
 - Owner: «Перехід між вкладками зроби більш плавним і швидким. Кіт вже не дає спори, він має чітко раз в день давати
   спори. Також вкладки навчання, друзі, точки від друзів і так далі не працюють без інтернету.»
@@ -809,7 +821,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   account → saved data erased. Shop already worked offline.
 - Transitions: bottom tabs cross-fade in 170 ms (were an instant jump); screens inside tabs open with a fade and a
   slight rise in 220 ms, back 180 ms (were 300–450 ms); iOS keeps the native swipe-back. «Менше анімації» — instant.
-- Status: in review.
+- Status: done — PR #328 (merged 2026-12-20); tab fade reworked in UI-041.
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.
