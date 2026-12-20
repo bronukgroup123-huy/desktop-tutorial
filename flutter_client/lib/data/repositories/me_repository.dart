@@ -12,10 +12,15 @@ import '../models/trophies.dart';
 /// Остання відповідь сервера зберігається на телефоні (разом з UUID користувача):
 /// без інтернету застосунок відкривається з нею — гість не застрягає на заставці.
 class MeRepository {
-  MeRepository(this._api, {LocalStore? store, String? Function()? userId, Future<bool> Function()? mapOnDevice})
-      : _store = store,
+  MeRepository(this._api, {
+    LocalStore? store,
+    String? Function()? userId,
+    Future<bool> Function()? mapOnDevice,
+    OfflineCache? offlineCache,
+  })  : _store = store,
         _userId = userId,
-        _mapOnDevice = mapOnDevice;
+        _mapOnDevice = mapOnDevice,
+        _offline = offlineCache ?? OfflineCache(store, () => userId?.call());
 
   final ApiClient _api;
   final LocalStore? _store;
@@ -68,10 +73,10 @@ class MeRepository {
 
   /// Забути збережений профіль (вихід з акаунта).
   Future<void> clearCache() async {
+    await _offline.clear(); // друзі, навчання, точки, спори
     await _store?.delete(cacheKey);
     await _store?.delete(trophiesCacheKey);
     await _store?.delete(certifiedCacheKey);
-    await _store?.deleteByPrefix(OfflineCache.prefix); // друзі, навчання, точки, спори (PO 2026-12-20)
   }
 
   /// Спільний крок онбордингу: область + згода з EULA/Privacy (план v8.2 §3.7).
@@ -156,7 +161,7 @@ class MeRepository {
       (r) => AvatarChoices.fromJson(r as Map<String, dynamic>));
 
   /// Без інтернету — останній список аватарів (PO 2026-12-20).
-  late final _offline = OfflineCache(_store, () => _userId?.call());
+  final OfflineCache _offline;
 
   /// Вибрати готовий аватар; закритий — `403 avatar_locked` із причиною.
   Future<Me> setAvatar(String id) => _patch({'avatar': {'kind': 'preset', 'id': id}});

@@ -78,6 +78,26 @@ class LocalStore {
     await tmp.rename(_file(key).path); // атомарний запис
   }
 
+  /// Stage a JSON write, then atomically publish only if its owner is still current.
+  Future<void> writeIf(String key, Object? data, {required bool Function() canCommit}) async {
+    final file = _file(key);
+    await dir.create(recursive: true);
+    if (!canCommit()) return;
+    final stage = await dir.createTemp('.offline_stage_');
+    try {
+      if (!canCommit()) return;
+      final tmp = File('${stage.path}/entry.json');
+      await tmp.writeAsString(jsonEncode({
+        'saved_at': clock.now().toIso8601String(),
+        'data': data,
+      }), flush: true);
+      // No async gap between the ownership check and the atomic rename.
+      if (canCommit()) tmp.renameSync(file.path);
+    } finally {
+      await stage.delete(recursive: true);
+    }
+  }
+
   Future<void> delete(String key) async {
     for (final f in [_file(key), _file(key, 'bin')]) {
       if (await f.exists()) await f.delete();

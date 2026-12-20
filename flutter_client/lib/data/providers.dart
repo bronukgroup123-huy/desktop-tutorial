@@ -75,6 +75,7 @@ final meRepositoryProvider = Provider((ref) {
     store: ref.watch(localStoreProvider),
     userId: () => auth.userId,
     mapOnDevice: basemaps.hasAnyOnDevice,
+    offlineCache: ref.watch(offlineCacheProvider),
   );
 });
 final regionsRepositoryProvider = Provider(
@@ -123,7 +124,15 @@ final forecastRepositoryProvider = Provider(
 /// (PO 2026-12-20: навчання, друзі, точки від друзів, спори).
 final offlineCacheProvider = Provider((ref) {
   final auth = ref.watch(authRepositoryProvider);
-  return OfflineCache(ref.watch(localStoreProvider), () => auth.userId);
+  final cache = OfflineCache(
+    ref.watch(localStoreProvider),
+    () => auth.userId,
+    // The current token matches ApiClient's authorization boundary; a refresh
+    // or a new login invalidates outstanding responses without storing tokens.
+    session: () => auth.accessToken,
+  );
+  ref.onDispose(cache.invalidateSession);
+  return cache;
 });
 final picksRepositoryProvider = Provider(
   (ref) => PicksRepository(
