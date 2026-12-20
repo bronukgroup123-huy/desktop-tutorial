@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/supabase_config.dart';
 import 'api/api_client.dart';
 import 'local/local_store.dart';
+import 'local/offline_cache.dart';
 import 'local/offline_result.dart';
 import 'models/analysis.dart';
 import 'models/avatars.dart';
@@ -118,6 +119,12 @@ final remoteBasemapProvider = FutureProvider.autoDispose.family<BasemapMeta?, St
 final forecastRepositoryProvider = Provider(
   (ref) => ForecastRepository(ref.watch(apiClientProvider), ref.watch(localStoreProvider)),
 );
+/// Остання відповідь сервера на телефоні (окремо для кожного акаунта) — розділи працюють без інтернету
+/// (PO 2026-12-20: навчання, друзі, точки від друзів, спори).
+final offlineCacheProvider = Provider((ref) {
+  final auth = ref.watch(authRepositoryProvider);
+  return OfflineCache(ref.watch(localStoreProvider), () => auth.userId);
+});
 final picksRepositoryProvider = Provider(
   (ref) => PicksRepository(
     ref.watch(apiClientProvider),
@@ -126,9 +133,11 @@ final picksRepositoryProvider = Provider(
       sendTimeout: const Duration(seconds: 90),
       receiveTimeout: const Duration(seconds: 30),
     )),
+    cache: ref.watch(offlineCacheProvider),
   ),
 );
-final friendsRepositoryProvider = Provider((ref) => FriendsRepository(ref.watch(apiClientProvider)));
+final friendsRepositoryProvider =
+    Provider((ref) => FriendsRepository(ref.watch(apiClientProvider), cache: ref.watch(offlineCacheProvider)));
 
 /// Мій код запрошення (`GET /v1-friends/invite`) — екран «Запросити друга».
 final myInviteProvider = FutureProvider.autoDispose<MyInvite>((ref) {
@@ -174,7 +183,8 @@ final guardianProvider = FutureProvider.autoDispose<GuardianOverview?>((ref) asy
 });
 
 /// Тести знань (ADR-023).
-final quizRepositoryProvider = Provider((ref) => QuizRepository(ref.watch(apiClientProvider)));
+final quizRepositoryProvider =
+    Provider((ref) => QuizRepository(ref.watch(apiClientProvider), cache: ref.watch(offlineCacheProvider)));
 final quizOverviewProvider = FutureProvider.autoDispose<QuizOverview>((ref) => ref.watch(quizRepositoryProvider).overview());
 
 /// Коли отримано сертифікат знань (усі модулі «Навчання» пройдено — вирішує сервер, `certified_at`); `null` — ще ні.
@@ -203,7 +213,8 @@ final cachedCertifiedAtProvider = FutureProvider.autoDispose<DateTime?>((ref) as
 /// Магазин за «спори» і екран «Спори» (B9.6c).
 final shopRepositoryProvider = Provider((ref) {
   final auth = ref.watch(authRepositoryProvider);
-  return ShopRepository(ref.watch(apiClientProvider), store: ref.watch(localStoreProvider), userId: () => auth.userId);
+  return ShopRepository(ref.watch(apiClientProvider),
+      store: ref.watch(localStoreProvider), userId: () => auth.userId, cache: ref.watch(offlineCacheProvider));
 });
 
 /// Магазин: спершу — збережений на телефоні (миттєво), потім — свіжий із сервера (PERF, PO 2026-12-11).

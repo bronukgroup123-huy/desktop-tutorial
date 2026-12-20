@@ -117,35 +117,86 @@ class _NavInsets extends InheritedWidget {
 Widget tabBranches(BuildContext context, StatefulNavigationShell shell, List<Widget> children) =>
     _TabBranches(currentIndex: shell.currentIndex, children: children);
 
-class _TabBranches extends ConsumerWidget {
+/// Перетікання між вкладками (PO 2026-12-20: «більш плавним і швидким»): 170 мс.
+const kTabFade = Duration(milliseconds: 170);
+
+class _TabBranches extends ConsumerStatefulWidget {
   const _TabBranches({required this.currentIndex, required this.children});
 
   final int currentIndex;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TabBranches> createState() => _TabBranchesState();
+}
+
+/// Під час переходу видно дві вкладки: попередню (вже без дотиків і тікерів) і нову. Та, що в стосі
+/// згори, проявляється (нова) або тане (попередня) — вийде рівне перетікання в будь-який бік.
+/// Після переходу — знову лише одна видима вкладка, інші поза екраном і не малюються.
+class _TabBranchesState extends ConsumerState<_TabBranches> with SingleTickerProviderStateMixin {
+  late final _fade = AnimationController(vsync: this, duration: kTabFade, value: 1);
+  int? _previous;
+
+  @override
+  void didUpdateWidget(_TabBranches old) {
+    super.didUpdateWidget(old);
+    if (old.currentIndex == widget.currentIndex) return;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _previous = null;
+      _fade.value = 1;
+      return;
+    }
+    _previous = old.currentIndex;
+    _fade.forward(from: 0).whenCompleteOrCancel(() {
+      if (mounted) setState(() => _previous = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final pages = ref.watch(profileStackObserverProvider);
-    return IndexedStack(
-      index: currentIndex,
+    final current = widget.currentIndex;
+    final previous = _previous;
+    final fade = CurvedAnimation(parent: _fade, curve: Curves.easeOut);
+    return Stack(
+      fit: StackFit.passthrough,
       children: [
-        for (final (i, child) in children.indexed)
+        for (final (i, child) in widget.children.indexed)
           Offstage(
-            offstage: i != currentIndex,
+            offstage: i != current && i != previous,
             child: TickerMode(
-              enabled: i == currentIndex,
-              child: i == kTabProfile
-                  ? ListenableBuilder(
-                      listenable: Listenable.merge([pages.depth, pages.seeThrough]),
-                      builder: (context, child) =>
-                          _TabInset(under: pages.depth.value <= 1 || pages.seeThrough.value, child: child!),
-                      child: child,
-                    )
-                  : _TabInset(under: false, child: child),
+              enabled: i == current,
+              child: IgnorePointer(
+                ignoring: i != current,
+                child: _fadeOf(i, current, previous, fade,
+                    i == kTabProfile
+                        ? ListenableBuilder(
+                            listenable: Listenable.merge([pages.depth, pages.seeThrough]),
+                            builder: (context, child) =>
+                                _TabInset(under: pages.depth.value <= 1 || pages.seeThrough.value, child: child!),
+                            child: child,
+                          )
+                        : _TabInset(under: false, child: child)),
+              ),
             ),
           ),
       ],
     );
+  }
+
+  /// Згори в стосі — та вкладка, що має більший номер: вона й анімується. Обгортка завжди та сама
+  /// (лише змінюється анімація) — дерево вкладки не перебудовується.
+  static Widget _fadeOf(int i, int current, int? previous, Animation<double> fade, Widget child) {
+    Animation<double> opacity = kAlwaysCompleteAnimation;
+    if (previous != null && i == current && current > previous) opacity = fade;
+    if (previous != null && i == previous && previous > current) opacity = ReverseAnimation(fade);
+    return FadeTransition(opacity: opacity, child: child);
   }
 }
 

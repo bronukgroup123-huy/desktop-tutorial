@@ -1,6 +1,7 @@
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../local/local_store.dart';
+import '../local/offline_cache.dart';
 import '../models/me.dart';
 import '../models/avatars.dart';
 import '../models/shop.dart';
@@ -70,6 +71,7 @@ class MeRepository {
     await _store?.delete(cacheKey);
     await _store?.delete(trophiesCacheKey);
     await _store?.delete(certifiedCacheKey);
+    await _store?.deleteByPrefix(OfflineCache.prefix); // друзі, навчання, точки, спори (PO 2026-12-20)
   }
 
   /// Спільний крок онбордингу: область + згода з EULA/Privacy (план v8.2 §3.7).
@@ -150,8 +152,11 @@ class MeRepository {
 
   /// Чи вільний нік — підказка під полем вводу.
   /// Готові аватари за рівнями із замками (ADR-021 §21.7).
-  Future<AvatarChoices> avatars() async =>
-      AvatarChoices.fromJson(await _api.get('/v1-me', query: {'avatars': '1'}) as Map<String, dynamic>);
+  Future<AvatarChoices> avatars() => _offline.fetch('avatars', () => _api.get('/v1-me', query: {'avatars': '1'}),
+      (r) => AvatarChoices.fromJson(r as Map<String, dynamic>));
+
+  /// Без інтернету — останній список аватарів (PO 2026-12-20).
+  late final _offline = OfflineCache(_store, () => _userId?.call());
 
   /// Вибрати готовий аватар; закритий — `403 avatar_locked` із причиною.
   Future<Me> setAvatar(String id) => _patch({'avatar': {'kind': 'preset', 'id': id}});

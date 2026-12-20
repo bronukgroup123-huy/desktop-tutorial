@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/core/app_transitions.dart';
 
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/navigation/main_navigation_screen.dart';
@@ -181,5 +182,58 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-profile')));
     await tester.pumpAndSettle();
     expect(builds['map'], before['map']);
+  });
+
+  // PO 2026-12-20: «Перехід між вкладками зроби більш плавним і швидким».
+  testWidgets('вкладки перетікають за 170 мс: посередині видно обидві, натискає лише нова', (tester) async {
+    await tester.pumpWidget(app(PageDepthObserver()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Прогноз'));
+    await tester.pump();
+    await tester.pump(kTabFade ~/ 2);
+    // профіль (вище в стосі) тане, прогноз — під ним
+    expect(find.byKey(const ValueKey('page-profile')), findsOneWidget);
+    expect(find.byKey(const ValueKey('page-forecast')), findsOneWidget);
+    final fades = tester
+        .widgetList<FadeTransition>(find.ancestor(of: find.byKey(const ValueKey('page-profile')), matching: find.byType(FadeTransition)))
+        .map((f) => f.opacity.value);
+    expect(fades.any((v) => v > 0 && v < 1), isTrue, reason: '$fades');
+    final ignoring = tester.widgetList<IgnorePointer>(
+        find.ancestor(of: find.byKey(const ValueKey('page-profile')), matching: find.byType(IgnorePointer)));
+    expect(ignoring.any((w) => w.ignoring), isTrue, reason: 'стара вкладка не ловить дотики під час переходу');
+    await tester.pump(kTabFade);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('page-profile')), findsNothing);
+    expect(find.byKey(const ValueKey('page-forecast')), findsOneWidget);
+  });
+
+  testWidgets('«Менше анімації» — вкладка змінюється одразу', (tester) async {
+    await tester.pumpWidget(MediaQuery(data: const MediaQueryData(disableAnimations: true), child: app(PageDepthObserver())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Прогноз'));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('page-profile')), findsNothing);
+    expect(find.byKey(const ValueKey('page-forecast')), findsOneWidget);
+  });
+
+  testWidgets('екрани всередині вкладок відкриваються швидше: 220 мс, назад 180 мс', (tester) async {
+    final b = AppTheme.lightTheme.pageTransitionsTheme.builders[TargetPlatform.android]!;
+    expect(b, isA<QuickPageTransitionsBuilder>());
+    expect(b.transitionDuration, const Duration(milliseconds: 220));
+    expect(b.reverseTransitionDuration, const Duration(milliseconds: 180));
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: Builder(
+        builder: (c) => TextButton(
+          onPressed: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => const Scaffold(body: Text('inner')))),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(tester.hasRunningAnimations, isFalse, reason: 'перехід завершився за 220 мс');
+    expect(find.text('inner'), findsOneWidget);
   });
 }

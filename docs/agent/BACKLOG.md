@@ -792,7 +792,24 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   and widget tests.
 - First run found 4 tests that built «today» with the phone's clock while the app used another day (forecast weather
   age, safety weather card, analysis today scene, learn pause) — fixed by the same clock in tests.
-- Status: in review — PR #327.
+- Status: done — PR #327 (merged 2026-12-20).
+
+### UI-040 — cat gift exactly once a day; tabs work offline; smoother, faster transitions (owner: Claude; owner 2026-12-20)
+- Owner: «Перехід між вкладками зроби більш плавним і швидким. Кіт вже не дає спори, він має чітко раз в день давати
+  спори. Також вкладки навчання, друзі, точки від друзів і так далі не працюють без інтернету.»
+- Cat (PROD-004): the gift used to appear at a random time 08:00–21:00 Kyiv — before it the woken cat gave nothing
+  (`not_ready`) and walked away, which looked like «the cat no longer gives spores». Migration
+  `20261220100000_cat_gift_daily.sql`: window from midnight Kyiv — the FIRST wake of the day always gives 2–5 spores;
+  still once a day (server). Client: no connection / server error — a note over the cat instead of silence (the gift
+  waits until the end of the day).
+- Offline: `OfflineCache` (`lib/data/local/offline_cache.dart`) — the last server answer on the phone, per account;
+  no connection → the saved one; any other server error is shown as before. Used by friends (list, invite, friend
+  profile), «Навчання» overview, points from friends, pick cards, own points, «Спори», avatars. Quiz attempts still
+  need the server (answers are checked only there, ADR-023) — offline they show the usual «немає зв'язку». Deleted
+  account → saved data erased. Shop already worked offline.
+- Transitions: bottom tabs cross-fade in 170 ms (were an instant jump); screens inside tabs open with a fade and a
+  slight rise in 220 ms, back 180 ms (were 300–450 ms); iOS keeps the native swipe-back. «Менше анімації» — instant.
+- Status: in review.
 
 ### UI-027 — compact shop, see-through nav bar, brass spore tokens (owner: Claude; owner 2026-12-15)
 - Shop: lantern, compass and postcards off the wall (kept in code for later), header = burned title only, goods higher.

@@ -133,12 +133,17 @@ Deno.test("спори: «за що» — завантаження для офл�
 // ─── Подарунок від кота (PO 2026-12-16): 2–5 спор раз на добу, лише акаунт ────
 
 const CAT_MIGRATION = new URL("../../migrations/20261216120000_cat_gift.sql", import.meta.url);
+const CAT_DAILY_MIGRATION = new URL("../../migrations/20261220100000_cat_gift_daily.sql", import.meta.url);
 const runCat = (db: ReturnType<typeof mockDb>, r: Request, anon = false) =>
   handle((x) => handleMe(x, { db, verify: verifyAs("u1", anon), now: () => NOW }))(r);
 
-Deno.test("кіт: правило в міграції — 2–5 спор, раз на добу, одразу, вікно 08:00–21:00; «за що» — «+2–5»", () => {
+Deno.test("кіт: правило в міграції — 2–5 спор, раз на добу, одразу, з півночі (PO 2026-12-20); «за що» — «+2–5»", () => {
   const sql = Deno.readTextFileSync(CAT_MIGRATION);
   assert(sql.includes(`('cat_gift', 5, 1, 0, '{"min": 2, "max": 5, "from_minute": 480, "to_minute": 1260}')`));
+  // PO 2026-12-20: «чітко раз в день» — вікно з півночі за Києвом, перше пробудження за добу дає спори
+  const daily = Deno.readTextFileSync(CAT_DAILY_MIGRATION);
+  assert(daily.includes(`SET params = params || '{"from_minute": 0, "to_minute": 1}'::jsonb`));
+  assert(daily.includes("WHERE kind = 'cat_gift';"));
   assert(sql.includes(`WHEN 'cat_gift'    THEN ARRAY['account', 'hold']`));
   assert(sql.includes("GRANT EXECUTE ON FUNCTION public.cat_gift(uuid, boolean) TO service_role;"));
   const v = sporesView({

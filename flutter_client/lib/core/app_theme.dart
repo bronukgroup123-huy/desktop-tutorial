@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/app_transitions.dart';
 
 /// Фірмовий стиль (план v8.2, Частина 5; єдина дизайн-система — UI-004): бежевий фон, темно-зелене
 /// «чорнило», один помаранчевий акцент; Merriweather — заголовки, Inter — текст.
@@ -137,6 +138,7 @@ class AppTheme {
       borderSide: const BorderSide(color: Color(0xFFD5DDD2)),
     );
     return base.copyWith(
+      pageTransitionsTheme: kAppPageTransitions,
       scaffoldBackgroundColor: backgroundColor,
       textTheme: text,
       appBarTheme: const AppBarTheme(

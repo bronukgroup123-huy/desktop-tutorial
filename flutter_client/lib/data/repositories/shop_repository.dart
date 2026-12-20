@@ -1,5 +1,6 @@
 import '../api/api_client.dart';
 import '../local/local_store.dart';
+import '../local/offline_cache.dart';
 import '../models/shop.dart';
 
 /// Магазин (`/v1-shop`) і «Спори» (`/v1-me?spores=1`). Баланс, ціни й покупки — лише на сервері.
@@ -9,9 +10,13 @@ import '../models/shop.dart';
 /// дані підтягуються у фоні. Після покупки чи вибору збережене стирається — старий стан
 /// не з'явиться навіть на мить.
 class ShopRepository {
-  ShopRepository(this._api, {LocalStore? store, String? Function()? userId})
+  ShopRepository(this._api, {LocalStore? store, String? Function()? userId, OfflineCache? cache})
       : _store = store,
-        _userId = userId;
+        _userId = userId,
+        _cache = cache;
+
+  /// Без інтернету — останній огляд «Спор» (PO 2026-12-20).
+  final OfflineCache? _cache;
 
   final ApiClient _api;
   final LocalStore? _store;
@@ -71,6 +76,9 @@ class ShopRepository {
     await _api.post('/v1-shop', body: {'action': 'equip', 'kind': kind, 'item_id': itemId});
   }
 
-  Future<SporesOverview> spores() async =>
-      SporesOverview.fromJson(await _api.get('/v1-me', query: {'spores': '1'}) as Map<String, dynamic>);
+  Future<SporesOverview> spores() {
+    Future<Object?> get() => _api.get('/v1-me', query: {'spores': '1'});
+    SporesOverview parse(Object? r) => SporesOverview.fromJson(r as Map<String, dynamic>);
+    return _cache == null ? get().then(parse) : _cache.fetch('spores', get, parse);
+  }
 }
