@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -155,7 +156,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   }
 
   static String _today() {
-    final n = DateTime.now();
+    final n = clock.now();
     return '${n.year.toString().padLeft(4, '0')}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
   }
 
@@ -166,7 +167,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
     if (result.isStale(_today())) {
       if (!_autoTried.add(_area.id)) return;
       WidgetsBinding.instance.addPostFrameCallback((_) => _autoRefresh());
-    } else if (result.weatherStale(DateTime.now())) {
+    } else if (result.weatherStale(clock.now())) {
       if (!_autoTried.add('${_area.id}@${result.weatherFreshUntil}')) return;
       WidgetsBinding.instance.addPostFrameCallback((_) => _autoRefresh(weatherOnly: true));
     }

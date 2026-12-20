@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/analysis_repository.dart';
 import 'package:flutter_client/features/map/basemap_style.dart';
@@ -57,7 +58,7 @@ TrackPoint walk(double north, int minutes, {double acc = 8}) =>
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
-  tearDown(() => HikeController.now = DateTime.now);
+  tearDown(() => HikeController.now = clock.now);
 
   group('Геометрія', () {
     test('Відстань, азимут, кут стрілки, підписи', () {

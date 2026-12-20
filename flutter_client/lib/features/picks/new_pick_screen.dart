@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -70,7 +71,7 @@ final replyFindStarterProvider = Provider<Future<bool> Function(BuildContext con
     final photo = await takePickPhoto();
     if (photo == null || !context.mounted) return false;
     final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => NewPickScreen(photo: photo, point: fix.point, locationMocked: fix.mocked, capturedAt: DateTime.now(), replyTo: target),
+      builder: (_) => NewPickScreen(photo: photo, point: fix.point, locationMocked: fix.mocked, capturedAt: clock.now(), replyTo: target),
     ));
     return saved == true;
   },
@@ -150,7 +151,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
     if (photo == null || !mounted) return;
     setState(() {
       _photo = photo;
-      _capturedAt = DateTime.now();
+      _capturedAt = clock.now();
       _photoError = null;
     });
     await _checkPhoto(photo);

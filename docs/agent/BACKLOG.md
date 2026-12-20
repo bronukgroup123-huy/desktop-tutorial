@@ -667,8 +667,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   - Gift only when woken (3 taps on the sleeping cat); then it walks out to another room. Taps on a walking cat —
     it meows once. Guests have no cat at all (owner 2026-12-17). No cat in a friend's profile.
   - Reduce motion: no walking on screen — the cat disappears and appears.
-- Status: backend done — PR #300 merged; client parts 1, 2a, 2b merged — PRs #306, #307, #308; part 3 (own life)
-  in review — PR (claude/cat-life).
+- Status: done — backend PR #300; client parts 1, 2a, 2b, 3 — PRs #306, #307, #308, #310 (all merged).
 
 ### UI-030 — porch: friends from the mugs, nothing under the nav bar (owner: Claude; owner 2026-12-15)
 - «Мої друзі» open only from the mugs (count tag next to them); no list under the porch.
@@ -784,14 +783,16 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 
 ### QA-011 — run the full suite on other dates: summer, New Year's Eve, 29 Feb (owner: Claude; owner 2026-12-19)
 - Owner: «Тоді запам'ятай що треба прогнати тести в майбутньому.» Follow-up of QA-010: tests ran at other hours of
-  the day, but not on other dates — libfaketime hung `flutter test` (pub on TLS, then the test runner itself).
-- Plan: read the time through `clock.now()` (package `clock`, already in the lock file as a transitive dependency —
-  add it to pubspec) in the 16 lib files that call `DateTime.now()`; then a test helper `withClock(Clock.fixed(…))`
-  runs the date-dependent tests (window season, lantern, porch, cat, hike, forecast days, gifts, certificate) on
-  2027-07-15 12:00, 2027-04-10 20:30, 2026-12-31 23:50, 2028-02-29 08:00. Retry faketime only on the test process
-  (`--no-pub`, `FAKETIME_DONT_FAKE_MONOTONIC=1`) if that is simpler.
-- Done when: those 4 dates pass, and a test guards against new bare `DateTime.now()` in lib.
-- Status: open (next free cycle).
+  the day, but not on other dates — libfaketime hung `flutter test`.
+- One time source: `lib/core/app_clock.dart` — `clock.now()` (package `clock`, works with `withClock` and the
+  widget-test fake clock) plus a test-only shift. All `DateTime.now()` in lib/ and test/ replaced.
+- `test/flutter_test_config.dart`: `TEST_NOW='2027-07-15 12:00' flutter test` runs the whole suite from that local
+  date (the clock keeps going, also with `pump`). Without TEST_NOW — real time.
+- `test/clock_guard_test.dart`: no bare `DateTime.now` / `package:clock` in lib/ or test/; TEST_NOW reaches plain
+  and widget tests.
+- First run found 4 tests that built «today» with the phone's clock while the app used another day (forecast weather
+  age, safety weather card, analysis today scene, learn pause) — fixed by the same clock in tests.
+- Status: done — PR #327 (merged 2026-12-20).
 
 ### UI-040 — cat gift exactly once a day; tabs work offline; smoother, faster transitions (owner: Claude; owner 2026-12-20)
 - Owner: «Перехід між вкладками зроби більш плавним і швидким. Кіт вже не дає спори, він має чітко раз в день давати

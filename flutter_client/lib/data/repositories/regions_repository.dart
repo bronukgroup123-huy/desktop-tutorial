@@ -3,12 +3,13 @@ import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../local/local_store.dart';
 import '../models/region.dart';
+import 'package:flutter_client/core/app_clock.dart';
 
 enum GeometryDetail { low, medium, high }
 
 /// Довідник областей і їхні кордони.
 class RegionsRepository {
-  RegionsRepository(this._api, this._store, {DateTime Function()? now}) : _now = now ?? DateTime.now;
+  RegionsRepository(this._api, this._store, {DateTime Function()? now}) : _now = now ?? clock.now;
 
   final ApiClient _api;
   final LocalStore _store;

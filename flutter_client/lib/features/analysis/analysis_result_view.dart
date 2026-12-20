@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
@@ -698,7 +699,7 @@ class _ForestCard extends StatelessWidget {
 
 /// Година зараз, якщо [date] — сьогодні (за годинником телефона); інакше `null`.
 int? _nowHourIfToday(String date) {
-  final n = DateTime.now();
+  final n = clock.now();
   final today = '${n.year.toString().padLeft(4, '0')}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
   return date == today ? n.hour : null;
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_client/core/app_clock.dart' as clk;
 import 'package:flutter/material.dart';
 
 /// Віконце хатинки (PO 2026-12-13): краєвид за порою року й порою доби — за годинником телефона того, хто
@@ -53,7 +54,7 @@ class _CabinClockState extends State<CabinClock> {
   late DateTime _now = _read();
   Timer? _timer;
 
-  DateTime _read() => (widget.clock ?? DateTime.now)();
+  DateTime _read() => (widget.clock ?? clk.clock.now)();
 
   @override
   void initState() {

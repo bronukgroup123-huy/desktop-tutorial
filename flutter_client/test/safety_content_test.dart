@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/models/analysis.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/catalog/catalog_photo.dart';
@@ -168,7 +169,7 @@ void main() {
   });
 
   testWidgets('Небезпечна погода сьогодні на ділянці — з прогнозу; немає — картки немає', (tester) async {
-    final n = DateTime.now();
+    final n = clock.now();
     final today = '${n.year.toString().padLeft(4, '0')}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
     AnalysisOverview overview(List<String> hazards) => AnalysisOverview.fromJson({
           'sizes': const [],

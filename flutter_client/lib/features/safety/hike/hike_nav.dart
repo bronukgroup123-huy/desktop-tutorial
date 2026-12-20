@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/features/safety/hike/hike_geo.dart';
 
 /// Навігація маршрутом (ADR-022 §22.7): шлях ділиться на відрізки «йдіть на схід … до повороту»;
@@ -323,7 +324,7 @@ String spokenDistance(double m) {
 /// «знову на маршруті», «поверніть / розверніться» (стабільно 4 с, не частіше 12 с),
 /// кожні 500 м — залишок, «Ви на місці». Бере той самий [Guidance], що й екран.
 class NavVoice {
-  NavVoice({DateTime Function()? now}) : _now = now ?? DateTime.now;
+  NavVoice({DateTime Function()? now}) : _now = now ?? clock.now;
 
   final DateTime Function() _now;
   int? _leg;

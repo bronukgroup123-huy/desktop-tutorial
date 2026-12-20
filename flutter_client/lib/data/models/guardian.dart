@@ -1,5 +1,6 @@
 import 'json.dart';
 import 'me.dart';
+import 'package:flutter_client/core/app_clock.dart';
 
 /// Кнопка з сервера (Thin Client): що можна зробити і як це назвати.
 class GuardianButton {
@@ -176,7 +177,7 @@ class HikeDetail {
       rescueCoords: rescue?['coords_label'] as String?,
       rescueAt: rescue?['at_label'] as String?,
       rescueSms: rescue?['sms_text'] as String?,
-      serverTime: DateTime.tryParse(opt<String>(j, 'server_time') ?? '') ?? DateTime.now(),
+      serverTime: DateTime.tryParse(opt<String>(j, 'server_time') ?? '') ?? clock.now(),
     );
   }
 

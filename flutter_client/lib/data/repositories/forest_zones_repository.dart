@@ -3,6 +3,7 @@ import 'dart:io' show gzip;
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -120,7 +121,7 @@ class ForestFileMeta {
 class ForestZonesRepository {
   ForestZonesRepository(this._api, this._store, {Dio? files, DateTime Function()? now})
       : _files = files ?? Dio(),
-        _now = now ?? DateTime.now;
+        _now = now ?? clock.now;
 
   final ApiClient _api;
   final LocalStore _store;
