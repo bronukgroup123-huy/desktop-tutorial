@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,10 @@ import 'package:flutter_client/data/download_bonus.dart';
 import 'package:flutter_client/features/friends/referral.dart';
 import 'package:flutter_client/features/navigation/nav_bar_style.dart';
 import 'package:flutter_client/features/navigation/permissions_intro.dart';
+import 'package:flutter_client/features/navigation/room_art_warmup.dart';
+import 'package:flutter_client/features/profile/trophy_cabinet.dart' show cabinetFor, profileBgAsset;
+import 'package:flutter_client/features/map/map_wallpaper.dart' show mapWallpaperAsset, mapWallpaperSupported;
+import 'package:flutter_client/data/providers.dart';
 
 class MainNavigationScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -20,9 +26,26 @@ class MainNavigationScreen extends ConsumerStatefulWidget {
 class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
   StatefulNavigationShell get navigationShell => widget.navigationShell;
 
+  /// Великі картини головних вкладок: шпалера карти (лише Android) і вибрані в магазині фон профілю та шафа трофеїв.
+  List<String?> _mainTabArt() {
+    final equipped = ref.read(meProvider).valueOrNull?.equipped ?? const <String, String>{};
+    final shelf = cabinetFor(equipped['trophy_shelf']);
+    return [
+      if (mapWallpaperSupported) mapWallpaperAsset,
+      profileBgAsset(equipped['profile_bg']),
+      shelf.wall,
+      shelf.bay,
+      shelf.frame,
+    ];
+  }
+
   @override
   void initState() {
     super.initState();
+    // Картини кімнат — у кеш заздалегідь, щоб вкладки відкривались одразу, без порожніх кадрів (PO 2026-12-20).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(warmRoomArt(context, first: _mainTabArt()));
+    });
     // Встановили за посиланням друга — один раз передати код запрошення (B9.5).
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final label = await redeemInstallReferral(ref);
@@ -117,8 +140,8 @@ class _NavInsets extends InheritedWidget {
 Widget tabBranches(BuildContext context, StatefulNavigationShell shell, List<Widget> children) =>
     _TabBranches(currentIndex: shell.currentIndex, children: children);
 
-/// Перетікання між вкладками (PO 2026-12-20: «більш плавним і швидким»): 170 мс.
-const kTabFade = Duration(milliseconds: 170);
+/// Перетікання між вкладками (PO 2026-12-20: «більш плавним і швидким»): 150 мс.
+const kTabFade = Duration(milliseconds: 150);
 
 class _TabBranches extends ConsumerStatefulWidget {
   const _TabBranches({required this.currentIndex, required this.children});
@@ -130,9 +153,10 @@ class _TabBranches extends ConsumerStatefulWidget {
   ConsumerState<_TabBranches> createState() => _TabBranchesState();
 }
 
-/// Під час переходу видно дві вкладки: попередню (вже без дотиків і тікерів) і нову. Та, що в стосі
-/// згори, проявляється (нова) або тане (попередня) — вийде рівне перетікання в будь-який бік.
-/// Після переходу — знову лише одна видима вкладка, інші поза екраном і не малюються.
+/// Нова вкладка з'являється одразу — знизу, вже з дотиками; попередня лежить згори й розчиняється
+/// (PO 2026-12-20: «довго відкривається», «блимає білий фон»). Розчинятися вона починає лише після того,
+/// як нова вкладка намалювала свій перший кадр, — тож крізь стару ніколи не видно порожнього екрана.
+/// Після переходу — знову одна видима вкладка, інші поза екраном і не малюються.
 class _TabBranchesState extends ConsumerState<_TabBranches> with SingleTickerProviderStateMixin {
   late final _fade = AnimationController(vsync: this, duration: kTabFade, value: 1);
   int? _previous;
@@ -146,9 +170,15 @@ class _TabBranchesState extends ConsumerState<_TabBranches> with SingleTickerPro
       _fade.value = 1;
       return;
     }
+    // попередня — повністю видима, поки нова вкладка малює перший кадр під нею
     _previous = old.currentIndex;
-    _fade.forward(from: 0).whenCompleteOrCancel(() {
-      if (mounted) setState(() => _previous = null);
+    _fade.value = 0;
+    final target = widget.currentIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.currentIndex != target) return;
+      _fade.forward(from: 0).whenCompleteOrCancel(() {
+        if (mounted && widget.currentIndex == target) setState(() => _previous = null);
+      });
     });
   }
 
@@ -163,40 +193,39 @@ class _TabBranchesState extends ConsumerState<_TabBranches> with SingleTickerPro
     final pages = ref.watch(profileStackObserverProvider);
     final current = widget.currentIndex;
     final previous = _previous;
-    final fade = CurvedAnimation(parent: _fade, curve: Curves.easeOut);
+    final fadeOut = ReverseAnimation(CurvedAnimation(parent: _fade, curve: Curves.easeOut));
+    Widget tab(int i, Widget child) => Offstage(
+          // ключ — щоб вкладка зберігала стан, коли попередня переїжджає нагору стосу
+          key: ValueKey(i),
+          offstage: i != current && i != previous,
+          child: TickerMode(
+            enabled: i == current,
+            child: IgnorePointer(
+              ignoring: i != current,
+              // обгортка завжди та сама (змінюється лише анімація) — дерево вкладки не перебудовується
+              child: FadeTransition(
+                opacity: i == previous ? fadeOut : kAlwaysCompleteAnimation,
+                child: i == kTabProfile
+                    ? ListenableBuilder(
+                        listenable: Listenable.merge([pages.depth, pages.seeThrough]),
+                        builder: (context, child) =>
+                            _TabInset(under: pages.depth.value <= 1 || pages.seeThrough.value, child: child!),
+                        child: child,
+                      )
+                    : _TabInset(under: false, child: child),
+              ),
+            ),
+          ),
+        );
     return Stack(
       fit: StackFit.passthrough,
       children: [
         for (final (i, child) in widget.children.indexed)
-          Offstage(
-            offstage: i != current && i != previous,
-            child: TickerMode(
-              enabled: i == current,
-              child: IgnorePointer(
-                ignoring: i != current,
-                child: _fadeOf(i, current, previous, fade,
-                    i == kTabProfile
-                        ? ListenableBuilder(
-                            listenable: Listenable.merge([pages.depth, pages.seeThrough]),
-                            builder: (context, child) =>
-                                _TabInset(under: pages.depth.value <= 1 || pages.seeThrough.value, child: child!),
-                            child: child,
-                          )
-                        : _TabInset(under: false, child: child)),
-              ),
-            ),
-          ),
+          if (i != previous) tab(i, child),
+        // попередня — згори, розчиняється
+        if (previous != null) tab(previous, widget.children[previous]),
       ],
     );
-  }
-
-  /// Згори в стосі — та вкладка, що має більший номер: вона й анімується. Обгортка завжди та сама
-  /// (лише змінюється анімація) — дерево вкладки не перебудовується.
-  static Widget _fadeOf(int i, int current, int? previous, Animation<double> fade, Widget child) {
-    Animation<double> opacity = kAlwaysCompleteAnimation;
-    if (previous != null && i == current && current > previous) opacity = fade;
-    if (previous != null && i == previous && previous > current) opacity = ReverseAnimation(fade);
-    return FadeTransition(opacity: opacity, child: child);
   }
 }
 

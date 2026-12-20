@@ -185,13 +185,14 @@ void main() {
   });
 
   // PO 2026-12-20: «Перехід між вкладками зроби більш плавним і швидким».
-  testWidgets('вкладки перетікають за 170 мс: посередині видно обидві, натискає лише нова', (tester) async {
+  testWidgets('вкладки перетікають за 150 мс: посередині видно обидві, натискає лише нова', (tester) async {
     await tester.pumpWidget(app(PageDepthObserver()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Прогноз'));
-    await tester.pump();
+    await tester.pump(); // нова вкладка малює перший кадр під старою
+    await tester.pump(); // розчинення стартує
     await tester.pump(kTabFade ~/ 2);
-    // профіль (вище в стосі) тане, прогноз — під ним
+    // профіль (попередня, згори) тане, прогноз — під ним
     expect(find.byKey(const ValueKey('page-profile')), findsOneWidget);
     expect(find.byKey(const ValueKey('page-forecast')), findsOneWidget);
     final fades = tester
@@ -235,5 +236,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 230));
     expect(tester.hasRunningAnimations, isFalse, reason: 'перехід завершився за 220 мс');
     expect(find.text('inner'), findsOneWidget);
+  });
+
+  testWidgets('нова вкладка — одразу знизу й з дотиками; стара згори розчиняється лише після першого кадру нової',
+      (tester) async {
+    await tester.pumpWidget(app(PageDepthObserver()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Прогноз'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Профіль'));
+    await tester.pump();
+    // перший кадр: стара (прогноз) ще повністю видима згори — під нею нова вже намальована
+    double opacityOf(String page) => tester
+        .widgetList<FadeTransition>(find.ancestor(of: find.byKey(ValueKey('page-$page')), matching: find.byType(FadeTransition)))
+        .map((f) => f.opacity.value)
+        .reduce((a, b) => a * b);
+    expect(opacityOf('forecast'), 1.0);
+    expect(opacityOf('profile'), 1.0);
+    final stack = tester.widget<Stack>(find.ancestor(of: find.byKey(const ValueKey('page-forecast')), matching: find.byType(Stack)).first);
+    expect((stack.children.last.key! as ValueKey<int>).value, 0, reason: 'попередня вкладка — згори стосу');
+    // посередині переходу нова вкладка вже ловить дотики
+    await tester.pump();
+    await tester.pump(kTabFade ~/ 2);
+    expect(opacityOf('forecast'), inExclusiveRange(0.0, 1.0));
+    await tester.tap(find.byKey(const ValueKey('open-profile')));
+    await tester.pumpAndSettle();
+    expect(find.text('inner-profile'), findsOneWidget);
   });
 }

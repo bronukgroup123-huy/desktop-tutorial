@@ -21,6 +21,7 @@ import 'package:flutter_client/features/auth/terms_screen.dart';
 import 'package:flutter_client/features/catalog/catalog_detail_screen.dart';
 import 'package:flutter_client/features/forecast/forecast_screen.dart';
 import 'package:flutter_client/features/map/map_screen.dart';
+import 'package:flutter_client/features/map/map_preload.dart';
 import 'package:flutter_client/features/navigation/main_navigation_screen.dart';
 import 'package:flutter_client/features/navigation/nav_bar_style.dart';
 import 'package:flutter_client/features/profile/profile_screen.dart';
@@ -110,7 +111,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         navigatorContainerBuilder: tabBranches,
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/forecast', builder: (c, s) => const ForecastScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: Routes.map, builder: (c, s) => const MapScreen())]),
+          // Карта запускається заздалегідь, у фоні (PO 2026-12-20) — відкривається одразу.
+          StatefulShellBranch(
+            preload: true,
+            routes: [GoRoute(path: Routes.map, builder: (c, s) => const MapPreloadGate(child: MapScreen()))],
+          ),
           StatefulShellBranch(routes: [GoRoute(path: '/recognize', builder: (c, s) => const RecognizeScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/safety', builder: (c, s) => const SafetyScreen())]),
           // Спостерігач глибини — щоб хатинка просвічувала крізь навігаційну панель лише на самій вкладці.

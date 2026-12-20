@@ -1652,3 +1652,5 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-19 — QA-011: one app clock (`core/app_clock.dart`), `TEST_NOW` runs the whole suite on any date, guard test; suite run on now / 2027-07-15 12:00 / 2027-04-10 20:30 / 2026-12-31 23:50 / 2028-02-29 08:00
 - 2026-12-19 20:34 cycle — no open Claude backlog task (B8 waits for owner scope); PROD-004 status corrected to done (#310 merged); PR #327 green, awaiting review
 - 2026-12-20 — UI-040 (owner): cat gift from midnight — first wake of the day always gives spores; friends / learn / friends' points / spores / avatars work offline from the last saved answer; tabs cross-fade 170 ms, inner screens 220 ms
+- 2026-12-20 — UI-041 (owner): room pictures decoded in the background after start; bottom tabs — new tab at once underneath, old one fades out on top after the new one painted (no white flash)
+- 2026-12-20 — UI-041 (owner): the map starts in the background 2 s after app start (preloaded branch + gate), opens at once
