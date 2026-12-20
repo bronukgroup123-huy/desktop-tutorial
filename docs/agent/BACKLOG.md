@@ -794,6 +794,18 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   age, safety weather card, analysis today scene, learn pause) — fixed by the same clock in tests.
 - Status: done — PR #327 (merged 2026-12-20).
 
+### UI-043 — «Розпізнати»: frosted moss-green nav bar, muted moss, pre-decoded (owner: Claude; owner 2026-12-20)
+- Owner: «проаналізуй на декодування вкладку, і зроби навігаційну панель прозоро мутно зеленою»; «трохи фон
+  приглушити».
+- Nav bar on this tab: frosted glass with a moss tint (BackdropFilter blur 12 — only on this tab, the filter stays in
+  the tree switched off elsewhere), light labels, icons unchanged. The moss goes under the bar only on the tab itself
+  (`recognizeStackObserverProvider`); history / camera end above the bar; the grid's last row scrolls above it.
+- Muted moss: background saturation 0.72, brightness ×0.8; card moss a little less (0.85 / ×0.9), so the cards'
+  moss stays livelier than the ground.
+- Decoding: the moss tile (~6 MB decoded) and both moss edges join the background warm-up of room pictures, so the
+  tab opens without an empty frame. Catalog thumbnails are small and cached as bytes — nothing else big here.
+- Status: in review.
+
 ### UI-042 — «Розпізнати» on moss, mini cards grown over with moss and tinted by edibility (owner: Claude; owner 2026-12-20)
 - Owner: «загальна Тема зелена … мохом фон закласти … якщо гриб отруйний або смертельно отруйний міні карточку
   зробити і відповідному кольору, червоному, а їстівний в зеленому, червонокнижний в золотому, і колір б зникав
@@ -807,7 +819,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   a clump along the bottom (corners climb higher), the same edge mirrored hanging from the top, a seamless side strip
   (`moss_side.webp`) on both sides; base outside the card fades into the background moss. Half of the cards mirrored
   (stable per species). Text kept clear of the moss; taps on moss open the card. Expanded species card unchanged.
-- Status: in review.
+- Status: done — PR #334 (merged 2026-12-20); nav bar, muted moss and pre-decoding in UI-043.
 
 ### UI-041 — tab switch: no white flash, opens at once (owner: Claude; owner 2026-12-20)
 - Owner: «При переході з вкладки на вкладку, по перше довго відкривається інша вкладка. І при переході блимає білий
