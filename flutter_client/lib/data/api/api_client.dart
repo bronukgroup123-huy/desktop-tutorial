@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
@@ -57,11 +58,12 @@ class ApiClient {
   /// (стрічка нарахувань перевіряє, що нового, UI-032).
   Stream<String> get mutations => _mutations.stream;
 
-  Future<dynamic> _mutate(String path, Future<Response<dynamic>> Function(Options) request) async {
-    final data = await _send(request);
-    if (!_mutations.isClosed) _mutations.add(path);
-    return data;
-  }
+  Future<dynamic> _mutate(String path, Future<Response<dynamic>> Function(Options) request) =>
+      _request(request, (res) {
+        final data = _unwrap(res);
+        if (!_mutations.isClosed) _mutations.add(path);
+        return data;
+      }, mutating: true);
 
   void dispose() => _mutations.close();
 
@@ -89,38 +91,90 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? query,
     String? etag,
-  }) async {
-    final res = await _request(
-      (options) => _dio.get<dynamic>(path, queryParameters: query, options: options),
-      etag: etag,
-    );
-    final newEtag = res.headers.value('etag');
-    if (res.statusCode == 304) return ConditionalResult(data: null, etag: etag, notModified: true);
-    return ConditionalResult(data: _unwrap(res), etag: newEtag, notModified: false);
-  }
+  }) =>
+      _request(
+        (options) => _dio.get<dynamic>(path, queryParameters: query, options: options),
+        (res) {
+          final newEtag = res.headers.value('etag');
+          if (res.statusCode == 304) {
+            return ConditionalResult(data: null, etag: newEtag, notModified: true);
+          }
+          return ConditionalResult(data: _unwrap(res), etag: newEtag, notModified: false);
+        },
+        etag: etag,
+      );
 
-  Future<Response<dynamic>> _request(
-    Future<Response<dynamic>> Function(Options) request, {
+  Future<T> _request<T>(
+    Future<Response<dynamic>> Function(Options) request,
+    T Function(Response<dynamic>) complete, {
     String? etag,
+    bool mutating = false,
   }) async {
-    // Capture before invoking Dio. An explicit null also clears a default
-    // Authorization header on a caller-supplied Dio for unsigned requests.
+    final authorization = _authorization;
     final options = Options(headers: {
       'apikey': _publishableKey,
-      'Authorization': _authorization,
+      'Authorization': authorization,
       if (etag != null) 'If-None-Match': etag,
     });
+
+    void requireCurrentSession() {
+      if (!_sameSession(authorization, _authorization)) {
+        throw ApiException(
+          code: mutating ? ApiException.sessionChangedAfterDispatch : ApiException.sessionChanged,
+        );
+      }
+    }
+
+    final Response<dynamic> response;
     try {
-      return await request(options);
+      response = await request(options);
     } on DioException catch (e) {
       final error = e.error;
+      // Preserve the pre-dispatch cancellation: this request never left Dio.
       if (error is ApiException && error.code == ApiException.sessionChanged) throw error;
+      requireCurrentSession();
       throw ApiException(code: ApiException.networkError, statusCode: e.response?.statusCode);
     }
+
+    // Unwrap and emit mutation events only for the session that sent the request.
+    requireCurrentSession();
+    return complete(response);
   }
 
-  Future<dynamic> _send(Future<Response<dynamic>> Function(Options) request) async =>
-      _unwrap(await _request(request));
+  Future<dynamic> _send(Future<Response<dynamic>> Function(Options) request) =>
+      _request(request, _unwrap);
+
+  static bool _sameSession(String? start, String? current) {
+    if (start == current) return true;
+    if (start == null || current == null) return false;
+    final original = _sessionIdentity(start);
+    return original != null && original == _sessionIdentity(current);
+  }
+
+  // Supabase keeps session_id across normal token refresh. Decode the SDK's
+  // own tokens for local response correlation only. Server JWT verification
+  // and authorization are unchanged. Missing claims fail closed on rotation.
+  static (String, String, String, bool?)? _sessionIdentity(String authorization) {
+    try {
+      final parts = authorization.substring('Bearer '.length).split('.');
+      if (parts.length != 3) return null;
+      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      if (claims is! Map<String, dynamic>) return null;
+      final issuer = claims['iss'];
+      final user = claims['sub'];
+      final session = claims['session_id'];
+      final anonymous = claims['is_anonymous'];
+      if (issuer is! String || issuer.isEmpty ||
+          user is! String || user.isEmpty ||
+          session is! String || session.isEmpty ||
+          (anonymous != null && anonymous is! bool)) {
+        return null;
+      }
+      return (issuer, user, session, anonymous as bool?);
+    } on FormatException {
+      return null;
+    }
+  }
 
   dynamic _unwrap(Response<dynamic> res) {
     final status = res.statusCode ?? 0;

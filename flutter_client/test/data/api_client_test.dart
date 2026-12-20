@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_client/data/api/api_client.dart';
@@ -6,6 +7,35 @@ import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_adapter.dart';
+
+// Synthetic SDK-shaped claims; the test adapter never authenticates a token.
+String _fixtureToken(String session, int version, {bool guest = false}) {
+  final claims = base64Url.encode(utf8.encode(jsonEncode({
+    'iss': 'https://fixture.invalid/auth/v1',
+    'sub': 'fixture-user',
+    'session_id': session,
+    'is_anonymous': guest,
+    'version': version,
+  })));
+  return 'fixture-header.$claims.fixture-signature';
+}
+
+class _ResponseFixture {
+  _ResponseFixture(this.token) {
+    adapter = FakeAdapter((_) {
+      started.complete();
+      return answer.future;
+    });
+    final dio = Dio(BaseOptions(baseUrl: 'https://fixture.invalid'))..httpClientAdapter = adapter;
+    api = ApiClient(dio: dio, publishableKey: 'fixture-key', accessToken: () => token);
+  }
+
+  String? token;
+  final started = Completer<void>();
+  final answer = Completer<FakeResponse>();
+  late final FakeAdapter adapter;
+  late final ApiClient api;
+}
 
 void main() {
   test('додає apikey і Bearer, розгортає { data }', () async {
@@ -69,6 +99,71 @@ void main() {
     expect(result.etag, 'stored-v1');
     expect(adapter.requests.single.headers['If-None-Match'], 'stored-v1');
     expect(adapter.requests.single.headers['Authorization'], 'Bearer jwt-123');
+  });
+
+  test('discard a conditional response after sign-out', () async {
+    final f = _ResponseFixture(_fixtureToken('session-one', 1));
+    addTearDown(f.api.dispose);
+    final result = f.api.getConditional('/fixture', etag: 'v1');
+    final check = expectLater(result,
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', ApiException.sessionChanged)));
+    await f.started.future;
+    f.token = null;
+    f.answer.complete(const FakeResponse(304, null, headers: {'etag': 'v1'}));
+    await check;
+  });
+
+  test('keep the response when the same session only refreshes its token', () async {
+    final f = _ResponseFixture(_fixtureToken('session-one', 1));
+    addTearDown(f.api.dispose);
+    final result = f.api.get('/fixture');
+    await f.started.future;
+    f.token = _fixtureToken('session-one', 2);
+    f.answer.complete(const FakeResponse(200, {'data': 'current session'}));
+    expect(await result, 'current session');
+  });
+
+  test('a new login for the same user does not receive the previous response', () async {
+    final f = _ResponseFixture(_fixtureToken('session-one', 1));
+    addTearDown(f.api.dispose);
+    final result = f.api.get('/fixture');
+    final check = expectLater(result,
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', ApiException.sessionChanged)));
+    await f.started.future;
+    f.token = _fixtureToken('session-two', 2);
+    f.answer.complete(const FakeResponse(200, {'data': 'previous session'}));
+    await check;
+  });
+
+  test('sent mutation does not publish a reward event into the new session', () async {
+    final f = _ResponseFixture(_fixtureToken('session-one', 1, guest: true));
+    addTearDown(f.api.dispose);
+    final events = <String>[];
+    final sub = f.api.mutations.listen(events.add);
+    addTearDown(sub.cancel);
+    final result = f.api.post('/fixture', body: {'test': true});
+    final check = expectLater(result,
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', ApiException.sessionChangedAfterDispatch)));
+    await f.started.future;
+    f.token = _fixtureToken('session-one', 2);
+    f.answer.complete(const FakeResponse(200, {'data': 'previous session result'}));
+    await check;
+    expect(f.adapter.requests, hasLength(1));
+    await Future<void>.delayed(Duration.zero);
+    expect(events, isEmpty);
+  });
+
+  test('a transport failure after a session change is not an ordinary retryable network error', () async {
+    final f = _ResponseFixture('opaque-session-one');
+    addTearDown(f.api.dispose);
+    final result = f.api.delete('/fixture');
+    final check = expectLater(result,
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', ApiException.sessionChangedAfterDispatch)));
+    await f.started.future;
+    f.token = 'opaque-session-two';
+    f.answer.complete(const FakeResponse.offline());
+    await check;
+    expect(f.adapter.requests, hasLength(1));
   });
 
   test('помилка сервера → ApiException з кодом і текстом із сервера', () async {
