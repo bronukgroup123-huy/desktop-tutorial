@@ -807,6 +807,10 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Owner («А інші вкладки декодувались? Наприклад прогноз чи карта»): first in the queue — the map wallpaper
   (`map_wallpaper.webp`, ~6 MB decoded, Android), the profile background and trophy cabinet chosen in the shop.
   Forecast, «Розпізнати» and «Безпека» have no big pictures (drawn in code / small icons).
+- Owner («Зроби так щоб карта запускалась заздалегідь»): the «Карта» branch is preloaded with the app
+  (`StatefulShellBranch(preload: true)`); `MapPreloadGate` mounts the map itself 2 s after start, off screen and
+  without animations — MapLibre engine, style, forests and layers are ready when the tab opens. Opened earlier —
+  the map starts at once. No location access at start (the map asks only on «my location»).
 - Status: in review.
 
 ### UI-040 — cat gift exactly once a day; tabs work offline; smoother, faster transitions (owner: Claude; owner 2026-12-20)
