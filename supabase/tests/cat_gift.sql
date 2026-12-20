@@ -29,10 +29,11 @@ DECLARE
   v_amount INT;
   v_at TIMESTAMPTZ;
 BEGIN
-  -- 0. правило за замовчуванням — погоджене PO 2026-12-16: 2–5 спор, раз на добу, одразу
+  -- 0. правило за замовчуванням — PO 2026-12-16: 2–5 спор, раз на добу, одразу;
+  --    PO 2026-12-20: подарунок готовий від півночі за Києвом (перше пробудження за добу)
   IF NOT EXISTS (SELECT 1 FROM public.reward_rules WHERE kind = 'cat_gift' AND enabled AND amount = 5
                  AND daily_cap = 1 AND hold_minutes = 0
-                 AND params = '{"min": 2, "max": 5, "from_minute": 480, "to_minute": 1260}'::jsonb) THEN
+                 AND params = '{"min": 2, "max": 5, "from_minute": 0, "to_minute": 1}'::jsonb) THEN
     RAISE EXCEPTION 'Test 0 failed: default rule';
   END IF;
 
@@ -55,8 +56,11 @@ BEGIN
     RAISE EXCEPTION 'Test 2 failed: %', v_at;
   END IF;
 
-  -- далі вікно — від півночі: подарунок уже готовий
-  UPDATE public.reward_rules SET params = params || '{"from_minute": 0, "to_minute": 1}' WHERE kind = 'cat_gift';
+  -- 2b. правило за замовчуванням: подарунок готовий рівно з півночі за Києвом
+  IF public.cat_gift_at(acc, v_day, (SELECT params FROM public.reward_rules WHERE kind = 'cat_gift'))
+     <> (v_day::timestamp AT TIME ZONE 'Europe/Kyiv') THEN
+    RAISE EXCEPTION 'Test 2b failed: gift is not ready from midnight';
+  END IF;
 
   -- 3. стан: готовий, не забрано; забрати — +2..5 одразу, у журналі cat_gift / дата за Києвом
   res := public.cat_gift(acc, false);

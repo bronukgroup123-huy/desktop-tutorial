@@ -1,13 +1,21 @@
 import '../api/api_client.dart';
+import '../local/offline_cache.dart';
 import '../models/quiz.dart';
 
 /// Тести знань (`/v1-quiz`, ADR-023). Перевірка, бали й сертифікат — лише на сервері.
 class QuizRepository {
-  QuizRepository(this._api);
+  QuizRepository(this._api, {OfflineCache? cache}) : _cache = cache;
 
   final ApiClient _api;
 
-  Future<QuizOverview> overview() async => QuizOverview.fromJson(await _api.get('/v1-quiz') as Map<String, dynamic>);
+  /// Без інтернету — останній огляд модулів і прогрес (PO 2026-12-20); самі тести — лише з сервером.
+  final OfflineCache? _cache;
+
+  Future<QuizOverview> overview() {
+    Future<Object?> get() => _api.get('/v1-quiz');
+    QuizOverview parse(Object? r) => QuizOverview.fromJson(r as Map<String, dynamic>);
+    return _cache == null ? get().then(parse) : _cache.fetch('quiz', get, parse);
+  }
 
   /// «Отримати нагороду» на сертифікаті: +спори один раз (сервер перевіряє сертифікат і повтор).
   Future<({bool awarded, String label, int amount, int? balance})> claimCertificateReward() async {

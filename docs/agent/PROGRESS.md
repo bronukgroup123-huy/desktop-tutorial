@@ -1649,3 +1649,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-19 — main red after #322 merge: friends porch shrank to 0 by day under the roof (non-Positioned empty box in the scene Stack); fixed + day/evening/night test
 - 2026-12-19 — QA-010 (owner): hidden-bug audit — hike sunset by solar date at the route, terms/region picker/analysis overflows fixed, all gallery screens under small-screen / big-font / landscape stress test
 - 2026-12-19 — QA-011 queued (owner): full suite on other dates (summer, New Year's Eve, 29 Feb) via `clock.now()` + `withClock`
+- 2026-12-20 — UI-040 (owner): cat gift from midnight — first wake of the day always gives spores; friends / learn / friends' points / spores / avatars work offline from the last saved answer; tabs cross-fade 170 ms, inner screens 220 ms

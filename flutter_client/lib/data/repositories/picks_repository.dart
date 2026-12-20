@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../local/offline_cache.dart';
 import '../models/pick.dart';
 
 /// Тук-туки (`/v1-picks`): карта, картка точки, список видів і створення точки.
@@ -12,20 +13,30 @@ import '../models/pick.dart';
 ///   3. `POST /v1-picks` → точка.
 /// Усі кроки безпечно повторювати з тим самим `client_id`.
 class PicksRepository {
-  PicksRepository(this._api, {required Dio uploads}) : _uploads = uploads;
+  PicksRepository(this._api, {required Dio uploads, OfflineCache? cache})
+      : _uploads = uploads,
+        _cache = cache;
 
   final ApiClient _api;
+
+  /// Без інтернету — останні точки від друзів, картки точок і власні точки (PO 2026-12-20).
+  final OfflineCache? _cache;
+
+  Future<T> _get<T>(String name, Future<Object?> Function() get, T Function(Object? raw) parse) =>
+      _cache == null ? get().then(parse) : _cache.fetch(name, get, parse);
 
   /// Окремий Dio без `apikey` / `Authorization`: посилання вже містить дозвіл.
   final Dio _uploads;
 
   /// Точки своєї області: публічні інших людей + власні. [mine] додає власні приватні.
-  Future<PicksMap> fetchMap({bool mine = false}) async => PicksMap.fromJson(
-        await _api.get('/v1-picks/map', query: {'mine': mine ? 'true' : 'false'}) as Map<String, dynamic>,
+  Future<PicksMap> fetchMap({bool mine = false}) => _get(
+        'picks_map_${mine ? 'mine' : 'public'}',
+        () => _api.get('/v1-picks/map', query: {'mine': mine ? 'true' : 'false'}),
+        (r) => PicksMap.fromJson(r as Map<String, dynamic>),
       );
 
-  Future<PickCard> fetchCard(String id) async =>
-      PickCard.fromJson(await _api.get('/v1-picks/$id') as Map<String, dynamic>);
+  Future<PickCard> fetchCard(String id) =>
+      _get('pick_$id', () => _api.get('/v1-picks/$id'), (r) => PickCard.fromJson(r as Map<String, dynamic>));
 
   /// Довідник видів для вибору назви.
   /// Змінити свою точку (B3.4): видимість і/або опис. [clearDescription] прибирає опис.
@@ -55,12 +66,12 @@ class PicksRepository {
   }
 
   /// Точки, якими з вами поділилися друзі.
-  Future<List<SharedPick>> fetchShared() async {
-    final data = await _api.get('/v1-picks/shared') as Map<String, dynamic>;
-    return [
-      for (final e in ((data['picks'] as List<dynamic>?) ?? const []).cast<Map<String, dynamic>>()) SharedPick.fromJson(e),
-    ];
-  }
+  Future<List<SharedPick>> fetchShared() => _get('shared_picks', () => _api.get('/v1-picks/shared'), (r) {
+        final data = r as Map<String, dynamic>;
+        return [
+          for (final e in ((data['picks'] as List<dynamic>?) ?? const []).cast<Map<String, dynamic>>()) SharedPick.fromJson(e),
+        ];
+      });
 
   Future<SpeciesList> fetchSpecies() async =>
       SpeciesList.fromJson(await _api.get('/v1-picks/species') as Map<String, dynamic>);
