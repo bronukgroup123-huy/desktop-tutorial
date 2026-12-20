@@ -17,7 +17,8 @@ import 'support/memory_store.dart';
 /// крізь неї лише на самій вкладці (не на екранах, відкритих у ній). Кнопки ті самі.
 void main() {
   final builds = <String, int>{};
-  Widget app(PageDepthObserver profileStack) {
+  Widget app(PageDepthObserver profileStack, {PageDepthObserver? recognizeStack}) {
+    final recognize = recognizeStack ?? PageDepthObserver();
     Widget page(String name) => Builder(
           builder: (c) => Scaffold(
             key: ValueKey('page-$name'),
@@ -51,7 +52,10 @@ void main() {
           navigatorContainerBuilder: tabBranches,
           branches: [
             for (final n in ['forecast', 'map', 'recognize', 'safety'])
-              StatefulShellBranch(routes: [GoRoute(path: '/$n', builder: (c, s) => page(n))]),
+              StatefulShellBranch(
+                observers: [if (n == 'recognize') recognize],
+                routes: [GoRoute(path: '/$n', builder: (c, s) => page(n))],
+              ),
             StatefulShellBranch(observers: [profileStack], routes: [GoRoute(path: '/profile', builder: (c, s) => page('profile'))]),
           ],
         ),
@@ -61,6 +65,7 @@ void main() {
       overrides: [
         localStoreProvider.overrideWithValue(MemoryStore()),
         profileStackObserverProvider.overrideWithValue(profileStack),
+        recognizeStackObserverProvider.overrideWithValue(recognize),
       ],
       child: MaterialApp.router(routerConfig: router),
     );
@@ -157,6 +162,40 @@ void main() {
     }
     expect(tester.getSize(find.byKey(const ValueKey('nav-icon-map'))).width, 36, reason: 'інші вкладки поки без змін');
     expect(tester.widget<Text>(find.text('Прогноз')).style!.color, AppTheme.orange);
+  });
+
+  testWidgets('«Розпізнати»: прозора мутно-зелена панель, мох під нею лише на самій вкладці (PO 2026-12-20)', (tester) async {
+    final r = PageDepthObserver();
+    await tester.pumpWidget(app(PageDepthObserver(), recognizeStack: r));
+    await tester.pumpAndSettle();
+    BackdropFilter frost() => tester.widget<BackdropFilter>(find.byKey(const ValueKey('main-nav-frost')));
+    expect(frost().enabled, isFalse, reason: 'у «Профілі» без розмиття');
+    await tester.tap(find.text('Розпізнати'));
+    await tester.pumpAndSettle();
+    expect(frost().enabled, isTrue, reason: 'мутне скло — розмиття під панеллю');
+    expect(bar(tester), kRecognizeNavDecoration);
+    final g = bar(tester).gradient! as LinearGradient;
+    expect(g.colors.every((c) => c.a < 1), isTrue, reason: 'прозора');
+    expect(g.colors.every((c) => c.g > c.r && c.g > c.b), isTrue, reason: 'зелена');
+    expect(g.colors.first.a, lessThan(g.colors.last.a));
+    expect(bottomOf(tester, find.byKey(const ValueKey('open-recognize'))), screen(tester), reason: 'мох під панеллю');
+    // підписи світлі, значки без змін
+    expect(tester.widget<Text>(find.text('Розпізнати')).style!.color, kProfileNavLabelActive);
+    expect(tester.widget<Text>(find.text('Карта')).style!.color, kRecognizeNavLabel);
+    expect(tester.getSize(find.byKey(const ValueKey('nav-icon-map'))).width, 36);
+
+    await tester.tap(find.byKey(const ValueKey('open-recognize')));
+    await tester.pumpAndSettle();
+    expect(r.depth.value, 2);
+    expect(bottomOf(tester, find.text('inner-recognize')), screen(tester) - 72, reason: 'історія/камера — над панеллю');
+    Navigator.of(tester.element(find.text('inner-recognize'))).pop();
+    await tester.pumpAndSettle();
+    expect(bottomOf(tester, find.byKey(const ValueKey('open-recognize'))), screen(tester));
+
+    await tester.tap(find.text('Безпека'));
+    await tester.pumpAndSettle();
+    expect(frost().enabled, isFalse);
+    expect(bar(tester), navBarDecoration(profile: false));
   });
 
   testWidgets('перехід між вкладками не перебудовує інші вкладки (PERF, PO 2026-12-15)', (tester) async {
