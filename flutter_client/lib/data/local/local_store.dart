@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter_client/core/app_clock.dart';
 
 /// Запис у локальному сховищі: дані + коли збережено + ETag сервера.
 class StoredEntry {
@@ -70,7 +71,7 @@ class LocalStore {
     await dir.create(recursive: true);
     final tmp = File('${_file(key).path}.tmp');
     await tmp.writeAsString(jsonEncode({
-      'saved_at': (savedAt ?? DateTime.now()).toIso8601String(),
+      'saved_at': (savedAt ?? clock.now()).toIso8601String(),
       'etag': etag,
       'data': data,
     }));
@@ -102,7 +103,7 @@ class LocalStore {
   /// Видаляє ключі з префіксом, збережені раніше за [maxAge] (старі прогнози).
   Future<void> pruneOlderThan(String prefix, Duration maxAge, {DateTime? now}) async {
     if (!await dir.exists()) return;
-    final limit = (now ?? DateTime.now()).subtract(maxAge);
+    final limit = (now ?? clock.now()).subtract(maxAge);
     await for (final e in dir.list()) {
       final name = e.uri.pathSegments.last;
       if (e is File && name.startsWith(prefix) && name.endsWith('.json')) {

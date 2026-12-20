@@ -1,3 +1,4 @@
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
@@ -18,7 +19,7 @@ class HomeWidgetSync {
     final today = result.days.isEmpty ? null : result.days.first;
     final level = today == null ? result.top1?.species.levelLabel : '${today.dayLabel}: ${today.levelLabel.toLowerCase()}';
     final top = (today?.top1 ?? result.top1)?.species.nameUa;
-    final t = now ?? DateTime.now();
+    final t = now ?? clock.now();
     final data = <String, String>{
       'title': area.title,
       'level': level ?? 'Відкрийте «Прогноз»',

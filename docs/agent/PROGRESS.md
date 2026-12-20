@@ -1649,3 +1649,5 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-19 — main red after #322 merge: friends porch shrank to 0 by day under the roof (non-Positioned empty box in the scene Stack); fixed + day/evening/night test
 - 2026-12-19 — QA-010 (owner): hidden-bug audit — hike sunset by solar date at the route, terms/region picker/analysis overflows fixed, all gallery screens under small-screen / big-font / landscape stress test
 - 2026-12-19 — QA-011 queued (owner): full suite on other dates (summer, New Year's Eve, 29 Feb) via `clock.now()` + `withClock`
+- 2026-12-19 — QA-011: one app clock (`core/app_clock.dart`), `TEST_NOW` runs the whole suite on any date, guard test; suite run on now / 2027-07-15 12:00 / 2027-04-10 20:30 / 2026-12-31 23:50 / 2028-02-29 08:00
+- 2026-12-19 20:34 cycle — no open Claude backlog task (B8 waits for owner scope); PROD-004 status corrected to done (#310 merged); PR #327 green, awaiting review

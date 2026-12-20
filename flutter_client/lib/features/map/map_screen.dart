@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' show Point, cos;
 import 'dart:typed_data';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -375,7 +376,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
   bool _ringShown = false;
   Timer? _ringStop;
 
-  bool get _ringActive => _ringPick != null && _ringUntil.isAfter(DateTime.now());
+  bool get _ringActive => _ringPick != null && _ringUntil.isAfter(clock.now());
 
   @override
   void dispose() {
@@ -405,7 +406,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     }
     _moveTo(p, 16);
     _ringPick = pick;
-    _ringUntil = DateTime.now().add(kPickHighlightFor);
+    _ringUntil = clock.now().add(kPickHighlightFor);
     _ringShown = false;
     _ringStop?.cancel();
     _ringStop = Timer(kPickHighlightFor, () => unawaited(_hideRing()));
@@ -716,7 +717,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
       if (photo == null || !mounted) return;
       await Navigator.of(context).push<bool>(
         MaterialPageRoute(
-          builder: (_) => NewPickScreen(photo: photo, point: here, locationMocked: fix.mocked, capturedAt: DateTime.now()),
+          builder: (_) => NewPickScreen(photo: photo, point: here, locationMocked: fix.mocked, capturedAt: clock.now()),
         ),
       );
       if (mounted) ref.invalidate(picksMapProvider);
@@ -1104,7 +1105,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
                 species: forestSeasonSpecies(
                   ref.watch(catalogProvider).valueOrNull?.species ?? const [],
                   forestLabel.zone.forestType,
-                  DateTime.now().month,
+                  clock.now().month,
                 ),
                 onClose: () => setState(() => _forestLabel = null),
                 onSpecies: (id) => context.push('/catalog/$id'),

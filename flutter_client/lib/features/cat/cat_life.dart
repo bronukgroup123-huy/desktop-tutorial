@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -135,7 +136,7 @@ class _PrefsStore implements CatLifeStore {
 /// що йде, — він раз нявкає.
 class CatLife extends ChangeNotifier {
   CatLife({int Function()? now, int? seed, CatLifeStore? store, this.clips = kCatClips})
-      : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch),
+      : _now = now ?? (() => clock.now().millisecondsSinceEpoch),
         _seed = seed ?? math.Random().nextInt(1 << 30),
         _store = store;
 

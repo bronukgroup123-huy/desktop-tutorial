@@ -1,3 +1,4 @@
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -64,7 +65,7 @@ class CatalogFilters {
       category: category ?? this.category, trees: trees ?? this.trees, seasons: seasons ?? this.seasons, nowOnly: nowOnly ?? this.nowOnly);
 
   List<CatalogSpecies> apply(List<CatalogSpecies> all, String query) => filterCatalog(all,
-      query: query, category: category, trees: trees, seasons: seasons, inSeasonMonth: nowOnly ? DateTime.now().month : null);
+      query: query, category: category, trees: trees, seasons: seasons, inSeasonMonth: nowOnly ? clock.now().month : null);
 }
 
 /// «Довідник грибів» на вкладці «Розпізнати» (PO 2026-12-12): закріплена шапка — пошук, «лісове око» (ШІ),
@@ -512,7 +513,7 @@ class CatalogCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   CatalogPhoto(name: species.thumb, speciesId: species.id),
-                  if (species.inSeason(DateTime.now().month))
+                  if (species.inSeason(clock.now().month))
                     Positioned(
                       left: 6,
                       top: 6,

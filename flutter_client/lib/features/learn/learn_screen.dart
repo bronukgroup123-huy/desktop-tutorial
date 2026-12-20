@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -163,7 +164,7 @@ class _ModuleChooser {
   /// Пройти на бали чи тренуватися: на бали — якщо модуль ще не зараховано, не гість і минула пауза.
   Future<void> _choose(BuildContext context, WidgetRef ref) async {
     final wait = module.nextScoredAt;
-    final scoredAllowed = module.status == QuizModuleStatus.open && !guest && (wait == null || wait.isBefore(DateTime.now()));
+    final scoredAllowed = module.status == QuizModuleStatus.open && !guest && (wait == null || wait.isBefore(clock.now()));
     final practice = await showCabinSheet<bool>(
       context,
       builder: (c) => SafeArea(

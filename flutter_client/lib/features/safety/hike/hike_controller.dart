@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/data/providers.dart';
@@ -109,7 +110,7 @@ class HikeState {
   DateTime? get sunset {
     if (route.isEmpty) return null;
     final at = (lat: route.first.lat, lng: route.first.lng);
-    return sunTimes(at, solarDate(at, startedAt ?? DateTime.now()))?.sunset;
+    return sunTimes(at, solarDate(at, startedAt ?? clock.now()))?.sunset;
   }
 
   HikeState copyWith({
@@ -215,7 +216,7 @@ class HikeController extends Notifier<HikeState> {
   bool _touched = false;
 
   /// Годинник (тести).
-  static DateTime Function() now = DateTime.now;
+  static DateTime Function() now = clock.now;
 
   @override
   HikeState build() {

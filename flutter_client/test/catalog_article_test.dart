@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/models/catalog.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/catalog/catalog_article.dart';
@@ -410,7 +411,7 @@ void main() {
     expect(spring.every((s) => s.months.isEmpty || s.months.any([3, 4, 5].contains)), isTrue);
     for (final p in catalog.species.where((s) => s.poisonous)) {
       expect(p.seasons, isEmpty, reason: p.id);
-      expect(p.inSeason(DateTime.now().month), isFalse, reason: p.id);
+      expect(p.inSeason(clock.now().month), isFalse, reason: p.id);
     }
     expect(filterCatalog(catalog.species, seasons: {'summer', 'autumn'}).any((s) => s.poisonous), isFalse);
   });
