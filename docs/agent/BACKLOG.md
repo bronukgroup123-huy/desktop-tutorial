@@ -802,8 +802,12 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   (`recognizeStackObserverProvider`); history / camera end above the bar; the grid's last row scrolls above it.
 - Muted moss: background saturation 0.72, brightness ×0.8; card moss a little less (0.85 / ×0.9), so the cards'
   moss stays livelier than the ground.
-- Decoding: the moss tile (~6 MB decoded) and both moss edges join the background warm-up of room pictures, so the
-  tab opens without an empty frame. Catalog thumbnails are small and cached as bytes — nothing else big here.
+- Decoding: the moss tile and both moss edges join the background warm-up of room pictures, so the tab opens without
+  an empty frame. Catalog thumbnails are small and cached as bytes — nothing else big here.
+- Owner («Мох на фоні 6 Мб? Ти його не переформатовував?»): the file is a 610 KB WebP; 6 MB was the decoded size
+  (1254² × 4 bytes). Now decoded at the size it is shown (`moss_art.dart`, ResizeImage): the 360 dp tile → 945 px on
+  a 2.6× phone (≈ 3.4 MB), the card edges at card width / side-strip height; warm-up uses the same providers (same
+  cache key). Looks the same.
 - Status: in review.
 
 ### UI-042 — «Розпізнати» on moss, mini cards grown over with moss and tinted by edibility (owner: Claude; owner 2026-12-20)

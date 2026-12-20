@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_client/data/models/catalog.dart';
 import 'package:flutter_client/features/catalog/catalog_browser.dart';
-import 'package:flutter_client/features/recognize/recognize_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CatalogSpecies sp(String edibility, {bool red = false}) => CatalogSpecies.fromJson({
@@ -94,6 +93,17 @@ void main() {
     expect(name.left, greaterThanOrEqualTo(l.right - 3), reason: 'назва не під бічним мохом');
     // дотик по моху відкриває картку
     expect(find.descendant(of: find.byType(IgnorePointer), matching: moss), findsOneWidget);
+  });
+
+  test('мох розпаковується в розмірі екрана, не більше файлу (PO: «Мох на фоні 6 Мб?»)', () {
+    // телефон 2.625: плитка 360 dp → 945 px (≈ 3.4 МБ замість 6)
+    expect(mossTileWidth(2.625), 945);
+    expect(mossTileScale(2.625) * kMossTileDp, closeTo(945, 0.01));
+    // дуже щільний екран — не більше за файл
+    expect(mossTileWidth(4), kMossTilePx);
+    expect((mossTile(2.625) as ResizeImage).width, 945);
+    expect((mossFringe(2.625, 412) as ResizeImage).width, lessThan(kMossFringePx));
+    expect((mossSide(2.625, kMossSideWidth) as ResizeImage).height, lessThanOrEqualTo(kMossSidePx));
   });
 
   test('дзеркало моху стабільне для виду і різне між видами', () {
