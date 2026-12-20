@@ -62,6 +62,7 @@ void main() {
   test('мох — плитка з assets', () {
     expect(kMossAsset, 'assets/textures/moss.webp');
     expect(kMossFringeAsset, 'assets/textures/moss_fringe.webp');
+    expect(kMossSideAsset, 'assets/textures/moss_side.webp');
   });
 
   testWidgets('картка виростає з моху: кромка внизу, ширша за картку, не ловить дотиків', (tester) async {
@@ -83,6 +84,14 @@ void main() {
     expect(top.top, lessThan(cardRect.top));
     expect(top.bottom, greaterThan(cardRect.top));
     expect(top.bottom - cardRect.top, lessThan(40), reason: 'не закриває фото гриба');
+    // боки: мох по лівому й правому краю, трохи назовні, не закриває текст
+    final l = tester.getRect(find.byKey(ValueKey('catalog-card-moss-left-${s.id}')));
+    final r = tester.getRect(find.byKey(ValueKey('catalog-card-moss-right-${s.id}')));
+    expect(l.left, lessThan(cardRect.left));
+    expect(r.right, greaterThan(cardRect.right));
+    expect(r.right - cardRect.right, lessThan(10), reason: 'не лізе на сусідню картку');
+    final name = tester.getRect(find.text('Гриб'));
+    expect(name.left, greaterThanOrEqualTo(l.right - 3), reason: 'назва не під бічним мохом');
     // дотик по моху відкриває картку
     expect(find.descendant(of: find.byType(IgnorePointer), matching: moss), findsOneWidget);
   });

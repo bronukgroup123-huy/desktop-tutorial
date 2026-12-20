@@ -519,6 +519,14 @@ const double kMossFringeOverhang = 8; // < проміжку сітки (10), щ�
 const double kMossFringeBelow = 10;
 /// Нижній відступ тексту, щоб мох не закривав позначку їстівності.
 const double kMossFringeClearance = 28;
+/// Бічна смуга моху (середина тієї ж кромки + дзеркало, тайлиться без шва).
+const kMossSideAsset = 'assets/textures/moss_side.webp';
+const double kMossSideWidth = 16;
+const double kMossSideOutside = 5;
+/// Боки починаються й закінчуються під кутовими купинками верху/низу.
+const double kMossSideInset = 14;
+/// Бічний відступ тексту, щоб бічний мох не закривав назву.
+const double kMossSideClearance = 14;
 /// Верхня кромка: мох звисає з верхнього краю (дзеркально по вертикалі).
 const bool kMossCapDrape = true;
 const double kMossCapHeight = 34;
@@ -543,6 +551,34 @@ class CatalogCard extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(child: _cardBody(context, tone, badge, color)),
+        // боки: мох повзе по лівому й правому краю, основа — назовні
+        for (final left in [true, false])
+          Positioned(
+            left: left ? -kMossSideOutside : null,
+            right: left ? null : -kMossSideOutside,
+            top: kMossSideInset,
+            bottom: kMossSideInset,
+            width: kMossSideWidth,
+            child: IgnorePointer(
+              child: RotatedBox(
+                // верх смуги (кущики) — всередину картки
+                quarterTurns: left ? 1 : 3,
+                child: DecoratedBox(
+                  key: ValueKey('catalog-card-moss-${left ? 'left' : 'right'}-${species.id}'),
+                  decoration: BoxDecoration(
+                    image: DecorationImage(
+                      image: const AssetImage(kMossSideAsset),
+                      fit: BoxFit.fitHeight,
+                      repeat: ImageRepeat.repeatX,
+                      // зсув, щоб сусідні картки не були однакові
+                      alignment: Alignment(mossFlipped(species.id) == left ? -1 : 0.3, 0),
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         // верх: мох звисає з верхнього краю картки (PO 2026-12-20)
         Positioned(
           left: -kMossFringeOverhang,
@@ -635,7 +671,7 @@ class CatalogCard extends StatelessWidget {
                       ),
                     ),
               child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, kMossFringeClearance),
+              padding: const EdgeInsets.fromLTRB(kMossSideClearance, 8, kMossSideClearance, kMossFringeClearance),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
