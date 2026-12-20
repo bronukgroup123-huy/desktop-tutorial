@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -8,14 +9,14 @@ import 'package:flutter_client/data/api/api_client.dart';
 class FakeAdapter implements HttpClientAdapter {
   FakeAdapter(this.respond);
 
-  final FakeResponse Function(RequestOptions req) respond;
+  final FutureOr<FakeResponse> Function(RequestOptions req) respond;
   final List<RequestOptions> requests = [];
 
   @override
   Future<ResponseBody> fetch(
       RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     requests.add(options);
-    final r = respond(options);
+    final r = await respond(options);
     if (r.throwConnectionError) {
       throw DioException.connectionError(requestOptions: options, reason: 'offline');
     }
@@ -55,7 +56,7 @@ class FakeResponse {
   return (Dio()..httpClientAdapter = adapter, adapter);
 }
 
-(ApiClient, FakeAdapter) makeClient(FakeResponse Function(RequestOptions req) respond, {String? token = 'jwt-123'}) {
+(ApiClient, FakeAdapter) makeClient(FutureOr<FakeResponse> Function(RequestOptions req) respond, {String? token = 'jwt-123'}) {
   final adapter = FakeAdapter(respond);
   final dio = Dio(BaseOptions(baseUrl: 'https://proj.supabase.co/functions/v1'))..httpClientAdapter = adapter;
   final client = ApiClient(dio: dio, publishableKey: 'pk-test', accessToken: () => token);

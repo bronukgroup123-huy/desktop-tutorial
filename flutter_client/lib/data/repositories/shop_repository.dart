@@ -12,7 +12,7 @@ import '../models/shop.dart';
 class ShopRepository {
   ShopRepository(this._api, {LocalStore? store, String? Function()? userId, OfflineCache? cache})
       : _store = store,
-        _userId = userId,
+        _scopes = cache ?? OfflineCache(null, () => userId?.call()),
         _cache = cache;
 
   /// Без інтернету — останній огляд «Спор» (PO 2026-12-20).
@@ -20,21 +20,25 @@ class ShopRepository {
 
   final ApiClient _api;
   final LocalStore? _store;
-  final String? Function()? _userId;
+  final OfflineCache _scopes;
+  int _revision = 0;
 
   static const _prefix = 'shop_';
 
-  String? get _key {
-    final id = _userId?.call();
+  String? _key(OfflineCacheScope scope) {
+    final id = scope.userId;
     return id == null || id.isEmpty ? null : '$_prefix${id.toLowerCase()}';
   }
 
   /// Збережений на телефоні магазин цього акаунта або null (немає, інший акаунт, збій читання).
   Future<ShopOverview?> cachedShop() async {
-    final key = _key;
+    final scope = _scopes.captureSession();
+    final revision = _revision;
+    final key = _key(scope);
     if (key == null || _store == null) return null;
     try {
       final entry = await _store.read(key);
+      if (!scope.isCurrent() || revision != _revision) return null;
       final data = entry?.data;
       return data is Map<String, dynamic> ? ShopOverview.fromJson(data) : null;
     } catch (_) {
@@ -43,21 +47,28 @@ class ShopRepository {
   }
 
   Future<ShopOverview> shop() async {
-    final data = await _api.get('/v1-shop') as Map<String, dynamic>;
-    final overview = ShopOverview.fromJson(data);
-    final key = _key;
-    if (key != null) {
-      try {
-        await _store?.write(key, data);
-      } catch (_) {
-        // Кеш — лише прискорення: збій запису не заважає магазину.
+    final scope = _scopes.captureSession();
+    final revision = _revision;
+    final key = _key(scope);
+    bool canCommit() => scope.isCurrent() && revision == _revision;
+    return scope.run(() async {
+      final data = await _api.get('/v1-shop') as Map<String, dynamic>;
+      scope.requireCurrent();
+      final overview = ShopOverview.fromJson(data);
+      if (key != null && canCommit()) {
+        try {
+          await _store?.writeIf(key, data, canCommit: canCommit);
+        } catch (_) {
+          // Кеш — лише прискорення: збій запису не заважає магазину.
+        }
       }
-    }
-    return overview;
+      return overview;
+    });
   }
 
   /// Стерти збережений магазин (після покупки / вибору, «потягнути вниз» — щоб чекати свіжий).
   Future<void> forgetCached() async {
+    _revision++;
     try {
       await _store?.deleteByPrefix(_prefix);
     } catch (_) {}

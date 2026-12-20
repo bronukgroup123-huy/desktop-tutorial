@@ -19,6 +19,15 @@ class OfflineCache {
   /// Invalidate in-flight work without changing the cache files.
   void invalidateSession() => _generation++;
 
+  /// Capture once, before any asynchronous work tied to this account.
+  OfflineCacheScope captureSession() {
+    final uid = _userId();
+    final session = _session();
+    final generation = _generation;
+    return OfflineCacheScope._(uid, () =>
+        generation == _generation && uid == _userId() && session == _session());
+  }
+
   static const prefix = 'offline_';
   static final _unsafe = RegExp(r'[^a-z0-9_.:-]');
 
@@ -32,36 +41,25 @@ class OfflineCache {
     Future<Object?> Function() get,
     T Function(Object? raw) parse,
   ) async {
-    final uid = _userId();
-    final session = _session();
-    final generation = _generation;
-    bool isCurrent() =>
-        generation == _generation && uid == _userId() && session == _session();
-
-    void requireCurrent() {
-      if (!isCurrent()) {
-        throw const ApiException(
-          code: 'session_changed',
-          serverMessage: 'Сесію змінено. Оновіть екран і спробуйте ще раз.',
-        );
-      }
-    }
+    final scope = captureSession();
+    final uid = scope.userId;
+    final isCurrent = scope.isCurrent;
 
     final Object? raw;
     try {
       raw = await get();
     } catch (e) {
-      requireCurrent();
+      scope.requireCurrent();
       if (e is! ApiException || !e.isNetworkError) rethrow;
       final saved = await _read(name, uid, parse, isCurrent);
-      requireCurrent();
+      scope.requireCurrent();
       if (saved == null) rethrow;
       return saved.$1;
     }
-    requireCurrent();
+    scope.requireCurrent();
     final value = parse(raw);
     await _write(name, uid, raw, isCurrent);
-    requireCurrent();
+    scope.requireCurrent();
     return value;
   }
 
@@ -103,6 +101,34 @@ class OfflineCache {
       return (parse(data['data']),);
     } catch (_) {
       return null; // формат змінився чи файл пошкоджено — як без кешу
+    }
+  }
+}
+
+/// A caller-owned scope for older cache formats that must stay readable.
+class OfflineCacheScope {
+  OfflineCacheScope._(this.userId, this.isCurrent);
+  final String? userId;
+  final bool Function() isCurrent;
+
+  void requireCurrent() {
+    if (!isCurrent()) {
+      throw const ApiException(
+        code: 'session_changed',
+        serverMessage: 'Сесію змінено. Оновіть екран і спробуйте ще раз.',
+      );
+    }
+  }
+
+  Future<T> run<T>(Future<T> Function() operation) async {
+    requireCurrent();
+    try {
+      final result = await operation();
+      requireCurrent();
+      return result;
+    } catch (_) {
+      requireCurrent();
+      rethrow;
     }
   }
 }
