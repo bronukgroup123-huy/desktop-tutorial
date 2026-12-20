@@ -113,10 +113,7 @@ class OfflineCacheScope {
 
   void requireCurrent() {
     if (!isCurrent()) {
-      throw const ApiException(
-        code: 'session_changed',
-        serverMessage: 'Сесію змінено. Оновіть екран і спробуйте ще раз.',
-      );
+      throw const ApiException(code: ApiException.sessionChanged);
     }
   }
 

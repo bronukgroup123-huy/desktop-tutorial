@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_client/data/api/api_client.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,6 +21,54 @@ void main() {
     final (api, adapter) = makeClient((_) => const FakeResponse(200, {'data': []}), token: null);
     await api.get('/regions');
     expect(adapter.requests.single.headers.containsKey('Authorization'), isFalse);
+  });
+
+  test('waiting request is cancelled if its session changed', () async {
+    final gate = Completer<void>();
+    final paused = Completer<void>();
+    var token = 'synthetic-session-one';
+    final adapter = FakeAdapter((_) => const FakeResponse(200, {'data': {'ok': true}}));
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.test'))..httpClientAdapter = adapter;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) async {
+      if (!paused.isCompleted) {
+        paused.complete();
+        await gate.future;
+      }
+      handler.next(options);
+    }));
+    final api = ApiClient(dio: dio, publishableKey: 'pk-test', accessToken: () => token);
+    final pending = api.post('/fixture', body: {'ok': true});
+    final outcome = expectLater(
+      pending,
+      throwsA(isA<ApiException>().having((e) => e.code, 'code', ApiException.sessionChanged)),
+    );
+    await paused.future;
+    token = 'synthetic-session-two';
+    gate.complete();
+    await outcome;
+    expect(adapter.requests, isEmpty);
+
+    expect(await api.post('/fixture', body: {'ok': true}), {'ok': true});
+    expect(adapter.requests.single.headers['Authorization'], 'Bearer synthetic-session-two');
+  });
+
+  test('unsigned requests never inherit a default Authorization header', () async {
+    final adapter = FakeAdapter((_) => const FakeResponse(200, {'data': []}));
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.test', headers: {
+      'authorization': 'Bearer ignored-test-header',
+    }))..httpClientAdapter = adapter;
+    final api = ApiClient(dio: dio, publishableKey: 'pk-test', accessToken: () => null);
+    await api.get('/fixture');
+    expect(adapter.requests.single.headers.keys.map((key) => key.toLowerCase()), isNot(contains('authorization')));
+  });
+
+  test('conditional reads preserve the ETag and initial authorization', () async {
+    final (api, adapter) = makeClient((_) => const FakeResponse(304, null, headers: {'etag': 'stored-v1'}));
+    final result = await api.getConditional('/fixture', etag: 'stored-v1');
+    expect(result.notModified, isTrue);
+    expect(result.etag, 'stored-v1');
+    expect(adapter.requests.single.headers['If-None-Match'], 'stored-v1');
+    expect(adapter.requests.single.headers['Authorization'], 'Bearer jwt-123');
   });
 
   test('помилка сервера → ApiException з кодом і текстом із сервера', () async {
