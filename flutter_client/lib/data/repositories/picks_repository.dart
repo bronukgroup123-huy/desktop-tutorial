@@ -80,11 +80,15 @@ class PicksRepository {
   static const int maxPhotoBytes = 5 * 1024 * 1024;
   static const Set<String> photoTypes = {'image/jpeg', 'image/png', 'image/webp'};
 
+  /// Used by the form while it prepares the file and optional AI metadata.
+  void Function() captureSessionGuard() => _api.captureSessionGuard();
+
   Future<CreatedPick> createPick(NewPick pick, PickPhoto photo) async {
     // Захист від некоректного виклику: без фото або з неприйнятним фото точку не створюємо.
     if (photo.sizeBytes <= 0 || photo.sizeBytes > maxPhotoBytes || !photoTypes.contains(photo.contentType)) {
       throw const ApiException(code: ApiException.invalidPhoto);
     }
+    final requireSession = captureSessionGuard();
     final target = await _api.post('/v1-picks/upload-url', body: {
       'client_id': pick.clientId,
       'content_type': photo.contentType,
@@ -96,7 +100,16 @@ class PicksRepository {
       throw const ApiException(code: ApiException.invalidResponse);
     }
 
-    await _upload(uploadUrl, photo);
+    requireSession();
+    try {
+      await _upload(uploadUrl, photo);
+    } on ApiException {
+      requireSession();
+      rethrow;
+    }
+    // The signed PUT may finish after logout, but finalizing the find must
+    // not send the old photo path under a different account.
+    requireSession();
 
     final description = pick.description?.trim();
     final created = await _api.post('/v1-picks', body: {

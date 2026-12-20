@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_client/core/uuid.dart';
+import 'package:flutter_client/data/api/api_client.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/pick.dart';
 import 'package:flutter_client/data/repositories/picks_repository.dart';
@@ -44,6 +48,41 @@ PickPhoto photo() => PickPhoto(
 const uploadTarget = FakeResponse(200, {
   'data': {'upload_url': 'https://storage.test/upload/u/c.jpg?token=t', 'path': 'u/c.jpg'},
 });
+
+String _token(String session, int version) {
+  final claims = base64Url.encode(utf8.encode(jsonEncode({
+    'iss': 'https://fixture.test/auth/v1',
+    'sub': 'fixture-user',
+    'session_id': session,
+    'is_anonymous': false,
+    'version': version,
+  })));
+  return 'fixture.$claims.fixture';
+}
+
+class _PendingPhoto {
+  _PendingPhoto() {
+    apiAdapter = FakeAdapter((req) {
+      if (req.path == '/v1-picks/upload-url') return uploadTarget;
+      return const FakeResponse(201, {
+        'data': {'id': 'saved', 'visibility': 'private', 'status_label': 'Збережено', 'marker_color': '#9e9e9e'},
+      });
+    });
+    final apiDio = Dio(BaseOptions(baseUrl: 'https://fixture.test'))..httpClientAdapter = apiAdapter;
+    final storage = Dio()..httpClientAdapter = FakeAdapter((_) {
+      uploading.complete();
+      return reply.future;
+    });
+    final api = ApiClient(dio: apiDio, publishableKey: 'fixture-key', accessToken: () => token);
+    repo = PicksRepository(api, uploads: storage);
+  }
+
+  String? token = _token('current', 1);
+  final uploading = Completer<void>();
+  final reply = Completer<FakeResponse>();
+  late final FakeAdapter apiAdapter;
+  late final PicksRepository repo;
+}
 
 void main() {
   group('моделі тук-туків', () {
@@ -200,6 +239,41 @@ void main() {
         'species_id': 'boletus_edulis',
         'description': 'Під сосною',
       });
+    });
+
+    test('do not finalize a photo after signing into a new session', () async {
+      final f = _PendingPhoto();
+      final pending = f.repo.createPick(newPick(), photo());
+      final check = expectLater(pending,
+          throwsA(isA<ApiException>().having((e) => e.code, 'code', ApiException.sessionChanged)));
+      await f.uploading.future;
+      f.token = _token('new-login', 2);
+      f.reply.complete(const FakeResponse(200, {}));
+      await check;
+      expect(f.apiAdapter.requests.map((r) => r.path), ['/v1-picks/upload-url']);
+    });
+
+    test('discard a storage failure from a signed-out photo flow', () async {
+      final f = _PendingPhoto();
+      final pending = f.repo.createPick(newPick(), photo());
+      final check = expectLater(pending,
+          throwsA(isA<ApiException>().having((e) => e.code, 'code', ApiException.sessionChanged)));
+      await f.uploading.future;
+      f.token = null;
+      f.reply.complete(const FakeResponse.offline());
+      await check;
+      expect(f.apiAdapter.requests, hasLength(1));
+    });
+
+    test('refreshing the same session during upload preserves the find', () async {
+      final f = _PendingPhoto();
+      final pending = f.repo.createPick(newPick(), photo());
+      await f.uploading.future;
+      f.token = _token('current', 2);
+      f.reply.complete(const FakeResponse(200, {}));
+      expect((await pending).statusLabel, 'Збережено');
+      expect(f.apiAdapter.requests.map((r) => r.path), ['/v1-picks/upload-url', '/v1-picks']);
+      expect(f.apiAdapter.requests.last.headers['Authorization'], 'Bearer ${f.token}');
     });
 
     test('createPick: «Не знаю» → species_id null; порожній опис не надсилається', () async {

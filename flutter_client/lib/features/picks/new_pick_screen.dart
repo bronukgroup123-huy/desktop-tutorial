@@ -171,16 +171,22 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
     }
     setState(() => _saving = true);
     try {
+      final repository = ref.read(picksRepositoryProvider);
+      final requireSession = repository.captureSessionGuard();
       // Фото обов'язкове: перевіряємо ще раз безпосередньо перед відправкою
       // (файл міг зникнути з кешу камери), тип — за вмістом, а не розширенням.
       final check = await validatePickPhoto(_photo);
+      if (!mounted) return;
+      requireSession();
       if (!check.isOk) {
         if (mounted) setState(() => _photoError = check.error);
         if (mounted) showToast(context, check.error!, isError: true);
         return;
       }
       final aiCheck = await _aiCheck(species.species?.id);
-      final created = await ref.read(picksRepositoryProvider).createPick(
+      if (!mounted) return;
+      requireSession();
+      final created = await repository.createPick(
             NewPick(
               clientId: _clientId,
               point: widget.point,

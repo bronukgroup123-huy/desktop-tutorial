@@ -65,6 +65,17 @@ class ApiClient {
         return data;
       }, mutating: true);
 
+  /// Retain the logical auth session for a caller that performs several requests.
+  /// Normal refresh preserves the session; a new login cannot continue the flow.
+  void Function() captureSessionGuard() {
+    final authorization = _authorization;
+    return () {
+      if (!_sameSession(authorization, _authorization)) {
+        throw const ApiException(code: ApiException.sessionChanged);
+      }
+    };
+  }
+
   void dispose() => _mutations.close();
 
   /// GET, повертає вміст поля `data`.
