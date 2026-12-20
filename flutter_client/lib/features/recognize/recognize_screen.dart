@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
@@ -14,8 +15,36 @@ class RecognizeScreen extends StatelessWidget {
   const RecognizeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const Scaffold(body: CatalogBrowser());
+  Widget build(BuildContext context) => const AnnotatedRegion<SystemUiOverlayStyle>(
+        // на темному моху — світлі значки рядка стану
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: kMossShade,
+          body: DecoratedBox(
+            key: ValueKey('recognize-moss'),
+            decoration: BoxDecoration(
+              image: DecorationImage(
+                image: AssetImage(kMossAsset),
+                repeat: ImageRepeat.repeat,
+                // плитка ≈ 360 dp — мох дрібний, як справжній під ногами
+                scale: kMossScale,
+                alignment: Alignment.topLeft,
+              ),
+            ),
+            child: CatalogBrowser(),
+          ),
+        ),
+      );
 }
+
+/// Фон вкладки «Розпізнати» — мох (PO 2026-12-20; безшовна плитка, картина власника).
+const kMossAsset = 'assets/textures/moss.webp';
+
+/// 1254 px плитки → ≈ 360 dp на екрані (≈ 3.5 px на dp — чітко й на щільних екранах).
+const kMossScale = 1254 / 360;
+
+/// Тінь моху: під плиткою, поки вона вантажиться, і тло закріпленої шапки над картками.
+const kMossShade = Color(0xFF1F3510);
 
 /// Історія: мініатюра, час, найімовірніший гриб і його рівень; торкнутися — повний результат.
 class RecognitionHistorySheet extends ConsumerWidget {

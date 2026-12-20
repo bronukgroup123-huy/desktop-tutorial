@@ -30,7 +30,6 @@ import 'package:flutter_client/features/picks/mushroom_marker.dart';
 import 'package:flutter_client/data/repositories/me_repository.dart';
 import 'package:flutter_client/features/analysis/analysis_result_view.dart';
 import 'package:flutter_client/features/auth/auth_screen.dart';
-import 'package:flutter_client/features/catalog/catalog_browser.dart';
 import 'package:flutter_client/features/catalog/catalog_detail_screen.dart';
 import 'package:flutter_client/features/catalog/catalog_photo.dart';
 import 'package:flutter_client/features/forecast/forecast_screen.dart';
@@ -50,6 +49,7 @@ import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/profile/settings_screen.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/recognize/recognizer.dart' show recognizerProvider;
+import 'package:flutter_client/features/recognize/recognize_screen.dart';
 import 'package:flutter_client/features/safety/safety_content.dart';
 import 'package:flutter_client/features/safety/safety_device.dart';
 import 'package:flutter_client/features/safety/safety_guides.dart';
@@ -215,7 +215,7 @@ List<GalleryScreen> galleryScreens() {
     ('01_auth', () => const AuthScreen(), () => []),
     ('02_forecast', () => const ForecastScreen(),
         () => [analysisOverviewProvider.overrideWith((ref) => overview(areas: [areaJson(withResult: true)]))]),
-    ('03_catalog', () => const Scaffold(body: CatalogBrowser()),
+    ('03_catalog', () => const RecognizeScreen(),
         () => [catalogProvider.overrideWith((ref) => catalog), aiModelProvider.overrideWith(_NotDownloadedAi.new)]),
     ('04_species', () => CatalogDetailScreen(speciesId: species.id), () => [catalogProvider.overrideWith((ref) => catalog)]),
     ('05_safety', () => const SafetyScreen(), safety),

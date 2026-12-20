@@ -133,7 +133,7 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
     final catalog = ref.watch(catalogProvider);
     return catalog.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => const Center(child: Text('Не вдалося відкрити довідник')),
+      error: (e, _) => const Center(child: _MossNote('Не вдалося відкрити довідник')),
       data: (c) {
         final list = _filters.apply(c.species, _query);
         final chips = _chips();
@@ -169,7 +169,7 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
             if (list.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: Text('Нічого не знайдено', style: TextStyle(color: AppTheme.darkGreen))),
+                child: Center(child: _MossNote('Нічого не знайдено')),
               )
             else
               SliverPadding(
@@ -180,7 +180,7 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
                     crossAxisCount: 2,
                     mainAxisSpacing: 10,
                     crossAxisSpacing: 10,
-                    childAspectRatio: 0.74,
+                    childAspectRatio: 0.68,
                   ),
                   itemBuilder: (context, i) => CatalogCard(species: list[i]),
                 ),
@@ -193,7 +193,10 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
 }
 
 /// Тло шапки, коли під нею пропливають картки: напівпрозоре (без розмиття — воно гальмує кожен кадр).
-const kCatalogHeaderScrolledAlpha = 0.72;
+const kCatalogHeaderScrolledAlpha = 0.82;
+
+/// Тінь моху під шапкою.
+const kCatalogHeaderShade = Color(0xFF1F3510);
 
 class _CatalogHeaderDelegate extends SliverPersistentHeaderDelegate {
   _CatalogHeaderDelegate({required this.topPadding, required this.hasRow, required this.builder});
@@ -252,9 +255,11 @@ class _CatalogHeader extends StatelessWidget {
     final typing = focus.hasFocus;
     return DecoratedBox(
       key: const ValueKey('catalog-header'),
+      // на моху (PO 2026-12-20): угорі шапки немає — видно мох; коли під нею пропливають картки —
+      // напівпрозора тінь моху
       decoration: BoxDecoration(
-        color: AppTheme.backgroundColor.withValues(alpha: 1 - (1 - kCatalogHeaderScrolledAlpha) * t),
-        border: Border(bottom: BorderSide(color: AppTheme.darkGreen.withValues(alpha: 0.10 * t))),
+        color: kCatalogHeaderShade.withValues(alpha: kCatalogHeaderScrolledAlpha * t),
+        border: Border(bottom: BorderSide(color: Colors.black.withValues(alpha: 0.18 * t))),
       ),
       child: Padding(
         padding: EdgeInsets.fromLTRB(16, top + 8 - 2 * t, 16, 10 - 4 * t),
@@ -268,6 +273,7 @@ class _CatalogHeader extends StatelessWidget {
               if (typing)
                 TextButton(
                   key: const ValueKey('catalog-search-cancel'),
+                  style: TextButton.styleFrom(foregroundColor: const Color(0xFFFFF6DC)),
                   onPressed: () {
                     onClear();
                     focus.unfocus();
@@ -489,7 +495,46 @@ String _species(int n) {
   return 'видів';
 }
 
+/// Підпис прямо на моху — на кремовій плашці, щоб читався.
+class _MossNote extends StatelessWidget {
+  const _MossNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(color: const Color(0xFFFFFBF0), borderRadius: BorderRadius.circular(14)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Text(text, style: const TextStyle(color: AppTheme.darkGreen, fontWeight: FontWeight.w600)),
+        ),
+      );
+}
+
 /// Картка виду в сітці: фото, назва, латина, значок їстівності.
+/// Кромка моху під мінікарткою (вирізана з генерації власника, пурпурний фон).
+const kMossFringeAsset = 'assets/textures/moss_fringe.webp';
+const double kMossFringeHeight = 52;
+const double kMossFringeOverhang = 8; // < проміжку сітки (10), щоб не лізти на сусіда
+const double kMossFringeBelow = 10;
+/// Нижній відступ тексту, щоб мох не закривав позначку їстівності.
+const double kMossFringeClearance = 28;
+/// Бічна смуга моху (середина тієї ж кромки + дзеркало, тайлиться без шва).
+const kMossSideAsset = 'assets/textures/moss_side.webp';
+const double kMossSideWidth = 16;
+const double kMossSideOutside = 5;
+/// Боки починаються й закінчуються під кутовими купинками верху/низу.
+const double kMossSideInset = 14;
+/// Бічний відступ тексту, щоб бічний мох не закривав назву.
+const double kMossSideClearance = 14;
+/// Верхня кромка: мох звисає з верхнього краю (дзеркально по вертикалі).
+const bool kMossCapDrape = true;
+const double kMossCapHeight = 34;
+const double kMossCapAbove = 6;
+
+/// Стабільно для виду (не залежить від позиції в списку чи запуску).
+bool mossFlipped(String id) => id.codeUnits.fold(0, (a, c) => a + c).isOdd;
+
 class CatalogCard extends StatelessWidget {
   const CatalogCard({super.key, required this.species});
 
@@ -497,7 +542,90 @@ class CatalogCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badge = edibilityBadge(species);
+    final tone = cardTone(species);
+    final badge = tone == null ? edibilityBadge(species) : (label: tone.label, color: tone.color);
+    final color = Color(badge.color);
+    // Картка «виростає» з моху: кромка моху лежить поверх низу картки,
+    // трохи виходить за краї й нижче (PO 2026-12-20).
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(child: _cardBody(context, tone, badge, color)),
+        // боки: мох повзе по лівому й правому краю, основа — назовні
+        for (final left in [true, false])
+          Positioned(
+            left: left ? -kMossSideOutside : null,
+            right: left ? null : -kMossSideOutside,
+            top: kMossSideInset,
+            bottom: kMossSideInset,
+            width: kMossSideWidth,
+            child: IgnorePointer(
+              child: RotatedBox(
+                // верх смуги (кущики) — всередину картки
+                quarterTurns: left ? 1 : 3,
+                child: DecoratedBox(
+                  key: ValueKey('catalog-card-moss-${left ? 'left' : 'right'}-${species.id}'),
+                  decoration: BoxDecoration(
+                    image: DecorationImage(
+                      image: const AssetImage(kMossSideAsset),
+                      fit: BoxFit.fitHeight,
+                      repeat: ImageRepeat.repeatX,
+                      // зсув, щоб сусідні картки не були однакові
+                      alignment: Alignment(mossFlipped(species.id) == left ? -1 : 0.3, 0),
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // верх: мох звисає з верхнього краю картки (PO 2026-12-20)
+        Positioned(
+          left: -kMossFringeOverhang,
+          right: -kMossFringeOverhang,
+          top: -kMossCapAbove,
+          height: kMossCapHeight,
+          child: IgnorePointer(
+            child: Transform.flip(
+              flipX: !mossFlipped(species.id),
+              flipY: kMossCapDrape,
+              child: Image.asset(
+                kMossFringeAsset,
+                key: ValueKey('catalog-card-moss-top-${species.id}'),
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.medium,
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: -kMossFringeOverhang,
+          right: -kMossFringeOverhang,
+          bottom: -kMossFringeBelow,
+          height: kMossFringeHeight,
+          child: IgnorePointer(
+            // половина карток — дзеркально, щоб мох не повторювався однаково
+            child: Transform.flip(
+              flipX: mossFlipped(species.id),
+              child: Image.asset(
+                kMossFringeAsset,
+                key: ValueKey('catalog-card-moss-${species.id}'),
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.medium,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _cardBody(
+    BuildContext context,
+    ({String label, int color, double strength, double reach})? tone,
+    ({String label, int color}) badge,
+    Color color,
+  ) {
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
@@ -515,8 +643,8 @@ class CatalogCard extends StatelessWidget {
                   CatalogPhoto(name: species.thumb, speciesId: species.id),
                   if (species.inSeason(clock.now().month))
                     Positioned(
-                      left: 6,
-                      top: 6,
+                      left: 8,
+                      top: kMossCapHeight - kMossCapAbove - 6, // під мохом верхнього краю
                       child: Container(
                         key: ValueKey('season-now-${species.id}'),
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -527,8 +655,23 @@ class CatalogCard extends StatelessWidget {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            SizedBox(
+              width: double.infinity, // градієнт на всю ширину картки
+              child: DecoratedBox(
+              key: ValueKey('catalog-card-tone-${species.id}'),
+              // колір знизу, згасає вгору до назви (PO 2026-12-20)
+              decoration: tone == null
+                  ? const BoxDecoration()
+                  : BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [color.withValues(alpha: tone.strength), color.withValues(alpha: 0)],
+                        stops: [0, tone.reach],
+                      ),
+                    ),
+              child: Padding(
+              padding: const EdgeInsets.fromLTRB(kMossSideClearance, 8, kMossSideClearance, kMossFringeClearance),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -541,9 +684,11 @@ class CatalogCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: AppTheme.textMuted)),
                   const SizedBox(height: 6),
-                  EdibilityBadge(label: badge.label, color: Color(badge.color)),
+                  EdibilityBadge(label: badge.label, color: color, onTint: tone != null),
                 ],
               ),
+            ),
+            ),
             ),
           ],
         ),
@@ -553,15 +698,24 @@ class CatalogCard extends StatelessWidget {
 }
 
 class EdibilityBadge extends StatelessWidget {
-  const EdibilityBadge({super.key, required this.label, required this.color});
+  const EdibilityBadge({super.key, required this.label, required this.color, this.onTint = false});
 
   final String label;
   final Color color;
 
+  /// На кольоровому низі міні-картки — біла плашка з кольоровою рамкою, щоб підпис читався.
+  final bool onTint;
+
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+        decoration: onTint
+            ? BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.94),
+                border: Border.all(color: color.withValues(alpha: 0.55)),
+                borderRadius: BorderRadius.circular(20),
+              )
+            : BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
         child: Text(label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

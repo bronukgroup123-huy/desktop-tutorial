@@ -794,6 +794,21 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   age, safety weather card, analysis today scene, learn pause) — fixed by the same clock in tests.
 - Status: done — PR #327 (merged 2026-12-20).
 
+### UI-042 — «Розпізнати» on moss, mini cards grown over with moss and tinted by edibility (owner: Claude; owner 2026-12-20)
+- Owner: «загальна Тема зелена … мохом фон закласти … якщо гриб отруйний або смертельно отруйний міні карточку
+  зробити і відповідному кольору, червоному, а їстівний в зеленому, червонокнижний в золотому, і колір б зникав
+  ближче до назви з низу до верху»; then «так ніби карточки поросли мохом і з моха виросли», верх і боки теж.
+- Background: the owner's moss (`assets/textures/moss.webp`, full 1254 px) tiled under the whole tab; the search
+  header is transparent at rest and darkens to moss shade on scroll; status bar icons light.
+- Mini card colour from the bottom up, fading towards the name (`cardTone`): deadly — dark red, stronger and higher;
+  poisonous — red; red-listed (not poisonous) — gold; conditionally edible — orange; edible — green; inedible /
+  unknown — none. Danger beats the Red Book. Badge on a white pill when tinted.
+- Moss around every card (`moss_fringe.webp` — the owner's generation, magenta keyed out with colour unmixing):
+  a clump along the bottom (corners climb higher), the same edge mirrored hanging from the top, a seamless side strip
+  (`moss_side.webp`) on both sides; base outside the card fades into the background moss. Half of the cards mirrored
+  (stable per species). Text kept clear of the moss; taps on moss open the card. Expanded species card unchanged.
+- Status: in review.
+
 ### UI-041 — tab switch: no white flash, opens at once (owner: Claude; owner 2026-12-20)
 - Owner: «При переході з вкладки на вкладку, по перше довго відкривається інша вкладка. І при переході блимає білий
   фон.»
@@ -811,7 +826,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   (`StatefulShellBranch(preload: true)`); `MapPreloadGate` mounts the map itself 2 s after start, off screen and
   without animations — MapLibre engine, style, forests and layers are ready when the tab opens. Opened earlier —
   the map starts at once. No location access at start (the map asks only on «my location»).
-- Status: in review.
+- Status: done — PR #332 (merged 2026-12-20).
 
 ### UI-040 — cat gift exactly once a day; tabs work offline; smoother, faster transitions (owner: Claude; owner 2026-12-20)
 - Owner: «Перехід між вкладками зроби більш плавним і швидким. Кіт вже не дає спори, він має чітко раз в день давати
