@@ -40,12 +40,15 @@ const kRoomArt = <String>[
 bool roomArtWarmupEnabled = true;
 
 /// Декодувати картини кімнат у фоні: через [delay] після старту, по одній, з паузою між ними,
-/// щоб не забирати кадри в анімацій. Повторний виклик нічого не робить.
-Future<void> warmRoomArt(BuildContext context, {Duration delay = const Duration(milliseconds: 800)}) async {
+/// щоб не забирати кадри в анімацій. [first] — картини головних вкладок і вибране людиною
+/// (шпалера карти, фон профілю, шафа трофеїв) — ідуть першими. Повторний виклик нічого не робить.
+Future<void> warmRoomArt(BuildContext context,
+    {Iterable<String?> first = const [], Duration delay = const Duration(milliseconds: 800)}) async {
   if (!roomArtWarmupEnabled || _started) return;
   _started = true;
   await Future<void>.delayed(delay);
-  for (final asset in kRoomArt) {
+  final assets = <String>{for (final a in first) if (a != null) a, ...kRoomArt};
+  for (final asset in assets) {
     if (!context.mounted) return;
     try {
       await precacheImage(AssetImage(asset), context);

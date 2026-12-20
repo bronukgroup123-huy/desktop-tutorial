@@ -804,6 +804,9 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   with a frame between), so rooms open at once. Bottom tabs: the new tab is shown at once underneath (taps work
   immediately); the previous one lies on top and fades out in 150 ms, starting only after the new tab painted its
   first frame — no empty screen shows through. «Менше анімації» — instant.
+- Owner («А інші вкладки декодувались? Наприклад прогноз чи карта»): first in the queue — the map wallpaper
+  (`map_wallpaper.webp`, ~6 MB decoded, Android), the profile background and trophy cabinet chosen in the shop.
+  Forecast, «Розпізнати» and «Безпека» have no big pictures (drawn in code / small icons).
 - Status: in review.
 
 ### UI-040 — cat gift exactly once a day; tabs work offline; smoother, faster transitions (owner: Claude; owner 2026-12-20)

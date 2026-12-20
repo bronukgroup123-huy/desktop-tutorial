@@ -10,6 +10,9 @@ import 'package:flutter_client/features/friends/referral.dart';
 import 'package:flutter_client/features/navigation/nav_bar_style.dart';
 import 'package:flutter_client/features/navigation/permissions_intro.dart';
 import 'package:flutter_client/features/navigation/room_art_warmup.dart';
+import 'package:flutter_client/features/profile/trophy_cabinet.dart' show cabinetFor, profileBgAsset;
+import 'package:flutter_client/features/map/map_wallpaper.dart' show mapWallpaperAsset, mapWallpaperSupported;
+import 'package:flutter_client/data/providers.dart';
 
 class MainNavigationScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -23,12 +26,25 @@ class MainNavigationScreen extends ConsumerStatefulWidget {
 class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
   StatefulNavigationShell get navigationShell => widget.navigationShell;
 
+  /// Великі картини головних вкладок: шпалера карти (лише Android) і вибрані в магазині фон профілю та шафа трофеїв.
+  List<String?> _mainTabArt() {
+    final equipped = ref.read(meProvider).valueOrNull?.equipped ?? const <String, String>{};
+    final shelf = cabinetFor(equipped['trophy_shelf']);
+    return [
+      if (mapWallpaperSupported) mapWallpaperAsset,
+      profileBgAsset(equipped['profile_bg']),
+      shelf.wall,
+      shelf.bay,
+      shelf.frame,
+    ];
+  }
+
   @override
   void initState() {
     super.initState();
     // Картини кімнат — у кеш заздалегідь, щоб вкладки відкривались одразу, без порожніх кадрів (PO 2026-12-20).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(warmRoomArt(context));
+      if (mounted) unawaited(warmRoomArt(context, first: _mainTabArt()));
     });
     // Встановили за посиланням друга — один раз передати код запрошення (B9.5).
     WidgetsBinding.instance.addPostFrameCallback((_) async {
