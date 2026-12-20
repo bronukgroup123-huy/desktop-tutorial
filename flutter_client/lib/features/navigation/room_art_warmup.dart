@@ -6,6 +6,10 @@ import 'package:flutter/widgets.dart';
 /// при першому відкритті кілька кадрів стояла порожньою — «довго відкривається» й «блимає білий фон»
 /// (PO 2026-12-20). Декодуємо їх заздалегідь, у фоні, по одній — і вкладки відкриваються одразу.
 const kRoomArt = <String>[
+  // «Розпізнати» — головна вкладка: мох-фон (~6 МБ розпакованим) і кромки моху мінікарток (PO 2026-12-20)
+  'assets/textures/moss.webp',
+  'assets/textures/moss_fringe.webp',
+  'assets/textures/moss_side.webp',
   // хатинка (профіль)
   'assets/profile/cabin_scene_top.webp',
   'assets/profile/cabin_scene_band.webp',

@@ -173,7 +173,8 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                // вкладка йде під прозору панель — низ сітки над нею (padding = висота панелі)
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
                 sliver: SliverGrid.builder(
                   itemCount: list.length,
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

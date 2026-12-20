@@ -110,3 +110,28 @@ List<double> saturationMatrix(double s) {
 
 /// Тло під панеллю у «Профілі» — колір колод хатинки (видно крізь панель на екранах, відкритих у вкладці).
 const kProfileNavUnderlay = Color(0xFF5A2E12);
+
+/// Вкладка «Розпізнати»: мох просвічує крізь панель лише на самій вкладці; екрани, відкриті в ній
+/// (історія, камера), закінчуються над панеллю (PO 2026-12-20).
+final recognizeStackObserverProvider = Provider<PageDepthObserver>((ref) {
+  final o = PageDepthObserver();
+  ref.onDispose(o.depth.dispose);
+  ref.onDispose(o.seeThrough.dispose);
+  return o;
+});
+
+/// Панель у «Розпізнати» — прозора мутно-зелена: розмите скло з відтінком моху (PO 2026-12-20).
+/// Верх легший — мох плавно переходить у панель; донизу щільніше, щоб підписи читалися.
+const kRecognizeNavBlur = 12.0;
+const kRecognizeNavDecoration = BoxDecoration(
+  gradient: LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0x4D2F4A1C), Color(0x8C2A4419), Color(0xB3223A14)],
+    stops: [0, 0.45, 1],
+  ),
+  border: Border(top: BorderSide(color: Color(0x33DDEBC4), width: 1)),
+);
+
+/// Підписи кнопок у «Розпізнати»: світлі кремові, активна — медово-золота, як у «Профілі».
+const kRecognizeNavLabel = Color(0xFFEFF3DF);
