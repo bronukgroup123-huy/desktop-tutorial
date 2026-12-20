@@ -9,6 +9,9 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/recognize/recognize_buttons.dart';
 import 'package:flutter_client/features/shop/shop_widgets.dart' show PineFrame;
 import 'package:flutter_client/features/catalog/catalog_photo.dart';
+import 'package:flutter_client/features/catalog/moss_art.dart';
+
+export 'package:flutter_client/features/catalog/moss_art.dart';
 
 /// Категорії довідника (чіпи над списком).
 enum CatalogCategory {
@@ -513,15 +516,13 @@ class _MossNote extends StatelessWidget {
 }
 
 /// Картка виду в сітці: фото, назва, латина, значок їстівності.
-/// Кромка моху під мінікарткою (вирізана з генерації власника, пурпурний фон).
-const kMossFringeAsset = 'assets/textures/moss_fringe.webp';
+/// Кромка моху під мінікарткою (вирізана з генерації власника, пурпурний фон) — [kMossFringeAsset].
 const double kMossFringeHeight = 52;
 const double kMossFringeOverhang = 8; // < проміжку сітки (10), щоб не лізти на сусіда
 const double kMossFringeBelow = 10;
 /// Нижній відступ тексту, щоб мох не закривав позначку їстівності.
 const double kMossFringeClearance = 28;
-/// Бічна смуга моху (середина тієї ж кромки + дзеркало, тайлиться без шва).
-const kMossSideAsset = 'assets/textures/moss_side.webp';
+/// Бічна смуга моху (середина тієї ж кромки + дзеркало, тайлиться без шва) — [kMossSideAsset].
 const double kMossSideWidth = 16;
 const double kMossSideOutside = 5;
 /// Боки починаються й закінчуються під кутовими купинками верху/низу.
@@ -546,6 +547,8 @@ class CatalogCard extends StatelessWidget {
     final tone = cardTone(species);
     final badge = tone == null ? edibilityBadge(species) : (label: tone.label, color: tone.color);
     final color = Color(badge.color);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final fringe = mossFringe(dpr, MediaQuery.sizeOf(context).width);
     // Картка «виростає» з моху: кромка моху лежить поверх низу картки,
     // трохи виходить за краї й нижче (PO 2026-12-20).
     return Stack(
@@ -568,7 +571,7 @@ class CatalogCard extends StatelessWidget {
                   key: ValueKey('catalog-card-moss-${left ? 'left' : 'right'}-${species.id}'),
                   decoration: BoxDecoration(
                     image: DecorationImage(
-                      image: const AssetImage(kMossSideAsset),
+                      image: mossSide(dpr, kMossSideWidth),
                       fit: BoxFit.fitHeight,
                       repeat: ImageRepeat.repeatX,
                       // зсув, щоб сусідні картки не були однакові
@@ -590,8 +593,8 @@ class CatalogCard extends StatelessWidget {
             child: Transform.flip(
               flipX: !mossFlipped(species.id),
               flipY: kMossCapDrape,
-              child: Image.asset(
-                kMossFringeAsset,
+              child: Image(
+                image: fringe,
                 key: ValueKey('catalog-card-moss-top-${species.id}'),
                 fit: BoxFit.fill,
                 filterQuality: FilterQuality.medium,
@@ -608,8 +611,8 @@ class CatalogCard extends StatelessWidget {
             // половина карток — дзеркально, щоб мох не повторювався однаково
             child: Transform.flip(
               flipX: mossFlipped(species.id),
-              child: Image.asset(
-                kMossFringeAsset,
+              child: Image(
+                image: fringe,
                 key: ValueKey('catalog-card-moss-${species.id}'),
                 fit: BoxFit.fill,
                 filterQuality: FilterQuality.medium,

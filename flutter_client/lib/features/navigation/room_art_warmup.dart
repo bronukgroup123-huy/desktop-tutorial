@@ -2,14 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import 'package:flutter_client/features/catalog/catalog_browser.dart' show kMossSideWidth;
+import 'package:flutter_client/features/catalog/moss_art.dart';
+
 /// Великі картини кімнат хатинки (по ~6 МБ розпакованими). Без попереднього декодування кожна кімната
 /// при першому відкритті кілька кадрів стояла порожньою — «довго відкривається» й «блимає білий фон»
 /// (PO 2026-12-20). Декодуємо їх заздалегідь, у фоні, по одній — і вкладки відкриваються одразу.
 const kRoomArt = <String>[
-  // «Розпізнати» — головна вкладка: мох-фон (~6 МБ розпакованим) і кромки моху мінікарток (PO 2026-12-20)
-  'assets/textures/moss.webp',
-  'assets/textures/moss_fringe.webp',
-  'assets/textures/moss_side.webp',
   // хатинка (профіль)
   'assets/profile/cabin_scene_top.webp',
   'assets/profile/cabin_scene_band.webp',
@@ -50,12 +49,20 @@ Future<void> warmRoomArt(BuildContext context,
     {Iterable<String?> first = const [], Duration delay = const Duration(milliseconds: 800)}) async {
   if (!roomArtWarmupEnabled || _started) return;
   _started = true;
+  final mq = MediaQuery.of(context);
   await Future<void>.delayed(delay);
   final assets = <String>{for (final a in first) if (a != null) a, ...kRoomArt};
-  for (final asset in assets) {
+  // «Розпізнати» — головна вкладка: мох у тому самому розмірі, що на екрані (той самий ключ кешу, PO 2026-12-20)
+  final images = <ImageProvider>[
+    mossTile(mq.devicePixelRatio),
+    mossFringe(mq.devicePixelRatio, mq.size.width),
+    mossSide(mq.devicePixelRatio, kMossSideWidth),
+    for (final a in assets) AssetImage(a),
+  ];
+  for (final image in images) {
     if (!context.mounted) return;
     try {
-      await precacheImage(AssetImage(asset), context);
+      await precacheImage(image, context);
     } catch (_) {
       // картини немає чи не декодувалась — кімната завантажить її сама, як раніше
     }
