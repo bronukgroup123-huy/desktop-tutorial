@@ -77,13 +77,17 @@ class ShopRepository {
   /// Купити: сервер списує «спори» й одразу вибирає товар. Помилки — [ApiException] з поясненням
   /// (`not_enough_spores` — скільки бракує, `out_of_season`, `already_owned`).
   Future<ShopBuyResult> buy(String itemId) async {
+    final scope = _scopes.captureSession();
     await forgetCached();
+    scope.requireCurrent();
     return ShopBuyResult.fromJson(await _api.post('/v1-shop', body: {'action': 'buy', 'item_id': itemId}) as Map<String, dynamic>);
   }
 
   /// Вибрати куплене; [itemId] = null — стандартний вигляд.
   Future<void> equip(String kind, String? itemId) async {
+    final scope = _scopes.captureSession();
     await forgetCached();
+    scope.requireCurrent();
     await _api.post('/v1-shop', body: {'action': 'equip', 'kind': kind, 'item_id': itemId});
   }
 

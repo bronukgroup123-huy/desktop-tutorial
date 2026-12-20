@@ -23,6 +23,7 @@ class ApiException implements Exception {
   final int? retryAfter;
 
   static const String networkError = 'network_error';
+  static const String sessionChanged = 'session_changed';
   static const String invalidPhoto = 'invalid_photo';
   static const String invalidResponse = 'invalid_response';
   static const String uploadFailed = 'upload_failed';
@@ -36,6 +37,8 @@ class ApiException implements Exception {
   String get userMessage {
     if (serverMessage != null && serverMessage!.isNotEmpty) return serverMessage!;
     switch (code) {
+      case sessionChanged:
+        return 'Сесію змінено. Оновіть екран і спробуйте ще раз.';
       case networkError:
         return 'Немає зв\'язку з сервером. Перевірте інтернет і спробуйте ще раз.';
       case invalidResponse:

@@ -44,6 +44,18 @@ class MemoryStore extends LocalStore {
       data.removeWhere((k, _) => k.startsWith(prefix) && k != except);
 }
 
+class _PausedCacheCleanup extends MemoryStore {
+  final entered = Completer<void>();
+  final resume = Completer<void>();
+
+  @override
+  Future<void> deleteByPrefix(String prefix, {String? except, String? keepPrefix}) async {
+    entered.complete();
+    await resume.future;
+    await super.deleteByPrefix(prefix, except: except, keepPrefix: keepPrefix);
+  }
+}
+
 Map<String, dynamic> item(String id, String title, int price,
         {bool owned = false, bool equipped = false, bool available = true, String status = 'Можна купити', String? season}) =>
     {
@@ -531,6 +543,21 @@ void main() {
       await assertion;
       expect((await repo.cachedShop())?.balance, 90);
       expect(store.data.keys, ['shop_test-b']);
+    });
+
+    test('pending shop action is not sent after the session changes', () async {
+      final store = _PausedCacheCleanup();
+      var uid = 'test-a';
+      final (api, adapter) = makeClient((_) => const FakeResponse(200, {'data': {'ok': true}}));
+      final repo = ShopRepository(api, store: store, userId: () => uid);
+      final pending = repo.buy('fixture-item');
+      final outcome = expectLater(pending,
+          throwsA(isA<ApiException>().having((e) => e.code, 'code', ApiException.sessionChanged)));
+      await store.entered.future;
+      uid = 'test-b';
+      store.resume.complete();
+      await outcome;
+      expect(adapter.requests, isEmpty);
     });
 
     test('зіпсований запис — як немає', () async {
