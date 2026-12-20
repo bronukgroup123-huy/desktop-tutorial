@@ -177,6 +177,19 @@ class Catalog {
   };
 }
 
+/// Колір міні-картки в сітці (PO 2026-12-20): знизу картки — колір, що згасає вгору до назви.
+/// Небезпека завжди перемагає Червону книгу: отруйний червонокнижний — червоний; золото — лише
+/// неотруйним червонокнижним. Неїстівні й «уточнюється» — без кольору (null).
+/// [strength] — насиченість біля нижнього краю, [reach] — як високо (частка панелі з назвою) сягає колір.
+({String label, int color, double strength, double reach})? cardTone(CatalogSpecies s) => switch (s.edibility) {
+      'deadly_poisonous' => (label: 'Смертельно отруйний', color: 0xff8e1b1b, strength: 0.42, reach: 1.0),
+      'poisonous' => (label: 'Отруйний', color: 0xffc62828, strength: 0.32, reach: 0.85),
+      _ when s.redListed => (label: 'Червонокнижний', color: 0xffb7791f, strength: 0.34, reach: 0.85),
+      'conditionally_edible' => (label: 'Умовно їстівний', color: 0xffd9822b, strength: 0.28, reach: 0.85),
+      'edible' => (label: 'Їстівний', color: 0xff2e7d32, strength: 0.26, reach: 0.85),
+      _ => null,
+    };
+
 const kTreeLabels = {
   'pine': 'Сосна', 'spruce': 'Ялина', 'larch': 'Модрина', 'oak': 'Дуб', 'birch': 'Береза',
   'aspen': 'Осика', 'poplar': 'Тополя', 'willow': 'Верба', 'alder': 'Вільха', 'hornbeam': 'Граб',

@@ -133,7 +133,7 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
     final catalog = ref.watch(catalogProvider);
     return catalog.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => const Center(child: Text('Не вдалося відкрити довідник')),
+      error: (e, _) => const Center(child: _MossNote('Не вдалося відкрити довідник')),
       data: (c) {
         final list = _filters.apply(c.species, _query);
         final chips = _chips();
@@ -169,7 +169,7 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
             if (list.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: Text('Нічого не знайдено', style: TextStyle(color: AppTheme.darkGreen))),
+                child: Center(child: _MossNote('Нічого не знайдено')),
               )
             else
               SliverPadding(
@@ -193,7 +193,10 @@ class _CatalogBrowserState extends ConsumerState<CatalogBrowser> {
 }
 
 /// Тло шапки, коли під нею пропливають картки: напівпрозоре (без розмиття — воно гальмує кожен кадр).
-const kCatalogHeaderScrolledAlpha = 0.72;
+const kCatalogHeaderScrolledAlpha = 0.82;
+
+/// Тінь моху під шапкою.
+const kCatalogHeaderShade = Color(0xFF1F3510);
 
 class _CatalogHeaderDelegate extends SliverPersistentHeaderDelegate {
   _CatalogHeaderDelegate({required this.topPadding, required this.hasRow, required this.builder});
@@ -252,9 +255,11 @@ class _CatalogHeader extends StatelessWidget {
     final typing = focus.hasFocus;
     return DecoratedBox(
       key: const ValueKey('catalog-header'),
+      // на моху (PO 2026-12-20): угорі шапки немає — видно мох; коли під нею пропливають картки —
+      // напівпрозора тінь моху
       decoration: BoxDecoration(
-        color: AppTheme.backgroundColor.withValues(alpha: 1 - (1 - kCatalogHeaderScrolledAlpha) * t),
-        border: Border(bottom: BorderSide(color: AppTheme.darkGreen.withValues(alpha: 0.10 * t))),
+        color: kCatalogHeaderShade.withValues(alpha: kCatalogHeaderScrolledAlpha * t),
+        border: Border(bottom: BorderSide(color: Colors.black.withValues(alpha: 0.18 * t))),
       ),
       child: Padding(
         padding: EdgeInsets.fromLTRB(16, top + 8 - 2 * t, 16, 10 - 4 * t),
@@ -268,6 +273,7 @@ class _CatalogHeader extends StatelessWidget {
               if (typing)
                 TextButton(
                   key: const ValueKey('catalog-search-cancel'),
+                  style: TextButton.styleFrom(foregroundColor: const Color(0xFFFFF6DC)),
                   onPressed: () {
                     onClear();
                     focus.unfocus();
@@ -489,6 +495,22 @@ String _species(int n) {
   return 'видів';
 }
 
+/// Підпис прямо на моху — на кремовій плашці, щоб читався.
+class _MossNote extends StatelessWidget {
+  const _MossNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(color: const Color(0xFFFFFBF0), borderRadius: BorderRadius.circular(14)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Text(text, style: const TextStyle(color: AppTheme.darkGreen, fontWeight: FontWeight.w600)),
+        ),
+      );
+}
+
 /// Картка виду в сітці: фото, назва, латина, значок їстівності.
 class CatalogCard extends StatelessWidget {
   const CatalogCard({super.key, required this.species});
@@ -497,7 +519,9 @@ class CatalogCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badge = edibilityBadge(species);
+    final tone = cardTone(species);
+    final badge = tone == null ? edibilityBadge(species) : (label: tone.label, color: tone.color);
+    final color = Color(badge.color);
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
@@ -527,7 +551,22 @@ class CatalogCard extends StatelessWidget {
                 ],
               ),
             ),
-            Padding(
+            SizedBox(
+              width: double.infinity, // градієнт на всю ширину картки
+              child: DecoratedBox(
+              key: ValueKey('catalog-card-tone-${species.id}'),
+              // колір знизу, згасає вгору до назви (PO 2026-12-20)
+              decoration: tone == null
+                  ? const BoxDecoration()
+                  : BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [color.withValues(alpha: tone.strength), color.withValues(alpha: 0)],
+                        stops: [0, tone.reach],
+                      ),
+                    ),
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -541,9 +580,11 @@ class CatalogCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: AppTheme.textMuted)),
                   const SizedBox(height: 6),
-                  EdibilityBadge(label: badge.label, color: Color(badge.color)),
+                  EdibilityBadge(label: badge.label, color: color, onTint: tone != null),
                 ],
               ),
+            ),
+            ),
             ),
           ],
         ),
@@ -553,15 +594,24 @@ class CatalogCard extends StatelessWidget {
 }
 
 class EdibilityBadge extends StatelessWidget {
-  const EdibilityBadge({super.key, required this.label, required this.color});
+  const EdibilityBadge({super.key, required this.label, required this.color, this.onTint = false});
 
   final String label;
   final Color color;
 
+  /// На кольоровому низі міні-картки — біла плашка з кольоровою рамкою, щоб підпис читався.
+  final bool onTint;
+
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+        decoration: onTint
+            ? BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.94),
+                border: Border.all(color: color.withValues(alpha: 0.55)),
+                borderRadius: BorderRadius.circular(20),
+              )
+            : BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
         child: Text(label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

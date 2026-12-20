@@ -117,10 +117,11 @@ void main() {
     expect(find.byKey(const ValueKey('catalog-offline-missing')), findsNothing);
   });
 
-  testWidgets('Під час гортання шапка лишається зверху й стає напівпрозорою, кнопки на місці', (tester) async {
+  testWidgets('Під час гортання шапка лишається зверху й темніє тінню моху, кнопки на місці', (tester) async {
     await tester.pumpWidget(app());
     await tester.pump();
-    expect(headerAlpha(tester), closeTo(1, 0.01));
+    // на моху (PO 2026-12-20): угорі шапка прозора — видно мох
+    expect(headerAlpha(tester), closeTo(0, 0.01));
     final top = tester.getTopLeft(find.byKey(const ValueKey('catalog-search'))).dy;
     await tester.drag(find.byKey(const ValueKey('catalog-browser')), const Offset(0, -600));
     await tester.pumpAndSettle();
