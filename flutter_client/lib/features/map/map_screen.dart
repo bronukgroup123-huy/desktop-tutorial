@@ -1211,13 +1211,17 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Похід (PO 2026-12-21: переїхав сюди з «Безпеки») — маршрут, запис шляху, «Додому».
-                  _MapPill(
-                    key: const ValueKey('map-hike'),
-                    icon: hike.active ? Icons.hiking_rounded : Icons.route_rounded,
-                    label: hikePillLabel(hike),
-                    active: hike.active,
-                    activeColor: AppTheme.accentOrange,
-                    onPressed: _openHike,
+                  // час походу — щохвилини, навіть коли людина стоїть і GPS мовчить
+                  MinuteTicker(
+                    enabled: hike.active,
+                    builder: (_) => _MapPill(
+                      key: const ValueKey('map-hike'),
+                      icon: hike.active ? Icons.hiking_rounded : Icons.route_rounded,
+                      label: hikePillLabel(hike),
+                      active: hike.active,
+                      activeColor: AppTheme.accentOrange,
+                      onPressed: _openHike,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   if (mapUpdate != null) ...[
@@ -1572,7 +1576,7 @@ final _glyphsProvider = offlineGlyphsProvider;
 
 /// Визначник лісу: тип (і вік), площа, звідки тип. Тап — закрити.
 /// Режим «Створити маршрут на карті» (ADR-022 §22.3 п.4): підказка, кількість точок,
-/// «Скасувати останню», «Готово» — назад на вкладку «Безпека».
+/// «Скасувати останню», «Готово» — назад до картки походу.
 class _RoutePanel extends StatelessWidget {
   const _RoutePanel({required this.route, required this.auto, required this.onAuto, required this.onUndo, required this.onDone});
 

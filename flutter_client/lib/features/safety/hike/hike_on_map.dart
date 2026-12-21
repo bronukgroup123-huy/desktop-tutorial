@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -20,6 +22,54 @@ final hikeSheetRequestProvider = StateProvider<bool>((ref) => false);
 void openHikeOnMap(BuildContext context, WidgetRef ref) {
   ref.read(hikeSheetRequestProvider.notifier).state = true;
   context.go('/map');
+}
+
+/// Перебудовує [builder] щохвилини, поки [enabled] — час походу на кнопці й у рядку «Безпеки» йде,
+/// навіть коли людина стоїть на місці (GPS тоді нових точок не дає й стан походу не змінюється).
+class MinuteTicker extends StatefulWidget {
+  const MinuteTicker({super.key, required this.enabled, required this.builder});
+
+  final bool enabled;
+  final WidgetBuilder builder;
+
+  @override
+  State<MinuteTicker> createState() => _MinuteTickerState();
+}
+
+class _MinuteTickerState extends State<MinuteTicker> {
+  Timer? _t;
+
+  void _sync() {
+    if (widget.enabled && _t == null) {
+      _t = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!widget.enabled) {
+      _t?.cancel();
+      _t = null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(MinuteTicker old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }
 
 String _dur(Duration d) => d.inHours > 0 ? '${d.inHours} год ${d.inMinutes % 60} хв' : '${d.inMinutes} хв';
@@ -79,7 +129,10 @@ class HikeMapLink extends ConsumerWidget {
   const HikeMapLink({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) =>
+      MinuteTicker(enabled: ref.watch(hikeProvider.select((h) => h.active)), builder: (context) => _build(context, ref));
+
+  Widget _build(BuildContext context, WidgetRef ref) {
     final hike = ref.watch(hikeProvider);
     final pending = ref.watch(guardianSessionProvider.select((s) => s.pendingFinish != null));
     final active = hike.active;

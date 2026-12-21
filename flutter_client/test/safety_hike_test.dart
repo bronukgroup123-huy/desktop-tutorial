@@ -323,6 +323,30 @@ void main() {
       expect(find.textContaining('пройдено'), findsWidgets);
     });
 
+    testWidgets('Час походу йде щохвилини й коли людина стоїть (GPS мовчить), пройдене — з треку', (tester) async {
+      var t = DateTime(2026, 9, 20, 10);
+      HikeController.now = () => t;
+      addTearDown(() => HikeController.now = clock.now);
+      await tester.pumpWidget(app(const HikeMapLink()));
+      final ctrl = ProviderScope.containerOf(tester.element(find.byType(HikeMapLink))).read(hikeProvider.notifier);
+      ctrl.addPoint(50.45, 30.52, label: 'Старт');
+      await ctrl.start();
+      await tester.pump();
+      expect(find.text('0 хв · пройдено 0 м'), findsOneWidget);
+      t = t.add(const Duration(minutes: 25));
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('25 хв · пройдено 0 м'), findsOneWidget, reason: 'без нових точок GPS');
+      // точки GPS кожні 50 м на північ — пройдене рахується за точками треку
+      for (var i = 1; i <= 6; i++) {
+        ctrl.debugPosition((lat: 50.45 + i * 50 / 111320, lng: 30.52, t: t.add(Duration(minutes: i)), acc: 6));
+      }
+      t = t.add(const Duration(minutes: 40));
+      await tester.pump(const Duration(minutes: 1));
+      // трек — від першої точки GPS після старту (50 м) до останньої (300 м)
+      expect(find.text('1 год 5 хв · пройдено 250 м'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('«Новий маршрут»: компасом навпростець до вибраної точки маршруту', (tester) async {
       await tester.pumpWidget(app(const SizedBox()));
       final container = ProviderScope.containerOf(tester.element(find.byType(SizedBox).first));

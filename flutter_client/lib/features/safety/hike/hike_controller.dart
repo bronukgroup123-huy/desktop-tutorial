@@ -358,7 +358,7 @@ class HikeController extends Notifier<HikeState> {
       state = state.copyWith(sunsetWarned: true);
       final mins = left.inMinutes.clamp(0, 60);
       _device.notify(kSunsetNotification, 'Час повертатися',
-          mins > 0 ? 'До заходу сонця $mins хв. Натисніть «Додому» на вкладці «Безпека».' : 'Сонце вже зайшло — повертайтеся.');
+          mins > 0 ? 'До заходу сонця $mins хв. Натисніть «Похід» на карті, далі «Додому».' : 'Сонце вже зайшло — повертайтеся.');
     }
   }
 
