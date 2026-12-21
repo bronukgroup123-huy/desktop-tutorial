@@ -190,4 +190,23 @@ void main() {
     expect(d.torches.last, isFalse);
     expect(d.awake.last, isFalse);
   });
+
+  testWidgets('UI-046: зони по черзі — «Біда зараз» (SOS, одразу номери, координати), «У поході», «Знати заздалегідь»', (tester) async {
+    phone(tester);
+    await tester.pumpWidget(app(FakeDevice(), const SafetyScreen()));
+    await tester.pump();
+    double y(String k) => tester.getTopLeft(find.byKey(ValueKey(k), skipOffstage: false)).dy;
+    expect(find.byKey(const ValueKey('safety-topo')), findsOneWidget);
+    // номери — в першому екрані, одразу під SOS, без гортання
+    expect(y('sos-hold'), lessThan(y('call-112')));
+    expect(tester.getBottomLeft(find.byKey(const ValueKey('call-112'))).dy, lessThan(2400 / 2.75));
+    expect(y('call-112'), lessThan(y('my-coordinates')));
+    // зони — у такому порядку в списку вкладки
+    final list = tester.widget<ListView>(find.byKey(const ValueKey('safety-list'))).childrenDelegate as SliverChildListDelegate;
+    final keys = [for (final w in list.children) (w.key as ValueKey?)?.value];
+    int at(String k) => keys.indexOf(k);
+    expect(at('zone-now'), allOf(greaterThanOrEqualTo(0), lessThan(at('zone-now-panel'))));
+    expect(at('zone-now-panel'), lessThan(at('zone-hike')));
+    expect(at('zone-hike'), lessThan(at('zone-know')));
+  });
 }

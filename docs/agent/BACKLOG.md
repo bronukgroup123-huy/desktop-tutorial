@@ -794,6 +794,22 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   age, safety weather card, analysis today scene, learn pause) — fixed by the same clock in tests.
 - Status: done — PR #327 (merged 2026-12-20).
 
+### UI-046 — «Безпека»: три зони, туристична мапа, розмита зелена панель (owner: Claude; owner 2026-12-21)
+- Owner: «Далі вкладка безпека… Колірна палітра така як зараз»; chose zones from the mockup; «додай пульсацію і
+  роби вкладку»; «навігаційну панель, мабуть так само як в вкладці розпізнати».
+- Layout: warnings on top (air alert, notices, dangerous weather), then zones marked like forest trail blazes:
+  «Біда зараз» (SOS, 112/101/102/103 buttons right under it — they were at the very bottom, coordinates as a GPS
+  screen, light signal), «У поході» (hike, guardian, compass / checklist / rescue card in one row), «Знати
+  заздалегідь» (numbered guide cards, dangerous mushrooms with a red label). One list, no sub-tabs — SOS is never on
+  another page.
+- Look: same palette; topographic contour lines drawn in code once per screen size (no picture, not scrolling);
+  SOS as an emergency button with a metal rim that fills red while held; notices as a warning sign; air alert — big
+  red block with pulsing rings (only while there is an alert; still with reduced motion); «no alert» as a calm pill.
+- Nav bar: frosted dark-green glass like «Розпізнати»; the map shows through only on the tab itself, pages opened
+  in it end above the bar.
+- Open question to the owner: move the «Похід» block out of «Безпека» (proposed: to «Карта»).
+- Status: in review.
+
 ### UI-045 — mini card photos: mushroom centred and whole (owner: Claude; owner 2026-12-21)
 - Owner: «фото які на міні карточках потрібно трохи поправити так що б гриб був чітко в центрі і не обрізаний»;
   «Ще залишились обрізані, наприклад 12».

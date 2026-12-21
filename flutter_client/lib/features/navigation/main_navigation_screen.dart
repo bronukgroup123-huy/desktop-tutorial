@@ -81,6 +81,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
     const profileIndex = kTabProfile;
     final profile = navigationShell.currentIndex == profileIndex;
     final recognize = navigationShell.currentIndex == kTabRecognize;
+    final safety = navigationShell.currentIndex == kTabSafety;
     final mq = MediaQuery.of(context);
     final bar = 72 + mq.padding.bottom;
     // Тіло завжди під панеллю (extendBody не перемикається): інакше при кожному переході у «Профіль» і назад
@@ -94,13 +95,18 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       bottomNavigationBar: ClipRect(
         child: BackdropFilter(
           key: const ValueKey('main-nav-frost'),
-          // «Розпізнати»: прозора мутно-зелена — мох розмито просвічує крізь панель (PO 2026-12-20)
-          enabled: recognize,
+          // «Розпізнати»: прозора мутно-зелена — мох розмито просвічує крізь панель (PO 2026-12-20);
+          // «Безпека» — так само, у темно-зеленому кольорі вкладки (PO 2026-12-21)
+          enabled: recognize || safety,
           filter: ImageFilter.blur(sigmaX: kRecognizeNavBlur, sigmaY: kRecognizeNavBlur),
           child: Container(
         key: const ValueKey('main-nav-bar'),
         height: 72 + MediaQuery.of(context).padding.bottom,
-        decoration: recognize ? kRecognizeNavDecoration : navBarDecoration(profile: profile),
+        decoration: recognize
+            ? kRecognizeNavDecoration
+            : safety
+                ? kSafetyNavDecoration
+                : navBarDecoration(profile: profile),
         child: SafeArea(
           top: false,
           child: Row(
@@ -113,7 +119,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
                   tab: tab,
                   isActive: isActive,
                   profile: navigationShell.currentIndex == profileIndex,
-                  recognize: recognize,
+                  frosted: recognize || safety,
                   onTap: () => navigationShell.goBranch(
                     index,
                     initialLocation: index == navigationShell.currentIndex,
@@ -135,6 +141,9 @@ const kTabProfile = 4;
 
 /// Номер вкладки «Розпізнати».
 const kTabRecognize = 2;
+
+/// Номер вкладки «Безпека».
+const kTabSafety = 3;
 
 /// Висота навігаційної панелі й клавіатури — для відступів вкладок під панель.
 class _NavInsets extends InheritedWidget {
@@ -207,6 +216,7 @@ class _TabBranchesState extends ConsumerState<_TabBranches> with SingleTickerPro
   Widget build(BuildContext context) {
     final pages = ref.watch(profileStackObserverProvider);
     final recognizePages = ref.watch(recognizeStackObserverProvider);
+    final safetyPages = ref.watch(safetyStackObserverProvider);
     final current = widget.currentIndex;
     final previous = _previous;
     final fadeOut = ReverseAnimation(CurvedAnimation(parent: _fade, curve: Curves.easeOut));
@@ -228,10 +238,10 @@ class _TabBranchesState extends ConsumerState<_TabBranches> with SingleTickerPro
                             _TabInset(under: pages.depth.value <= 1 || pages.seeThrough.value, child: child!),
                         child: child,
                       )
-                    : i == kTabRecognize
-                        // мох — під панеллю лише на самій вкладці; історія й камера — над панеллю
+                    : i == kTabRecognize || i == kTabSafety
+                        // мох / мапа — під панеллю лише на самій вкладці; відкриті в ній екрани — над панеллю
                         ? ValueListenableBuilder<int>(
-                            valueListenable: recognizePages.depth,
+                            valueListenable: (i == kTabRecognize ? recognizePages : safetyPages).depth,
                             builder: (context, depth, child) => _TabInset(under: depth <= 1, child: child!),
                             child: child,
                           )
@@ -296,11 +306,11 @@ class _TabButton extends StatelessWidget {
   /// У «Профілі»: більші непрозорі значки, кремові підписи (PO 2026-12-14).
   final bool profile;
 
-  /// У «Розпізнати»: світлі підписи на мутно-зеленій панелі (значки без змін).
-  final bool recognize;
+  /// У «Розпізнати» й «Безпеці»: світлі підписи на розмитій зеленій панелі (значки без змін).
+  final bool frosted;
   final VoidCallback onTap;
 
-  const _TabButton({required this.tab, required this.isActive, required this.profile, this.recognize = false, required this.onTap});
+  const _TabButton({required this.tab, required this.isActive, required this.profile, this.frosted = false, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -346,7 +356,7 @@ class _TabButton extends StatelessWidget {
                         color: isActive ? kProfileNavLabelActive : kProfileNavLabel,
                         shadows: const [Shadow(color: Color(0xCC24120A), offset: Offset(0, 1))],
                       )
-                    : recognize
+                    : frosted
                         ? TextStyle(
                             fontSize: 11,
                             fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,

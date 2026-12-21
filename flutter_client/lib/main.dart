@@ -82,6 +82,7 @@ class _RouterRefresh extends ChangeNotifier {
 final goRouterProvider = Provider<GoRouter>((ref) {
   final profileStack = ref.watch(profileStackObserverProvider);
   final recognizeStack = ref.watch(recognizeStackObserverProvider);
+  final safetyStack = ref.watch(safetyStackObserverProvider);
   final refresh = _RouterRefresh(ref);
   ref.onDispose(refresh.dispose);
 
@@ -122,7 +123,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             observers: [recognizeStack],
             routes: [GoRoute(path: '/recognize', builder: (c, s) => const RecognizeScreen())],
           ),
-          StatefulShellBranch(routes: [GoRoute(path: '/safety', builder: (c, s) => const SafetyScreen())]),
+          StatefulShellBranch(observers: [safetyStack], routes: [GoRoute(path: '/safety', builder: (c, s) => const SafetyScreen())]),
           // Спостерігач глибини — щоб хатинка просвічувала крізь навігаційну панель лише на самій вкладці.
           StatefulShellBranch(
             observers: [profileStack],

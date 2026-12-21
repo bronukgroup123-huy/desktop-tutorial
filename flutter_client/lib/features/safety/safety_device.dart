@@ -215,9 +215,10 @@ List<({bool on, Duration d})> morseSos({Duration unit = const Duration(milliseco
 }
 
 /// Екстрені служби (ADR-022 §22.3 п.15).
-const kEmergencyNumbers = <({String number, String title, String note})>[
-  (number: '112', title: 'Єдиний номер екстреної допомоги', note: 'Будь-яка небезпека; дзвінок безкоштовний'),
-  (number: '101', title: 'ДСНС — рятувальники', note: 'Заблукали, пожежа, нещасний випадок'),
-  (number: '102', title: 'Поліція', note: ''),
-  (number: '103', title: 'Швидка допомога', note: 'Отруєння грибами, травма'),
+/// [short] — підпис на кнопці під SOS (UI-046).
+const kEmergencyNumbers = <({String number, String short, String title, String note})>[
+  (number: '112', short: 'Екстрена', title: 'Єдиний номер екстреної допомоги', note: 'Будь-яка небезпека; дзвінок безкоштовний'),
+  (number: '101', short: 'ДСНС', title: 'ДСНС — рятувальники', note: 'Заблукали, пожежа, нещасний випадок'),
+  (number: '102', short: 'Поліція', title: 'Поліція', note: ''),
+  (number: '103', short: 'Швидка', title: 'Швидка допомога', note: 'Отруєння грибами, травма'),
 ];

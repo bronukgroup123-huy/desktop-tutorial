@@ -17,8 +17,9 @@ import 'support/memory_store.dart';
 /// крізь неї лише на самій вкладці (не на екранах, відкритих у ній). Кнопки ті самі.
 void main() {
   final builds = <String, int>{};
-  Widget app(PageDepthObserver profileStack, {PageDepthObserver? recognizeStack}) {
+  Widget app(PageDepthObserver profileStack, {PageDepthObserver? recognizeStack, PageDepthObserver? safetyStack}) {
     final recognize = recognizeStack ?? PageDepthObserver();
+    final safety = safetyStack ?? PageDepthObserver();
     Widget page(String name) => Builder(
           builder: (c) => Scaffold(
             key: ValueKey('page-$name'),
@@ -53,7 +54,7 @@ void main() {
           branches: [
             for (final n in ['forecast', 'map', 'recognize', 'safety'])
               StatefulShellBranch(
-                observers: [if (n == 'recognize') recognize],
+                observers: [if (n == 'recognize') recognize, if (n == 'safety') safety],
                 routes: [GoRoute(path: '/$n', builder: (c, s) => page(n))],
               ),
             StatefulShellBranch(observers: [profileStack], routes: [GoRoute(path: '/profile', builder: (c, s) => page('profile'))]),
@@ -66,6 +67,7 @@ void main() {
         localStoreProvider.overrideWithValue(MemoryStore()),
         profileStackObserverProvider.overrideWithValue(profileStack),
         recognizeStackObserverProvider.overrideWithValue(recognize),
+        safetyStackObserverProvider.overrideWithValue(safety),
       ],
       child: MaterialApp.router(routerConfig: router),
     );
@@ -192,10 +194,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(bottomOf(tester, find.byKey(const ValueKey('open-recognize'))), screen(tester));
 
-    await tester.tap(find.text('Безпека'));
+    await tester.tap(find.text('Прогноз'));
     await tester.pumpAndSettle();
     expect(frost().enabled, isFalse);
     expect(bar(tester), navBarDecoration(profile: false));
+  });
+
+  testWidgets('«Безпека»: розмите темно-зелене скло, мапа під ним лише на самій вкладці (PO 2026-12-21)', (tester) async {
+    final s = PageDepthObserver();
+    await tester.pumpWidget(app(PageDepthObserver(), safetyStack: s));
+    await tester.pumpAndSettle();
+    BackdropFilter frost() => tester.widget<BackdropFilter>(find.byKey(const ValueKey('main-nav-frost')));
+    await tester.tap(find.text('Безпека'));
+    await tester.pumpAndSettle();
+    expect(frost().enabled, isTrue);
+    expect(bar(tester), kSafetyNavDecoration);
+    final g = bar(tester).gradient! as LinearGradient;
+    expect(g.colors.every((c) => c.a < 1), isTrue, reason: 'прозора');
+    expect(g.colors.every((c) => c.g > c.r && c.g > c.b), isTrue, reason: 'зелена');
+    expect(g.colors.first.a, lessThan(g.colors.last.a));
+    expect(bottomOf(tester, find.byKey(const ValueKey('open-safety'))), screen(tester), reason: 'мапа під панеллю');
+    expect(tester.widget<Text>(find.text('Безпека')).style!.color, kProfileNavLabelActive);
+    expect(tester.widget<Text>(find.text('Карта')).style!.color, kRecognizeNavLabel);
+    // SOS, компас, довідки — над панеллю
+    await tester.tap(find.byKey(const ValueKey('open-safety')));
+    await tester.pumpAndSettle();
+    expect(s.depth.value, 2);
+    expect(bottomOf(tester, find.text('inner-safety')), screen(tester) - 72);
   });
 
   testWidgets('перехід між вкладками не перебудовує інші вкладки (PERF, PO 2026-12-15)', (tester) async {

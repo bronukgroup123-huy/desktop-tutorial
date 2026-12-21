@@ -135,3 +135,24 @@ const kRecognizeNavDecoration = BoxDecoration(
 
 /// Підписи кнопок у «Розпізнати»: світлі кремові, активна — медово-золота, як у «Профілі».
 const kRecognizeNavLabel = Color(0xFFEFF3DF);
+
+/// Вкладка «Безпека»: туристична мапа просвічує крізь панель лише на самій вкладці; екрани, відкриті в ній
+/// (SOS, компас, довідки), закінчуються над панеллю (PO 2026-12-21).
+final safetyStackObserverProvider = Provider<PageDepthObserver>((ref) {
+  final o = PageDepthObserver();
+  ref.onDispose(o.depth.dispose);
+  ref.onDispose(o.seeThrough.dispose);
+  return o;
+});
+
+/// Панель у «Безпеці» — так само розмите скло, як у «Розпізнати», але в темно-зеленому кольорі вкладки
+/// (PO 2026-12-21): верх легший — горизонталі мапи плавно переходять у панель; донизу щільніше.
+const kSafetyNavDecoration = BoxDecoration(
+  gradient: LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0x5214532D), Color(0x9614532D), Color(0xC40F3F22)],
+    stops: [0, 0.45, 1],
+  ),
+  border: Border(top: BorderSide(color: Color(0x40DDEBC4), width: 1)),
+);

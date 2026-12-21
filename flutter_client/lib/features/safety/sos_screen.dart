@@ -172,13 +172,21 @@ class _SosToggle extends StatelessWidget {
       );
 }
 
+/// Поле й цифри «екрана GPS» для [MyCoordinatesCard.display].
+const kGpsScreen = Color(0xff18281e);
+const kGpsInk = Color(0xffc4f5cc);
+
 /// «Мої координати» (ADR-022 §22.3 п.8): великими цифрами, щоб продиктувати 112; «Скопіювати»;
 /// погана точність — попередження про можливі збої GPS (§22.5 п.5).
 class MyCoordinatesCard extends ConsumerStatefulWidget {
-  const MyCoordinatesCard({super.key, this.dark = false, this.autoLocate = true});
+  const MyCoordinatesCard({super.key, this.dark = false, this.autoLocate = true, this.display = false});
 
   /// На червоному екрані SOS.
   final bool dark;
+
+  /// Як екран GPS-навігатора: світлі цифри на темному полі (вкладка «Безпека», UI-046) —
+  /// видно на сонці, легко продиктувати рятувальнику.
+  final bool display;
   final bool autoLocate;
 
   @override
@@ -210,14 +218,15 @@ class _MyCoordinatesCardState extends ConsumerState<MyCoordinatesCard> {
 
   @override
   Widget build(BuildContext context) {
-    final fg = widget.dark ? Colors.white : AppTheme.darkGreen;
+    final light = widget.dark || widget.display;
+    final fg = widget.display ? kGpsInk : (widget.dark ? Colors.white : AppTheme.darkGreen);
     final dim = fg.withValues(alpha: 0.75);
     final fix = _fix;
     return Container(
       key: const ValueKey('my-coordinates'),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
       decoration: BoxDecoration(
-        color: widget.dark ? Colors.white.withValues(alpha: 0.15) : Colors.white,
+        color: widget.display ? kGpsScreen : (widget.dark ? Colors.white.withValues(alpha: 0.15) : Colors.white),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -252,7 +261,7 @@ class _MyCoordinatesCardState extends ConsumerState<MyCoordinatesCard> {
                   : 'Точність ±${fix.accuracyM.round()} м',
               key: const ValueKey('coords-accuracy'),
               style: TextStyle(
-                color: fix.lowAccuracy ? (widget.dark ? const Color(0xffffe082) : AppTheme.warning) : dim,
+                color: fix.lowAccuracy ? (light ? const Color(0xffffe082) : AppTheme.warning) : dim,
                 fontSize: 13,
                 fontWeight: fix.lowAccuracy ? FontWeight.w700 : FontWeight.w400,
               ),

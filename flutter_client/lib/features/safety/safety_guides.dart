@@ -13,6 +13,7 @@ import 'package:flutter_client/features/catalog/catalog_photo.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart' show trailsSyncProvider;
 import 'package:flutter_client/features/safety/safety_content.dart';
+import 'package:flutter_client/features/safety/safety_style.dart';
 
 const kSosRed = AppTheme.danger;
 
@@ -80,39 +81,46 @@ class SafetyNoticeBanner extends StatelessWidget {
     };
     // Текст на підфарбованому тлі банера — темніший відтінок, щоб контраст лишався ≥ 4,5 (UI-004).
     final ink = color == kSosRed ? AppTheme.errorRed : color;
+    // Як справжня табличка-попередження (UI-046): біле поле, рамка кольору важливості, знак.
     return Container(
       key: ValueKey('notice-${notice.id}'),
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        color: Colors.white,
+        border: Border.all(color: color, width: 2),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: color, size: 20),
-              const SizedBox(width: 6),
-              Expanded(child: Text(notice.title, style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 15))),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(notice.body, style: TextStyle(color: AppTheme.darkGreen, fontSize: 14, height: 1.3)),
-          if (notice.linkUrl != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => launchUrl(Uri.parse(notice.linkUrl!), mode: LaunchMode.externalApplication),
-                style: TextButton.styleFrom(foregroundColor: ink, padding: EdgeInsets.zero),
-                icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                label: Text(notice.linkLabel ?? notice.linkUrl!),
-              ),
-            )
+          if (notice.severity == 'info')
+            Icon(Icons.info_rounded, color: color, size: 34)
           else
-            const SizedBox(height: 6),
+            const WarningSign(),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(notice.title, style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 16)),
+                const SizedBox(height: 4),
+                Text(notice.body, style: const TextStyle(color: AppTheme.darkGreen, fontSize: 14, height: 1.3)),
+                if (notice.linkUrl != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => launchUrl(Uri.parse(notice.linkUrl!), mode: LaunchMode.externalApplication),
+                      style: TextButton.styleFrom(foregroundColor: ink, padding: EdgeInsets.zero),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                      label: Text(notice.linkLabel ?? notice.linkUrl!),
+                    ),
+                  )
+                else
+                  const SizedBox(height: 6),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -154,31 +162,47 @@ class AirAlertBanner extends ConsumerWidget {
       );
     }
     final content = ref.watch(safetyContentProvider).valueOrNull;
+    // Тривога — великий червоний блок над усім (UI-046): пропустити неможливо; кільця пульсують.
     return Container(
       key: const ValueKey('air-alert'),
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-      decoration: BoxDecoration(color: const Color(0xffb71c1c), borderRadius: BorderRadius.circular(14)),
+      padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xffb71c1c),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [BoxShadow(color: Color(0x40b71c1c), blurRadius: 12, offset: Offset(0, 4))],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.campaign_rounded, color: Colors.white),
-              const SizedBox(width: 8),
-              Expanded(child: Text(alert.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15))),
+              const AirAlertPulse(size: 32),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(alert.title.toUpperCase(),
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 0.3)),
+                    if (ref.watch(homeRegionNameProvider) case final region?)
+                      Text(region, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500)),
+                  ],
+                ),
+              ),
             ],
           ),
           if (state.offline)
             Padding(
-              padding: const EdgeInsets.only(top: 2, left: 32),
+              padding: const EdgeInsets.only(top: 2, left: 42),
               child: Text(stamp.replaceFirst(' · ', ''),
-                  key: const ValueKey('air-alert-offline'), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  key: const ValueKey('air-alert-offline'), style: const TextStyle(color: Colors.white, fontSize: 12)),
             ),
+          const SizedBox(height: 4),
           for (final t in content?.airAlertTips ?? const <String>[])
             Padding(
-              padding: const EdgeInsets.only(top: 4, left: 32),
-              child: Text('• $t', style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.3)),
+              padding: const EdgeInsets.only(top: 4, left: 4),
+              child: Text('• $t', style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.3)),
             ),
         ],
       ),
@@ -194,14 +218,20 @@ class _AirStatusRow extends StatelessWidget {
   final bool muted;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+        decoration: BoxDecoration(
+          color: muted ? Colors.white.withValues(alpha: 0.85) : const Color(0xffe8f2ea),
+          border: Border.all(color: const Color(0xffc8ddcd)),
+          borderRadius: BorderRadius.circular(20),
+        ),
         child: Row(
           children: [
             Icon(icon, size: 18, color: muted ? AppTheme.textMuted : AppTheme.success),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             Expanded(
-              child: Text(text, style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+              child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.darkGreen)),
             ),
           ],
         ),
@@ -306,17 +336,24 @@ class DangerousMushrooms extends ConsumerWidget {
                           ? Center(child: SpeciesIcon(type: s.id, fallbackColor: kSosRed, size: 56))
                           : CatalogPhoto(name: s.thumb, speciesId: s.id),
                     ),
+                    // Червона «етикетка» (UI-046): смертельно — червона, отруйний — помаранчева.
+                    Container(
+                      width: 130,
+                      color: deadlyOne ? AppTheme.danger : AppTheme.warning,
+                      padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 6),
+                      alignment: Alignment.center,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(deadlyOne ? 'Смертельно отруйний' : 'Отруйний',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.2)),
+                      ),
+                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
                       child: Text(s.name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.darkGreen)),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
-                      child: Text(deadlyOne ? 'Смертельно отруйний' : 'Отруйний',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: deadlyOne ? kSosRed : AppTheme.warning)),
                     ),
                   ],
                 ),
