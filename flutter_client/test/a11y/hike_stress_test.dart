@@ -1,10 +1,11 @@
-// UI-001d: похід — компас веде маршрутом, «Додому» своїм слідом і напряму, вкладка «Безпека» з походом —
+// UI-001d: похід — компас веде маршрутом, «Додому» своїм слідом і напряму, картка походу на «Карті» й рядок у «Безпеці» —
 // ті самі умови, що layout_stress_test.dart (малий екран, шрифт ×2, альбомна). Падає на переповненні в lib/.
 import 'package:flutter/material.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/safety/hike/compass_screen.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
 import 'package:flutter_client/features/safety/hike/hike_device.dart';
+import 'package:flutter_client/features/safety/hike/hike_on_map.dart';
 import 'package:flutter_client/features/safety/safety_device.dart';
 import 'package:flutter_client/features/safety/safety_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,6 +59,12 @@ void main() {
       c.startReturn(ReturnMode.direct);
     }),
     ('Безпека: похід триває', const SafetyScreen(), routeToGlade),
+    ('Карта: картка походу', Scaffold(body: HikeSheet(onRouteOnMap: () {})), routeToGlade),
+    ('Карта: маршрут готовий', Scaffold(body: HikeSheet(onRouteOnMap: () {})), (c) async {
+      c
+        ..addPoint(at(0, 0).lat, at(0, 0).lng)
+        ..addPoint(at(400, 0).lat, at(400, 0).lng, label: 'Галявина біля старого дуба й струмка');
+    }),
   ];
 
   for (final c in stressCases) {

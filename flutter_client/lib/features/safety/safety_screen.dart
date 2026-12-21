@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_card.dart';
 import 'package:flutter_client/features/safety/hike/compass_screen.dart';
-import 'package:flutter_client/features/safety/hike/hike_card.dart';
+import 'package:flutter_client/features/safety/hike/hike_on_map.dart';
 import 'package:flutter_client/features/safety/safety_content.dart';
 import 'package:flutter_client/features/safety/safety_device.dart';
 import 'package:flutter_client/features/safety/safety_guides.dart';
@@ -83,7 +83,8 @@ class SafetyScreen extends ConsumerWidget {
                 ),
               ),
               const SafetyZoneHeader(key: ValueKey('zone-hike'), color: kZoneHike, title: 'У поході', subtitle: 'Хтось знає, де ви, і ви знайдете дорогу назад'),
-              const HikeCard(),
+              // Сам похід — на «Карті» (PO 2026-12-21); тут — стан і посилання.
+              const HikeMapLink(),
               const SizedBox(height: 12),
               const GuardianCard(),
               const SizedBox(height: 12),

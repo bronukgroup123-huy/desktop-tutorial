@@ -22,10 +22,13 @@ String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toStr
 
 String _dur(Duration d) => d.inHours > 0 ? '${d.inHours} год ${d.inMinutes % 60} хв' : '${d.inMinutes} хв';
 
-/// «Похід» на вкладці «Безпека» (ADR-022 §22.3 п.4, 11, 13): маршрут → почати → повернутися.
-/// Без маршруту похід не почати (§22.5 п.4). Усе на телефоні — гостю теж.
+/// «Похід» (ADR-022 §22.3 п.4, 11, 13): маршрут → почати → повернутися. Відкривається знизу вкладки
+/// «Карта» (PO 2026-12-21, `hike_on_map.dart`). Без маршруту похід не почати (§22.5 п.4). Усе на телефоні — гостю теж.
 class HikeCard extends ConsumerStatefulWidget {
-  const HikeCard({super.key});
+  const HikeCard({super.key, this.onRouteOnMap});
+
+  /// «На карті»: ставити точки маршруту на карті. Без нього — перейти на вкладку «Карта».
+  final VoidCallback? onRouteOnMap;
 
   @override
   ConsumerState<HikeCard> createState() => _HikeCardState();
@@ -218,7 +221,8 @@ class _HikeCardState extends ConsumerState<HikeCard> {
               key: const ValueKey('route-on-map'),
               onPressed: () {
                 ref.read(routeEditProvider.notifier).state = true;
-                context.go('/map');
+                final onMap = widget.onRouteOnMap;
+                onMap != null ? onMap() : context.go('/map');
               },
               icon: const Icon(Icons.map_rounded, size: 18),
               label: const Text('На карті'),
@@ -255,7 +259,8 @@ class _HikeCardState extends ConsumerState<HikeCard> {
             OutlinedButton.icon(
               onPressed: () {
                 ref.read(routeEditProvider.notifier).state = true;
-                context.go('/map');
+                final onMap = widget.onRouteOnMap;
+                onMap != null ? onMap() : context.go('/map');
               },
               icon: const Icon(Icons.map_rounded, size: 18),
               label: const Text('На карті'),

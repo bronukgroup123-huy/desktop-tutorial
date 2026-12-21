@@ -807,7 +807,10 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   red block with pulsing rings (only while there is an alert; still with reduced motion); «no alert» as a calm pill.
 - Nav bar: frosted dark-green glass like «Розпізнати»; the map shows through only on the tab itself, pages opened
   in it end above the bar.
-- Open question to the owner: move the «Похід» block out of «Безпека» (proposed: to «Карта»).
+- Owner 2026-12-21: «переноси похід на карту». The hike card now opens from a «Похід» button on the map
+  (bottom-left, orange with the elapsed time while a hike runs); «На карті» stays on the map for route points and
+  «Готово» returns to the card. «Безпека» keeps a «Похід» row with the state and a jump to the map (opens the card).
+  ADR-022 §22.3 note added in DECISIONS.md.
 - Status: in review.
 
 ### UI-045 — mini card photos: mushroom centred and whole (owner: Claude; owner 2026-12-21)

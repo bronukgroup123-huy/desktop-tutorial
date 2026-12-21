@@ -10,6 +10,7 @@ import 'package:flutter_client/features/safety/hike/hike_card.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
 import 'package:flutter_client/features/safety/hike/hike_device.dart';
 import 'package:flutter_client/features/safety/hike/hike_geo.dart';
+import 'package:flutter_client/features/safety/hike/hike_on_map.dart';
 import 'package:flutter_client/features/safety/safety_device.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -295,6 +296,31 @@ void main() {
       expect(find.byKey(const ValueKey('trip-feedback-sheet')), findsOneWidget);
       expect(feedbackQueries.single['path'], '/v1-analysis/feedback');
       expect(feedbackQueries.single.keys, containsAll(['lat', 'lng', 'day']));
+    });
+
+    testWidgets('Похід на «Карті» (PO 2026-12-21): картка знизу карти, «На карті» — ставити маршрут на цій карті; у «Безпеці» — рядок зі станом', (tester) async {
+      var onMap = 0;
+      await tester.pumpWidget(app(Column(children: [
+        HikeSheet(onRouteOnMap: () => onMap++),
+        const HikeMapLink(),
+      ])));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('hike-card')), findsOneWidget);
+      expect(find.text('Маршрут, запис шляху й дорога назад — на вкладці «Карта»'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('route-on-map')));
+      await tester.pump();
+      expect(onMap, 1, reason: 'лишаємось на карті, без переходу');
+      final ctrl = ProviderScope.containerOf(tester.element(find.byType(HikeSheet))).read(hikeProvider.notifier);
+      expect(hikePillLabel(ctrl.state), 'Похід');
+      await tester.tap(find.byKey(const ValueKey('route-start-here')));
+      await tester.pump();
+      await tester.pump();
+      expect(hikePillLabel(ctrl.state), 'Похід · маршрут готовий');
+      await ctrl.start();
+      await tester.pump();
+      expect(hikePillLabel(ctrl.state), startsWith('Похід · '));
+      expect(find.text('Похід триває'), findsNWidgets(2), reason: 'і в картці, і в рядку «Безпеки»');
+      expect(find.textContaining('пройдено'), findsWidgets);
     });
 
     testWidgets('«Новий маршрут»: компасом навпростець до вибраної точки маршруту', (tester) async {
