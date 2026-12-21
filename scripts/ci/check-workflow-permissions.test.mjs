@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   checkRepository,
   validateAiModelPublisherIsolation,
+  validateAndroidTestActionPins,
   validateAutonomyCredentialIsolation,
   validateArtifactActionMajors,
   validateBasemapToolchain,
@@ -645,5 +646,24 @@ test("secret scan does not leave checkout credentials in the scanned worktree", 
   assert.throws(
     () => validateSecurityScanCheckout(source.replace("persist-credentials: false", "persist-credentials: true")),
     /Gitleaks checkout must not persist/,
+  );
+});
+
+test("Android test APK rejects moving refs, unreviewed SHAs and unknown actions", () => {
+  const source = readFileSync(resolve(root, ".github/workflows/android.yml"), "utf8");
+  assert.doesNotThrow(() => validateAndroidTestActionPins(source));
+  const checkout = /actions\/checkout@[0-9a-f]{40}/;
+  assert.match(source, checkout);
+  assert.throws(
+    () => validateAndroidTestActionPins(source.replace(checkout, "actions/checkout@v7")),
+    /actions\/checkout must use its reviewed immutable pin, found v7/,
+  );
+  assert.throws(
+    () => validateAndroidTestActionPins(source.replace(checkout, "actions/checkout@" + "a".repeat(40))),
+    /actions\/checkout must use its reviewed immutable pin/,
+  );
+  assert.throws(
+    () => validateAndroidTestActionPins(source + "\n      - uses: example/unreviewed@v1\n"),
+    /unreviewed action example\/unreviewed/,
   );
 });

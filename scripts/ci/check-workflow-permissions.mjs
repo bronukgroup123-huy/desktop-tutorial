@@ -406,10 +406,36 @@ export function validateShiftedClockDeno(source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
-// Store signing additionally requires an immutable pin (validated by check-android-signing).
+const ANDROID_TEST_ACTION_PINS = new Map([
+  ["actions/checkout", "3d3c42e5aac5ba805825da76410c181273ba90b1"],
+  ["actions/setup-java", "d1374f8ac74474200d16ef8ecee22c7ae7a51880"],
+  ["subosito/flutter-action", "65e5822761c45b7f5db6a348c78e39e77e3ff2dc"],
+  ["actions/upload-artifact", "cf430e030ddbb5b0abf93d22962f4752f3646cd9"],
+  ["actions/download-artifact", "9000827ccba6bdab643e8b6fd33ac0654aef8333"],
+  ["softprops/action-gh-release", "b8fc24e13ab96efed5a0dd7ec0e96411a26065e3"],
+]);
+
+export function validateAndroidTestActionPins(source) {
+  const errors = [];
+  const seen = new Set();
+  for (const [, action, ref] of source.matchAll(/^[ \t]*(?:-[ \t]+)?uses:[ \t]*["']?([^\s"'@#]+)@([^\s"'#]+)/gm)) {
+    seen.add(action);
+    const expected = ANDROID_TEST_ACTION_PINS.get(action);
+    expect(errors, expected !== undefined, `android.yml: unreviewed action ${action}`);
+    if (expected !== undefined) {
+      expect(errors, ref === expected, `android.yml: ${action} must use its reviewed immutable pin, found ${ref}`);
+    }
+  }
+  for (const action of ANDROID_TEST_ACTION_PINS.keys()) {
+    expect(errors, seen.has(action), `android.yml: missing reviewed action ${action}`);
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
+// Store signing and the test APK separately require immutable pins.
 function matchesActionMajor(name, match, requiredMajor) {
   if (match[1] === requiredMajor) return true;
-  if (name !== "android-store.yml" || !/^[0-9a-f]{40}$/.test(match[1])) return false;
+  if (!["android-store.yml", "android.yml"].includes(name) || !/^[0-9a-f]{40}$/.test(match[1])) return false;
   const suffix = match.input.slice(match.index + match[0].length).split(/\r?\n/, 1)[0];
   return suffix.trim() === `# ${requiredMajor}`;
 }
@@ -449,7 +475,7 @@ export function validateReleaseActionMajor(name, source) {
   for (const match of source.matchAll(pattern)) {
     expect(
       errors,
-      match[1] === "v3",
+      matchesActionMajor(name, match, "v3"),
       `${name}: softprops/action-gh-release must use v3, found ${match[1]}`,
     );
   }
@@ -653,6 +679,7 @@ export function checkRepository(root) {
     if (result.writes.length) writeScoped.push(file);
     if (file === "smoke-test.yml") validateSmokeSecretMasking(source);
     if (file === "security.yml") validateSecurityScanCheckout(source);
+    if (file === "android.yml") validateAndroidTestActionPins(source);
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
     if (file === "codex-autonomy.yml") validateAutonomyCredentialIsolation(source);
     if (file === "ai-model.yml") validateAiModelPublisherIsolation(source);
