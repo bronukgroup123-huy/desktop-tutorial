@@ -95,6 +95,9 @@ void main() {
     await tester.pump(); // тексти порад — новий ProviderScope
     expect(find.byKey(const ValueKey('air-alert')), findsOneWidget);
     expect(find.byKey(const ValueKey('air-alert-clear')), findsNothing);
+    // тривога пульсує (лише поки блок на екрані)
+    expect(find.byKey(const ValueKey('air-alert-pulse')), findsOneWidget);
+    expect(tester.hasRunningAnimations, isTrue);
     expect(find.textContaining('Відійдіть від доріг'), findsOneWidget);
     // Даних немає зовсім (ні з сервера, ні збережених) — не обманюємо «тривоги немає», але й
     // місце не зникає: рядок «немає даних».
@@ -104,6 +107,27 @@ void main() {
     expect(find.byKey(const ValueKey('air-alert')), findsNothing);
     expect(find.byKey(const ValueKey('air-alert-clear')), findsNothing);
     expect(find.byKey(const ValueKey('air-alert-unknown')), findsOneWidget);
+  });
+
+  testWidgets('Повітряна тривога: «зменшити анімацію» — кільця не рухаються', (tester) async {
+    await tester.pumpWidget(app(
+      const MediaQuery(data: MediaQueryData(disableAnimations: true), child: Scaffold(body: AirAlertBanner())),
+      extra: [
+        homeRegionSlugProvider.overrideWithValue('zhytomyrska'),
+        homeRegionNameProvider.overrideWithValue('Житомирська область'),
+        airAlertsProvider.overrideWith((ref) => Stream.value((
+              available: true,
+              updatedAt: DateTime(2026, 11, 18, 19, 41),
+              alerts: [(slug: 'zhytomyrska', scope: 'oblast', title: 'Повітряна тривога в області')],
+              offline: false,
+            ))),
+      ],
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('air-alert-pulse')), findsOneWidget);
+    expect(find.text('Житомирська область'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 
   testWidgets('Чек-лист: позначки на сьогодні зберігаються; готовність без інтернету — з кнопкою завантажити', (tester) async {

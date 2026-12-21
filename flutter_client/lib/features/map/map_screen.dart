@@ -36,6 +36,7 @@ import 'package:flutter_client/features/picks/new_pick_screen.dart';
 import 'package:flutter_client/features/picks/pick_card_sheet.dart';
 import 'package:flutter_client/features/safety/hike/compass_screen.dart' show routePath;
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
+import 'package:flutter_client/features/safety/hike/hike_on_map.dart';
 import 'package:flutter_client/features/safety/guardian/watched_hikes.dart';
 import 'package:flutter_client/features/map/map_focus.dart';
 import 'package:flutter_client/data/models/guardian.dart';
@@ -730,6 +731,12 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
 
   // ─── Аналіз ділянки ────────────────────────────────────────────────────────
 
+  /// Картка походу знизу карти; «На карті» — ставити точки маршруту.
+  void _openHike() {
+    if (!mounted) return;
+    showHikeSheet(context, onRouteOnMap: () => ref.read(routeEditProvider.notifier).state = true);
+  }
+
   void _toggleAnalysisMode() {
     setState(() {
       _analysisMode = !_analysisMode;
@@ -1036,6 +1043,14 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     final forestLabel = _forestLabel;
     final hike = ref.watch(hikeProvider);
     final routeEdit = ref.watch(routeEditProvider);
+    // «Похід» з «Безпеки» — відкрити картку походу, щойно карта на екрані.
+    if (ref.watch(hikeSheetRequestProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !ref.read(hikeSheetRequestProvider)) return;
+        ref.read(hikeSheetRequestProvider.notifier).state = false;
+        _openHike();
+      });
+    }
     // Мережа стежок області — тихо разом з офлайн-картою (маршрут «Додому» без інтернету).
     ref.watch(trailsSyncProvider(_g.slug));
     ref.listen(mapFocusAreaProvider, (_, area) {
@@ -1164,7 +1179,8 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
                 onUndo: ref.read(hikeProvider.notifier).removeLast,
                 onDone: () {
                   ref.read(routeEditProvider.notifier).state = false;
-                  context.go('/safety');
+                  // маршрут готовий — назад до картки походу («Почати похід»)
+                  _openHike();
                 },
               ),
             )
@@ -1194,6 +1210,20 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Похід (PO 2026-12-21: переїхав сюди з «Безпеки») — маршрут, запис шляху, «Додому».
+                  // час походу — щохвилини, навіть коли людина стоїть і GPS мовчить
+                  MinuteTicker(
+                    enabled: hike.active,
+                    builder: (_) => _MapPill(
+                      key: const ValueKey('map-hike'),
+                      icon: hike.active ? Icons.hiking_rounded : Icons.route_rounded,
+                      label: hikePillLabel(hike),
+                      active: hike.active,
+                      activeColor: AppTheme.accentOrange,
+                      onPressed: _openHike,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   if (mapUpdate != null) ...[
                     _MapPill(
                       icon: Icons.system_update_alt_rounded,
@@ -1358,16 +1388,17 @@ class _MapToolButton extends StatelessWidget {
 
 /// Кнопка режиму карти з підписом (бежева; активна — зелена).
 class _MapPill extends StatelessWidget {
-  const _MapPill({required this.icon, required this.label, required this.onPressed, this.active = false});
+  const _MapPill({super.key, required this.icon, required this.label, required this.onPressed, this.active = false, this.activeColor = AppTheme.darkGreen});
 
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
   final bool active;
+  final Color activeColor;
 
   @override
   Widget build(BuildContext context) {
-    final background = active ? AppTheme.darkGreen : AppTheme.backgroundColor;
+    final background = active ? activeColor : AppTheme.backgroundColor;
     final foreground = active ? Colors.white : AppTheme.darkGreen;
     return Material(
       color: background,
@@ -1545,7 +1576,7 @@ final _glyphsProvider = offlineGlyphsProvider;
 
 /// Визначник лісу: тип (і вік), площа, звідки тип. Тап — закрити.
 /// Режим «Створити маршрут на карті» (ADR-022 §22.3 п.4): підказка, кількість точок,
-/// «Скасувати останню», «Готово» — назад на вкладку «Безпека».
+/// «Скасувати останню», «Готово» — назад до картки походу.
 class _RoutePanel extends StatelessWidget {
   const _RoutePanel({required this.route, required this.auto, required this.onAuto, required this.onUndo, required this.onDone});
 
