@@ -779,7 +779,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   phone (150 px); region picker (353 px); analysis day tiles and the «best day» line. All fixed.
 - New permanent test `test/a11y/gallery_stress_test.dart`: every gallery screen × 3 stress cases, no overflow (174).
 - Not done: other dates (faketime hung) → QA-011.
-- Status: in review — PR #326.
+- Status: done — PR #326 (merged 2026-12-19).
 
 ### QA-011 — run the full suite on other dates: summer, New Year's Eve, 29 Feb (owner: Claude; owner 2026-12-19)
 - Owner: «Тоді запам'ятай що треба прогнати тести в майбутньому.» Follow-up of QA-010: tests ran at other hours of
@@ -808,7 +808,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   (1254² × 4 bytes). Now decoded at the size it is shown (`moss_art.dart`, ResizeImage): the 360 dp tile → 945 px on
   a 2.6× phone (≈ 3.4 MB), the card edges at card width / side-strip height; warm-up uses the same providers (same
   cache key). Looks the same.
-- Status: in review.
+- Status: done — PR #336 + #338 (merged 2026-12-20).
 
 ### UI-042 — «Розпізнати» on moss, mini cards grown over with moss and tinted by edibility (owner: Claude; owner 2026-12-20)
 - Owner: «загальна Тема зелена … мохом фон закласти … якщо гриб отруйний або смертельно отруйний міні карточку
