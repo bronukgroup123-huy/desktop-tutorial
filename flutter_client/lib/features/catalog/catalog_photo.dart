@@ -16,8 +16,11 @@ import 'package:flutter_client/core/app_theme.dart';
 /// зберігається на телефоні, щоб наступного разу працювало без інтернету.
 ///
 /// У релізі фото лежать архівами tar (GitHub обмежує кількість файлів, що викладаються):
-/// `<id>.tar` — фото виду, `thumbs.tar` — мініатюри всіх видів для списку. Перше звернення до
+/// `<id>.tar` — фото виду, `thumbs-c.tar` — мініатюри всіх видів для списку. Перше звернення до
 /// будь-якого фото архіву завантажує його цілком і розпаковує на телефон.
+/// Архів мініатюр мінікарток (гриб по центру; старий `thumbs.tar` лишається в релізі для старих версій).
+const kThumbsBundle = 'thumbs-c.tar';
+
 class CatalogPhotoCache {
   CatalogPhotoCache._();
 
@@ -25,7 +28,7 @@ class CatalogPhotoCache {
   static final Map<String, Future<Map<String, Uint8List>?>> _bundles = {};
 
   /// Архів, у якому лежить фото.
-  static String bundleOf(String name) => name.endsWith('-t.webp') ? 'thumbs.tar' : '${name.replaceFirst(RegExp(r'-\d+\.webp$'), '')}.tar';
+  static String bundleOf(String name) => name.endsWith('-c.webp') ? kThumbsBundle : '${name.replaceFirst(RegExp(r'-\d+\.webp$'), '')}.tar';
 
   /// Розпакувати tar (ustar): ім'я файлу → вміст.
   static Map<String, Uint8List> untar(Uint8List b) {
@@ -135,7 +138,7 @@ class CatalogPhotoCache {
 
   // ─── «Фото без інтернету»: увесь довідник на телефон ───────────────────────
 
-  /// Завантажити й зберегти на телефоні архів (`<id>.tar`, `thumbs.tar`); `false` — не вдалося.
+  /// Завантажити й зберегти на телефоні архів (`<id>.tar`, `thumbs-c.tar`); `false` — не вдалося.
   static Future<bool> downloadBundle(String bundle) async {
     final dir = await directory();
     if (dir == null) return false;

@@ -29,9 +29,9 @@ Future<Uint8List?> Function(String) release({Set<String> fail = const {}, List<S
       log?.add(name);
       if (fail.contains(name)) return null;
       if (name == 'manifest.json') {
-        return utf8.encode(jsonEncode({'total': 3000000, 'bundles': {'thumbs.tar': 300000, 'a.tar': 1000000, 'b.tar': 500000, 'c.tar': 1200000}}));
+        return utf8.encode(jsonEncode({'total': 3000000, 'bundles': {'thumbs-c.tar': 300000, 'a.tar': 1000000, 'b.tar': 500000, 'c.tar': 1200000}}));
       }
-      if (name == 'thumbs.tar') return tar({for (final s in small.species) '${s.id}-0-t.webp': [1]});
+      if (name == 'thumbs-c.tar') return tar({for (final s in small.species) '${s.id}-0-c.webp': [1]});
       final id = name.replaceAll('.tar', '');
       final s = small.byId(id)!;
       return tar({for (final p in s.photos) p: [2, 3]});
@@ -66,9 +66,9 @@ void main() {
   }
 
   test('Яких архівів бракує: мініатюри і види без усіх фото', () {
-    expect(CatalogOfflineController.missingBundles(small, {}), ['thumbs.tar', 'a.tar', 'b.tar', 'c.tar']);
+    expect(CatalogOfflineController.missingBundles(small, {}), ['thumbs-c.tar', 'a.tar', 'b.tar', 'c.tar']);
     expect(
-      CatalogOfflineController.missingBundles(small, {'a-0-t.webp', 'b-0-t.webp', 'c-0-t.webp', 'a-0.webp', 'a-1.webp', 'b-0.webp', 'c-0.webp'}),
+      CatalogOfflineController.missingBundles(small, {'a-0-c.webp', 'b-0-c.webp', 'c-0-c.webp', 'a-0.webp', 'a-1.webp', 'b-0.webp', 'c-0.webp'}),
       ['c.tar'],
     );
   });

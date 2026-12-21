@@ -11,7 +11,7 @@ import 'package:flutter_client/features/catalog/catalog_photo.dart';
 
 /// Середній розмір архіву виду — для оцінки, поки manifest.json недоступний (немає мережі).
 const _avgBundleBytes = 540 * 1024;
-const _thumbsBundle = 'thumbs.tar';
+const _thumbsBundle = kThumbsBundle;
 
 /// Стан «Фото без інтернету».
 class CatalogOfflineState {
