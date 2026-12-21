@@ -1663,3 +1663,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-21 08:34 UTC cycle — no red CI on agent PRs (#346 green, #347 running); no open Claude backlog task (B3.10 modules / B8 / B9.6d frames wait for the owner); UI-044 status → done (#340)
 - 2026-12-21 — UI-046 (owner): «Безпека» in three zones on a topographic map, call buttons under SOS, pulsing air alert, frosted dark-green nav bar
 - 2026-12-21 — UI-046 (owner): «Похід» moved to «Карта» (button + card from the bottom); «Безпека» keeps a state row
+- 2026-12-21 12:34 UTC cycle — #347, #348 merged, main green; no open agent PRs; no open Claude backlog task (B3.10 modules / B8 / B9.6d frames wait for the owner); UI-046 and PERF-005 statuses → done
