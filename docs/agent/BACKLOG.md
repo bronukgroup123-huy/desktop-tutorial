@@ -811,7 +811,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   (bottom-left, orange with the elapsed time while a hike runs); «На карті» stays on the map for route points and
   «Готово» returns to the card. «Безпека» keeps a «Похід» row with the state and a jump to the map (opens the card).
   ADR-022 §22.3 note added in DECISIONS.md.
-- Status: in review.
+- Status: done — #348 (merged 2026-12-21).
 
 ### UI-045 — mini card photos: mushroom centred and whole (owner: Claude; owner 2026-12-21)
 - Owner: «фото які на міні карточках потрібно трохи поправити так що б гриб був чітко в центрі і не обрізаний»;
@@ -976,7 +976,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   full 1080 px photo (~6 MB) just to blur it.
 - Fix: `catalogPhotoDecoded` — `ResizeImage` to the frame (cover → `coverDecodeWidth`, otherwise frame width; never
   larger than the original); the blurred backdrop is decoded at 96 px. Tests in `catalog_photo_test.dart`.
-- Status: in review.
+- Status: done — #347 (merged 2026-12-21).
 
 ### PERF-004 — fast tab switching (owner: Claude; direct owner request 2026-12-15)
 - Owner: switching tabs is slow, low fps is clearly visible.
