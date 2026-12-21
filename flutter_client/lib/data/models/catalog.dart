@@ -182,11 +182,11 @@ class Catalog {
 /// неотруйним червонокнижним. Неїстівні й «уточнюється» — без кольору (null).
 /// [strength] — насиченість біля нижнього краю, [reach] — як високо (частка панелі з назвою) сягає колір.
 ({String label, int color, double strength, double reach})? cardTone(CatalogSpecies s) => switch (s.edibility) {
-      'deadly_poisonous' => (label: 'Смертельно отруйний', color: 0xff8e1b1b, strength: 0.42, reach: 1.0),
-      'poisonous' => (label: 'Отруйний', color: 0xffc62828, strength: 0.32, reach: 0.85),
-      _ when s.redListed => (label: 'Червонокнижний', color: 0xffb7791f, strength: 0.34, reach: 0.85),
-      'conditionally_edible' => (label: 'Умовно їстівний', color: 0xffd9822b, strength: 0.28, reach: 0.85),
-      'edible' => (label: 'Їстівний', color: 0xff2e7d32, strength: 0.26, reach: 0.85),
+      'deadly_poisonous' => (label: 'Смертельно отруйний', color: 0xff8e1b1b, strength: 0.66, reach: 1.0),
+      'poisonous' => (label: 'Отруйний', color: 0xffc62828, strength: 0.55, reach: 0.85),
+      _ when s.redListed => (label: 'Червонокнижний', color: 0xffb7791f, strength: 0.58, reach: 0.85),
+      'conditionally_edible' => (label: 'Умовно їстівний', color: 0xffd9822b, strength: 0.52, reach: 0.85),
+      'edible' => (label: 'Їстівний', color: 0xff2e7d32, strength: 0.48, reach: 0.85),
       _ => null,
     };
 

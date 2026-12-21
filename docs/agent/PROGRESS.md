@@ -1657,3 +1657,4 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-20 — UI-042 (owner): «Розпізнати» on the owner's moss; mini cards tinted from the bottom by edibility (danger first) and grown over with moss on all four sides; expanded card unchanged
 - 2026-12-20 — UI-043 (owner): «Розпізнати» nav bar — frosted moss-green glass; moss background muted; moss pictures pre-decoded with the room art
 - 2026-12-20 20:34 UTC cycle — #334, #336, #338 (UI-042/043 «Розпізнати» on moss) merged, main green; no open Claude backlog task (B8 waits for owner scope); stale statuses fixed (QA-010 #326, UI-043 #336/#338)
+- 2026-12-21 — UI-044 (owner): «Розпізнати» mini card colours about twice as strong, full colour holds above the moss
