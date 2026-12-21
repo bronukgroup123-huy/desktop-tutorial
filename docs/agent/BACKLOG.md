@@ -802,7 +802,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   portrait, so `BoxFit.cover` cut caps / stems; ~45 cut at an edge, ~20 off-centre.
 - Fix: the mushroom's frame on every thumbnail (`data/catalog/thumb_boxes.json`) — found locally by two salient-object
   models (rembg U²-Net + IS-Net, union of both — one often sees only a cap or one mushroom of a group;
-  `scripts/catalog_sync/detect_thumb_boxes.py`, run by hand), three group photos fixed by hand. `build_app_catalog.py`
+  `scripts/catalog_sync/detect_thumb_boxes.py`, run by hand), four group photos fixed by hand. `build_app_catalog.py`
   crops the thumbnail to the card shape (480×400) with the mushroom in the centre of a safe zone that survives any
   card shape and the moss; tall mushrooms that cannot fit — the photo is zoomed out and the edges are filled with the
   same photo, blurred (as on the species page). Thumbnails renamed `-0-c.webp` / `thumbs-c.tar` so phones that saved

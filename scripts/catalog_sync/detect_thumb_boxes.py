@@ -4,7 +4,7 @@
 гриб по центру й цілий. Рамку знаходять дві моделі виділення головного об'єкта (rembg: U²-Net і
 IS-Net) локально — без серверів; береться спільна рамка обох (одна часто бачить лише шапку чи
 один гриб із групи). Після запуску перегляньте результат: на групах грибів моделі помиляються —
-рамку виправляють вручну (так зроблено для butyriboletus_regius, grifola_frondosa, polyporus_umbellatus). Запуск вручну, коли додали чи замінили фото:
+рамку виправляють вручну (так зроблено для butyriboletus_regius, grifola_frondosa, polyporus_umbellatus, kuehneromyces_mutabilis). Запуск вручну, коли додали чи замінили фото:
 
     pip install rembg onnxruntime pillow numpy
     python3 scripts/catalog_sync/detect_thumb_boxes.py            # лише нові фото
