@@ -291,5 +291,5 @@ export async function handlePickCard(
         shared_with_label: sharedWithLabel((row.shared_with ?? []).length),
       }
       : {}),
-  }, req);
+  }, req, 200, { "Cache-Control": "private, no-store" });
 }
