@@ -214,7 +214,7 @@ async function createUploadUrl(
     path,
     token: data.token,
     expires_at: uploadUrlExpiresAt(data.token, now),
-  }, req);
+  }, req, 200, { "Cache-Control": "private, no-store" });
 }
 
 // ─── B3.1: POST v1-picks ───────────────────────────────────────────────────

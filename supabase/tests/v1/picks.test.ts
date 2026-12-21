@@ -177,6 +177,7 @@ const uploadBody = (o: Record<string, unknown> = {}) => ({
 Deno.test("upload-url: 200 — посилання, шлях <user_id>/<client_id>.jpg, токен, термін дії", async () => {
   const { res, json, calls } = await run(db(), req("POST", UPLOAD, uploadBody()));
   assertEquals(res.status, 200);
+  assertEquals(res.headers.get("Cache-Control"), "private, no-store");
   assertEquals(json.data.path, DRAFT);
   assertEquals(json.data.token, "token-1");
   assert(json.data.upload_url.includes(`/object/upload/sign/mushroom-photos/${DRAFT}?token=token-1`));

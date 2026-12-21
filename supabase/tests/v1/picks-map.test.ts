@@ -244,7 +244,8 @@ Deno.test("card: своя приватна — точні координати �
       error: null,
     },
   });
-  const { json } = await run(d, req("GET", CARD));
+  const { res, json } = await run(d, req("GET", CARD));
+  assertEquals(res.headers.get("Cache-Control"), "private, no-store");
   assertEquals([json.data.lat, json.data.lng, json.data.is_exact], [EXACT.lat, EXACT.lng, true]);
   assertEquals(json.data.captured_at, "2026-11-10T22:30:00Z");
   assertEquals(json.data.date_label, "11 листопада 2026 р."); // київський час — уже наступна доба
