@@ -809,14 +809,14 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   the old ones fetch the new ones; the old `thumbs.tar` stays in the release for old builds. Full photos unchanged.
 - Note for CI (Codex): `data/catalog/thumb_boxes.json` is not in the catalog workflow's paths — a box-only edit needs
   a manual run; `scripts/catalog_sync/test_thumb_crop.py` is not in CI yet.
-- Status: in review.
+- Status: done — #346 (merged 2026-12-21).
 
 ### UI-044 — mini card colours stronger (owner: Claude; owner 2026-12-21)
 - Owner: «Кольори на міні карточках зроби трохи більш насичені, а то взагалі ледь видно».
 - Strength at the bottom roughly doubled: deadly 0.66, poisonous 0.55, red-listed 0.58, conditionally edible 0.52,
   edible 0.48 (was 0.26–0.42). The bottom of the card is under the moss, so the full colour now holds up to a third
   of the panel (`kToneHold`) and only then fades towards the name. Order and rules unchanged.
-- Status: in review.
+- Status: done — #340 (merged 2026-12-21).
 
 ### UI-043 — «Розпізнати»: frosted moss-green nav bar, muted moss, pre-decoded (owner: Claude; owner 2026-12-20)
 - Owner: «проаналізуй на декодування вкладку, і зроби навігаційну панель прозоро мутно зеленою»; «трохи фон
@@ -948,6 +948,16 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Shop (PO 2026-12-14): groups sit straight on the workshop wall — no panel backgrounds; light titles with a dark
   outline, oak shelves. The panel art (owner's workshop board) is kept only for the error/guest panels.
 - Status: done — PR #285 (merged 2026-12-14).
+
+### PERF-005 — catalog photos decoded to their on-screen size (owner: Claude; direct owner request 2026-12-21)
+- Owner asked whether the photos in «Розпізнати» are decoded to size.
+- Found: the mini cards in the grid were fine — a thumb (420–480 px) is about the size of the card on screen. But
+  `CatalogPhoto` always decoded the whole file: the same thumb in 40/48/72 dp squares (article lists, safety guides,
+  recognition results) took 0.73 MB each instead of 0.12–0.39 MB; the blurred backdrop behind a whole photo decoded the
+  full 1080 px photo (~6 MB) just to blur it.
+- Fix: `catalogPhotoDecoded` — `ResizeImage` to the frame (cover → `coverDecodeWidth`, otherwise frame width; never
+  larger than the original); the blurred backdrop is decoded at 96 px. Tests in `catalog_photo_test.dart`.
+- Status: in review.
 
 ### PERF-004 — fast tab switching (owner: Claude; direct owner request 2026-12-15)
 - Owner: switching tabs is slow, low fps is clearly visible.
