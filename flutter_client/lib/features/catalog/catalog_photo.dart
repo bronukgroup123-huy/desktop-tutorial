@@ -11,6 +11,7 @@ import 'package:flutter_client/data/models/catalog.dart';
 import 'package:flutter_client/features/catalog/catalog_motion.dart' show reduceMotion;
 import 'package:flutter_client/features/analysis/mushroom_stickers.dart' show SpeciesIcon;
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/core/image_decode.dart';
 
 /// Фото довідника: з телефону (якщо вже переглядали) або з релізу «catalog-photos» — і
 /// зберігається на телефоні, щоб наступного разу працювало без інтернету.
@@ -285,6 +286,11 @@ class _CatalogPhotoState extends State<CatalogPhoto> with SingleTickerProviderSt
       child: SpeciesIcon(type: widget.speciesId, fallbackColor: const Color(0xff8d6e63), size: 44),
     );
     final bytes = _bytes;
+    return LayoutBuilder(builder: (context, box) => _build(context, bytes, placeholder, box));
+  }
+
+  Widget _build(BuildContext context, Uint8List? bytes, Widget placeholder, BoxConstraints box) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -301,7 +307,7 @@ class _CatalogPhotoState extends State<CatalogPhoto> with SingleTickerProviderSt
                         child: ClipRect(
                           child: ImageFiltered(
                             imageFilter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30, tileMode: TileMode.mirror),
-                            child: Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                            child: Image(image: ResizeImage(MemoryImage(bytes), width: kBlurDecodePx), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
                           ),
                         ),
                       ),
@@ -318,17 +324,32 @@ class _CatalogPhotoState extends State<CatalogPhoto> with SingleTickerProviderSt
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(14),
-                            child: Image.memory(bytes, key: const ValueKey('photo-whole'), fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => placeholder),
+                            child: Image(image: catalogPhotoDecoded(bytes, box.deflate(widget.inset), dpr, BoxFit.contain), key: const ValueKey('photo-whole'), fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => placeholder),
                           ),
                         ),
                       ),
                     ),
                   ])
-                : Image.memory(bytes, fit: widget.fit, gaplessPlayback: true, errorBuilder: (_, __, ___) => placeholder),
+                : Image(image: catalogPhotoDecoded(bytes, box, dpr, widget.fit), fit: widget.fit, gaplessPlayback: true, errorBuilder: (_, __, ___) => placeholder),
           ),
       ],
     );
   }
+}
+
+/// Розмір декодування фото під тло з сильним розмиттям: деталей там не видно, тож вистачає
+/// крихітної картинки замість повного кадру (PERF-001).
+const int kBlurDecodePx = 96;
+
+/// Фото каталогу, розкодоване під місце на екрані (PERF-001), а не в повному розмірі:
+/// мініатюра 480×400 у квадратику 48 dp чи повне фото 1080 px у вузькій рамці займали б
+/// пам'ять даремно. Для [BoxFit.cover] — ширина з запасом на будь-які пропорції фото
+/// ([coverDecodeWidth]); для решти — ширина рамки. Більшим за оригінал фото не стає.
+ImageProvider catalogPhotoDecoded(Uint8List bytes, BoxConstraints box, double dpr, BoxFit fit) {
+  final image = MemoryImage(bytes);
+  if (!box.hasBoundedWidth || !box.hasBoundedHeight || box.biggest.isEmpty) return image;
+  final width = fit == BoxFit.cover ? coverDecodeWidth(box.biggest, dpr) : (box.maxWidth * dpr).ceil();
+  return ResizeImage(image, width: width);
 }
 
 /// Вуаль над розмитим тлом: ледь світліше й плавний перехід у колір картки знизу.

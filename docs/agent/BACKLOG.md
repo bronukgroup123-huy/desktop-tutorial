@@ -932,6 +932,16 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   outline, oak shelves. The panel art (owner's workshop board) is kept only for the error/guest panels.
 - Status: done — PR #285 (merged 2026-12-14).
 
+### PERF-005 — catalog photos decoded to their on-screen size (owner: Claude; direct owner request 2026-12-21)
+- Owner asked whether the photos in «Розпізнати» are decoded to size.
+- Found: the mini cards in the grid were fine — a thumb (420–480 px) is about the size of the card on screen. But
+  `CatalogPhoto` always decoded the whole file: the same thumb in 40/48/72 dp squares (article lists, safety guides,
+  recognition results) took 0.73 MB each instead of 0.12–0.39 MB; the blurred backdrop behind a whole photo decoded the
+  full 1080 px photo (~6 MB) just to blur it.
+- Fix: `catalogPhotoDecoded` — `ResizeImage` to the frame (cover → `coverDecodeWidth`, otherwise frame width; never
+  larger than the original); the blurred backdrop is decoded at 96 px. Tests in `catalog_photo_test.dart`.
+- Status: in review.
+
 ### PERF-004 — fast tab switching (owner: Claude; direct owner request 2026-12-15)
 - Owner: switching tabs is slow, low fps is clearly visible.
 - Cause: the shell toggled `Scaffold.extendBody` when entering/leaving «Профіль» (and when a page opened in it), which

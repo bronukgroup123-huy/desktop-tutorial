@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_client/core/image_decode.dart';
 import 'package:flutter_client/features/catalog/catalog_photo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,6 +99,30 @@ void main() {
     await tester.pumpWidget(card());
     expect(find.byKey(const ValueKey('photo-placeholder')), findsNothing);
     expect(tester.widget<FadeTransition>(find.byKey(const ValueKey('photo-image'))).opacity.value, 1);
+  });
+  test('PERF-001: фото каталогу розкодовується під місце на екрані, не в повному розмірі', () {
+    final b = Uint8List.fromList(_png);
+    // мініатюра в квадратику 48 dp (список у статті, безпека) — не 480 px
+    final small = catalogPhotoDecoded(b, BoxConstraints.tight(const Size(48, 48)), 3, BoxFit.cover) as ResizeImage;
+    expect(small.width, coverDecodeWidth(const Size(48, 48), 3));
+    expect(small.width, lessThan(480));
+    // ціле фото в галереї — по ширині рамки
+    final whole = catalogPhotoDecoded(b, BoxConstraints.tight(const Size(390, 600)), 2.75, BoxFit.contain) as ResizeImage;
+    expect(whole.width, (390 * 2.75).ceil());
+    // без меж — як є
+    expect(catalogPhotoDecoded(b, const BoxConstraints(), 3, BoxFit.cover), isA<MemoryImage>());
+  });
+
+  testWidgets('Мініатюра в маленькій рамці показується вже зменшеною', (tester) async {
+    CatalogPhotoCache.clear();
+    CatalogPhotoCache.directory = () async => null;
+    CatalogPhotoCache.fetcher = (_) async => tar({'s-0-t.webp': _png});
+    await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(width: 72, height: 72, child: CatalogPhoto(name: 's-0-t.webp', speciesId: 's')))));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    final img = tester.widget<Image>(find.descendant(of: find.byKey(const ValueKey('photo-image')), matching: find.byType(Image)));
+    final dpr = tester.view.devicePixelRatio;
+    expect((img.image as ResizeImage).width, coverDecodeWidth(const Size(72, 72), dpr));
   });
 }
 
