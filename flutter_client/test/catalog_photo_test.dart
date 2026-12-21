@@ -30,8 +30,8 @@ Uint8List tar(Map<String, List<int>> files) {
 }
 
 void main() {
-  test('Архів фото: мініатюри — thumbs.tar, фото виду — <id>.tar', () {
-    expect(CatalogPhotoCache.bundleOf('flammulina_velutipes-0-t.webp'), 'thumbs.tar');
+  test('Архів фото: мініатюри — thumbs-c.tar (гриб по центру), фото виду — <id>.tar', () {
+    expect(CatalogPhotoCache.bundleOf('flammulina_velutipes-0-c.webp'), 'thumbs-c.tar');
     expect(CatalogPhotoCache.bundleOf('flammulina_velutipes-3.webp'), 'flammulina_velutipes.tar');
     expect(CatalogPhotoCache.bundleOf('boletus_edulis-12.webp'), 'boletus_edulis.tar');
   });
@@ -84,8 +84,8 @@ void main() {
   testWidgets('Фото проявляється плавно лише першого разу; далі — одразу, без заглушки', (tester) async {
     CatalogPhotoCache.clear();
     CatalogPhotoCache.directory = () async => null;
-    CatalogPhotoCache.fetcher = (_) async => tar({'z-0-t.webp': _png});
-    Widget card() => const MaterialApp(home: SizedBox(width: 100, height: 100, child: CatalogPhoto(name: 'z-0-t.webp', speciesId: 'z')));
+    CatalogPhotoCache.fetcher = (_) async => tar({'z-0-c.webp': _png});
+    Widget card() => const MaterialApp(home: SizedBox(width: 100, height: 100, child: CatalogPhoto(name: 'z-0-c.webp', speciesId: 'z')));
     await tester.pumpWidget(card());
     expect(find.byKey(const ValueKey('photo-placeholder')), findsOneWidget);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

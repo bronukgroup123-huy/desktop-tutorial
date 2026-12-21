@@ -794,6 +794,23 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
   age, safety weather card, analysis today scene, learn pause) — fixed by the same clock in tests.
 - Status: done — PR #327 (merged 2026-12-20).
 
+### UI-045 — mini card photos: mushroom centred and whole (owner: Claude; owner 2026-12-21)
+- Owner: «фото які на міні карточках потрібно трохи поправити так що б гриб був чітко в центрі і не обрізаний»;
+  «Ще залишились обрізані, наприклад 12».
+- Analysis: 326 species, 135 with photos; the mini card shows the first photo — 135 thumbnails. The card's photo box
+  is wider than tall (1.0–1.57 by phone width and font size, 1.09–1.35 on usual phones), 79 of the photos are
+  portrait, so `BoxFit.cover` cut caps / stems; ~45 cut at an edge, ~20 off-centre.
+- Fix: the mushroom's frame on every thumbnail (`data/catalog/thumb_boxes.json`) — found locally by two salient-object
+  models (rembg U²-Net + IS-Net, union of both — one often sees only a cap or one mushroom of a group;
+  `scripts/catalog_sync/detect_thumb_boxes.py`, run by hand), four group photos fixed by hand. `build_app_catalog.py`
+  crops the thumbnail to the card shape (480×400) with the mushroom in the centre of a safe zone that survives any
+  card shape and the moss; tall mushrooms that cannot fit — the photo is zoomed out and the edges are filled with the
+  same photo, blurred (as on the species page). Thumbnails renamed `-0-c.webp` / `thumbs-c.tar` so phones that saved
+  the old ones fetch the new ones; the old `thumbs.tar` stays in the release for old builds. Full photos unchanged.
+- Note for CI (Codex): `data/catalog/thumb_boxes.json` is not in the catalog workflow's paths — a box-only edit needs
+  a manual run; `scripts/catalog_sync/test_thumb_crop.py` is not in CI yet.
+- Status: done — #346 (merged 2026-12-21).
+
 ### UI-044 — mini card colours stronger (owner: Claude; owner 2026-12-21)
 - Owner: «Кольори на міні карточках зроби трохи більш насичені, а то взагалі ледь видно».
 - Strength at the bottom roughly doubled: deadly 0.66, poisonous 0.55, red-listed 0.58, conditionally edible 0.52,

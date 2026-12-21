@@ -40,7 +40,7 @@ void main() {
     final f = catalog.byId('flammulina_velutipes')!;
     expect(f.name, 'Зимовий опеньок');
     expect(f.latin, 'Flammulina velutipes');
-    expect(f.thumb, 'flammulina_velutipes-0-t.webp');
+    expect(f.thumb, 'flammulina_velutipes-0-c.webp');
     expect(f.description, contains('🔍 Швидка картка'));
     expect(edibilityBadge(f).label, 'Їстівний');
     expect(edibilityBadge(catalog.byId('amanita_phalloides')!).label, 'Смертельно отруйний');

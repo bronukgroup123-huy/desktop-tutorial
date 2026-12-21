@@ -112,7 +112,9 @@ class CatalogSpecies {
   bool get poisonous => edibility == 'poisonous' || edibility == 'deadly_poisonous';
 
   /// Мініатюра першого фото для списку.
-  String? get thumb => photos.isEmpty ? null : '$id-0-t.webp';
+  /// Мініатюра мінікартки: гриб по центру, цілий (PO 2026-12-21; `-c` — нове ім'я замість старого `-t`,
+  /// щоб телефони взяли нові мініатюри замість збережених).
+  String? get thumb => photos.isEmpty ? null : '$id-0-c.webp';
 }
 
 /// Довідник: вбудований у застосунок (assets/catalog/catalog.json.gz) — працює без інтернету.
