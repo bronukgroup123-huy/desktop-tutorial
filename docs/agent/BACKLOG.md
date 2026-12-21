@@ -799,7 +799,7 @@ Create a new `SEC-*` item only after a concrete defect is reproduced or a trust-
 - Strength at the bottom roughly doubled: deadly 0.66, poisonous 0.55, red-listed 0.58, conditionally edible 0.52,
   edible 0.48 (was 0.26–0.42). The bottom of the card is under the moss, so the full colour now holds up to a third
   of the panel (`kToneHold`) and only then fades towards the name. Order and rules unchanged.
-- Status: in review.
+- Status: done — #340 (merged 2026-12-21).
 
 ### UI-043 — «Розпізнати»: frosted moss-green nav bar, muted moss, pre-decoded (owner: Claude; owner 2026-12-20)
 - Owner: «проаналізуй на декодування вкладку, і зроби навігаційну панель прозоро мутно зеленою»; «трохи фон
