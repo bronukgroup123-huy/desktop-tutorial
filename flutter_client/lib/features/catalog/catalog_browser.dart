@@ -522,6 +522,8 @@ const double kMossFringeOverhang = 8; // < проміжку сітки (10), щ�
 const double kMossFringeBelow = 10;
 /// Нижній відступ тексту, щоб мох не закривав позначку їстівності.
 const double kMossFringeClearance = 28;
+/// Частка низу картки, де колір їстівності тримається повним (далі згасає до назви).
+const double kToneHold = 0.35;
 /// Бічна смуга моху (середина тієї ж кромки + дзеркало, тайлиться без шва) — [kMossSideAsset].
 const double kMossSideWidth = 16;
 const double kMossSideOutside = 5;
@@ -670,8 +672,13 @@ class CatalogCard extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.bottomCenter,
                         end: Alignment.topCenter,
-                        colors: [color.withValues(alpha: tone.strength), color.withValues(alpha: 0)],
-                        stops: [0, tone.reach],
+                        // низ ховається під мохом — повний колір тримається до третини, далі згасає (PO 2026-12-21)
+                        colors: [
+                          color.withValues(alpha: tone.strength),
+                          color.withValues(alpha: tone.strength),
+                          color.withValues(alpha: 0),
+                        ],
+                        stops: [0, kToneHold, tone.reach],
                       ),
                     ),
               child: Padding(
