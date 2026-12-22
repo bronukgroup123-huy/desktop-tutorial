@@ -154,7 +154,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('інші вкладки: просто трохи прозора біла панель, кнопки ті самі', (tester) async {
+  testWidgets('інші вкладки: трохи прозора біла панель, значки такі ж великі, як у «Профілі» (PO 2026-12-22)', (tester) async {
     await tester.pumpWidget(app(PageDepthObserver()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Карта'));
@@ -165,7 +165,11 @@ void main() {
     for (final l in ['Прогноз', 'Карта', 'Розпізнати', 'Безпека', 'Профіль']) {
       expect(find.text(l), findsOneWidget);
     }
-    expect(tester.getSize(find.byKey(const ValueKey('nav-icon-map'))).width, 36, reason: 'інші вкладки поки без змін');
+    expect(tester.getSize(find.byKey(const ValueKey('nav-icon-map'))).width, kProfileNavIcon);
+    expect(find.ancestor(of: find.byKey(const ValueKey('nav-icon-map')), matching: find.byType(Opacity)), findsNothing,
+        reason: 'значки непрозорі на всіх вкладках');
+    expect(tester.widget<SvgPicture>(find.byKey(const ValueKey('nav-icon-map'))).colorFilter, isNull,
+        reason: 'активна вкладка — у повному кольорі');
     expect(tester.widget<Text>(find.text('Карта')).style!.color, AppTheme.orange);
   });
 
@@ -184,10 +188,10 @@ void main() {
     expect(g.colors.every((c) => c.g > c.r && c.g > c.b), isTrue, reason: 'зелена');
     expect(g.colors.first.a, lessThan(g.colors.last.a));
     expect(bottomOf(tester, find.byKey(const ValueKey('open-recognize'))), screen(tester), reason: 'мох під панеллю');
-    // підписи світлі, значки без змін
+    // підписи світлі, значки великі, як у «Профілі»
     expect(tester.widget<Text>(find.text('Розпізнати')).style!.color, kProfileNavLabelActive);
     expect(tester.widget<Text>(find.text('Карта')).style!.color, kRecognizeNavLabel);
-    expect(tester.getSize(find.byKey(const ValueKey('nav-icon-map'))).width, 36);
+    expect(tester.getSize(find.byKey(const ValueKey('nav-icon-map'))).width, kProfileNavIcon);
 
     await tester.tap(find.byKey(const ValueKey('open-recognize')));
     await tester.pumpAndSettle();
