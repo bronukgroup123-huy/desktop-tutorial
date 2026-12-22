@@ -291,19 +291,11 @@ class _TabItem {
   const _TabItem({required this.id, required this.label, required this.iconAsset});
 }
 
-/// Матриця відтінків сірого (luminance) для неактивних іконок.
-const List<double> _grayscale = [
-  0.2126, 0.7152, 0.0722, 0, 0,
-  0.2126, 0.7152, 0.0722, 0, 0,
-  0.2126, 0.7152, 0.0722, 0, 0,
-  0, 0, 0, 1, 0,
-];
-
 class _TabButton extends StatelessWidget {
   final _TabItem tab;
   final bool isActive;
 
-  /// У «Профілі»: більші непрозорі значки, кремові підписи (PO 2026-12-14).
+  /// У «Профілі»: кремові підписи на дерев'яній панелі (PO 2026-12-14).
   final bool profile;
 
   /// У «Розпізнати» й «Безпеці»: світлі підписи на розмитій зеленій панелі (значки без змін).
@@ -320,33 +312,21 @@ class _TabButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: EdgeInsets.symmetric(vertical: profile ? 4 : 8, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (profile)
-                // непрозорі; неактивні трохи приглушені, активна — у повному кольорі
-                SvgPicture.asset(
-                  tab.iconAsset,
-                  key: ValueKey('nav-icon-${tab.id}'),
-                  width: kProfileNavIcon,
-                  height: kProfileNavIcon,
-                  colorFilter: isActive ? null : ColorFilter.matrix(saturationMatrix(kProfileNavIdleSaturation)),
-                )
-              else
-                // Flat-іконки кольорові: активна — у повному кольорі, неактивні — приглушені.
-                Opacity(
-                  opacity: isActive ? 1 : 0.55,
-                  child: SvgPicture.asset(
-                    tab.iconAsset,
-                    key: ValueKey('nav-icon-${tab.id}'),
-                    width: 36,
-                    height: 36,
-                    colorFilter: isActive ? null : const ColorFilter.matrix(_grayscale),
-                  ),
-                ),
-              SizedBox(height: profile ? 2 : 3),
+              // На всіх вкладках однаково (PO 2026-12-22): більші непрозорі значки,
+              // неактивні трохи приглушені, активна — у повному кольорі.
+              SvgPicture.asset(
+                tab.iconAsset,
+                key: ValueKey('nav-icon-${tab.id}'),
+                width: kProfileNavIcon,
+                height: kProfileNavIcon,
+                colorFilter: isActive ? null : ColorFilter.matrix(saturationMatrix(kProfileNavIdleSaturation)),
+              ),
+              const SizedBox(height: 2),
               Text(
                 tab.label,
                 style: profile
