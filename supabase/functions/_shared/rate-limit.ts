@@ -112,12 +112,35 @@ function currentMinuteWindowStart(): string {
   return truncated.toISOString();
 }
 
-/** Витягти IP клієнта з заголовків (x-forwarded-for або remoteAddr). */
+/**
+ * Normalize the gateway-provided address before using it as a database key.
+ * Syntax validation is not proof that the hosting gateway authenticates XFF.
+ * Missing/invalid inputs share the existing conservative "unknown" bucket.
+ */
 export function getClientIp(req: Request): string {
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) {
-    // x-forwarded-for може містити список: client, proxy1, proxy2 — беремо перший (клієнт)
-    return xff.split(",")[0].trim();
+  const ip = req.headers.get("x-forwarded-for")?.split(",", 1)[0].trim() ?? "";
+  if (ip.length === 0 || ip.length > 45) return "unknown";
+
+  if (/^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$/.test(ip)) {
+    return ip.split(".").every((octet) => Number(octet) <= 255) ? ip : "unknown";
+  }
+
+  // URL's IPv6 parser rejects malformed addresses and produces canonical text.
+  // Restrict the syntax first so ports, zone IDs and other URL parts are excluded.
+  if (ip.includes(":") && /^[0-9a-f:.]+$/i.test(ip)) {
+    try {
+      const canonical = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+      // IPv4-mapped IPv6 refers to the same address as the IPv4 spelling.
+      const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(canonical);
+      if (mapped) {
+        const high = parseInt(mapped[1], 16);
+        const low = parseInt(mapped[2], 16);
+        return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+      }
+      return canonical;
+    } catch {
+      // Not an IPv6 literal.
+    }
   }
   return "unknown";
 }
