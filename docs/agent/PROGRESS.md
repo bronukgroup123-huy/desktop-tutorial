@@ -1696,3 +1696,13 @@ The scheduled task is disabled by this run.
 **Open agent PRs at the end:** none. `main` green.
 
 - 2026-12-22 — UI-047 (owner): big opaque nav icons (42 px, idle slightly desaturated) on every tab, not only «Профіль»; tab label colours unchanged. Full suite 953 passed.
+
+2026-12-22 — UI-048 (owner): «Прогноз» restyled as «Планшет лісника». Generated forest-floor art is cut into
+the visible pieces only (top / bottom / side strips + a 92×170 blurred middle; ≈3 MB decoded instead of ≈6.3 MB);
+paper sheet with a metal clip, generated moss and grass creeping over its edges; minimap in a wooden frame with
+brass corners, «Ліс ⌄» legend collapsed under the map, «Уточнити ліс» on the map; yellow note with the day,
+probability (server label), handwritten weather and the animated WeatherScene polaroid; hazards and the
+mushroom verdict always visible, the rest under «Погода докладно»; day tabs show dates («Ср 11») with
+«сьогодні / завтра»; action icons now have labels; delete moved into the area pencil menu; find lines under
+the map removed (PO). Frosted brown-green nav bar on the tab, background under it only on the tab itself.
+Tests: full suite 954 passed, flutter analyze clean.

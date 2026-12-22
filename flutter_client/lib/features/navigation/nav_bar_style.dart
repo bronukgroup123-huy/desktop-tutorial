@@ -156,3 +156,24 @@ const kSafetyNavDecoration = BoxDecoration(
   ),
   border: Border(top: BorderSide(color: Color(0x40DDEBC4), width: 1)),
 );
+
+/// Вкладка «Прогноз»: лісова підстилка просвічує крізь панель лише на самій вкладці; аркуші, відкриті
+/// в ній, закінчуються над панеллю (UI-048, PO 2026-12-22).
+final forecastStackObserverProvider = Provider<PageDepthObserver>((ref) {
+  final o = PageDepthObserver();
+  ref.onDispose(o.depth.dispose);
+  ref.onDispose(o.seeThrough.dispose);
+  return o;
+});
+
+/// Панель у «Прогнозі» — розмите скло в коричнево-зеленому кольорі лісової підстилки: верх легший,
+/// донизу щільніше, щоб підписи читалися.
+const kForecastNavDecoration = BoxDecoration(
+  gradient: LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0x59342E14), Color(0x99312B12), Color(0xC7271F0C)],
+    stops: [0, 0.45, 1],
+  ),
+  border: Border(top: BorderSide(color: Color(0x40EADDB8), width: 1)),
+);

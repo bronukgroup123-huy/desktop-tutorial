@@ -83,6 +83,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
   final profileStack = ref.watch(profileStackObserverProvider);
   final recognizeStack = ref.watch(recognizeStackObserverProvider);
   final safetyStack = ref.watch(safetyStackObserverProvider);
+  final forecastStack = ref.watch(forecastStackObserverProvider);
   final refresh = _RouterRefresh(ref);
   ref.onDispose(refresh.dispose);
 
@@ -112,7 +113,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state, shell) => MainNavigationScreen(navigationShell: shell),
         navigatorContainerBuilder: tabBranches,
         branches: [
-          StatefulShellBranch(routes: [GoRoute(path: '/forecast', builder: (c, s) => const ForecastScreen())]),
+          // Спостерігач глибини — лісова підстилка просвічує крізь панель лише на самій вкладці (UI-048).
+          StatefulShellBranch(
+            observers: [forecastStack],
+            routes: [GoRoute(path: '/forecast', builder: (c, s) => const ForecastScreen())],
+          ),
           // Карта запускається заздалегідь, у фоні (PO 2026-12-20) — відкривається одразу.
           StatefulShellBranch(
             preload: true,

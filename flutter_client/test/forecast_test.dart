@@ -186,7 +186,20 @@ void main() {
     expect(find.byTooltip('Оновити аналіз'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Оновити аналіз'), findsNothing);
     expect(find.byTooltip('Показати на карті'), findsOneWidget);
-    expect(find.byTooltip('Видалити ділянку'), findsOneWidget);
+    // значки дій — з підписами (UI-048); видалення — у меню олівця ділянки
+    expect(find.text('Оновити'), findsOneWidget);
+    expect(find.text('По днях'), findsOneWidget);
+    expect(find.text('На карті'), findsOneWidget);
+    expect(find.text('Видалити ділянку'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('rename-slot-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Перейменувати'), findsOneWidget);
+    expect(find.text('Видалити ділянку'), findsOneWidget);
+    await tester.tap(find.text('Видалити ділянку'));
+    await tester.pumpAndSettle();
+    expect(find.text('Видалити «Ділянка 1»?'), findsOneWidget);
+    await tester.tap(find.text('Скасувати'));
+    await tester.pumpAndSettle();
     // безкоштовно вже є ділянка → «Нова ділянка» не пропонується
     expect(find.text('Нова ділянка'), findsNothing);
   });
@@ -237,7 +250,10 @@ void main() {
     await tester.pump();
     expect(find.textContaining('після оновлення аналізу'), findsOneWidget);
 
+    // олівець → меню «Перейменувати / Видалити ділянку» (UI-048)
     await tester.tap(find.byKey(const ValueKey('rename-slot-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Перейменувати'));
     await tester.pumpAndSettle();
     expect(find.text('Назва ділянки'), findsWidgets);
     await tester.enterText(find.byKey(const ValueKey('area-label-field')), '  Біля Броників ');

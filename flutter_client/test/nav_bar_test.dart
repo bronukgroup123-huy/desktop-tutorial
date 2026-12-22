@@ -17,9 +17,11 @@ import 'support/memory_store.dart';
 /// крізь неї лише на самій вкладці (не на екранах, відкритих у ній). Кнопки ті самі.
 void main() {
   final builds = <String, int>{};
-  Widget app(PageDepthObserver profileStack, {PageDepthObserver? recognizeStack, PageDepthObserver? safetyStack}) {
+  Widget app(PageDepthObserver profileStack,
+      {PageDepthObserver? recognizeStack, PageDepthObserver? safetyStack, PageDepthObserver? forecastStack}) {
     final recognize = recognizeStack ?? PageDepthObserver();
     final safety = safetyStack ?? PageDepthObserver();
+    final forecast = forecastStack ?? PageDepthObserver();
     Widget page(String name) => Builder(
           builder: (c) => Scaffold(
             key: ValueKey('page-$name'),
@@ -54,7 +56,7 @@ void main() {
           branches: [
             for (final n in ['forecast', 'map', 'recognize', 'safety'])
               StatefulShellBranch(
-                observers: [if (n == 'recognize') recognize, if (n == 'safety') safety],
+                observers: [if (n == 'recognize') recognize, if (n == 'safety') safety, if (n == 'forecast') forecast],
                 routes: [GoRoute(path: '/$n', builder: (c, s) => page(n))],
               ),
             StatefulShellBranch(observers: [profileStack], routes: [GoRoute(path: '/profile', builder: (c, s) => page('profile'))]),
@@ -68,6 +70,7 @@ void main() {
         profileStackObserverProvider.overrideWithValue(profileStack),
         recognizeStackObserverProvider.overrideWithValue(recognize),
         safetyStackObserverProvider.overrideWithValue(safety),
+        forecastStackObserverProvider.overrideWithValue(forecast),
       ],
       child: MaterialApp.router(routerConfig: router),
     );
@@ -154,9 +157,9 @@ void main() {
   testWidgets('інші вкладки: трохи прозора біла панель, значки такі ж великі, як у «Профілі» (PO 2026-12-22)', (tester) async {
     await tester.pumpWidget(app(PageDepthObserver()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Прогноз'));
+    await tester.tap(find.text('Карта'));
     await tester.pumpAndSettle();
-    expect(bottomOf(tester, find.byKey(const ValueKey('open-forecast'))), screen(tester) - 72, reason: 'сторінка над панеллю');
+    expect(bottomOf(tester, find.byKey(const ValueKey('open-map'))), screen(tester) - 72, reason: 'сторінка над панеллю');
     expect(bar(tester), navBarDecoration(profile: false));
     expect(bar(tester).color!.a, lessThan(1));
     for (final l in ['Прогноз', 'Карта', 'Розпізнати', 'Безпека', 'Профіль']) {
@@ -165,9 +168,9 @@ void main() {
     expect(tester.getSize(find.byKey(const ValueKey('nav-icon-map'))).width, kProfileNavIcon);
     expect(find.ancestor(of: find.byKey(const ValueKey('nav-icon-map')), matching: find.byType(Opacity)), findsNothing,
         reason: 'значки непрозорі на всіх вкладках');
-    expect(tester.widget<SvgPicture>(find.byKey(const ValueKey('nav-icon-forecast'))).colorFilter, isNull,
+    expect(tester.widget<SvgPicture>(find.byKey(const ValueKey('nav-icon-map'))).colorFilter, isNull,
         reason: 'активна вкладка — у повному кольорі');
-    expect(tester.widget<Text>(find.text('Прогноз')).style!.color, AppTheme.orange);
+    expect(tester.widget<Text>(find.text('Карта')).style!.color, AppTheme.orange);
   });
 
   testWidgets('«Розпізнати»: прозора мутно-зелена панель, мох під нею лише на самій вкладці (PO 2026-12-20)', (tester) async {
@@ -198,7 +201,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(bottomOf(tester, find.byKey(const ValueKey('open-recognize'))), screen(tester));
 
-    await tester.tap(find.text('Прогноз'));
+    await tester.tap(find.text('Карта'));
     await tester.pumpAndSettle();
     expect(frost().enabled, isFalse);
     expect(bar(tester), navBarDecoration(profile: false));
@@ -330,5 +333,28 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-profile')));
     await tester.pumpAndSettle();
     expect(find.text('inner-profile'), findsOneWidget);
+  });
+
+  testWidgets('«Прогноз»: розмите коричнево-зелене скло, лісова підстилка під ним лише на самій вкладці (UI-048)',
+      (tester) async {
+    final f = PageDepthObserver();
+    await tester.pumpWidget(app(PageDepthObserver(), forecastStack: f));
+    await tester.pumpAndSettle();
+    BackdropFilter frost() => tester.widget<BackdropFilter>(find.byKey(const ValueKey('main-nav-frost')));
+    await tester.tap(find.text('Прогноз'));
+    await tester.pumpAndSettle();
+    expect(frost().enabled, isTrue);
+    expect(bar(tester), kForecastNavDecoration);
+    final g = bar(tester).gradient! as LinearGradient;
+    expect(g.colors.every((c) => c.a < 1), isTrue, reason: 'прозора');
+    expect(g.colors.every((c) => c.r > c.b && c.g > c.b), isTrue, reason: 'коричнево-зелена (землиста)');
+    expect(g.colors.first.a, lessThan(g.colors.last.a));
+    expect(bottomOf(tester, find.byKey(const ValueKey('open-forecast'))), screen(tester), reason: 'фон під панеллю');
+    expect(tester.widget<Text>(find.text('Карта')).style!.color, kRecognizeNavLabel);
+
+    await tester.tap(find.byKey(const ValueKey('open-forecast')));
+    await tester.pumpAndSettle();
+    expect(f.depth.value, 2);
+    expect(bottomOf(tester, find.text('inner-forecast')), screen(tester) - 72, reason: 'відкриті екрани — над панеллю');
   });
 }

@@ -9,6 +9,7 @@ import 'package:flutter_client/data/models/forecast.dart' show IdentifyCard;
 import 'package:flutter_client/features/analysis/mushroom_stickers.dart';
 import 'package:flutter_client/features/analysis/weather_insight_view.dart';
 import 'package:flutter_client/features/analysis/weather_scene.dart';
+import 'package:flutter_client/features/forecast/forecast_planshet.dart';
 import 'package:flutter_client/features/forecast/forecast_view.dart';
 
 /// ▶ «Хвиля по днях» ззовні: значок стоїть у верхньому рядку «Прогнозу» поруч з
@@ -48,9 +49,13 @@ class AnalysisResultView extends StatefulWidget {
     this.refineHintLabel,
     this.miniMapBuilder,
     this.playController,
+    this.header,
   });
 
   final AnalysisResult result;
+
+  /// Верх аркуша над картою: ділянки, дії, плашки (вкладка «Прогноз»).
+  final Widget? header;
 
   /// ▶ у верхньому рядку екрана; `null` — значок стоїть над мінікартою.
   final WeekPlayController? playController;
@@ -71,6 +76,9 @@ class AnalysisResultView extends StatefulWidget {
 
 class _AnalysisResultViewState extends State<AnalysisResultView> {
   late String _selected = widget.result.date;
+
+  /// Легенда лісу під картою розгорнута.
+  bool _forestOpen = false;
 
   /// ▶ — прокрутити дні: на мінікарті видно, як росте й спадає хвиля.
   Timer? _play;
@@ -197,143 +205,174 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
   Widget build(BuildContext context) {
     final day = _day;
     final r = day == null ? widget.result : widget.result.forDay(day);
-    final muted = AppTheme.textMuted;
+    final muted = kPlanshetMuted;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final hasMap = widget.miniMapBuilder != null;
+    final forestChip = _ForestChip(
+      result: r,
+      open: _forestOpen,
+      onTap: () => setState(() => _forestOpen = !_forestOpen),
+    );
+    final refine = (widget.onRefineForest != null || widget.refineHintLabel != null)
+        ? _RefineButton(onRefine: widget.onRefineForest, hintLabel: widget.refineHintLabel)
+        : null;
+    // «Планшет лісника» (UI-048, PO 2026-12-22): усе — на одному аркуші, що гортається поверх лісової
+    // підстилки; угорі — ділянки й дії ([header]), далі карта в рамці, записка з головним і дні.
     return ListView(
       controller: widget.scrollController,
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: EdgeInsets.fromLTRB(kPlanshetMargin, 4, kPlanshetMargin, 24 + bottom),
       children: [
-        if (widget.miniMapBuilder != null) ...[
-          Row(
+        PlanshetSheet(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Text(
-                  'Ваші місця в ділянці',
-                  style: AppTheme.sectionTitle,
-                ),
-              ),
-              // День, який зараз на мінікарті (видно під час «хвилі по днях»).
-              if (day != null)
-                Text(day.dayLabel, key: const ValueKey('minimap-day'), style: TextStyle(fontSize: 13, color: muted)),
-              // «Хвиля по днях» — один значок; доступ (Pro / «Слідопит») каже сервер.
-              // Зазвичай значок у верхньому рядку екрана ([playController]).
-              if (widget.playController == null)
-                IconButton(
-                  key: const ValueKey('play-days'),
-                  tooltip: _play == null ? 'Хвиля по днях' : 'Пауза',
-                  onPressed: _onPlayPressed,
-                  icon: Icon(
-                    _play == null ? Icons.play_circle_outline_rounded : Icons.pause_circle_outline_rounded,
-                    color: AppTheme.darkGreen,
-                    size: 28,
+              if (widget.header != null) widget.header!,
+              // ▶ «Хвиля по днях» — зазвичай у рядку дій угорі ([playController]); без нього — тут.
+              if (hasMap && widget.playController == null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    key: const ValueKey('play-days'),
+                    tooltip: _play == null ? 'Хвиля по днях' : 'Пауза',
+                    onPressed: _onPlayPressed,
+                    icon: Icon(
+                      _play == null ? Icons.play_circle_outline_rounded : Icons.pause_circle_outline_rounded,
+                      color: kPlanshetInk,
+                      size: 28,
+                    ),
                   ),
                 ),
+              if (hasMap)
+                // Ліс і «Уточнити ліс» — поверх карти; легенда лісу розгортається під нею (PO 2026-12-22).
+                WoodFrame(
+                  child: Stack(
+                    children: [
+                      widget.miniMapBuilder!(_stickers(r)),
+                      Positioned(
+                        left: 6,
+                        top: 0,
+                        right: refine == null ? 6 : null,
+                        child: Align(alignment: Alignment.centerLeft, child: forestChip),
+                      ),
+                      if (refine != null) Positioned(right: 6, top: 0, child: refine),
+                      // День, який зараз на мінікарті, — під час «хвилі по днях».
+                      if (_play != null && day != null)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 10,
+                          child: Center(child: _MapTag(text: day.dayLabel, key: const ValueKey('minimap-day'))),
+                        ),
+                    ],
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [forestChip, if (refine != null) refine],
+                ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                alignment: Alignment.topCenter,
+                child: _forestOpen ? _ForestLegend(result: r) : const SizedBox(width: double.infinity),
+              ),
+              if (day != null || r.weather != null) ...[
+              const SizedBox(height: 16),
+              _VerdictNote(
+                day: day,
+                weather: r.weather,
+                nowHour: _nowHourIfToday(r.date),
+                insight: widget.result.weatherInsight,
+                selected: _selected,
+                selectable: {for (final d in widget.result.days) d.date},
+                onSelect: (date) => setState(() {
+                  _stopPlay();
+                  _selected = date;
+                }),
+              ),
+              ],
+              if (widget.result.days.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                AnalysisDayStrip(
+                  days: widget.result.days,
+                  lockedDays: widget.result.lockedDays,
+                  selected: _selected,
+                  onSelect: (date) => setState(() {
+                    _stopPlay();
+                    _selected = date;
+                  }),
+                  onLocked: _showLocked,
+                ),
+                if (widget.result.bestDay case final best?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: InkWell(
+                      key: const ValueKey('best-day'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => setState(() {
+                        _stopPlay();
+                        _selected = best.date;
+                      }),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.star_rounded, size: 20, color: Color(0xFFD9822B)),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(best.label,
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kPlanshetInk)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (day?.approximateLabel case final approx?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(approx, style: TextStyle(fontSize: 13, color: muted)),
+                  ),
+              ],
+              // Старий результат без днів — лише дата прогнозу.
+              if (widget.result.days.isEmpty) ...[
+                const SizedBox(height: 12),
+                Text('Прогноз на ${r.date}', style: TextStyle(fontSize: 13, color: muted)),
+              ],
+              const SizedBox(height: 18),
+              Text('Що шукати', style: TextStyle(fontFamily: AppTheme.serif, fontSize: 18, fontWeight: FontWeight.bold, color: kPlanshetInk)),
+              const SizedBox(height: 8),
+              if (r.top1 == null)
+                ForecastInfoCard(
+                  icon: Icons.eco_outlined,
+                  text: r.noDataReason ?? 'Цього дня немає видів, для яких склалися умови.',
+                )
+              else ...[
+                _SpeciesBlock(item: r.top1!, primary: true, identify: r.identify[r.top1!.species.mushroomType]),
+                if (r.alternative != null) ...[
+                  const SizedBox(height: 12),
+                  _SpeciesBlock(item: r.alternative!, identify: r.identify[r.alternative!.species.mushroomType]),
+                ],
+              ],
+              // «Інші гриби сезону» — лише після натискання (рішення PO 2026-11-15).
+              if (r.others.isNotEmpty) ...[const SizedBox(height: 8), OtherSpeciesBlock(others: r.others)],
+              for (final w in r.warnings) ...[
+                const SizedBox(height: 8),
+                ForecastInfoCard(icon: Icons.warning_amber_rounded, text: w, color: AppTheme.accentOrange),
+              ],
             ],
           ),
-          const SizedBox(height: 6),
-          widget.miniMapBuilder!(_stickers(r)),
-          // Звірка з вашими знахідками і торішні знахідки (рішення PO 2026-11-15).
-          for (final label in [r.finds?.verificationLabel, r.finds?.lastYearLabel])
-            if (label != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      label == r.finds?.verificationLabel ? Icons.verified_outlined : Icons.history_rounded,
-                      size: 16,
-                      color: AppTheme.textMuted,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(child: Text(label, style: TextStyle(fontSize: 13, color: AppTheme.textMuted))),
-                  ],
-                ),
-              ),
-        ],
-        const SizedBox(height: 14),
-        _ForestCard(result: r, onRefine: widget.onRefineForest, refineHintLabel: widget.refineHintLabel),
-        if (widget.result.days.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          AnalysisDayStrip(
-            days: widget.result.days,
-            lockedDays: widget.result.lockedDays,
-            selected: _selected,
-            onSelect: (date) => setState(() {
-              _stopPlay();
-              _selected = date;
-            }),
-            onLocked: _showLocked,
-          ),
-          if (widget.result.bestDay case final best?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: InkWell(
-                key: const ValueKey('best-day'),
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => setState(() {
-                  _stopPlay();
-                  _selected = best.date;
-                }),
-                child: Row(
-                  children: [
-                    const Icon(Icons.star_rounded, size: 18, color: AppTheme.accentOrange),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(best.label, style: const TextStyle(fontWeight: FontWeight.w600, color: AppTheme.darkGreen)),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (day?.approximateLabel case final approx?)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(approx, style: TextStyle(fontSize: 12, color: muted)),
-            ),
-        ],
-        // Старий результат без днів — лише дата прогнозу.
-        if (widget.result.days.isEmpty) ...[
-          const SizedBox(height: 12),
-          Text('Прогноз на ${r.date}', style: TextStyle(fontSize: 13, color: muted)),
-        ],
-        if (r.weather != null) ...[
-          const SizedBox(height: 10),
-          _WeatherCard(
-            weather: r.weather!,
-            nowHour: _nowHourIfToday(r.date),
-            insight: widget.result.weatherInsight,
-            selected: _selected,
-            selectable: {for (final d in widget.result.days) d.date},
-            onSelect: (date) => setState(() {
-              _stopPlay();
-              _selected = date;
-            }),
-          ),
-        ],
-        const SizedBox(height: 16),
-        if (r.top1 == null)
-          ForecastInfoCard(
-            icon: Icons.eco_outlined,
-            text: r.noDataReason ?? 'Цього дня немає видів, для яких склалися умови.',
-          )
-        else ...[
-          _SpeciesBlock(item: r.top1!, primary: true, identify: r.identify[r.top1!.species.mushroomType]),
-          if (r.alternative != null) ...[
-            const SizedBox(height: 12),
-            _SpeciesBlock(item: r.alternative!, identify: r.identify[r.alternative!.species.mushroomType]),
-          ],
-        ],
-        // «Інші гриби сезону» — лише після натискання (рішення PO 2026-11-15).
-        if (r.others.isNotEmpty) ...[const SizedBox(height: 8), OtherSpeciesBlock(others: r.others)],
-        for (final w in r.warnings) ...[
-          const SizedBox(height: 8),
-          ForecastInfoCard(icon: Icons.warning_amber_rounded, text: w, color: AppTheme.accentOrange),
-        ],
+        ),
       ],
     );
   }
 }
 
-/// Смужка днів: день, рівень кольором, погода. Дні під замком Pro — сірі з 🔒.
+/// Вкладки днів (UI-048): дата («Ср 11») і позначка «сьогодні» / «завтра» замість обрізаного «Сьог»;
+/// смужка кольору рівня згори, рівень словом і значком, погода. Дні під замком Pro — бліді з 🔒.
 class AnalysisDayStrip extends StatelessWidget {
   const AnalysisDayStrip({
     super.key,
@@ -359,38 +398,32 @@ class AnalysisDayStrip extends StatelessWidget {
             for (final d in days)
               _DayTile(
                 key: ValueKey('day-${d.date}'),
-                label: d.dayLabel,
+                date: d.date,
+                fallbackLabel: d.dayLabel,
+                levelColor: d.levelColor,
                 selected: d.date == selected,
                 onTap: () => onSelect(d.date),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(color: d.levelColor, borderRadius: BorderRadius.circular(8)),
-                      // Рівень — не лише кольором, а й значком (для тих, хто погано розрізняє кольори).
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(levelIcon(d.level), size: 11, color: Colors.white),
-                            const SizedBox(width: 2),
-                            Text(
-                              d.levelShortLabel,
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
+                    // Рівень — не лише кольором, а й значком (для тих, хто погано розрізняє кольори).
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(weatherIcon(d.weather?.icon), size: 16, color: AppTheme.accentOrange),
-                        if (d.approximate)
-                          Text(' ≈', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                        Icon(levelIcon(d.level), size: 13, color: _ink(d.levelColor)),
+                        const SizedBox(width: 1),
+                        Text(
+                          d.levelShortLabel,
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink(d.levelColor)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(weatherIcon(d.weather?.icon), size: 17, color: const Color(0xFFC46A1E)),
+                        if (d.approximate) const Text(' ≈', style: TextStyle(fontSize: 12, color: kPlanshetMuted)),
                       ],
                     ),
                   ],
@@ -399,15 +432,16 @@ class AnalysisDayStrip extends StatelessWidget {
             for (final l in lockedDays)
               _DayTile(
                 key: ValueKey('locked-${l.date}'),
-                label: l.dayLabel,
+                date: l.date,
+                fallbackLabel: l.dayLabel,
                 selected: false,
                 locked: true,
                 onTap: onLocked,
-                child: Column(
+                child: const Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.lock_outline_rounded, size: 18, color: AppTheme.textMuted),
-                    Text('Pro', style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                    Icon(Icons.lock_outline_rounded, size: 18, color: kPlanshetMuted),
+                    Text('Pro', style: TextStyle(fontSize: 11, color: kPlanshetMuted)),
                   ],
                 ),
               ),
@@ -416,58 +450,101 @@ class AnalysisDayStrip extends StatelessWidget {
       );
 }
 
+/// Колір рівня, затемнений до читабельного на папері (світло-зелений / жовтий інакше губляться).
+Color _ink(Color c) => Color.lerp(c, kPlanshetInk, 0.5)!;
+
+const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+
+String _isoDay(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// «Ср 11» з дати; не дата — підпис із сервера.
+String dayTabLabel(String date, String fallback) {
+  final d = DateTime.tryParse(date);
+  return d == null ? fallback : '${_weekdays[d.weekday - 1]} ${d.day}';
+}
+
+/// «сьогодні» / «завтра» за годинником телефона; інакше `null`.
+String? dayTabMark(String date) {
+  final n = clock.now();
+  final today = DateTime(n.year, n.month, n.day);
+  if (date == _isoDay(today)) return 'сьогодні';
+  if (date == _isoDay(today.add(const Duration(days: 1)))) return 'завтра';
+  return null;
+}
+
 class _DayTile extends StatelessWidget {
   const _DayTile({
     super.key,
-    required this.label,
+    required this.date,
+    required this.fallbackLabel,
     required this.selected,
     required this.onTap,
     required this.child,
+    this.levelColor,
     this.locked = false,
   });
 
-  final String label;
+  final String date;
+  final String fallbackLabel;
+  final Color? levelColor;
   final bool selected;
   final bool locked;
   final VoidCallback onTap;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: Material(
-          color: locked ? Colors.white.withValues(alpha: 0.5) : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: selected ? AppTheme.darkGreen : Colors.transparent, width: 2),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: onTap,
-            child: SizedBox(
-              width: 76,
-              // великий шрифт: плитка фіксованої висоти — вміст зменшується, а не вилазить
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: locked ? AppTheme.textMuted : AppTheme.darkGreen,
+  Widget build(BuildContext context) {
+    final mark = dayTabMark(date);
+    final fg = locked ? kPlanshetMuted : kPlanshetInk;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Material(
+        color: locked ? const Color(0xFFEFE5CF) : (selected ? Colors.white : const Color(0xFFFBF5E7)),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: selected ? kPlanshetInk : kPlanshetLine, width: selected ? 2 : 1),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 72,
+            child: Column(
+              children: [
+                // смужка кольору рівня — як кольоровий язичок картотеки
+                Container(height: 6, color: levelColor ?? const Color(0xFFCDBF9F)),
+                Expanded(
+                  // великий шрифт: плитка фіксованої висоти — вміст зменшується, а не вилазить
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(3, 4, 3, 4),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            dayTabLabel(date, fallbackLabel),
+                            style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: fg),
+                          ),
+                          Text(
+                            mark ?? ' ',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: mark == null ? fg : const Color(0xFF9A5B14)),
+                          ),
+                          const SizedBox(height: 2),
+                          child,
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  child,
-                ],
-              ),
-              ),
+                ),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Значок рівня — щоб рівень було видно не лише кольором.
@@ -593,106 +670,224 @@ class _SpeciesBlock extends StatelessWidget {
       );
 }
 
-class _ForestCard extends StatelessWidget {
-  const _ForestCard({required this.result, this.onRefine, this.refineHintLabel});
+/// «Ліс ⌄» поверх карти (PO 2026-12-22): легенда лісу займала багато місця — тепер розгортається
+/// під картою за натисканням. Кружечки — кольори порід ділянки, як на карті.
+class _ForestChip extends StatelessWidget {
+  const _ForestChip({required this.result, required this.open, required this.onTap});
 
   final AnalysisResult result;
-  final VoidCallback? onRefine;
-  final String? refineHintLabel;
+  final bool open;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-        elevation: 0,
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final types = result.forestTypes;
+    // Зона натискання — 48 px заввишки (a11y), сама плашка — тонша.
+    return _TapPill(
+      key: const ValueKey('forest-chip'),
+      onTap: onTap,
+      color: kPlanshetPaper.withValues(alpha: 0.95),
+      border: const BorderSide(color: Color(0xFF8C7556)),
+      child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.forest_rounded, color: AppTheme.darkGreen),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(result.forestSummaryLabel, style: const TextStyle(fontWeight: FontWeight.w600))),
-                ],
+              const Icon(Icons.forest_rounded, size: 18, color: kPlanshetInk),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  types.isEmpty ? 'Лісів немає' : 'Ліс',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kPlanshetInk),
+                ),
               ),
-              // Рельєф і ґрунт ділянки — коротко, дрібно.
-              if (result.terrainLabel != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.terrain_rounded, size: 16, color: AppTheme.textMuted),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          result.terrainLabel!,
-                          key: const ValueKey('terrain-label'),
-                          style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                        ),
-                      ),
-                    ],
+              for (final t in types.take(3))
+                Container(
+                  width: 10,
+                  height: 10,
+                  margin: const EdgeInsets.only(left: 4),
+                  decoration: BoxDecoration(
+                    color: t.typeColor,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.2),
                   ),
                 ),
-              for (final t in result.forestTypes)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Container(
-                          width: 12,
-                          height: 12,
-                          decoration: BoxDecoration(color: t.typeColor, shape: BoxShape.circle),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(t.ageLabel == null ? t.typeLabel : '${t.typeLabel}, ${t.ageLabel}'),
-                            if (t.speciesLabel != null)
-                              Text(t.speciesLabel!, style: const TextStyle(fontSize: 13, color: AppTheme.darkGreen)),
-                          ],
-                        ),
-                      ),
-                      Text(t.areaLabel, style: TextStyle(color: AppTheme.textMuted)),
-                    ],
-                  ),
-                ),
-              for (final e in result.forestExtra)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.add_circle_outline_rounded, size: 14, color: AppTheme.darkGreen),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(e.label)),
-                      Text(e.presenceLabel, style: const TextStyle(fontSize: 13, color: AppTheme.darkGreen)),
-                    ],
-                  ),
-                ),
-              // Пояснення про уточнення й ліміт — у вікні «Уточнити ліс», не на головному екрані.
-              if (onRefine != null || refineHintLabel != null)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    key: const ValueKey('refine-forest'),
-                    onPressed: onRefine ??
-                        () => ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(SnackBar(content: Text(refineHintLabel!))),
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('Уточнити ліс'),
-                  ),
-                ),
+              Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: kPlanshetInk),
             ],
           ),
+        ),
+    );
+  }
+}
+
+/// Плашка-кнопка поверх карти: видима частина тонка, зона натискання — не менша за 48 px.
+class _TapPill extends StatelessWidget {
+  const _TapPill({super.key, required this.onTap, required this.color, required this.child, this.border = BorderSide.none});
+
+  final VoidCallback onTap;
+  final Color color;
+  final BorderSide border;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Center(
+              widthFactor: 1,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: color,
+                  shape: StadiumBorder(side: border),
+                  shadows: const [BoxShadow(color: Color(0x40000000), blurRadius: 3, offset: Offset(0, 1))],
+                ),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// «Уточнити ліс» поверх карти; без можливості (ліміт) — пояснення з сервера.
+class _RefineButton extends StatelessWidget {
+  const _RefineButton({this.onRefine, this.hintLabel});
+
+  final VoidCallback? onRefine;
+  final String? hintLabel;
+
+  @override
+  Widget build(BuildContext context) => _TapPill(
+        key: const ValueKey('refine-forest'),
+        color: kPlanshetBoard.withValues(alpha: onRefine == null ? 0.8 : 0.95),
+        // Пояснення про уточнення й ліміт — у вікні «Уточнити ліс», не на головному екрані.
+        onTap: onRefine ??
+            () => ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(content: Text(hintLabel!))),
+        child: const Padding(
+          padding: EdgeInsets.fromLTRB(10, 7, 12, 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.edit_rounded, size: 16, color: Color(0xFFF2C46B)),
+              SizedBox(width: 6),
+              Flexible(
+                child: Text('Уточнити ліс',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFFF7EEDA))),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Невелика паперова табличка на карті (день під час «хвилі по днях»).
+class _MapTag extends StatelessWidget {
+  const _MapTag({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: kPlanshetPaper.withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFF8C7556)),
+        ),
+        child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kPlanshetInk)),
+      );
+}
+
+/// Легенда лісу (розгорнута «Ліс ⌄»): скільки лісу, рельєф і ґрунт, породи з віком і площею.
+class _ForestLegend extends StatelessWidget {
+  const _ForestLegend({required this.result});
+
+  final AnalysisResult result;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('forest-legend'),
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFBF6EA),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: kPlanshetLine),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(result.forestSummaryLabel, style: const TextStyle(fontWeight: FontWeight.w700, color: kPlanshetInk)),
+            // Рельєф і ґрунт ділянки — коротко, дрібно.
+            if (result.terrainLabel != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.terrain_rounded, size: 16, color: kPlanshetMuted),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        result.terrainLabel!,
+                        key: const ValueKey('terrain-label'),
+                        style: const TextStyle(fontSize: 13, color: kPlanshetMuted),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            for (final t in result.forestTypes)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(color: t.typeColor, shape: BoxShape.circle),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(t.ageLabel == null ? t.typeLabel : '${t.typeLabel}, ${t.ageLabel}',
+                              style: const TextStyle(color: kPlanshetInk)),
+                          if (t.speciesLabel != null)
+                            Text(t.speciesLabel!, style: const TextStyle(fontSize: 13, color: AppTheme.darkGreen)),
+                        ],
+                      ),
+                    ),
+                    Text(t.areaLabel, style: const TextStyle(color: kPlanshetMuted)),
+                  ],
+                ),
+              ),
+            for (final e in result.forestExtra)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.add_circle_outline_rounded, size: 14, color: AppTheme.darkGreen),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(e.label, style: const TextStyle(color: kPlanshetInk))),
+                    Text(e.presenceLabel, style: const TextStyle(fontSize: 13, color: AppTheme.darkGreen)),
+                  ],
+                ),
+              ),
+          ],
         ),
       );
 }
@@ -730,7 +925,7 @@ class _DayParts extends StatelessWidget {
               child: Builder(builder: (context) {
                 final current = nowHour != null && nowHour! >= p.fromHour && nowHour! < p.toHour;
                 final past = nowHour != null && nowHour! >= p.toHour;
-                final color = past ? AppTheme.textMuted : AppTheme.darkGreen;
+                final color = past ? kPlanshetMuted : kPlanshetInk;
                 return Tooltip(
                   message: '${p.label}: ${p.sceneLabel}',
                   child: Container(
@@ -760,10 +955,12 @@ class _DayParts extends StatelessWidget {
       );
 }
 
-/// Погода дня (рішення PO 2026-11-15): просто — анімована сцена з грибом-маскотом,
-/// температура й одне речення для грибів; графік і цифри тижня — у «Розширені дані погоди».
-class _WeatherCard extends StatefulWidget {
-  const _WeatherCard({
+/// Записка на аркуші (UI-048): головне за секунду — день і ймовірність великими літерами, погода
+/// від руки й анімована сцена з грибом-маскотом на фото; небезпечна погода й висновок для грибів —
+/// завжди видно; частини доби, опади, «Коли їхати» й аналітика — за «Погода докладно».
+class _VerdictNote extends StatefulWidget {
+  const _VerdictNote({
+    required this.day,
     required this.weather,
     required this.selected,
     required this.onSelect,
@@ -772,7 +969,8 @@ class _WeatherCard extends StatefulWidget {
     this.nowHour,
   });
 
-  final AnalysisWeather weather;
+  final AnalysisDay? day;
+  final AnalysisWeather? weather;
 
   /// Година зараз, якщо показано сьогоднішній день (сцена — за частиною доби); інакше `null`.
   final int? nowHour;
@@ -782,82 +980,167 @@ class _WeatherCard extends StatefulWidget {
   final ValueChanged<String> onSelect;
 
   @override
-  State<_WeatherCard> createState() => _WeatherCardState();
+  State<_VerdictNote> createState() => _VerdictNoteState();
 }
 
-class _WeatherCardState extends State<_WeatherCard> {
+class _VerdictNoteState extends State<_VerdictNote> {
   bool _advanced = false;
 
   static const _tone = {
-    'good': (AppTheme.success, Icons.check_circle_rounded),
-    'bad': (Color(0xffd9480f), Icons.warning_amber_rounded),
-    'neutral': (Color(0xff5f6b62), Icons.info_outline_rounded),
+    'good': (Color(0xFF2E6B2F), Icons.check_circle_rounded),
+    'bad': (Color(0xffb93d0c), Icons.warning_amber_rounded),
+    'neutral': (Color(0xff5a5240), Icons.info_outline_rounded),
   };
 
   @override
   Widget build(BuildContext context) {
+    final day = widget.day;
     final weather = widget.weather;
-    final insight = widget.insight;
-    final tone = _tone[weather.verdictTone] ?? _tone['neutral']!;
     // Сьогодні — сцена частини доби, що триває (а не найгірша погода за всю добу).
-    final now = widget.nowHour == null ? null : weather.partAt(widget.nowHour!);
-    final scene = parseWeatherScene(now?.scene ?? weather.scene);
-    final subtitle = now != null ? 'Зараз: ${now.sceneLabel.toLowerCase()}, ${now.tempLabel}' : weather.sceneLabel;
-    final rainAhead = weather.rainAhead(widget.nowHour);
-    final title = Column(
+    final now = weather == null || widget.nowHour == null ? null : weather.partAt(widget.nowHour!);
+    final scene = weather == null ? null : parseWeatherScene(now?.scene ?? weather.scene);
+    final subtitle = weather == null
+        ? null
+        : (now != null ? 'Зараз: ${now.sceneLabel.toLowerCase()}, ${now.tempLabel}' : weather.sceneLabel);
+    final rainAhead = weather?.rainAhead(widget.nowHour);
+    final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          weather.dayLabel ?? weather.tempLabel,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.darkGreen),
-        ),
+        if (day != null) ...[
+          Text(day.dayLabel, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kPlanshetMuted)),
+          const SizedBox(height: 2),
+          Text(
+            day.levelLabel,
+            key: const ValueKey('day-verdict'),
+            style: TextStyle(
+              fontFamily: AppTheme.serif,
+              fontSize: 20,
+              height: 1.2,
+              fontWeight: FontWeight.bold,
+              color: _ink(day.levelColor),
+            ),
+          ),
+          const SizedBox(height: 6),
+        ],
         if (subtitle != null)
-          Text(subtitle,
-              key: const ValueKey('weather-now'),
-              style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+          Text(
+            subtitle,
+            key: const ValueKey('weather-now'),
+            style: const TextStyle(fontFamily: AppTheme.hand, fontSize: 23, height: 1.1, fontWeight: FontWeight.w600, color: kPlanshetInk),
+          ),
+        if (weather != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(weather.tempLabel, style: const TextStyle(fontSize: 14, color: kPlanshetMuted)),
+          ),
       ],
     );
-    return Card(
-      key: const ValueKey('weather-card'),
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+    final Widget? photo = weather == null
+        ? null
+        : scene != null
+            ? _Polaroid(child: WeatherScene(kind: scene, sprouts: sproutCount(weather.sprouts), height: 104))
+            // Старий результат без сцени — значок погоди.
+            : Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(color: AppTheme.accentOrange.withValues(alpha: 0.14), shape: BoxShape.circle),
+                child: Icon(weatherIcon(weather.icon), size: 34, color: const Color(0xFFC46A1E)),
+              );
+    final tone = _tone[weather?.verdictTone] ?? _tone['neutral']!;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          key: const ValueKey('weather-card'),
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(14, 16, 12, 4),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFFFF4C4), Color(0xFFF8E7A6)],
+            ),
+            borderRadius: BorderRadius.circular(3),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(1, 4))],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: text),
+                  if (photo != null) ...[const SizedBox(width: 10), SizedBox(width: 128, child: Center(child: photo))],
+                ],
+              ),
+              // Небезпечна погода (ADR-022 §22.3 п.12): гроза з годинами, спека, мороз — завжди видно.
+              for (final h in weather?.hazards ?? const <String>[])
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, size: 17, color: Color(0xffb93d0c)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(h,
+                            key: const ValueKey('weather-hazard'),
+                            style: const TextStyle(fontSize: 14, color: Color(0xffb93d0c), fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                ),
+              if (weather?.verdictLabel != null)
+                Padding(
+                  key: const ValueKey('weather-verdict'),
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(tone.$2, size: 19, color: tone.$1),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(weather!.verdictLabel!,
+                            style: TextStyle(fontSize: 14, color: tone.$1, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                ),
+              if (weather != null && _advanced) _details(weather, rainAhead),
+              if (weather != null)
+                TextButton.icon(
+                  key: const ValueKey('weather-advanced'),
+                  onPressed: () => setState(() => _advanced = !_advanced),
+                  style: TextButton.styleFrom(foregroundColor: kPlanshetInk, padding: const EdgeInsets.symmetric(horizontal: 4)),
+                  icon: Icon(_advanced ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 22),
+                  label: Text(_advanced ? 'Сховати подробиці' : 'Погода докладно',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                )
+              else
+                const SizedBox(height: 10),
+            ],
+          ),
+        ),
+        // кнопка-шпилька, що тримає записку
+        const Positioned(
+          top: -7,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(child: Center(child: _Pin())),
+        ),
+      ],
+    );
+  }
+
+  Widget _details(AnalysisWeather weather, String? rainAhead) => Padding(
+        padding: const EdgeInsets.only(top: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (scene != null)
-              WeatherScene(
-                kind: scene,
-                sprouts: sproutCount(weather.sprouts),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.82),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: title,
-                ),
-              )
-            else
-              // Старий результат без сцени — іконка й температура.
-              Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration:
-                        BoxDecoration(color: AppTheme.accentOrange.withValues(alpha: 0.12), shape: BoxShape.circle),
-                    child: Icon(weatherIcon(weather.icon), size: 28, color: AppTheme.accentOrange),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: title),
-                ],
-              ),
+            if (weather.dayLabel != null)
+              Text(weather.dayLabel!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: kPlanshetInk)),
             if (weather.parts.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               _DayParts(parts: weather.parts, nowHour: widget.nowHour),
             ],
             if (rainAhead != null)
@@ -865,122 +1148,126 @@ class _WeatherCardState extends State<_WeatherCard> {
                 padding: const EdgeInsets.only(top: 6, left: 4),
                 child: Row(
                   children: [
-                    Icon(Icons.water_drop_outlined, size: 16, color: AppTheme.textMuted),
+                    const Icon(Icons.water_drop_outlined, size: 16, color: kPlanshetMuted),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(rainAhead,
                           key: const ValueKey('weather-rain-ahead'),
-                          style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+                          style: const TextStyle(fontSize: 13, color: kPlanshetMuted)),
                     ),
                   ],
                 ),
               ),
-            // Небезпечна погода (ADR-022 §22.3 п.12): гроза з годинами, спека, мороз.
-            for (final h in weather.hazards)
-              Padding(
-                padding: const EdgeInsets.only(top: 6, left: 4),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.warning_amber_rounded, size: 16, color: AppTheme.warning),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(h,
-                          key: const ValueKey('weather-hazard'),
-                          style: const TextStyle(fontSize: 13, color: AppTheme.warning, fontWeight: FontWeight.w600)),
-                    ),
-                  ],
-                ),
-              ),
-            if (weather.verdictLabel != null) ...[
-              const SizedBox(height: 10),
-              Container(
-                key: const ValueKey('weather-verdict'),
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration:
-                    BoxDecoration(color: tone.$1.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(12)),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(tone.$2, size: 20, color: tone.$1),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(weather.verdictLabel!, style: TextStyle(color: tone.$1, fontWeight: FontWeight.w600)),
-                    ),
-                  ],
-                ),
-              ),
-            ],
             // Дні 5–7 — діапазон за кількома моделями погоди.
             if (weather.rangeLabel != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8, left: 4),
+                padding: const EdgeInsets.only(top: 6, left: 4),
                 child: Row(
                   children: [
-                    Icon(Icons.stacked_line_chart_rounded, size: 16, color: AppTheme.textMuted),
+                    const Icon(Icons.stacked_line_chart_rounded, size: 16, color: kPlanshetMuted),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         weather.rangeLabel!,
                         key: const ValueKey('weather-range'),
-                        style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                        style: const TextStyle(fontSize: 13, color: kPlanshetMuted),
                       ),
                     ),
                   ],
                 ),
               ),
-            if (_advanced) ...[
-              // «Коли їхати»: світловий день і що взяти (рішення PO 2026-11-15).
-              if (weather.sunLabel != null || weather.takeLabel != null) ...[
-                const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Column(
-                    key: const ValueKey('weather-when'),
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Коли їхати',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.textMuted)),
-                      if (weather.sunLabel != null) _WeatherDetail(icon: Icons.wb_twilight_rounded, text: weather.sunLabel!),
-                      if (weather.takeLabel != null) _WeatherDetail(icon: Icons.backpack_outlined, text: weather.takeLabel!),
-                    ],
-                  ),
+            // «Коли їхати»: світловий день і що взяти (рішення PO 2026-11-15).
+            if (weather.sunLabel != null || weather.takeLabel != null) ...[
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(
+                  key: const ValueKey('weather-when'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Коли їхати', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kPlanshetMuted)),
+                    if (weather.sunLabel != null) _WeatherDetail(icon: Icons.wb_twilight_rounded, text: weather.sunLabel!),
+                    if (weather.takeLabel != null) _WeatherDetail(icon: Icons.backpack_outlined, text: weather.takeLabel!),
+                  ],
                 ),
-              ],
-              const SizedBox(height: 14),
-              if (insight != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: WeatherInsightView(
-                    insight: insight,
-                    selected: widget.selected,
-                    selectable: widget.selectable,
-                    onSelect: widget.onSelect,
-                  ),
-                )
-              else ...[
-                // Старий результат — цифри тижня, як раніше.
-                _WeatherDetail(icon: Icons.thermostat_rounded, text: weather.tempLabel),
-                _WeatherDetail(icon: Icons.water_drop_outlined, text: weather.rainLabel),
-                _WeatherDetail(icon: Icons.opacity_rounded, text: weather.humidityLabel),
-              ],
+              ),
             ],
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const ValueKey('weather-advanced'),
-                onPressed: () => setState(() => _advanced = !_advanced),
-                style: TextButton.styleFrom(foregroundColor: AppTheme.darkGreen),
-                icon: Icon(_advanced ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20),
-                label: Text(_advanced ? 'Сховати подробиці' : 'Розширені дані погоди'),
+            const SizedBox(height: 12),
+            if (widget.insight != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: WeatherInsightView(
+                  insight: widget.insight!,
+                  selected: widget.selected,
+                  selectable: widget.selectable,
+                  onSelect: widget.onSelect,
+                ),
+              )
+            else ...[
+              // Старий результат — цифри тижня, як раніше.
+              _WeatherDetail(icon: Icons.thermostat_rounded, text: weather.tempLabel),
+              _WeatherDetail(icon: Icons.water_drop_outlined, text: weather.rainLabel),
+              _WeatherDetail(icon: Icons.opacity_rounded, text: weather.humidityLabel),
+            ],
+          ],
+        ),
+      );
+}
+
+/// Фото в білій рамці, приклеєне скотчем, — для анімованої сцени погоди.
+class _Polaroid extends StatelessWidget {
+  const _Polaroid({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+        angle: 0.035,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(5, 5, 5, 12),
+              decoration: const BoxDecoration(
+                color: Color(0xFFFDFBF5),
+                boxShadow: [BoxShadow(color: Color(0x47000000), blurRadius: 5, offset: Offset(1, 3))],
+              ),
+              child: ClipRect(child: child),
+            ),
+            // смужка скотчу
+            Positioned(
+              top: -7,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Transform.rotate(
+                  angle: -0.1,
+                  child: Container(width: 46, height: 14, color: const Color(0x99F3EEDC)),
+                ),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
+      );
+}
+
+class _Pin extends StatelessWidget {
+  const _Pin();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 16,
+        height: 16,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            center: Alignment(-0.35, -0.35),
+            colors: [Color(0xFFF07A6A), Color(0xFFB3261E), Color(0xFF7A140F)],
+            stops: [0, 0.6, 1],
+          ),
+          boxShadow: [BoxShadow(color: Color(0x55000000), blurRadius: 3, offset: Offset(1, 2))],
+        ),
+      );
 }
 
 class _WeatherDetail extends StatelessWidget {
@@ -995,10 +1282,9 @@ class _WeatherDetail extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 15, color: AppTheme.textMuted),
+            Icon(icon, size: 15, color: kPlanshetMuted),
             const SizedBox(width: 6),
-            Expanded(
-                child: Text(text, style: TextStyle(fontSize: 13, color: AppTheme.textMuted))),
+            Expanded(child: Text(text, style: const TextStyle(fontSize: 13, color: kPlanshetMuted))),
           ],
         ),
       );

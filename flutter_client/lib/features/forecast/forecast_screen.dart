@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_client/features/analysis/area_mini_map.dart';
 import 'package:flutter_client/features/analysis/analysis_square.dart';
 import 'package:flutter_client/features/analysis/forest_area.dart';
 import 'package:flutter_client/features/analysis/forest_refine_sheet.dart';
+import 'package:flutter_client/features/forecast/forecast_planshet.dart';
 import 'package:flutter_client/features/forecast/forecast_view.dart' show ForecastInfoCard;
 import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/features/profile/app_prefs.dart';
@@ -37,60 +39,129 @@ class ForecastScreen extends ConsumerWidget {
     final selectedId = ref.watch(selectedAreaIdProvider);
     final area = data?.areaById(selectedId) ?? (data == null || data.areas.isEmpty ? null : data.areas.first);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Прогноз', style: TextStyle(fontFamily: AppTheme.serif, color: AppTheme.darkGreen, fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        actions: [
-          // «Поділитися прогнозом» — картинка для Viber / Telegram (рішення PO 2026-11-15).
-          if (area?.lastResult != null)
-            IconButton(
-              key: const ValueKey('share-forecast'),
-              tooltip: 'Поділитися прогнозом',
-              icon: const Icon(Icons.ios_share_rounded, color: AppTheme.darkGreen),
-              onPressed: () => showShareForecast(context, areaTitle: area!.title, result: area.lastResult!),
-            ),
-        ],
-      ),
-      body: noRegion
-          ? _Message(
+    final Widget body = noRegion
+        ? _MessagePage(
+            child: _Message(
               icon: Icons.map_rounded,
               title: 'Спочатку оберіть область',
               text: 'Прогноз рахується для ділянок у вашій області. Оберіть її на вкладці «Карта».',
               action: FilledButton(
                 key: const ValueKey('forecast-pick-region'),
                 onPressed: () => context.go('/map'),
+                style: _boardButton,
                 child: const Text('Обрати на карті'),
               ),
-            )
-          : data == null
-          ? (overview.hasError
-              ? _Message(
-                  icon: Icons.cloud_off_rounded,
-                  title: 'Не вдалося завантажити ділянки',
-                  text: overview.error is ApiException
-                      ? (overview.error as ApiException).userMessage
-                      : 'Спробуйте ще раз.',
-                  action: FilledButton(
-                    onPressed: () => ref.invalidate(analysisOverviewProvider),
-                    child: const Text('Повторити'),
-                  ),
-                )
-              : const Center(child: CircularProgressIndicator()))
-          : data.areas.isEmpty
-              ? _Message(
-                  icon: Icons.crop_free_rounded,
-                  title: 'Оберіть ділянку на карті',
-                  text: 'На карті натисніть «Аналіз ділянки», торкніться місця в лісі та запустіть аналіз — '
-                      'тут з\'явиться прогноз для ділянки: ліси, погода, які гриби ростуть і чому.',
-                  action: FilledButton.icon(
-                    onPressed: () => context.go('/map'),
-                    icon: const Icon(Icons.map_rounded),
-                    label: const Text('Відкрити карту'),
-                  ),
-                )
-              : _AreaPage(overview: data, area: area!),
+            ),
+          )
+        : data == null
+            ? (overview.hasError
+                ? _MessagePage(
+                    child: _Message(
+                      icon: Icons.cloud_off_rounded,
+                      title: 'Не вдалося завантажити ділянки',
+                      text: overview.error is ApiException
+                          ? (overview.error as ApiException).userMessage
+                          : 'Спробуйте ще раз.',
+                      action: FilledButton(
+                        onPressed: () => ref.invalidate(analysisOverviewProvider),
+                        style: _boardButton,
+                        child: const Text('Повторити'),
+                      ),
+                    ),
+                  )
+                : const _MessagePage(
+                    child: Padding(
+                      padding: EdgeInsets.all(40),
+                      child: Center(child: CircularProgressIndicator(color: kPlanshetInk)),
+                    ),
+                  ))
+            : data.areas.isEmpty
+                ? _MessagePage(
+                    child: _Message(
+                      icon: Icons.crop_free_rounded,
+                      title: 'Оберіть ділянку на карті',
+                      text: 'На карті натисніть «Аналіз ділянки», торкніться місця в лісі та запустіть аналіз — '
+                          'тут з\'явиться прогноз для ділянки: ліси, погода, які гриби ростуть і чому.',
+                      action: FilledButton.icon(
+                        onPressed: () => context.go('/map'),
+                        style: _boardButton,
+                        icon: const Icon(Icons.map_rounded),
+                        label: const Text('Відкрити карту'),
+                      ),
+                    ),
+                  )
+                : _AreaPage(overview: data, area: area!);
+
+    // «Планшет лісника» (UI-048, PO 2026-12-22): лісова підстилка за заголовком і під навігаційною
+    // панеллю; аркуш гортається під заголовком, не налазячи на нього.
+    return Scaffold(
+      backgroundColor: kForecastBgFill,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        toolbarHeight: 50,
+        title: const Text('Прогноз', style: _titleStyle),
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        actions: [
+          // «Поділитися прогнозом» — картинка для Viber / Telegram (рішення PO 2026-11-15).
+          if (area?.lastResult != null)
+            IconButton(
+              key: const ValueKey('share-forecast'),
+              tooltip: 'Поділитися прогнозом',
+              icon: const Icon(Icons.ios_share_rounded, color: kPlanshetPaper, shadows: _titleShadow),
+              onPressed: () => showShareForecast(context, areaTitle: area!.title, result: area.lastResult!),
+            ),
+        ],
+      ),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: ForecastBackdrop()),
+          Builder(builder: (context) {
+            final mq = MediaQuery.of(context);
+            return Padding(
+              padding: EdgeInsets.only(top: mq.padding.top),
+              child: ClipRect(child: MediaQuery.removePadding(context: context, removeTop: true, child: body)),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
+const _titleShadow = [Shadow(color: Color(0xCC000000), blurRadius: 6, offset: Offset(0, 1))];
+
+/// Заголовок на моху — кремовий з тінню, щоб читався на листі й шишках.
+const _titleStyle = TextStyle(
+  fontFamily: AppTheme.serif,
+  fontSize: 22,
+  fontWeight: FontWeight.bold,
+  color: kPlanshetPaper,
+  shadows: _titleShadow,
+);
+
+/// Основні кнопки на аркуші — темна «дошка», як активна ділянка.
+final _boardButton = FilledButton.styleFrom(backgroundColor: kPlanshetBoard, foregroundColor: kPlanshetPaper);
+
+/// Повідомлення без ділянки — теж на аркуші планшета.
+class _MessagePage extends StatelessWidget {
+  const _MessagePage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = 24 + MediaQuery.paddingOf(context).bottom;
+    // Аркуш — щонайменше на весь екран: середина фону під ним не показується.
+    return LayoutBuilder(
+      builder: (context, box) => ListView(
+        padding: EdgeInsets.fromLTRB(kPlanshetMargin, 4, kPlanshetMargin, bottom),
+        children: [
+          PlanshetSheet(minHeight: max(0, box.maxHeight - 4 - bottom), child: child),
+        ],
+      ),
     );
   }
 }
@@ -298,11 +369,11 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
     }
   }
 
-  Future<void> _delete() async {
+  Future<void> _delete(AnalysisArea area) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Видалити «${_area.title}»?'),
+        title: Text('Видалити «${area.title}»?'),
         content: const Text(
           'Ділянку й її результати буде видалено. Після цього на карті можна створити нову. '
           'Ліміт аналізів на сьогодні не зміниться.',
@@ -320,7 +391,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(analysisRepositoryProvider).deleteArea(_area.id);
+      await ref.read(analysisRepositoryProvider).deleteArea(area.id);
       ref.read(selectedAreaIdProvider.notifier).state = null;
       ref.invalidate(analysisOverviewProvider);
       if (mounted) showToast(context, 'Ділянку видалено. Нову можна створити на карті.');
@@ -366,7 +437,6 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   @override
   Widget build(BuildContext context) {
     final o = widget.overview;
-    final muted = AppTheme.textMuted;
     final offline = o.offlineSince != null;
     final result = _area.lastResult;
     _maybeAutoRefresh(result, offline);
@@ -377,171 +447,216 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
     }
     final stale = result != null && result.isStale(_today());
 
-    // Верх (ділянки, дії, плашки) зазвичай займає менше половини екрана; з великим шрифтом на
-    // малому екрані він гортається, а результат лишається видимим (UI-001).
-    return LayoutBuilder(
-      builder: (context, constraints) => Column(
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.55),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+    // Верх аркуша: ділянки, дії, плашки — гортається разом з результатом.
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AreaSlotsRow(
+          slots: o.slots,
+          selectedAreaId: _area.id,
+          onTap: _onSlotTap,
+          onRename: (slot) {
+            final a = o.areaById(slot.areaId);
+            if (a != null) _rename(a);
+          },
+          // Видалення — у меню олівця ділянки (PO 2026-12-22), а не окремим кошиком у рядку дій.
+          onDelete: _busy || offline
+              ? null
+              : (slot) {
+                  final a = o.areaById(slot.areaId);
+                  if (a != null) _delete(a);
+                },
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 8),
+          // На вузькому екрані чи з великим шрифтом значки переходять під підпис «Сьогодні: 1 з 5».
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 2,
+            children: [
+              if (_area.usage != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(_area.usage!.label, style: const TextStyle(fontSize: 14, color: kPlanshetMuted)),
+                ),
+              Wrap(
                 children: [
-            AreaSlotsRow(
-              slots: o.slots,
-              selectedAreaId: _area.id,
-              onTap: _onSlotTap,
-              onRename: (slot) {
-                final a = o.areaById(slot.areaId);
-                if (a != null) _rename(a);
-              },
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _area.usage == null
-                        ? const SizedBox.shrink()
-                        : Text(_area.usage!.label, style: TextStyle(fontSize: 13, color: muted)),
-                  ),
-                  // «Оновити аналіз» — компактний значок замість великої кнопки (рішення PO 2026-11-14).
-                  if (result != null)
-                    IconButton(
-                      key: const ValueKey('reanalyze'),
-                      tooltip: 'Оновити аналіз',
-                      onPressed: _busy || offline ? null : _confirmReanalyze,
-                      icon: _busy
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2.4, color: AppTheme.darkGreen),
-                            )
-                          : const Icon(Icons.refresh_rounded, color: AppTheme.darkGreen),
-                    ),
-                  // «Хвиля по днях» — завжди тут; доступ і старий аналіз пояснює натискання.
-                  if (result != null)
-                    ListenableBuilder(
-                      listenable: _play,
-                      builder: (context, _) => IconButton(
-                        key: const ValueKey('play-days'),
-                        tooltip: _play.playing ? 'Пауза' : 'Хвиля по днях',
-                        onPressed: _play.press,
-                        icon: Icon(
-                          _play.playing ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded,
-                          color: AppTheme.darkGreen,
-                        ),
-                      ),
-                    ),
-                  IconButton(
-                    tooltip: 'Показати на карті',
-                    onPressed: _showOnMap,
-                    icon: const Icon(Icons.map_outlined, color: AppTheme.darkGreen),
-                  ),
-                  IconButton(
-                    tooltip: 'Видалити ділянку',
-                    onPressed: _busy || offline ? null : _delete,
-                    icon: const Icon(Icons.delete_outline_rounded),
-                  ),
-                ],
-              ),
-            ),
-            if (result != null && PushService.available && !_pushHidden)
-              _WaveAlertsCard(
-                onEnable: _enablePush,
-                onClose: () => setState(() => _pushHidden = true),
-              ),
-            if (_autoRefreshing)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: Row(
-                  key: const ValueKey('auto-refreshing'),
-                  children: [
-                    const SizedBox(
-                        width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.darkGreen)),
-                    const SizedBox(width: 8),
-                    Text(_weatherOnly ? 'Оновлюємо погоду…' : 'Оновлюємо прогноз на сьогодні…',
-                        style: const TextStyle(fontSize: 13, color: AppTheme.darkGreen)),
-                  ],
+              // «Оновити аналіз» — підписаний значок (PO 2026-12-22: значки без підписів незрозумілі).
+              if (result != null)
+                _ToolButton(
+                  key: const ValueKey('reanalyze'),
+                  tooltip: 'Оновити аналіз',
+                  label: 'Оновити',
+                  onPressed: _busy || offline ? null : _confirmReanalyze,
+                  icon: _busy
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.4, color: kPlanshetInk),
+                        )
+                      : const Icon(Icons.refresh_rounded),
                 ),
-              )
-            else if (stale && (offline || _autoFailed))
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: ForecastInfoCard(
-                  key: const ValueKey('stale-banner'),
-                  icon: Icons.update_rounded,
-                  color: AppTheme.accentOrange,
-                  text: result.resultVersion < kExpectedResultVersion
-                      ? 'Аналіз зроблено до оновлення застосунку — частина даних недоступна. '
-                          '${offline ? 'Оновиться, коли з\'явиться інтернет.' : 'Натисніть ⟳.'}'
-                      : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}. '
-                          '${offline ? 'Оновиться автоматично, коли з\'явиться інтернет.' : 'Не вдалося оновити — натисніть ⟳.'}',
+              // «Хвиля по днях» — завжди тут; доступ і старий аналіз пояснює натискання.
+              if (result != null)
+                ListenableBuilder(
+                  listenable: _play,
+                  builder: (context, _) => _ToolButton(
+                    key: const ValueKey('play-days'),
+                    tooltip: _play.playing ? 'Пауза' : 'Хвиля по днях',
+                    label: _play.playing ? 'Пауза' : 'По днях',
+                    onPressed: _play.press,
+                    icon: Icon(_play.playing ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded),
+                  ),
                 ),
-              ),
-            if (offline)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: ForecastInfoCard(
-                  icon: Icons.cloud_off_rounded,
-                  color: AppTheme.accentOrange,
-                  text: 'Немає інтернету — показано збережений результат.',
-                ),
+              _ToolButton(
+                tooltip: 'Показати на карті',
+                label: 'На карті',
+                onPressed: _showOnMap,
+                icon: const Icon(Icons.map_outlined),
               ),
                 ],
               ),
+            ],
+          ),
+        ),
+        if (result != null && PushService.available && !_pushHidden)
+          _WaveAlertsCard(
+            onEnable: _enablePush,
+            onClose: () => setState(() => _pushHidden = true),
+          ),
+        if (_autoRefreshing)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              key: const ValueKey('auto-refreshing'),
+              children: [
+                const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: kPlanshetInk)),
+                const SizedBox(width: 8),
+                Text(_weatherOnly ? 'Оновлюємо погоду…' : 'Оновлюємо прогноз на сьогодні…',
+                    style: const TextStyle(fontSize: 13, color: kPlanshetInk)),
+              ],
+            ),
+          )
+        else if (stale && (offline || _autoFailed))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: ForecastInfoCard(
+              key: const ValueKey('stale-banner'),
+              icon: Icons.update_rounded,
+              color: AppTheme.accentOrange,
+              text: result.resultVersion < kExpectedResultVersion
+                  ? 'Аналіз зроблено до оновлення застосунку — частина даних недоступна. '
+                      '${offline ? 'Оновиться, коли з\'явиться інтернет.' : 'Натисніть ⟳.'}'
+                  : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}. '
+                      '${offline ? 'Оновиться автоматично, коли з\'явиться інтернет.' : 'Не вдалося оновити — натисніть ⟳.'}',
             ),
           ),
-          Expanded(
-            child: result == null
-                ? _Message(
-                    icon: Icons.insights_rounded,
-                    title: 'Аналізу ще немає',
-                    text: 'Натисніть «Аналізувати ділянку», щоб отримати прогноз.',
-                    action: FilledButton.icon(
-                      onPressed: _busy || offline ? null : _reanalyze,
-                      style: FilledButton.styleFrom(backgroundColor: AppTheme.darkGreen, minimumSize: const Size(220, 46)),
-                      icon: _busy
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.insights_rounded),
-                      label: Text(_busy ? 'Аналізуємо…' : 'Аналізувати ділянку'),
-                    ),
-                  )
-                : RefreshIndicator(
-                    // Потягнути вниз — оновити ділянки з сервера (без нового аналізу).
-                    color: AppTheme.darkGreen,
-                    onRefresh: () => ref.refresh(analysisOverviewProvider.future),
-                    child: AnalysisResultView(
-                    key: ValueKey('result-${_area.id}'),
-                    result: result,
-                    playController: _play,
-                    miniMapBuilder: result.area.bounds == null
-                        ? null
-                        : (species) => AreaMiniMap(
-                              areaId: result.area.id,
-                              bounds: result.area.bounds!,
-                              species: species,
-                              analyzedAt: _area.lastAnalyzedAt,
-                              history: result.finds?.lastYear ?? const [],
-                            ),
-                    refineHintLabel: result.forestTypes.isEmpty ? null : _area.forestEdit?.label,
-                    // Уточнювати є що, лише коли в ділянці є ліс; без мережі й понад ліміт — ні.
-                    onRefineForest: o.forestEditOptions != null &&
-                            result.forestTypes.isNotEmpty &&
-                            (_area.forestEdit?.canEdit ?? false) &&
-                            !_busy &&
-                            !offline
-                        ? () => _refineForest(result, o.forestEditOptions!)
-                        : null,
-                    ),
-                  ),
+        if (offline)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: ForecastInfoCard(
+              icon: Icons.cloud_off_rounded,
+              color: AppTheme.accentOrange,
+              text: 'Немає інтернету — показано збережений результат.',
+            ),
           ),
-        ],
+      ],
+    );
+
+    if (result == null) {
+      return _MessagePage(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            _Message(
+              icon: Icons.insights_rounded,
+              title: 'Аналізу ще немає',
+              text: 'Натисніть «Аналізувати ділянку», щоб отримати прогноз.',
+              action: FilledButton.icon(
+                onPressed: _busy || offline ? null : _reanalyze,
+                style: FilledButton.styleFrom(
+                  backgroundColor: kPlanshetBoard,
+                  foregroundColor: kPlanshetPaper,
+                  minimumSize: const Size(220, 46),
+                ),
+                icon: _busy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.insights_rounded),
+                label: Text(_busy ? 'Аналізуємо…' : 'Аналізувати ділянку'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator(
+      // Потягнути вниз — оновити ділянки з сервера (без нового аналізу).
+      color: kPlanshetInk,
+      onRefresh: () => ref.refresh(analysisOverviewProvider.future),
+      child: AnalysisResultView(
+        key: ValueKey('result-${_area.id}'),
+        result: result,
+        playController: _play,
+        header: header,
+        miniMapBuilder: result.area.bounds == null
+            ? null
+            : (species) => AreaMiniMap(
+                  areaId: result.area.id,
+                  bounds: result.area.bounds!,
+                  species: species,
+                  analyzedAt: _area.lastAnalyzedAt,
+                  history: result.finds?.lastYear ?? const [],
+                ),
+        refineHintLabel: result.forestTypes.isEmpty ? null : _area.forestEdit?.label,
+        // Уточнювати є що, лише коли в ділянці є ліс; без мережі й понад ліміт — ні.
+        onRefineForest: o.forestEditOptions != null &&
+                result.forestTypes.isNotEmpty &&
+                (_area.forestEdit?.canEdit ?? false) &&
+                !_busy &&
+                !offline
+            ? () => _refineForest(result, o.forestEditOptions!)
+            : null,
+      ),
+    );
+  }
+}
+
+/// Значок дії з коротким підписом під ним.
+class _ToolButton extends StatelessWidget {
+  const _ToolButton({super.key, required this.icon, required this.label, required this.tooltip, required this.onPressed});
+
+  final Widget icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = onPressed == null ? kPlanshetMuted.withValues(alpha: 0.6) : kPlanshetInk;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onPressed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 58, minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconTheme(data: IconThemeData(color: color, size: 26), child: icon),
+                Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -556,31 +671,29 @@ class _Message extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 56, color: AppTheme.darkGreen),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: AppTheme.blockTitle,
-              ),
-              const SizedBox(height: 8),
-              Text(text, textAlign: TextAlign.center),
-              if (action != null) ...[const SizedBox(height: 20), action!],
-            ],
-          ),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 56, color: kPlanshetInk),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: AppTheme.blockTitle.copyWith(color: kPlanshetInk),
+            ),
+            const SizedBox(height: 8),
+            Text(text, textAlign: TextAlign.center, style: const TextStyle(color: kPlanshetInk)),
+            if (action != null) ...[const SizedBox(height: 20), action!],
+          ],
         ),
       );
 }
 
-/// Три клітинки ділянок у стилі смужки днів (ADR-015 §15.9): зайнята — назва й розмір,
-/// олівець і довге натискання — «Назва ділянки»; вільна (Pro) — «+ Нова ділянка»;
-/// під замком — «Ще 2 ділянки — у Pro».
+/// Ділянки — язички на аркуші (UI-048): активна — темна «дошка» з кремовим текстом, вільна (Pro) —
+/// «+ Нова ділянка», під замком — бліда з 🔒. Олівець відкриває меню «Перейменувати / Видалити ділянку»
+/// (PO 2026-12-22); довге натискання — одразу «Назва ділянки».
 class AreaSlotsRow extends StatelessWidget {
   const AreaSlotsRow({
     super.key,
@@ -588,6 +701,7 @@ class AreaSlotsRow extends StatelessWidget {
     required this.selectedAreaId,
     required this.onTap,
     required this.onRename,
+    this.onDelete,
   });
 
   final List<AnalysisSlot> slots;
@@ -595,49 +709,64 @@ class AreaSlotsRow extends StatelessWidget {
   final ValueChanged<AnalysisSlot> onTap;
   final ValueChanged<AnalysisSlot> onRename;
 
+  /// `null` — видалити зараз не можна (без мережі, триває дія): пункт меню неактивний.
+  final ValueChanged<AnalysisSlot>? onDelete;
+
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        // Звичайно 68 px; з великим шрифтом плитки ростуть разом із текстом (UI-001).
+        padding: const EdgeInsets.only(bottom: 4),
+        // Звичайно 60 px; з великим шрифтом плитки ростуть разом із текстом (UI-001).
         child: IntrinsicHeight(
           child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 68),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < slots.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(child: _SlotTile(
-                  slot: slots[i],
-                  selected: slots[i].areaId != null && slots[i].areaId == selectedAreaId,
-                  onTap: () => onTap(slots[i]),
-                  onRename: () => onRename(slots[i]),
-                )),
+            constraints: const BoxConstraints(minHeight: 60),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < slots.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: _SlotTile(
+                      slot: slots[i],
+                      selected: slots[i].areaId != null && slots[i].areaId == selectedAreaId,
+                      onTap: () => onTap(slots[i]),
+                      onRename: () => onRename(slots[i]),
+                      onDelete: onDelete == null ? null : () => onDelete!(slots[i]),
+                    ),
+                  ),
+                ],
               ],
-            ],
-          ),
+            ),
           ),
         ),
       );
 }
 
+enum _SlotAction { rename, delete }
+
 class _SlotTile extends StatelessWidget {
-  const _SlotTile({required this.slot, required this.selected, required this.onTap, required this.onRename});
+  const _SlotTile({
+    required this.slot,
+    required this.selected,
+    required this.onTap,
+    required this.onRename,
+    this.onDelete,
+  });
 
   final AnalysisSlot slot;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onRename;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final locked = slot.state == AnalysisSlotState.locked;
-    final dim = AppTheme.textMuted;
+    final fg = selected ? kPlanshetPaper : (locked ? kPlanshetMuted : kPlanshetInk);
     final Widget body = switch (slot.state) {
       AnalysisSlotState.area => Stack(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 24, 6),
+              padding: const EdgeInsets.fromLTRB(10, 6, 28, 6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -646,30 +775,47 @@ class _SlotTile extends StatelessWidget {
                     slot.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.15,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                      color: AppTheme.darkGreen,
-                    ),
+                    style: TextStyle(fontSize: 14, height: 1.15, fontWeight: FontWeight.w700, color: fg),
                   ),
                   if (slot.subtitle != null)
-                    Text(slot.subtitle!, style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                    Text(slot.subtitle!, style: TextStyle(fontSize: 12, color: selected ? const Color(0xFFE2D6B8) : kPlanshetMuted)),
                 ],
               ),
             ),
             Positioned(
               top: 0,
               right: 0,
-              child: IconButton(
+              child: PopupMenuButton<_SlotAction>(
                 key: ValueKey('rename-slot-${slot.slot}'),
                 tooltip: 'Назва ділянки',
-                visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                iconSize: 16,
-                onPressed: onRename,
-                icon: Icon(Icons.edit_outlined, color: AppTheme.textMuted),
+                iconSize: 18,
+                constraints: const BoxConstraints(minWidth: 190),
+                color: kPlanshetPaper,
+                icon: Icon(Icons.edit_rounded, color: selected ? const Color(0xFFF2C46B) : kPlanshetMuted),
+                onSelected: (a) => a == _SlotAction.rename ? onRename() : onDelete?.call(),
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: _SlotAction.rename,
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.edit_outlined, color: kPlanshetInk),
+                      title: Text('Перейменувати', style: TextStyle(color: kPlanshetInk)),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    key: const ValueKey('delete-area'),
+                    value: _SlotAction.delete,
+                    enabled: onDelete != null,
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.delete_outline_rounded, color: Colors.red.shade800),
+                      title: Text('Видалити ділянку', style: TextStyle(color: Colors.red.shade800)),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -677,14 +823,14 @@ class _SlotTile extends StatelessWidget {
       AnalysisSlotState.empty => Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.add_rounded, size: 18, color: AppTheme.darkGreen),
+            const Icon(Icons.add_rounded, size: 18, color: kPlanshetInk),
             const SizedBox(width: 2),
             Flexible(
               child: Text(
                 slot.title,
                 maxLines: 2,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.darkGreen),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kPlanshetInk),
               ),
             ),
           ],
@@ -693,21 +839,22 @@ class _SlotTile extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.lock_outline_rounded, size: 18, color: dim),
+            const Icon(Icons.lock_outline_rounded, size: 18, color: kPlanshetMuted),
             const SizedBox(height: 2),
-            Text(slot.title, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: dim)),
+            Text(slot.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: kPlanshetMuted)),
           ],
         ),
     };
     return Material(
       key: ValueKey('slot-${slot.slot}'),
-      color: locked ? Colors.white.withValues(alpha: 0.5) : Colors.white,
+      color: selected ? kPlanshetBoard : (locked ? const Color(0xFFEFE5CF) : const Color(0xFFFBF5E7)),
+      elevation: selected ? 2 : 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: selected ? AppTheme.darkGreen : Colors.transparent, width: 2),
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: selected ? kPlanshetBoard : kPlanshetLine),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         onLongPress: slot.state == AnalysisSlotState.area ? onRename : null,
         child: SizedBox.expand(child: body),
@@ -781,10 +928,14 @@ class _WaveAlertsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         key: const ValueKey('wave-alerts-card'),
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        padding: const EdgeInsets.only(bottom: 8),
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppTheme.radiusCard)),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFBF5E7),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: kPlanshetLine),
+          ),
           child: Row(
             children: [
               const Icon(Icons.notifications_active_outlined, color: AppTheme.darkGreen, size: 20),
