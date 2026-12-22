@@ -1694,3 +1694,5 @@ The scheduled task is disabled by this run.
   checks before publication; BLK-010 checks on a real device; BLK-017 photo auto-deletion still in dry-run.
 
 **Open agent PRs at the end:** none. `main` green.
+
+- 2026-12-22 — UI-047 (owner): big opaque nav icons (42 px, idle slightly desaturated) on every tab, not only «Профіль»; tab label colours unchanged. Full suite 953 passed.
