@@ -4,11 +4,14 @@ import 'package:flutter/widgets.dart';
 
 import 'package:flutter_client/features/catalog/catalog_browser.dart' show kMossSideWidth;
 import 'package:flutter_client/features/catalog/moss_art.dart';
+import 'package:flutter_client/features/forecast/forecast_planshet.dart' show kPlanshetArt;
 
 /// Великі картини кімнат хатинки (по ~6 МБ розпакованими). Без попереднього декодування кожна кімната
 /// при першому відкритті кілька кадрів стояла порожньою — «довго відкривається» й «блимає білий фон»
 /// (PO 2026-12-20). Декодуємо їх заздалегідь, у фоні, по одній — і вкладки відкриваються одразу.
 const kRoomArt = <String>[
+  // планшет лісника (прогноз) — шматки фону, мох і трава
+  ...kPlanshetArt,
   // хатинка (профіль)
   'assets/profile/cabin_scene_top.webp',
   'assets/profile/cabin_scene_band.webp',

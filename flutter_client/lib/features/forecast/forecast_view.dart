@@ -194,13 +194,16 @@ class _ForecastSpeciesCardState extends State<ForecastSpeciesCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            // Назва й рівень; на вузькому екрані чи з великим шрифтом рівень переходить під назву.
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    species.nameUa,
-                    style: TextStyle(fontFamily: AppTheme.serif, fontSize: primary ? 18 : 16, fontWeight: FontWeight.bold, color: AppTheme.darkGreen),
-                  ),
+                Text(
+                  species.nameUa,
+                  style: TextStyle(fontFamily: AppTheme.serif, fontSize: primary ? 18 : 16, fontWeight: FontWeight.bold, color: AppTheme.darkGreen),
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -213,9 +216,11 @@ class _ForecastSpeciesCardState extends State<ForecastSpeciesCard> {
                     children: [
                       Icon(_levelIcon(species.level), size: 14, color: species.levelColor),
                       const SizedBox(width: 3),
-                      Text(
-                        species.levelLabel,
-                        style: TextStyle(color: species.levelColor, fontWeight: FontWeight.w600, fontSize: 12),
+                      Flexible(
+                        child: Text(
+                          species.levelLabel,
+                          style: TextStyle(color: species.levelColor, fontWeight: FontWeight.w600, fontSize: 12),
+                        ),
                       ),
                     ],
                   ),

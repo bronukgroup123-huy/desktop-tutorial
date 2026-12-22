@@ -76,6 +76,7 @@ flutter:
     - assets/profile/window/
     - assets/catalog/
     - assets/safety/
+    - assets/forecast/
     - assets/map/glyphs/noto_sans_regular/
     - assets/fonts/OFL-Inter.txt
     - assets/fonts/OFL-Merriweather.txt

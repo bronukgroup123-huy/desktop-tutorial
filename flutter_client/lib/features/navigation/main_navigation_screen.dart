@@ -82,6 +82,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
     final profile = navigationShell.currentIndex == profileIndex;
     final recognize = navigationShell.currentIndex == kTabRecognize;
     final safety = navigationShell.currentIndex == kTabSafety;
+    final forecast = navigationShell.currentIndex == kTabForecast;
     final mq = MediaQuery.of(context);
     final bar = 72 + mq.padding.bottom;
     // Тіло завжди під панеллю (extendBody не перемикається): інакше при кожному переході у «Профіль» і назад
@@ -97,7 +98,8 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
           key: const ValueKey('main-nav-frost'),
           // «Розпізнати»: прозора мутно-зелена — мох розмито просвічує крізь панель (PO 2026-12-20);
           // «Безпека» — так само, у темно-зеленому кольорі вкладки (PO 2026-12-21)
-          enabled: recognize || safety,
+          // «Прогноз» — у коричнево-зеленому кольорі лісової підстилки (UI-048, PO 2026-12-22)
+          enabled: recognize || safety || forecast,
           filter: ImageFilter.blur(sigmaX: kRecognizeNavBlur, sigmaY: kRecognizeNavBlur),
           child: Container(
         key: const ValueKey('main-nav-bar'),
@@ -106,7 +108,9 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
             ? kRecognizeNavDecoration
             : safety
                 ? kSafetyNavDecoration
-                : navBarDecoration(profile: profile),
+                : forecast
+                    ? kForecastNavDecoration
+                    : navBarDecoration(profile: profile),
         child: SafeArea(
           top: false,
           child: Row(
@@ -119,7 +123,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
                   tab: tab,
                   isActive: isActive,
                   profile: navigationShell.currentIndex == profileIndex,
-                  frosted: recognize || safety,
+                  frosted: recognize || safety || forecast,
                   onTap: () => navigationShell.goBranch(
                     index,
                     initialLocation: index == navigationShell.currentIndex,
@@ -141,6 +145,9 @@ const kTabProfile = 4;
 
 /// Номер вкладки «Розпізнати».
 const kTabRecognize = 2;
+
+/// Номер вкладки «Прогноз».
+const kTabForecast = 0;
 
 /// Номер вкладки «Безпека».
 const kTabSafety = 3;
@@ -217,6 +224,7 @@ class _TabBranchesState extends ConsumerState<_TabBranches> with SingleTickerPro
     final pages = ref.watch(profileStackObserverProvider);
     final recognizePages = ref.watch(recognizeStackObserverProvider);
     final safetyPages = ref.watch(safetyStackObserverProvider);
+    final forecastPages = ref.watch(forecastStackObserverProvider);
     final current = widget.currentIndex;
     final previous = _previous;
     final fadeOut = ReverseAnimation(CurvedAnimation(parent: _fade, curve: Curves.easeOut));
@@ -238,10 +246,16 @@ class _TabBranchesState extends ConsumerState<_TabBranches> with SingleTickerPro
                             _TabInset(under: pages.depth.value <= 1 || pages.seeThrough.value, child: child!),
                         child: child,
                       )
-                    : i == kTabRecognize || i == kTabSafety
-                        // мох / мапа — під панеллю лише на самій вкладці; відкриті в ній екрани — над панеллю
+                    : i == kTabRecognize || i == kTabSafety || i == kTabForecast
+                        // мох / мапа / лісова підстилка — під панеллю лише на самій вкладці; відкриті в ній
+                        // екрани — над панеллю
                         ? ValueListenableBuilder<int>(
-                            valueListenable: (i == kTabRecognize ? recognizePages : safetyPages).depth,
+                            valueListenable: (i == kTabRecognize
+                                    ? recognizePages
+                                    : i == kTabSafety
+                                        ? safetyPages
+                                        : forecastPages)
+                                .depth,
                             builder: (context, depth, child) => _TabInset(under: depth <= 1, child: child!),
                             child: child,
                           )

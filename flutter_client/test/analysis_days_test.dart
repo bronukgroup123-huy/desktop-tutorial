@@ -86,16 +86,21 @@ void main() {
     await _pump(tester, AnalysisResult.fromJson(daysJson()));
     // Заголовка «Прогноз ділянки» більше немає (рішення PO 2026-11-14): смужка днів — біля погоди.
     expect(find.text('Прогноз ділянки'), findsNothing);
+    // «Планшет лісника» (UI-048): записка з днем і ймовірністю — над вкладками днів.
     final stripY = tester.getTopLeft(find.byType(AnalysisDayStrip)).dy;
-    expect(tester.getTopLeft(find.text('Погода Сьогодні')).dy, greaterThan(stripY));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('day-verdict'))).dy, lessThan(stripY));
     expect(find.text('Опеньок'), findsWidgets); // сьогодні
-    expect(find.text('Погода Сьогодні'), findsOneWidget);
+    expect(find.text('Сьогодні'), findsOneWidget);
+    expect(find.text('Низька ймовірність'), findsWidgets);
+    // вкладки — дата, а не обрізане «Сьог» (дні фікстури — не сьогодні, тож без позначки)
+    expect(find.text('Ср 11'), findsOneWidget);
+    expect(find.text('Пт 13'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('day-2026-11-12')));
     await tester.pump();
     expect(find.text('Лисичка'), findsWidgets);
     expect(find.text('Опеньок'), findsNothing);
-    expect(find.text('Погода Завтра'), findsOneWidget);
+    expect(find.text('Завтра'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('day-2026-11-13')));
     await tester.pump();
@@ -124,9 +129,9 @@ void main() {
     play.press();
     await tester.pump();
     expect(play.playing, isTrue);
-    expect(find.text('Погода Сьогодні'), findsOneWidget);
+    expect(find.text('Сьогодні'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1300));
-    expect(find.text('Погода Завтра'), findsOneWidget);
+    expect(find.text('Завтра'), findsOneWidget);
     play.press(); // пауза
     await tester.pump();
     expect(play.playing, isFalse);
@@ -255,10 +260,16 @@ void main() {
     json['days'] = days;
     json['date'] = today;
     await _pump(tester, AnalysisResult.fromJson(json));
+    // частини доби й опади попереду — у «Погода докладно» (UI-048)
+    expect(find.byKey(const ValueKey('weather-parts')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('weather-advanced')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('weather-advanced')));
+    await tester.pump();
     expect(find.byKey(const ValueKey('weather-parts')), findsOneWidget);
     expect(find.byKey(const ValueKey('weather-scene-sunny')), findsOneWidget); // зараз — сонце
     expect(find.text('Зараз: сонячно, 11°'), findsOneWidget);
-    expect(find.text('Зараз'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('weather-parts')), matching: find.text('Зараз')), findsOneWidget);
     expect(find.byKey(const ValueKey('weather-rain-ahead')), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
   });
@@ -330,6 +341,7 @@ void main() {
     expect(find.text('Інші гриби (3)'), findsOneWidget);
     expect(find.text('Білий гриб'), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('other-species')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('other-species')));
     await tester.pump();
     expect(find.text('Білий гриб'), findsOneWidget);
@@ -339,6 +351,7 @@ void main() {
     expect(find.text('Сезон 01.05–31.10 уже минув'), findsOneWidget);
     // інший день — своїх «інших» немає → кнопки немає
     await tester.ensureVisible(find.byKey(const ValueKey('day-2026-11-12')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('day-2026-11-12')));
     await tester.pump();
     expect(find.byKey(const ValueKey('other-species')), findsNothing);
@@ -346,7 +359,7 @@ void main() {
     expect(find.byIcon(Icons.remove_rounded), findsWidgets); // «Середня»
   });
 
-  testWidgets('Знахідки: звірка з прогнозом і торішні — під мінікартою', (tester) async {
+  testWidgets('Знахідки: торішні — на мінікарті; рядків під нею немає (PO 2026-12-22)', (tester) async {
     final json = {
       ...daysJson(),
       'finds': {
@@ -362,8 +375,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: AnalysisResultView(result: r, miniMapBuilder: (_) => const SizedBox(height: 40))),
     ));
-    expect(find.text('Ваші знахідки тут збіглися з прогнозом: 2 з 3'), findsOneWidget);
-    expect(find.text('Торік у ці тижні: 1 знахідка'), findsOneWidget);
+    // «Збіглося з вашими знахідками» і «Торік тут знайшли» під картою прибрано (PO 2026-12-22);
+    // самі торішні знахідки лишаються точками на мінікарті (area_mini_map_test).
+    expect(find.text('Ваші знахідки тут збіглися з прогнозом: 2 з 3'), findsNothing);
+    expect(find.text('Торік у ці тижні: 1 знахідка'), findsNothing);
   });
 
   testWidgets('Рельєф і ґрунт — у блоці лісу; дні 5–7 — діапазон моделей у погоді', (tester) async {
@@ -376,7 +391,16 @@ void main() {
     days[0]['weather'] = <String, dynamic>{...(days[0]['weather'] as Map), 'range_label': 'Різні моделі: опади 2–11 мм, 3…10°'};
     json['days'] = days;
     await _pump(tester, AnalysisResult.fromJson(json));
+    // легенда лісу — за натисканням «Ліс ⌄» (PO 2026-12-22)
+    expect(find.byKey(const ValueKey('terrain-label')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('forest-chip')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('terrain-label')), findsOneWidget);
+    expect(find.text('Сосновий ліс, ~60 р.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('weather-advanced')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('weather-advanced')));
+    await tester.pump();
     await tester.ensureVisible(find.byKey(const ValueKey('weather-range')));
     expect(find.text('Різні моделі: опади 2–11 мм, 3…10°'), findsOneWidget);
   });
