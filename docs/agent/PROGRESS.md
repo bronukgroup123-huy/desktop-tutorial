@@ -1664,3 +1664,33 @@ See docs/agent/BLOCKERS.md.
 - 2026-12-21 — UI-046 (owner): «Безпека» in three zones on a topographic map, call buttons under SOS, pulsing air alert, frosted dark-green nav bar
 - 2026-12-21 — UI-046 (owner): «Похід» moved to «Карта» (button + card from the bottom); «Безпека» keeps a state row
 - 2026-12-21 12:34 UTC cycle — #347, #348 merged, main green; no open agent PRs; no open Claude backlog task (B3.10 modules / B8 / B9.6d frames wait for the owner); UI-046 and PERF-005 statuses → done
+
+## Final report (2026-12-22 00:34 UTC — end of the owner's absence 2026-11-22 → 2026-12-22)
+
+**How it ran.** Scheduled cycle every 4 hours (`trig_01Bc28cWHYwhYc8uHrE2t8iF`) plus direct owner requests in the
+same session. Every change went through a `claude/*` branch and a PR to `main`; nothing was pushed to `main`,
+force-pushed, auto-merged or deployed by the agent; no secrets, paid infrastructure or production data were touched.
+The scheduled task is disabled by this run.
+
+**Numbers (PRs merged into `main`, 2026-11-22 … 2026-12-22).** 235 in total: 163 from Claude branches
+(#109 … #349), 67 from Codex branches, 5 other. 4 Claude PRs were closed without merging (superseded).
+
+**What was built (Claude zone: UI / PERF / PROD / WEB / DOC).**
+- Product backlog: B2.4 «poisonous never», B3.8 confirmations, B3.10 «Навчання» (server + modules 1–2), B3.11
+  «Знайшли?», B6.1 data copy, B9.4–B9.6 sharing, invites, spores, shop and its art, trophies, cabin profile.
+- Look and feel: profile cabin and its rooms (shop, «Спори», settings, library), friends porch with postcards,
+  cat with the daily gift, «Розпізнати» on moss with tinted mini cards and centred thumbnails, «Безпека» in three
+  zones on a topographic map, frosted nav bars, smooth tab switching.
+- Performance: steady shop frame rate, fast tab switching, images decoded to their on-screen size, map preloaded.
+- Offline: learn, friends and shared picks work without internet; «Похід» moved to «Карта» (ADR-022 §22.3 note).
+- Quality: full Flutter suite green at every merge (953 tests at the end); a11y and layout stress tests kept green.
+
+**Waiting for the owner (see BLOCKERS.md).**
+- BLK-023 — scope of group trips (B8).
+- BLK-024 — «Навчання» modules 3–7 (certificate needs all 7; written one at a time on request).
+- B9.6d — images for the 3 share-card frames.
+- BLK-018 — rating points onto chains of checks.
+- BLK-006 / BLK-011 — iOS release and Android store signing; BLK-007 staging project; BLK-009 legal/product
+  checks before publication; BLK-010 checks on a real device; BLK-017 photo auto-deletion still in dry-run.
+
+**Open agent PRs at the end:** none. `main` green.
