@@ -35,9 +35,28 @@ void main() {
       // шпалера карти й вибраний фон профілю — першими; порожні й повтори — пропускає
       await warmRoomArt(ctx, delay: Duration.zero, first: [mapWallpaperAsset, null, profileBgAsset('bg_autumn'), kRoomArt.first]);
     });
-    expect(imageCache.currentSize + imageCache.liveImageCount, greaterThanOrEqualTo(kRoomArt.length + 2));
+    Future<bool> cached(String a) async =>
+        (await tester.runAsync(() async => imageCache.containsKey(await AssetImage(a).obtainKey(ImageConfiguration.empty))))!;
+    // одразу — лише головні вкладки (+ мох «Розпізнати» і вибране); кімнати профілю — ні (PERF, PO 2026-12-23)
+    expect(await cached('assets/profile/cabin_scene_top.webp'), isTrue);
+    expect(await cached(profileBgAsset('bg_autumn')!), isTrue);
+    for (final a in kProfileRoomArt) {
+      expect(await cached(a), isFalse, reason: '$a — лише коли відкрили «Профіль»');
+    }
     final before = imageCache.currentSize;
     await tester.runAsync(() => warmRoomArt(ctx, delay: Duration.zero));
     expect(imageCache.currentSize, before);
+
+    await tester.runAsync(() => warmProfileRooms(ctx, delay: Duration.zero));
+    for (final a in kProfileRoomArt) {
+      expect(await cached(a), isTrue, reason: a);
+    }
+    final after = imageCache.currentSize;
+    await tester.runAsync(() => warmProfileRooms(ctx, delay: Duration.zero));
+    expect(imageCache.currentSize, after, reason: 'не повторюється');
+  });
+
+  test('сертифікат не прогрівається: він на стіні лише в тих, хто його має', () {
+    expect(kRoomArt.where((a) => a.contains('cert_')), isEmpty);
   });
 }

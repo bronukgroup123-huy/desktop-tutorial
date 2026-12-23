@@ -365,13 +365,14 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
 
   RegionGeometry get _g => widget.geometry;
 
-  // Точки від друзів (PO 2026-12-19): золоте світіння під ними «дихає»; після «Показати на карті» від точки
-  // кілька секунд розходяться кільця. Лише поки вкладку видно й анімацію не вимкнено; ~11 кадрів/с.
+  // Точки від друзів (PO 2026-12-19): золоте світіння під ними «дихає» кілька вдихів ([SharedGlowBreath]),
+  // далі рівне; після «Показати на карті» від точки кілька секунд розходяться кільця. Лише поки вкладку
+  // видно й анімацію не вимкнено; ~11 кадрів/с.
   Timer? _pulse;
   final _pulseClock = Stopwatch();
   bool _pulseBusy = false;
   bool _animate = true;
-  bool _hasShared = false;
+  final _breath = SharedGlowBreath();
   String? _ringPick;
   DateTime _ringUntil = DateTime(0);
   bool _ringShown = false;
@@ -406,6 +407,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
       return;
     }
     _moveTo(p, 16);
+    _breath.restart();
     _ringPick = pick;
     _ringUntil = clock.now().add(kPickHighlightFor);
     _ringShown = false;
@@ -417,7 +419,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
   /// Запустити чи зупинити «дихання» залежно від того, чи є що й чи можна анімувати.
   void _updatePulse() {
     if (!mounted) return;
-    final run = _animate && _styleReady && (_hasShared || _ringActive);
+    final run = _animate && _styleReady && (_breath.breathing || _ringActive);
     if (run && _pulse == null) {
       _pulseClock
         ..reset()
@@ -477,8 +479,8 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     _pulseBusy = true;
     try {
       final t = _pulseClock.elapsedMilliseconds / 1000;
-      if (_hasShared) {
-        final b = 0.5 - 0.5 * cos(t * 2 * pi / 2.4); // вдих-видих за 2.4 с
+      if (_breath.breathing) {
+        final b = 0.5 - 0.5 * cos(t * 2 * pi / (SharedGlowBreath.breath.inMilliseconds / 1000)); // вдих-видих
         await c.setLayerProperties(MapLayers.sharedGlow, _glowProps(14 + 10 * b, 0.5 + 0.35 * b));
       }
       if (_ringActive) {
@@ -493,7 +495,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     } finally {
       _pulseBusy = false;
     }
-    if (!_hasShared && !_ringActive) _updatePulse();
+    if (!_breath.breathing && !_ringActive) _updatePulse();
   }
 
   /// Без анімації: світіння рівне, кільце підсвіченої точки — нерухоме, доки не мине час.
@@ -1061,7 +1063,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
       if (p != null) _focusPoint(p);
     });
     _animate = TickerMode.valuesOf(context).enabled && !MediaQuery.disableAnimationsOf(context);
-    _hasShared = picks.any((p) => p.isShared);
+    _breath.update(visible: _animate, shared: picks.where((p) => p.isShared).length);
     // Шари застосунку на карті — після кадру й лише змінене.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) {
