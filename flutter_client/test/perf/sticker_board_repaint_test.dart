@@ -54,7 +54,8 @@ void main() {
   testWidgets('гриб із піковим шансом на карті: карта малюється не щокадру', (tester) async {
     final painter = await pumpBoard(tester, {boletus.type: const LatLng(50.22, 28.63)});
     expect(painter.paints, greaterThan(0), reason: 'карта намальована');
-    expect(tester.binding.hasScheduledFrame, isTrue, reason: 'наліпка анімується');
+    // наліпка анімується зі спільного годинника (кадр — на його крок, не щовертикаль; PO 2026-12-23)
+    expect(stickerClock.isRunning, isTrue, reason: 'наліпка анімується');
     final n = await paintsDuringOneSecond(tester, painter);
     // ignore: avoid_print
     print('map paints / 60 frames (sticker on map): $n, total ${painter.paints}');

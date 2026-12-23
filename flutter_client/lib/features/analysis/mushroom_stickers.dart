@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
@@ -7,6 +8,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/features/map/region_camera.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
+import 'package:flutter_client/features/shop/shop_wall.dart' show FrameClock, FrameClockUser, OnScreenPhase;
 
 /// Гриб для мінікарти: вид і його рівень на обраний день (усе — підписи із сервера).
 class StickerSpecies {
@@ -79,7 +81,17 @@ class StickerBoard extends StatefulWidget {
   State<StickerBoard> createState() => _StickerBoardState();
 }
 
-class _StickerBoardState extends State<StickerBoard> with TickerProviderStateMixin {
+/// Скільки разів на секунду оновлюються гриби на мінікарті й кошик.
+const kStickerFps = 30;
+
+/// Спільний годинник грибів на мінікарті: кадр лише тоді, коли мінікарта на екрані, і лише
+/// кілька циклів після нового дня чи дотику (PO 2026-12-23, раніше — безкінечно 60 кадрів/с).
+final stickerClock = FrameClock(kStickerFps);
+
+class _StickerBoardState extends State<StickerBoard> with TickerProviderStateMixin, FrameClockUser<StickerBoard> {
+  @override
+  FrameClock get clock => stickerClock;
+
   /// Гриб на карті — дрібніший, щоб не закривати ліс (мінікарта тепер рівно на ділянку).
   static const double _stickerSize = 30;
 
@@ -89,7 +101,9 @@ class _StickerBoardState extends State<StickerBoard> with TickerProviderStateMix
 
   late final AnimationController _open =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
-  late final AnimationController _bob = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+  /// Капелюшки з кошика підстрибують три рази — після нового дня й після дотику до кошика.
+  late final OnScreenPhase _bob = OnScreenPhase(stickerClock, context, period: const Duration(milliseconds: 1600), cycles: 3)
+    ..listen();
 
   /// Гриб, який зараз тягнуть: вид і позиція «ніжки» на мінікарті.
   String? _dragging;
@@ -111,12 +125,16 @@ class _StickerBoardState extends State<StickerBoard> with TickerProviderStateMix
   void didChangeDependencies() {
     super.didChangeDependencies();
     _open.duration = _reduceMotion ? Duration.zero : const Duration(milliseconds: 520);
-    if (_reduceMotion) {
-      _bob.stop();
-    } else if (!_bob.isAnimating) {
-      _bob.repeat();
-    }
+    if (_reduceMotion) _bob.halt();
   }
+
+  @override
+  void didUpdateWidget(StickerBoard old) {
+    super.didUpdateWidget(old);
+    if (!_reduceMotion && !listEquals(_speciesKey(old.species), _speciesKey(widget.species))) _bob.restart();
+  }
+
+  static List<String> _speciesKey(List<StickerSpecies> list) => [for (final s in list) '${s.type}:${s.level}'];
 
   @override
   void dispose() {
@@ -162,6 +180,7 @@ class _StickerBoardState extends State<StickerBoard> with TickerProviderStateMix
       _nameFor = null;
       _tooltipFor = null;
     });
+    if (!_reduceMotion) _bob.restart();
     if (_open.value > 0.5) {
       _open.reverse();
     } else {
@@ -905,8 +924,14 @@ class MushroomSticker extends StatefulWidget {
   State<MushroomSticker> createState() => _MushroomStickerState();
 }
 
-class _MushroomStickerState extends State<MushroomSticker> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+class _MushroomStickerState extends State<MushroomSticker> with FrameClockUser<MushroomSticker> {
+  @override
+  FrameClock get clock => stickerClock;
+
+  /// Кілька підстрибів після появи чи зміни рівня — і спокій (див. [stickerClock]).
+  late final OnScreenPhase _c = OnScreenPhase(stickerClock, context, period: const Duration(milliseconds: 1400), cycles: 4)
+    ..listen();
+  String? _shownLevel;
 
   String? get _level => widget.species.level;
   bool get _animated => _level == 'peak' || _level == 'high' || _level == 'medium';
@@ -925,12 +950,12 @@ class _MushroomStickerState extends State<MushroomSticker> with SingleTickerProv
 
   void _sync() {
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (_animated && !reduce) {
-      if (!_c.isAnimating) _c.repeat();
-    } else {
-      _c.stop();
-      _c.value = 0;
+    if (!_animated || reduce) {
+      _c.halt();
+    } else if (_shownLevel != _level || (_c.done && _shownLevel == null)) {
+      _c.restart();
     }
+    _shownLevel = _animated && !reduce ? _level : null;
   }
 
   @override
