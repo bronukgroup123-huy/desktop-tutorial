@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 
@@ -60,4 +61,37 @@ test("patched parser remains compatible with OSM XML", () => {
   assert.equal(result.type, "FeatureCollection");
   assert.equal(result.features.length, 1);
   assert.equal(result.features[0].geometry.type, "Polygon");
+});
+
+test("osmtogeojson resolves patched htmlparser2 / domutils (GHSA-42h4-gpjh-8xhf, GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj)", () => {
+  // htmlparser2 ≥ 11 не віддає package.json через "exports" — версії беремо з lock-файлу
+  const lock = JSON.parse(readFileSync(new URL("../../package-lock.json", import.meta.url), "utf8"));
+  const versionOf = (name) =>
+    Object.entries(lock.packages).find(([path]) => path.endsWith(`node_modules/${name}`))?.[1].version ?? "0.0.0";
+  const parserVersion = versionOf("htmlparser2");
+  const domutilsVersion = versionOf("domutils");
+  assert.ok(majorMinor(parserVersion).major >= 11, `expected htmlparser2 >= 11, resolved ${parserVersion}`);
+  const d = majorMinor(domutilsVersion);
+  assert.ok(d.major > 4 || (d.major === 4 && d.minor >= 1), `expected domutils >= 4.1, resolved ${domutilsVersion}`);
+  for (const [path, meta] of Object.entries(lock.packages)) {
+    if (path.endsWith("node_modules/domutils")) {
+      const v = majorMinor(meta.version);
+      assert.ok(v.major > 4 || (v.major === 4 && v.minor >= 1), `${path} ${meta.version} is vulnerable`);
+    }
+  }
+});
+
+test("osmtogeojson streaming OSM XML parser (CLI) still works with the patched htmlparser2", () => {
+  const parser = require("osmtogeojson/parse_osmxml.js");
+  const json = parser.parseFromString(`
+    <osm version="0.6">
+      <node id="1" lat="50.0" lon="30.0"/>
+      <node id="2" lat="50.0" lon="30.01"/>
+      <way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="track"/></way>
+    </osm>
+  `);
+  assert.equal(json.elements.length, 3);
+  const way = json.elements.find((e) => e.type === "way");
+  assert.deepEqual(way.nodes, ["1", "2"]);
+  assert.equal(way.tags.highway, "track");
 });
