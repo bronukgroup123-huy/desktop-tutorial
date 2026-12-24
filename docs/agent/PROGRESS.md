@@ -1727,3 +1727,15 @@ Tests: new test/forecast_perf_test.dart; full suite 958 passed, flutter analyze 
 - Catalog: the 1.1 MB JSON is unzipped and parsed in `Isolate.run`, not on the UI thread.
 Tests: test/perf/map_alert_perf_test.dart, updated room_art_warmup and safety_content tests; full suite 962 passed,
 flutter analyze clean.
+
+2026-12-24 — UI/PERF (owner), «Прогноз»: sheet as lazy blocks, compact top, weather note first:
+- Perf (PO: scrolling and opening were slow): the whole sheet was one ListView item, so opening built and painted every block
+  (header, map, note, days, species cards) plus ~30 moss/grass widgets, even far below the screen. Now `PlanshetSliver`:
+  paper (`kPlanshetPaperDecoration`) and moss/corners/clip (`PlanshetEdgeDecoration`, one painter, only visible tufts,
+  FilterQuality.low) are `DecoratedSliver`s; content blocks are `SliverList` items (own RepaintBoundary, built lazily,
+  kept alive after first build so note/cards/minimap keep their state).
+- Top (PO: «зверху багато пустого місця»): no AppBar band — «Прогноз» and «Поділитися» sit in a 48 dp row beside the clip
+  (`ForecastTitleRow`); area tiles 60 → 54 dp; areas start ≈29 dp higher.
+- Weather note moved before the minimap; weather «photo» ≈46 % of the note width (variant B, ≈154×129 on a 412 dp phone).
+Tests: new test/forecast_sheet_lazy_test.dart (≤8 of 40 blocks built at open, no content repaint while scrolling, kept
+alive; note above map; photo share; title row); gallery shot 02b_forecast_full; full suite 969 passed, analyze clean.

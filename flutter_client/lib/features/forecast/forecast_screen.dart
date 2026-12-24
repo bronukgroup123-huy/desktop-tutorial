@@ -92,29 +92,11 @@ class ForecastScreen extends ConsumerWidget {
                   )
                 : _AreaPage(overview: data, area: area!);
 
-    // «Планшет лісника» (UI-048, PO 2026-12-22): лісова підстилка за заголовком і під навігаційною
-    // панеллю; аркуш гортається під заголовком, не налазячи на нього.
+    // «Планшет лісника» (UI-048): лісова підстилка під аркушем і навігаційною панеллю. Заголовок
+    // «Прогноз» — не окремою смугою, а над аркушем обабіч затискача (PO 2026-12-24: «зверху багато
+    // пустого місця»); гортається разом з аркушем.
     return Scaffold(
       backgroundColor: kForecastBgFill,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        toolbarHeight: 50,
-        title: const Text('Прогноз', style: _titleStyle),
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        actions: [
-          // «Поділитися прогнозом» — картинка для Viber / Telegram (рішення PO 2026-11-15).
-          if (area?.lastResult != null)
-            IconButton(
-              key: const ValueKey('share-forecast'),
-              tooltip: 'Поділитися прогнозом',
-              icon: const Icon(Icons.ios_share_rounded, color: kPlanshetPaper, shadows: _titleShadow),
-              onPressed: () => showShareForecast(context, areaTitle: area!.title, result: area.lastResult!),
-            ),
-        ],
-      ),
       body: Stack(
         children: [
           const Positioned.fill(child: ForecastBackdrop()),
@@ -129,6 +111,45 @@ class ForecastScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Рядок над аркушем: «Прогноз» ліворуч, «Поділитися» праворуч, між ними — затискач аркуша.
+class ForecastTitleRow extends StatelessWidget {
+  const ForecastTitleRow({super.key, this.onShare});
+
+  /// «Поділитися прогнозом» — картинка для Viber / Telegram (рішення PO 2026-11-15); `null` — немає чим.
+  final VoidCallback? onShare;
+
+  /// Висота рядка; затискач заходить у нього на [kPlanshetClipOverhang].
+  static const height = 48.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => ConstrainedBox(
+          key: const ValueKey('forecast-title'),
+          constraints: const BoxConstraints(minHeight: height),
+          child: Row(
+            children: [
+              // Лише ліворуч від затискача; з великим шрифтом заголовок зменшується, а не налазить на нього.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: max(0, (box.maxWidth - kPlanshetClipSize.width) / 2 - 4)),
+                child: const Padding(
+                  padding: EdgeInsets.only(left: 4, top: 2),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('Прогноз', style: _titleStyle)),
+                ),
+              ),
+              const Spacer(),
+            if (onShare != null)
+              IconButton(
+                key: const ValueKey('share-forecast'),
+                tooltip: 'Поділитися прогнозом',
+                icon: const Icon(Icons.ios_share_rounded, color: kPlanshetPaper, shadows: _titleShadow),
+                onPressed: onShare,
+              ),
+            ],
+          ),
+        ),
+      );
 }
 
 const _titleShadow = [Shadow(color: Color(0xCC000000), blurRadius: 6, offset: Offset(0, 1))];
@@ -157,9 +178,14 @@ class _MessagePage extends StatelessWidget {
     // Аркуш — щонайменше на весь екран: середина фону під ним не показується.
     return LayoutBuilder(
       builder: (context, box) => ListView(
-        padding: EdgeInsets.fromLTRB(kPlanshetMargin, 4, kPlanshetMargin, bottom),
+        padding: EdgeInsets.fromLTRB(kPlanshetMargin, 0, kPlanshetMargin, bottom),
         children: [
-          PlanshetSheet(minHeight: max(0, box.maxHeight - 4 - bottom), child: child),
+          const ForecastTitleRow(),
+          PlanshetSheet(
+            minHeight: max(0, box.maxHeight - ForecastTitleRow.height - bottom),
+            roomForClip: false,
+            child: child,
+          ),
         ],
       ),
     );
@@ -604,6 +630,9 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
         result: result,
         playController: _play,
         header: header,
+        top: ForecastTitleRow(
+          onShare: () => showShareForecast(context, areaTitle: _area.title, result: result),
+        ),
         miniMapBuilder: result.area.bounds == null
             ? null
             : (species) => AreaMiniMap(
@@ -715,10 +744,10 @@ class AreaSlotsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 4),
-        // Звичайно 60 px; з великим шрифтом плитки ростуть разом із текстом (UI-001).
+        // Звичайно 54 px; з великим шрифтом плитки ростуть разом із текстом (UI-001).
         child: IntrinsicHeight(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
+            constraints: const BoxConstraints(minHeight: 54),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

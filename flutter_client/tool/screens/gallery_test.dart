@@ -215,6 +215,8 @@ List<GalleryScreen> galleryScreens() {
     ('01_auth', () => const AuthScreen(), () => []),
     ('02_forecast', () => const ForecastScreen(),
         () => [analysisOverviewProvider.overrideWith((ref) => overview(areas: [areaJson(withResult: true)]))]),
+    ('02b_forecast_full', () => const ForecastScreen(),
+        () => [localStoreProvider.overrideWithValue(MemoryStore()), analysisOverviewProvider.overrideWith((ref) => overview(areas: [{...areaJson(withResult: true), 'last_result': _richDays()}]))]),
     ('03_catalog', () => const RecognizeScreen(),
         () => [catalogProvider.overrideWith((ref) => catalog), aiModelProvider.overrideWith(_NotDownloadedAi.new)]),
     ('04_species', () => CatalogDetailScreen(speciesId: species.id), () => [catalogProvider.overrideWith((ref) => catalog)]),
@@ -701,4 +703,26 @@ class _GalleryDevice extends DevicePermissions {
 
   @override
   Future<Access> locationAccess() async => Access.granted;
+}
+
+/// Прогноз по днях зі сценами погоди — для знімка вкладки «Прогноз».
+Map<String, dynamic> _richDays() {
+  final j = daysJson();
+  const scenes = ['rain', 'partly_cloudy', 'sunny'];
+  final days = [
+    for (final (i, d) in (j['days'] as List).cast<Map<String, dynamic>>().indexed)
+      <String, dynamic>{
+        ...d,
+        'weather': <String, dynamic>{
+          ...(d['weather'] as Map),
+          'scene': scenes[i % 3],
+          'scene_label': ['Дощ', 'Мінлива хмарність', 'Сонячно'][i % 3],
+          'sprouts': 'few',
+          'temp_label': '+9…+16°',
+          'verdict_label': 'Ґрунт вологий після дощів — добре для грибів',
+          'verdict_tone': 'good',
+        },
+      },
+  ];
+  return {...j, 'days': days};
 }
