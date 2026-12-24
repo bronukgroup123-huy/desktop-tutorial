@@ -1706,3 +1706,24 @@ mushroom verdict always visible, the rest under «Погода докладно�
 «сьогодні / завтра»; action icons now have labels; delete moved into the area pencil menu; find lines under
 the map removed (PO). Frosted brown-green nav bar on the tab, background under it only on the tab itself.
 Tests: full suite 954 passed, flutter analyze clean.
+
+2026-12-23 — PERF (owner), «Прогноз»: the weather scene was repainting the whole picture 60×/s forever (also off-screen
+and under the frosted nav bar, which re-blurred every frame). Now static layers (sky; trees + ground) are drawn once in
+their own RepaintBoundary, only moving parts repaint, ≤30 fps from a shared FrameClock, and no frames while the scene is
+scrolled off-screen, on another tab or with reduced motion (`OnScreenPhase`). Fog without MaskFilter.blur. Mushroom
+stickers and basket bob on the minimap: a few cycles after a new day / tap, then still (were endless). Forecast art
+trimmed to what is visible: side strips 56 px, bottom piece 0.6×, moss strip and corner resized — decoded 5.1 → 3.5 MB.
+Tests: new test/forecast_perf_test.dart; full suite 958 passed, flutter analyze clean.
+
+2026-12-23 — PERF (owner), map / alert / memory / catalog (stacked on #356):
+- Map: the golden glow under friends' points breathed forever (11 MapLibre calls/s + full map redraw while any shared point
+  existed). Now `SharedGlowBreath`: 3 breaths after the tab opens, a new shared point appears or the user jumps to a point,
+  then a steady glow.
+- Safety: the air-alert pulse was an endless 60 fps ticker (re-blurring the frosted nav bar every frame for hours). Now
+  ≤20 fps from a shared FrameClock and only while on screen (`OnScreenPhase`).
+- Memory: room art warm-up split — main tabs at start; friends/shop/learn/spores only after the first visit to «Профіль»
+  (≈45 MB not held by people who never open it); the certificate (6 MB) is no longer warmed for everyone.
+  Porch open/closed could not be cropped: the two pictures differ over ~40 % of pixels, not just the door.
+- Catalog: the 1.1 MB JSON is unzipped and parsed in `Isolate.run`, not on the UI thread.
+Tests: test/perf/map_alert_perf_test.dart, updated room_art_warmup and safety_content tests; full suite 962 passed,
+flutter analyze clean.

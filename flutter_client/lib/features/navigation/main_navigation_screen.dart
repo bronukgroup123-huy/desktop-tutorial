@@ -70,6 +70,12 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Кімнати профілю (друзі, крамниця, навчання, спори) — у кеш, коли «Профіль» відкрили вперше.
+    if (widget.navigationShell.currentIndex == kTabProfile) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(warmProfileRooms(context));
+      });
+    }
     // «+10 спор за офлайн карту» — після будь-якого завантаження для офлайну (PO 2026-12-06).
     ref.listen<String?>(downloadBonusProvider, (_, label) {
       if (label == null) return;

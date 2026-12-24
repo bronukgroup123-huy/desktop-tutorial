@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/features/safety/safety_style.dart' show airAlertClock;
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/models/analysis.dart';
 import 'package:flutter_client/data/providers.dart';
@@ -97,7 +98,9 @@ void main() {
     expect(find.byKey(const ValueKey('air-alert-clear')), findsNothing);
     // тривога пульсує (лише поки блок на екрані)
     expect(find.byKey(const ValueKey('air-alert-pulse')), findsOneWidget);
-    expect(tester.hasRunningAnimations, isTrue);
+    // пульс — зі спільного годинника, ≤20 кадрів/с (PERF, PO 2026-12-23), а не тікер щовертикаль
+    expect(airAlertClock.isRunning, isTrue);
+    expect(tester.hasRunningAnimations, isFalse);
     expect(find.textContaining('Відійдіть від доріг'), findsOneWidget);
     // Даних немає зовсім (ні з сервера, ні збережених) — не обманюємо «тривоги немає», але й
     // місце не зникає: рядок «немає даних».
@@ -128,6 +131,7 @@ void main() {
     expect(find.byKey(const ValueKey('air-alert-pulse')), findsOneWidget);
     expect(find.text('Житомирська область'), findsOneWidget);
     expect(tester.hasRunningAnimations, isFalse);
+    expect(airAlertClock.isRunning, isFalse);
   });
 
   testWidgets('Чек-лист: позначки на сьогодні зберігаються; готовність без інтернету — з кнопкою завантажити', (tester) async {

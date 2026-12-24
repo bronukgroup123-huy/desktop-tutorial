@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/features/shop/shop_wall.dart' show FrameClock, FrameClockUser, OnScreenPhase;
 
 /// Оформлення вкладки «Безпека» (UI-046, власник 2026-12-21): своя тема — «туристична мапа».
 /// Палітра — та сама, що й була: кремовий, темно-зелений, червоний (+ помаранчевий акцент).
@@ -262,6 +264,10 @@ class SafetyGuideCard extends StatelessWidget {
 
 /// Пульсація під час повітряної тривоги: біла точка й кільця, що розходяться. Працює лише поки
 /// віджет на екрані (тобто лише під час тривоги); «зменшити анімацію» — нерухома.
+///
+/// Швидкість (PERF, PO 2026-12-23): тривога триває годинами, а під панеллю вкладки — розмите скло,
+/// тож кожен кадр пульсу заново розмивав увесь низ екрана. Тепер кадри — не частіше [kAirAlertPulseFps]/с
+/// зі спільного годинника й лише поки пульс видно (прокрутили нижче — стоїть).
 class AirAlertPulse extends StatefulWidget {
   const AirAlertPulse({super.key, this.size = 30});
 
@@ -271,20 +277,19 @@ class AirAlertPulse extends StatefulWidget {
   State<AirAlertPulse> createState() => _AirAlertPulseState();
 }
 
-class _AirAlertPulseState extends State<AirAlertPulse> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+/// Скільки разів на секунду оновлюється пульс тривоги: кільця розходяться повільно — плавно й так.
+const kAirAlertPulseFps = 20;
 
+/// Спільний годинник пульсу тривоги.
+final airAlertClock = FrameClock(kAirAlertPulseFps);
+
+class _AirAlertPulseState extends State<AirAlertPulse> with FrameClockUser<AirAlertPulse> {
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c
-        ..stop()
-        ..value = 0.35;
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-    }
-  }
+  FrameClock get clock => airAlertClock;
+
+  /// Без анімацій — нерухомі кільця з цієї частки циклу.
+  late final OnScreenPhase _c =
+      OnScreenPhase(airAlertClock, context, period: const Duration(milliseconds: 1600), rest: 0.35)..listen();
 
   @override
   void dispose() {
@@ -305,7 +310,7 @@ class _AirAlertPulseState extends State<AirAlertPulse> with SingleTickerProvider
 class _PulsePainter extends CustomPainter {
   _PulsePainter(this.t) : super(repaint: t);
 
-  final Animation<double> t;
+  final ValueListenable<double> t;
 
   @override
   void paint(Canvas canvas, Size size) {

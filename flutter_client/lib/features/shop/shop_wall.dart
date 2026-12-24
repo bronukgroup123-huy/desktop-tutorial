@@ -88,6 +88,89 @@ mixin FrameClockUser<T extends StatefulWidget> on State<T> {
   }
 }
 
+/// Фаза циклу [period] на [clock] для одного віджета ([context]) — для анімацій у прокручуваних
+/// списках («Прогноз», PO 2026-12-23). Кадр просимо, лише коли віджет справді на екрані: прокрутили
+/// за край — годинник іде, а перемальовувань немає. З [cycles] — лише стільки циклів від [restart],
+/// потім стоїть у спокої ([rest]). [value] — частка циклу 0…1.
+class OnScreenPhase extends ChangeNotifier implements ValueListenable<double> {
+  OnScreenPhase(this.clock, this.context, {required this.period, this.cycles, this.rest = 0}) : _value = rest;
+
+  final FrameClock clock;
+  final BuildContext context;
+  final Duration period;
+  final int? cycles;
+  final double rest;
+
+  double _start = 0;
+  double _value;
+  bool _done = false;
+  bool _listening = false;
+
+  @override
+  double get value => _value;
+
+  /// Чи цикли вже скінчились (лише з [cycles]).
+  bool get done => _done;
+
+  double get _periodS => period.inMicroseconds / 1e6;
+
+  /// Слухати [clock] (годинник іде, лише поки його хтось [FrameClock.attach]).
+  void listen() {
+    if (_listening) return;
+    _listening = true;
+    clock.addListener(_tick);
+  }
+
+  /// Почати цикли наново (новий день, дотик).
+  void restart() {
+    _start = clock.value;
+    _done = false;
+    if (_value != rest) {
+      _value = rest;
+      notifyListeners();
+    }
+  }
+
+  /// Зупинити в спокої ([rest]) до наступного [restart].
+  void halt() {
+    _done = true;
+    if (_value != rest) {
+      _value = rest;
+      notifyListeners();
+    }
+  }
+
+  bool _onScreen() {
+    final el = context as Element;
+    if (!el.mounted) return false;
+    final box = el.renderObject;
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final r = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+    final view = View.of(context);
+    return r.overlaps(Offset.zero & (view.physicalSize / view.devicePixelRatio));
+  }
+
+  void _tick() {
+    if (_done) return;
+    final elapsed = clock.value - _start;
+    if (cycles != null && elapsed >= cycles! * _periodS) {
+      _done = true;
+      _value = rest;
+      notifyListeners();
+      return;
+    }
+    if (!_onScreen()) return;
+    _value = (elapsed / _periodS + rest) % 1;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    if (_listening) clock.removeListener(_tick);
+    super.dispose();
+  }
+}
+
 /// Річ на мотузці (пучок, листівка): картинка, де точка підвісу (петля, прищіпка) — частка ширини
 /// зверху, і пропорції.
 class ShopBundle {

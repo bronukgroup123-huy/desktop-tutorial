@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show gzip;
+import 'dart:isolate';
 
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -162,7 +163,10 @@ class Catalog {
 
   static Future<Catalog> load() async {
     final data = await rootBundle.load('assets/catalog/catalog.json.gz');
-    return parse(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+    final gz = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    // Розпакувати й розібрати 1,1 МБ JSON — в окремому потоці (PERF, PO 2026-12-23): у головному це
+    // 0,1–0,3 с без жодного кадру на слабкому телефоні, саме під час першого відкриття «Розпізнати».
+    return Isolate.run(() => parse(gz));
   }
 }
 

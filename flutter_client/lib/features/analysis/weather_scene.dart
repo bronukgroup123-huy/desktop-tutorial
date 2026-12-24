@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import 'package:flutter_client/features/shop/shop_wall.dart' show FrameClock, FrameClockUser, OnScreenPhase;
 
 /// Сцени погоди для блоку «Погода» (рішення PO 2026-11-15). Яку показати, каже сервер.
 enum WeatherSceneKind { sunny, partlyCloudy, cloudy, rain, heavyRain, fog, frost, snow, heat }
@@ -25,6 +28,11 @@ int sproutCount(String? v) => switch (v) { 'many' => 5, 'few' => 2, _ => 0 };
 /// на рушнику; дощ — радіє й підставляє капелюшок; злива — під парасолькою; туман — ледь видно;
 /// заморозок — у шарфі, пара з рота; сніг — у шапці; спека — ховається під листком і пітніє.
 /// Молоді гриби поруч — за стадією хвилі. Системне «менше анімацій» — сцена нерухома.
+///
+/// Швидкість (PO 2026-12-23): нерухоме (небо; дерева й земля) малюється один раз у власних шарах,
+/// кожен кадр — лише те, що рухається (сонце й хмари; краплі, маскот, брижі). Кадри — не частіше
+/// [kWeatherSceneFps]/с зі спільного [weatherSceneClock] і лише поки сцена на екрані: прокрутили
+/// нижче чи відкрили іншу вкладку — жодного кадру.
 class WeatherScene extends StatefulWidget {
   const WeatherScene({super.key, required this.kind, this.sprouts = 0, this.height = 150, this.child});
 
@@ -39,25 +47,30 @@ class WeatherScene extends StatefulWidget {
   State<WeatherScene> createState() => _WeatherSceneState();
 }
 
-class _WeatherSceneState extends State<WeatherScene> with SingleTickerProviderStateMixin {
-  late final AnimationController _t = AnimationController(vsync: this, duration: const Duration(seconds: 6));
-
+class _WeatherSceneState extends State<WeatherScene> with FrameClockUser<WeatherScene> {
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (reduce) {
-      _t.stop();
-      _t.value = 0.3;
-    } else if (!_t.isAnimating) {
-      _t.repeat();
-    }
-  }
+  FrameClock get clock => weatherSceneClock;
+
+  /// Без анімацій — нерухома поза з цієї частки циклу.
+  static const _still = 0.3;
+
+  late final OnScreenPhase _t = OnScreenPhase(weatherSceneClock, context, period: const Duration(seconds: 6), rest: _still)
+    ..listen();
 
   @override
   void dispose() {
     _t.dispose();
     super.dispose();
+  }
+
+  CustomPaint _layer(WeatherSceneLayer layer, {Key? key}) {
+    final animated = layer == WeatherSceneLayer.sky || layer == WeatherSceneLayer.fx;
+    return CustomPaint(
+      key: key,
+      isComplex: !animated,
+      willChange: animated,
+      painter: WeatherScenePainter(kind: widget.kind, sprouts: widget.sprouts, t: _t, layer: layer),
+    );
   }
 
   @override
@@ -69,13 +82,11 @@ class _WeatherSceneState extends State<WeatherScene> with SingleTickerProviderSt
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // RepaintBoundary: анімація сцени не перемальовує решту списку.
-              RepaintBoundary(
-                child: CustomPaint(
-                  key: ValueKey('weather-scene-${widget.kind.name}'),
-                  painter: WeatherScenePainter(kind: widget.kind, sprouts: widget.sprouts, t: _t),
-                ),
-              ),
+              // Кожен шар — окремий RepaintBoundary: рухомі не перемальовують нерухомі й решту списку.
+              RepaintBoundary(child: _layer(WeatherSceneLayer.back)),
+              RepaintBoundary(child: _layer(WeatherSceneLayer.sky)),
+              RepaintBoundary(child: _layer(WeatherSceneLayer.front)),
+              RepaintBoundary(child: _layer(WeatherSceneLayer.fx, key: ValueKey('weather-scene-${widget.kind.name}'))),
               if (widget.child != null) Positioned(left: 10, top: 10, child: widget.child!),
             ],
           ),
@@ -83,12 +94,24 @@ class _WeatherSceneState extends State<WeatherScene> with SingleTickerProviderSt
       );
 }
 
+/// Скільки разів на секунду оновлюється сцена погоди (краплі, хмари, маскот) — плавно на око.
+const kWeatherSceneFps = 30;
+
+/// Спільний годинник сцен погоди: усі сцени — у тих самих кадрах.
+final weatherSceneClock = FrameClock(kWeatherSceneFps);
+
+/// Шари сцени: [back] і [front] нерухомі (малюються раз), [sky] і [fx] — щокадру.
+enum WeatherSceneLayer { all, back, sky, front, fx }
+
 class WeatherScenePainter extends CustomPainter {
-  WeatherScenePainter({required this.kind, required this.sprouts, required this.t}) : super(repaint: t);
+  WeatherScenePainter({required this.kind, required this.sprouts, required this.t, WeatherSceneLayer layer = WeatherSceneLayer.all})
+      : _layer = layer,
+        super(repaint: layer == WeatherSceneLayer.back || layer == WeatherSceneLayer.front ? null : t);
 
   final WeatherSceneKind kind;
   final int sprouts;
-  final Animation<double> t;
+  final ValueListenable<double> t;
+  final WeatherSceneLayer _layer;
 
   static const _ink = Color(0xff3a2a1e);
 
@@ -100,10 +123,15 @@ class WeatherScenePainter extends CustomPainter {
     final v = t.value;
     final w = size.width, h = size.height;
     final groundY = h * 0.78;
-    _sky(canvas, size);
-    _sunAndClouds(canvas, size, v);
-    _trees(canvas, size, groundY);
-    _ground(canvas, size, groundY, v);
+    final all = _layer == WeatherSceneLayer.all;
+    if (all || _layer == WeatherSceneLayer.back) _sky(canvas, size);
+    if (all || _layer == WeatherSceneLayer.sky) _sunAndClouds(canvas, size, v);
+    if (all || _layer == WeatherSceneLayer.front) {
+      _trees(canvas, size, groundY);
+      _ground(canvas, size, groundY);
+    }
+    if (!all && _layer != WeatherSceneLayer.fx) return;
+    _groundFx(canvas, size, groundY, v);
     // Маскот праворуч від центру: зліва вгорі — підпис з температурою.
     final mx = w * 0.62, my = groundY;
     final s = math.min(h * 0.5, 78) / 44;
@@ -225,7 +253,7 @@ class WeatherScenePainter extends CustomPainter {
     }
   }
 
-  void _ground(Canvas canvas, Size size, double groundY, double v) {
+  void _ground(Canvas canvas, Size size, double groundY) {
     final w = size.width, h = size.height;
     final color = switch (kind) {
       WeatherSceneKind.snow => const Color(0xfff4f7fa),
@@ -259,6 +287,19 @@ class WeatherScenePainter extends CustomPainter {
           crack,
         );
       }
+    }
+    if (_wet) {
+      for (final x in [0.2, 0.72]) {
+        canvas.drawOval(Rect.fromCenter(center: Offset(w * x, groundY + 12), width: 46, height: 9),
+            Paint()..color = const Color(0x667aa7c7));
+      }
+    }
+  }
+
+  /// Рухоме на землі: марево, брижі в калюжах, іскри інею.
+  void _groundFx(Canvas canvas, Size size, double groundY, double v) {
+    final w = size.width;
+    if (kind == WeatherSceneKind.heat) {
       // Марево.
       final shimmer = Paint()
         ..color = Colors.white.withValues(alpha: 0.35)
@@ -277,7 +318,6 @@ class WeatherScenePainter extends CustomPainter {
       // Калюжі з брижами.
       for (final (x, phase) in [(0.2, 0.0), (0.72, 0.5)]) {
         final c = Offset(w * x, groundY + 12);
-        canvas.drawOval(Rect.fromCenter(center: c, width: 46, height: 9), Paint()..color = const Color(0x667aa7c7));
         final r = ((v * 3 + phase) % 1);
         canvas.drawOval(
           Rect.fromCenter(center: c, width: 10 + 30 * r, height: 2 + 6 * r),
@@ -344,11 +384,17 @@ class WeatherScenePainter extends CustomPainter {
     for (var k = 0; k < 4; k++) {
       final y = h * (0.35 + k * 0.16);
       final dx = math.sin(v * 2 * math.pi + k) * w * 0.08;
+      final band = RRect.fromRectAndRadius(Rect.fromLTWH(-w * 0.2 + dx, y - h * 0.07, w * 1.4, h * 0.24), const Radius.circular(20));
       canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(-w * 0.2 + dx, y, w * 1.4, h * 0.1), const Radius.circular(20)),
+        band,
+        // М'які краї — градієнтом, а не розмиттям (MaskFilter.blur щокадру — найдорожче в сцені).
         Paint()
-          ..color = Colors.white.withValues(alpha: 0.42)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x00FFFFFF), Color(0x1FFFFFFF), Color(0x40FFFFFF), Color(0x1FFFFFFF), Color(0x00FFFFFF)],
+            stops: [0, 0.3, 0.5, 0.7, 1],
+          ).createShader(band.outerRect),
       );
     }
   }
@@ -577,7 +623,8 @@ class WeatherScenePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(WeatherScenePainter old) => old.kind != kind || old.sprouts != sprouts;
+  bool shouldRepaint(WeatherScenePainter old) =>
+      old.kind != kind || old.sprouts != sprouts || old._layer != _layer || old.t != t;
 }
 
 /// Гриб-маскот окремо, без сцени погоди — «порада» й «цікавий факт» у довіднику.
