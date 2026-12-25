@@ -12,13 +12,22 @@ import 'package:flutter_client/features/safety/hike/hike_device.dart';
 /// Похід із Наглядачем на телефоні (ADR-022 §22.2): id походу на сервері, скільки точок треку
 /// вже відправлено, останній стан із сервера («Все добре?»), незавершене «Я вдома» без зв'язку.
 class GuardianSessionState {
-  const GuardianSessionState({this.hikeId, this.sent = 0, this.view, this.pendingFinish, this.pendingHomeNav = false});
+  const GuardianSessionState({
+    this.hikeId,
+    this.sent = 0,
+    this.view,
+    this.pendingFinish,
+    this.pendingHomeNav = false,
+    this.restoredSosRevision = 0,
+  });
 
   final String? hikeId;
 
   /// Скільки точок локального треку вже на сервері.
   final int sent;
   final OwnerHike? view;
+  final int restoredSosRevision;
+  int get sosRevision => view?.sosRevision ?? restoredSosRevision;
 
   /// «Я вдома» натиснуто без зв'язку — повторимо, щойно буде інтернет (Наглядач має знати).
   final String? pendingFinish;
@@ -28,15 +37,24 @@ class GuardianSessionState {
 
   bool get active => hikeId != null;
 
-  Map<String, dynamic> toJson() => {'hike_id': hikeId, 'sent': sent, 'pending_finish': pendingFinish, 'pending_home_nav': pendingHomeNav};
+  Map<String, dynamic> toJson() => {
+        'hike_id': hikeId,
+        'sent': sent,
+        'pending_finish': pendingFinish,
+        'pending_home_nav': pendingHomeNav,
+        'sos_revision': sosRevision,
+      };
 
   factory GuardianSessionState.fromJson(Map<String, dynamic> j) => GuardianSessionState(
         hikeId: j['hike_id'] as String?,
+        restoredSosRevision: (j['sos_revision'] as num?)?.toInt() ?? 0,
         sent: (j['sent'] as num?)?.toInt() ?? 0,
         pendingFinish: j['pending_finish'] as String?,
         pendingHomeNav: j['pending_home_nav'] == true,
       );
 }
+
+enum SosResult { accepted, unconfirmed, rejected, changed }
 
 /// Синхронізація походу з Наглядачем: трек — раз на хвилину (і одразу після старту), разом із
 /// батареєю; відповідь сервера каже, чи настав час «Все добре?». Без мережі точки чекають на
@@ -46,11 +64,16 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
   static Duration syncEvery = const Duration(minutes: 1);
   Timer? _timer;
   bool _syncing = false;
+  bool _finishing = false;
+  late final Future<void> restored;
+
+  // Відповідь попереднього запиту не повинна відновити скасований SOS.
+  int _epoch = 0;
 
   @override
   GuardianSessionState build() {
     ref.onDispose(() => _timer?.cancel());
-    Future.microtask(_restore);
+    restored = Future.microtask(_restore);
     return const GuardianSessionState();
   }
 
@@ -86,6 +109,7 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
           clientId: clientId,
           checklistDone: checklistDone,
         );
+    _epoch++;
     state = GuardianSessionState(hikeId: view.id, view: view);
     await _save();
     _schedule();
@@ -95,12 +119,14 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
 
   /// Відправити нові точки треку (до 500 за раз) і батарею; оновити стан.
   Future<void> sync() async {
-    if (_syncing) return;
+    if (_syncing || _finishing) return;
+    final epoch = _epoch;
     _syncing = true;
     try {
       final pending = state.pendingFinish;
       if (pending != null) {
         await ref.read(guardianRepositoryProvider).hikeAction('finish', pending, usedHomeNav: state.pendingHomeNav);
+        if (epoch != _epoch) return;
         state = const GuardianSessionState();
         await _save();
         _timer?.cancel();
@@ -116,9 +142,11 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
         battery = await ref.read(hikeDeviceProvider).battery();
       } catch (_) {}
       final view = await ref.read(guardianRepositoryProvider).track(id, batch, battery: battery);
+      if (epoch != _epoch || state.hikeId != id || view.id != id || view.sosRevision < state.sosRevision) return;
       state = GuardianSessionState(hikeId: id, sent: from + batch.length, view: view);
       await _save();
     } on ApiException catch (e) {
+      if (epoch != _epoch) return;
       // Похід уже закрито на сервері (автозакриття / інший телефон) — перестаємо слати.
       if (e.code == 'hike_closed' || e.code == 'hike_not_found') {
         state = const GuardianSessionState();
@@ -132,21 +160,52 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
     }
   }
 
-  /// «Так, все добре» / «Продовжити на годину» / SOS / «Скасувати SOS» → текст для підказки.
+  /// «Так, все добре» / «Продовжити на годину» / «Скасувати SOS».
   Future<String?> act(String action) async {
     final id = state.hikeId;
-    if (id == null) return null;
-    final r = await ref.read(guardianRepositoryProvider).hikeAction(action, id);
-    state = GuardianSessionState(hikeId: id, sent: state.sent, view: r.hike ?? state.view);
+    if (id == null || _finishing) return null;
+    final epoch = ++_epoch;
+    final cancel = action == 'sos_cancel';
+    final r = await ref.read(guardianRepositoryProvider).hikeAction(action, id, sosRevision: cancel ? state.sosRevision : null);
+    if (state.hikeId != id || epoch != _epoch) return null;
+    final view = r.hike;
+    if (view == null || view.id != id || view.sosRevision < state.sosRevision || (cancel && view.sos)) {
+      throw const ApiException(code: ApiException.invalidResponse);
+    }
+    _epoch++;
+    state = GuardianSessionState(hikeId: id, sent: state.sent, view: view);
+    await _save();
     return r.done;
   }
 
-  /// SOS на телефоні — тривога Наглядачам (якщо похід із Наглядачем); без мережі — тихо.
-  Future<void> sos() async {
-    if (!state.active || state.view?.sos == true) return;
+  /// Лише явне натискання. Не додаємо SOS до черги фонової синхронізації.
+  Future<SosResult> sos() async {
+    final id = state.hikeId;
+    if (id == null || _finishing) return SosResult.changed;
+    final revision = state.sosRevision;
+    final epoch = ++_epoch;
     try {
-      await act('sos');
-    } catch (_) {}
+      final r = await ref.read(guardianRepositoryProvider).hikeAction('sos', id, sosRevision: revision);
+      if (epoch != _epoch || state.hikeId != id || state.sosRevision != revision) return SosResult.changed;
+      final view = r.hike;
+      if (view == null || view.id != id || !view.sos || view.sosRevision != revision) return SosResult.unconfirmed;
+      _epoch++;
+      state = GuardianSessionState(hikeId: id, sent: state.sent, view: view);
+      await _save();
+      return SosResult.accepted;
+    } on ApiException catch (e) {
+      if (e.code == 'sos_changed' || e.code == 'hike_closed' || e.code == 'hike_not_found') {
+        unawaited(sync());
+        return SosResult.changed;
+      }
+      if (e.code == ApiException.sessionChanged || e.code == ApiException.sessionChangedAfterDispatch) return SosResult.changed;
+      final status = e.statusCode;
+      if (status != null && status >= 400 && status < 500 && status != 408) return SosResult.rejected;
+      return SosResult.unconfirmed;
+    } catch (_) {
+      // Втрата відповіді (зокрема тайм-аут) не означає, що сервер відхилив SOS.
+      return SosResult.unconfirmed;
+    }
   }
 
   /// «Я вдома»: Наглядач більше не бачить ні місця, ні треку (трек видаляється на сервері).
@@ -154,12 +213,16 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
   /// [usedHomeNav] — повернулися за допомогою «Додому» (трофей «Своїм слідом»).
   Future<void> finish({bool usedHomeNav = false}) async {
     final id = state.hikeId;
-    if (id == null) return;
+    if (id == null || _finishing) return;
+    _finishing = true;
+    _epoch++;
     try {
       await ref.read(guardianRepositoryProvider).hikeAction('finish', id, usedHomeNav: usedHomeNav);
+      if (state.hikeId != id) return;
       state = const GuardianSessionState();
       _timer?.cancel();
     } on ApiException catch (e) {
+      if (state.hikeId != id) return;
       if (e.code == 'hike_closed' || e.code == 'hike_not_found') {
         state = const GuardianSessionState();
         _timer?.cancel();
@@ -168,8 +231,11 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
         _schedule();
       }
     } catch (_) {
+      if (state.hikeId != id) return;
       state = GuardianSessionState(pendingFinish: id, pendingHomeNav: usedHomeNav);
       _schedule();
+    } finally {
+      _finishing = false;
     }
     await _save();
   }

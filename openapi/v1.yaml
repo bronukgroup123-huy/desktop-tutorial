@@ -1571,7 +1571,10 @@ paths:
         `client_id` (повтор без дубля). track — `hike_id`, `points` [{lat, lng, t, acc}] до 500, `battery`;
         точки з точністю гіршою за 100 м — у треку з позначкою, не «останнє місце». ok / extend / sos /
         sos_cancel / finish — `hike_id`. Push і Telegram Наглядачам — без координат. Після finish трек
-        видаляється. telegram_link → `url` на бота з одноразовим кодом (15 хв).
+        видаляється. Для sos / sos_cancel передавайте поточну sos_revision. Скасування збільшує
+        редакцію, застаріла редакція → 409 sos_changed. Повтор активного SOS не розсилає сповіщення.
+        Підтвердження сервера або провайдера не засвідчує отримання людиною.
+        telegram_link → `url` на бота з одноразовим кодом (15 хв).
       security:
         - bearerAuth: []
       requestBody:
@@ -1587,6 +1590,7 @@ paths:
                   enum: [invite, accept_invite, decline_invite, remove, resign, start, track, ok, extend, sos, sos_cancel, finish, telegram_link, telegram_unlink]
                 user_id: { type: string, format: uuid }
                 hike_id: { type: string, format: uuid }
+                sos_revision: { type: integer, minimum: 0, description: 'Поточна редакція з картки власника для sos / sos_cancel' }
                 client_id: { type: string, maxLength: 64 }
                 route:
                   type: array
@@ -1623,7 +1627,21 @@ paths:
                 type: object
                 required: [data]
                 properties:
-                  data: { type: object }
+                  data:
+                    type: object
+                    properties:
+                      done_label: { type: [string, 'null'] }
+                      hike:
+                        type: [object, 'null']
+                        properties:
+                          id: { type: string, format: uuid }
+                          status: { type: string, enum: [active, check, alert, sos, closed] }
+                          sos_revision: { type: integer, minimum: 0 }
+                          sos_at: { type: [string, 'null'], format: date-time }
+                          sos_dispatch:
+                            type: string
+                            enum: [provider_accepted, no_guardians, unconfirmed]
+                            description: 'Лише для sos. Результат спроби сповістити, без підтвердження прочитання.'
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }

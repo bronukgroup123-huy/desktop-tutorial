@@ -53,6 +53,9 @@ class OwnerHike {
     required this.status,
     required this.statusLabel,
     this.detailLabel,
+    this.sosRevision = 0,
+    this.sosAt,
+    this.sosDispatch,
     required this.askOk,
     required this.expectedReturn,
     required this.guardians,
@@ -64,6 +67,9 @@ class OwnerHike {
         status: req<String>(j, 'status'),
         statusLabel: req<String>(j, 'status_label'),
         detailLabel: opt<String>(j, 'detail_label'),
+        sosRevision: opt<int>(j, 'sos_revision') ?? 0,
+        sosAt: DateTime.tryParse(opt<String>(j, 'sos_at') ?? '')?.toLocal(),
+        sosDispatch: opt<String>(j, 'sos_dispatch'),
         askOk: opt<bool>(j, 'ask_ok') ?? false,
         expectedReturn: DateTime.parse(req<String>(j, 'expected_return')),
         guardians: [for (final g in (opt<List<dynamic>>(j, 'guardians') ?? const []).cast<Map<String, dynamic>>()) GuardianPerson.fromJson(g)],
@@ -76,6 +82,12 @@ class OwnerHike {
   final String status;
   final String statusLabel;
   final String? detailLabel;
+
+  final int sosRevision;
+  final DateTime? sosAt;
+
+  /// Відповідь сервісу сповіщень не засвідчує отримання людиною.
+  final String? sosDispatch;
 
   /// Показати «Все добре?» (настав час повернення).
   final bool askOk;

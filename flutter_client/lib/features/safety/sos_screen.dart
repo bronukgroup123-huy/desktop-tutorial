@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_session.dart';
 import 'package:flutter_client/features/safety/safety_device.dart';
 import 'package:flutter_client/features/safety/safety_guides.dart' show RescueCardView;
@@ -32,13 +33,88 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     super.initState();
     _device.keepAwake(true);
     if (widget.sirenOnStart) _setSiren(true);
-    // Похід із Наглядачем — тривога Наглядачам одразу (без мережі — тихо, SOS-екран працює).
-    final session = ref.read(guardianSessionProvider);
-    _alerted = session.active;
-    if (session.active) unawaited(ref.read(guardianSessionProvider.notifier).sos());
+    unawaited(_sendSos());
   }
 
-  bool _alerted = false;
+  String? _hikeId;
+  int? _revision;
+  OwnerHike? _beforeAttempt;
+  bool _sending = true;
+  SosResult? _result;
+
+  Future<void> _sendSos({bool retry = false}) async {
+    if (retry && _sending) return;
+    final controller = ref.read(guardianSessionProvider.notifier);
+    if (retry) setState(() => _sending = true);
+    await controller.restored;
+    if (!mounted) return;
+    final session = ref.read(guardianSessionProvider);
+    if (!retry) {
+      setState(() {
+        _hikeId = session.hikeId;
+        _revision = session.sosRevision;
+      });
+    }
+    if (_hikeId == null || _hikeId != session.hikeId || _revision != session.sosRevision) {
+      setState(() => _sending = false);
+      return;
+    }
+    _beforeAttempt = session.view;
+    final result = await controller.sos();
+    if (!mounted) return;
+    setState(() {
+      _result = result;
+      _sending = false;
+    });
+  }
+
+  Widget _guardianStatus(GuardianSessionState session) {
+    final hike = session.view;
+    final sameHike = session.hikeId == _hikeId && session.sosRevision == _revision;
+    final confirmed = hike != null && hike.sos && !identical(hike, _beforeAttempt);
+    var retry = false;
+    final String message;
+    if (_sending) {
+      message = _hikeId == null ? 'Перевіряємо стан походу…' : 'Надсилаємо SOS…';
+    } else if (_hikeId == null) {
+      message = 'Немає активного походу з Наглядачем. SOS працює лише на телефоні.';
+    } else if (!sameHike || _result == SosResult.changed) {
+      message = 'Стан походу змінився. Перевірте картку походу.';
+    } else if (confirmed) {
+      final at = hike.sosAt;
+      final time = at == null ? '' : ' о ${TimeOfDay.fromDateTime(at).format(context)}';
+      final detail = switch (hike.sosDispatch) {
+        'no_guardians' => 'У поході немає Наглядачів.',
+        'provider_accepted' => 'Сервіс сповіщень прийняв повідомлення. Отримання Наглядачем не підтверджено.',
+        _ => hike.guardians.isEmpty ? 'У поході немає Наглядачів.' : 'Отримання Наглядачем не підтверджено.',
+      };
+      message = 'Сервер прийняв SOS$time. $detail';
+    } else {
+      retry = _result == SosResult.unconfirmed || _result == SosResult.rejected;
+      message = _result == SosResult.rejected
+          ? 'Сервер відхилив SOS. Перевірте стан походу.'
+          : 'Немає підтвердження від сервера. Перевірте зв’язок.';
+    }
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        children: [
+          Text(message,
+              key: const ValueKey('sos-guardian'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+          if (retry)
+            OutlinedButton(
+              key: const ValueKey('sos-retry'),
+              onPressed: () => _sendSos(retry: true),
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white)),
+              child: const Text('Повторити SOS'),
+            ),
+          const SizedBox(height: 14),
+        ],
+      ),
+    );
+  }
 
   Future<void> _setSiren(bool on) async {
     setState(() => _siren = on);
@@ -69,14 +145,6 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                   style: TextStyle(color: Colors.white, fontSize: 56, fontWeight: FontWeight.w900, letterSpacing: 6)),
               const Text('Залишайтеся на місці. Бережіть батарею.',
                   textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 15)),
-              if (_alerted)
-                const Padding(
-                  padding: EdgeInsets.only(top: 6),
-                  child: Text('Наглядача сповіщено — він бачить ваш похід у застосунку',
-                      key: ValueKey('sos-guardian'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
-                ),
               const SizedBox(height: 20),
               SizedBox(
                 height: 72,
@@ -93,6 +161,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+              _guardianStatus(ref.watch(guardianSessionProvider)),
               const MyCoordinatesCard(dark: true),
               // Картка для рятувальників (ADR-022 §22.3 п.16) — якщо заповнена.
               const RescueCardView(),
@@ -125,6 +194,9 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                 ],
               ),
               const SizedBox(height: 24),
+              if (_hikeId != null)
+                const Text('Закриття екрана не скасовує SOS. Скасувати його можна в картці походу.',
+                    textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
               OutlinedButton(
                 key: const ValueKey('sos-close'),
                 onPressed: () => Navigator.of(context).pop(),
@@ -133,7 +205,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                   side: const BorderSide(color: Colors.white70),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
-                child: const Text('Я в безпеці — закрити', style: TextStyle(fontSize: 16)),
+                child: const Text('Закрити екран', style: TextStyle(fontSize: 16)),
               ),
             ],
           ),

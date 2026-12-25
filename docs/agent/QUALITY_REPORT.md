@@ -855,3 +855,14 @@ code changed. PR #299 merged as `2858fee` without agent auto-merge.
 The [test evidence](../audits/2026-12-25/AUDIT_TEST_EVIDENCE.md) records commands, results and limits for the audited SHA.
 CI passed 974 Flutter tests, 646 Deno tests and 25 integration checks.
 The [release gates](../audits/2026-12-25/RELEASE_GATE.md) track the remaining device, delivery and recovery evidence.
+
+## 2026-12-25 — AUD-001 · Guardian SOS
+
+Regression coverage includes concurrent requests, stale revisions, partial provider
+responses, offline and timeout states, retry, cancellation and local controls.
+The integration smoke case runs only on loopback with an isolated hike and no recipients.
+
+`node --experimental-transform-types --test supabase/tests/v1/guardian.test.ts`
+passed 16/16 in an offline scratch copy with Node test/assert adapters and live I/O disabled.
+Native Deno, Flutter and local Supabase checks run in PR CI. No production changes or real
+SOS, push, Telegram or emergency calls. Device delivery remains a separate release gate.

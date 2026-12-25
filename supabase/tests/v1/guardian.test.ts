@@ -31,7 +31,7 @@ function hike(over: Partial<HikeRow> = {}): HikeRow {
     started_at: "2026-11-20T07:00:00Z", expected_return: "2026-11-20T14:00:00Z",
     last_lat: 50.41234, last_lng: 28.61234, last_accuracy: 12, last_at: "2026-11-20T09:55:00Z",
     last_signal_at: "2026-11-20T09:56:00Z", battery: 64, gps_issue_at: null,
-    check_sent_at: null, alert_sent_at: null, sos_at: null, closed_at: null, ...over,
+    check_sent_at: null, alert_sent_at: null, sos_at: null, sos_revision: 0, closed_at: null, ...over,
   };
 }
 
@@ -200,10 +200,90 @@ Deno.test("v1-guardian sos: тривога Наглядачам одразу, т
   });
   const res = await run(d, req("POST", URL, { action: "sos", hike_id: HIKE }), OLENA, { sent, tg });
   assertEquals(res.status, 200);
-  assertEquals((await res.json()).data.hike.actions[0].id, "sos_cancel");
+  const data = (await res.json()).data;
+  assertEquals(data.hike.actions[0].id, "sos_cancel");
+  assertEquals(data.hike.sos_dispatch, "provider_accepted");
+  assertEquals(data.hike.sos_at, NOW.toISOString());
+  assertEquals(data.hike.sos_revision, 0);
+  assert(data.done_label.includes("не підтверджено"));
+  assert(!data.hike.detail_label.includes("сповіщено"));
   assertEquals(sent[0].urgent, true);
   assertEquals(sent[0].msg.body, "@Олена_лісова — SOS. Відкрийте застосунок");
   assertEquals(tg[0], "🔴 SOS\n@Олена_лісова — SOS. Відкрийте застосунок");
+});
+
+Deno.test("v1-guardian SOS: немає Наглядача — немає повідомлень і заяви про доставку", async () => {
+  const d = db({
+    "hikes.select": { data: hike(), error: null },
+    "hikes.update": { data: hike({ status: "sos", sos_at: NOW.toISOString() }), error: null },
+    "hike_guardians.select": { data: [], error: null },
+  });
+  const sent: Sent = [];
+  const r = await run(d, req("POST", URL, { action: "sos", hike_id: HIKE, sos_revision: 0 }), OLENA, { sent });
+  const { data } = await r.json();
+  assertEquals(data.hike.sos_dispatch, "no_guardians");
+  assertEquals(data.hike.status, "sos");
+  assert(data.done_label.includes("немає Наглядачів"));
+  assertEquals(sent.length, 0);
+});
+
+Deno.test("v1-guardian SOS: збій push не приховує результат Telegram, отримання не обіцяємо", async () => {
+  for (const accepted of [false, true]) {
+    const d = db({
+      "hikes.select": { data: hike(), error: null },
+      "hikes.update": { data: hike({ status: "sos", sos_at: NOW.toISOString() }), error: null },
+      "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+      "guardian_telegram.select": { data: [{ user_id: PETRO, chat_id: 777 }], error: null },
+    });
+    const res = await handle((x) => handleGuardian(x, {
+      db: d, verify: verifyAs(OLENA), now: () => NOW,
+      send: () => Promise.reject(new Error("offline")),
+      telegram: () => Promise.resolve(accepted),
+    }))(req("POST", URL, { action: "sos", hike_id: HIKE }));
+    const { data } = await res.json();
+    assertEquals(data.hike.sos_dispatch, accepted ? "provider_accepted" : "unconfirmed");
+    assert(data.done_label.includes("не підтверджено"));
+  }
+});
+
+Deno.test("v1-guardian SOS: одночасні запити, повтор, скасування і запізнілий повтор", async () => {
+  let row = hike();
+  const sent: Sent = [];
+  let transitions = 0;
+  const d = db({
+    "hikes.select": () => ({ data: { ...row }, error: null }),
+    "hikes.update": (c) => {
+      const matches = c.filters.every(([name, value]) => {
+        if (name === "status!=") return row.status !== value;
+        return row[name as keyof HikeRow] === value;
+      });
+      if (!matches) return { data: null, error: null };
+      transitions++;
+      row = { ...row, ...(c.args[0] as Partial<HikeRow>) };
+      return { data: row, error: null };
+    },
+    "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+  });
+  const act = (action: string, sos_revision: number) =>
+    run(d, req("POST", URL, { action, hike_id: HIKE, sos_revision }), OLENA, { sent });
+  const responses = await Promise.all([act("sos", 0), act("sos", 0)]);
+  for (const r of responses) assertEquals((await r.json()).data.hike.status, "sos");
+  const repeat = (await (await act("sos", 0)).json()).data;
+  assertEquals(repeat.hike.sos_dispatch, "unconfirmed");
+  assertEquals(transitions, 1);
+  assertEquals(sent.length, 1);
+  const cancel = (await (await act("sos_cancel", 0)).json()).data;
+  assertEquals(cancel.hike.status, "active");
+  assertEquals(cancel.hike.sos_revision, 1);
+  assertEquals(cancel.hike.sos_at, null);
+  const stale = await act("sos", 0);
+  assertEquals(stale.status, 409);
+  assertEquals((await stale.json()).error, "sos_changed");
+  assertEquals(transitions, 2);
+  assertEquals(sent.map((it) => it.msg.data.type), ["hike_sos", "hike_sos_cancel"]);
+  assertEquals((await act("sos", 1)).status, 200);
+  assertEquals((await act("sos_cancel", 0)).status, 409);
+  assertEquals(row.status, "sos");
 });
 
 Deno.test("v1-guardian «Так, все добре» під час тривоги — Наглядачам «все добре»; finish — «вдома»", async () => {
@@ -280,6 +360,7 @@ Deno.test("v1-guardian-tick: лише service_role; «Все добре?» гр�
   ]);
   assertEquals(tg.length, 1);
   assert(!COORDS.test(tg[0]));
+  assertEquals(sent[2].msg.title, "Тривога активна");
 });
 
 Deno.test("v1-guardian telegram_link → посилання на бота з кодом; webhook прив'язує чат лише з секретом", async () => {

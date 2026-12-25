@@ -1768,3 +1768,15 @@ Published the [public audit snapshot](../audits/2026-12-25/AUDIT_SUMMARY.md) for
 The 16 AUD identifiers link to acceptance criteria. The release decision for that revision is NO-GO.
 [Commands and results](../audits/2026-12-25/AUDIT_TEST_EVIDENCE.md) distinguish CI, local checks and pending device validation.
 No application, migration, workflow or deployment changes.
+
+## 2026-12-25 — AUD-001 · Guardian SOS
+
+The SOS screen distinguishes a pending request, rejection, unknown outcome, server acceptance
+and the absence of recipients. Closing the screen leaves the server alarm alone.
+Manual retries use the same hike and SOS revision. Cancellation advances the revision.
+See [API](../API.md) for compatibility and status meanings.
+
+`node --experimental-transform-types --test supabase/tests/v1/guardian.test.ts`
+passed 16/16 in an offline scratch copy with Node test/assert adapters and live I/O disabled.
+Native Deno, Flutter and local Supabase checks run in PR CI. No production changes or real
+SOS, push, Telegram or emergency calls. Device delivery remains a separate release gate.

@@ -150,28 +150,39 @@ async function areFriends(db: GuardianDb, a: string, b: string): Promise<boolean
 
 // ─── Сповіщення (без координат) ────────────────────────────────────────────
 
-async function pushTo(deps: GuardianDeps, userId: string, msg: PushMessage, urgent: boolean): Promise<void> {
-  if (!deps.send) return;
+// Прийняття сервісом не засвідчує, що людина прочитала повідомлення.
+type SosDispatch = "provider_accepted" | "no_guardians" | "unconfirmed";
+
+async function pushTo(deps: GuardianDeps, userId: string, msg: PushMessage, urgent: boolean): Promise<boolean> {
+  const send = deps.send;
+  if (!send) return false;
   try {
     const { data, error } = await deps.db.rpc("push_tokens_of", { p_user: userId });
-    if (error) return;
-    for (const token of ((data ?? []) as string[]).slice(0, 5)) {
-      const r = await deps.send(token, msg, urgent);
+    if (error) return false;
+    const results = await Promise.allSettled(((data ?? []) as string[]).slice(0, 5).map(async (token) => {
+      const r = await send(token, msg, urgent);
       if (r.unregistered) await deps.db.from("push_devices").delete().eq("token", token);
-    }
-  } catch (e) {
-    console.error("[v1-guardian] push failed:", e);
+      return r.ok;
+    }));
+    return results.some((r) => r.status === "fulfilled" && r.value);
+  } catch {
+    console.error("[v1-guardian] push unavailable");
+    return false;
   }
 }
 
-async function telegramTo(deps: GuardianDeps, userIds: string[], text: string): Promise<void> {
-  if (!deps.telegram || userIds.length === 0) return;
+async function telegramTo(deps: GuardianDeps, userIds: string[], text: string): Promise<boolean> {
+  const telegram = deps.telegram;
+  if (!telegram || userIds.length === 0) return false;
   try {
     const { data, error } = await deps.db.from("guardian_telegram").select("user_id, chat_id").in("user_id", userIds);
-    if (error) return;
-    for (const r of (data ?? []) as Array<{ chat_id: number }>) await deps.telegram(Number(r.chat_id), text);
-  } catch (e) {
-    console.error("[v1-guardian] telegram failed:", e);
+    if (error) return false;
+    const results = await Promise.allSettled(((data ?? []) as Array<{ chat_id: number }>)
+      .map(async (r) => await telegram(Number(r.chat_id), text)));
+    return results.some((r) => r.status === "fulfilled" && r.value);
+  } catch {
+    console.error("[v1-guardian] Telegram unavailable");
+    return false;
   }
 }
 
@@ -194,12 +205,16 @@ export function guardianMessage(ev: GuardianEvent, who: string, expectedReturn: 
   return { title, body, urgent, data: { type: `hike_${ev}` } };
 }
 
-async function notifyGuardians(deps: GuardianDeps, hike: HikeRow, owner: UserRow | undefined, ev: GuardianEvent): Promise<void> {
+async function notifyGuardians(deps: GuardianDeps, hike: HikeRow, owner: UserRow | undefined, ev: GuardianEvent): Promise<SosDispatch> {
   const ids = await hikeGuardianIds(deps.db, hike.id);
+  if (ids.length === 0) return "no_guardians";
   const msg = guardianMessage(ev, at(owner), hike.expected_return);
   msg.data.hike_id = hike.id;
-  for (const g of ids) await pushTo(deps, g, msg, msg.urgent);
-  await telegramTo(deps, ids, `${msg.title}\n${msg.body}`);
+  const accepted = await Promise.all([
+    ...ids.map((g) => pushTo(deps, g, msg, msg.urgent)),
+    telegramTo(deps, ids, `${msg.title}\n${msg.body}`),
+  ]);
+  return accepted.some(Boolean) ? "provider_accepted" : "unconfirmed";
 }
 
 // ─── Походи ────────────────────────────────────────────────────────────────
@@ -222,11 +237,12 @@ export interface HikeRow {
   check_sent_at: string | null;
   alert_sent_at: string | null;
   sos_at: string | null;
+  sos_revision: number;
   closed_at: string | null;
 }
 
 const HIKE_COLS =
-  "id, owner_id, client_id, status, route, started_at, expected_return, last_lat, last_lng, last_accuracy, last_at, last_signal_at, battery, gps_issue_at, check_sent_at, alert_sent_at, sos_at, closed_at";
+  "id, owner_id, client_id, status, route, started_at, expected_return, last_lat, last_lng, last_accuracy, last_at, last_signal_at, battery, gps_issue_at, check_sent_at, alert_sent_at, sos_at, sos_revision, closed_at";
 
 async function loadHike(db: GuardianDb, id: string): Promise<HikeRow | null> {
   const { data, error } = await db.from("hikes").select(HIKE_COLS).eq("id", id).maybeSingle();
@@ -286,20 +302,23 @@ export function ownerActions(status: HikeStatus): ActionButton[] {
   }
 }
 
-function ownerView(h: HikeRow, guardians: Map<string, UserRow>, guardianIds: string[], now: Date) {
+function ownerView(h: HikeRow, guardians: Map<string, UserRow>, guardianIds: string[], now: Date, dispatch?: SosDispatch) {
   const back = kyivTime(h.expected_return);
   return {
     id: h.id,
     status: h.status,
     status_label: STATUS_LABEL[h.status],
+    sos_revision: h.sos_revision,
+    sos_at: h.sos_at,
+    ...(dispatch ? { sos_dispatch: dispatch } : {}),
     detail_label: h.status === "active"
       ? `Повернення до ${back}`
       : h.status === "check"
-      ? `Час повернення настав. Без відповіді за ${CHECK_ANSWER_MIN} хв сповістимо Наглядача`
+      ? `Час повернення настав. Без відповіді за ${CHECK_ANSWER_MIN} хв спробуємо сповістити Наглядача`
       : h.status === "alert"
-      ? "Наглядача сповіщено. Відповідайте, якщо все гаразд"
+      ? "Тривога активна. Відповідайте, якщо все гаразд"
       : h.status === "sos"
-      ? "Наглядачів сповіщено. Зателефонуйте 112, якщо можете"
+      ? "SOS активний. Отримання Наглядачем не підтверджено"
       : null,
     ask_ok: h.status === "check" || h.status === "alert",
     started_at: h.started_at,
@@ -642,8 +661,25 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   return { hike: ownerView({ ...h, ...patch } as HikeRow, await loadUsers(deps.db, guards), guards, now), accepted: points.length };
 }
 
+function sosChanged(): HttpError {
+  return new HttpError(409, "sos_changed", "Стан SOS змінився. Оновіть дані походу");
+}
+
+async function activeSos(deps: GuardianDeps, h: HikeRow, now: Date) {
+  const ids = await hikeGuardianIds(deps.db, h.id);
+  return {
+    hike: ownerView(h, await loadUsers(deps.db, ids), ids, now, ids.length ? "unconfirmed" : "no_guardians"),
+    done_label: "SOS уже активний. Отримання Наглядачем не підтверджено",
+  };
+}
+
 async function setStatus(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, action: string, now: Date) {
   const h = await myOpenHike(deps.db, me.id, b.hike_id);
+  // Старі клієнти не передають редакцію. Нові повторюють ту саму
+  // редакцію до скасування, навіть коли перша відповідь загубилась.
+  if ((action === "sos" || action === "sos_cancel") && b.sos_revision !== undefined && b.sos_revision !== h.sos_revision) {
+    throw sosChanged();
+  }
   const wasAlarm = h.status === "alert" || h.status === "sos";
   let patch: Record<string, unknown>;
   let ev: GuardianEvent | null = null;
@@ -668,14 +704,14 @@ async function setStatus(deps: GuardianDeps, me: UserRow, b: Record<string, unkn
       break;
     }
     case "sos":
-      if (h.status === "sos") return { hike: ownerView(h, new Map(), await hikeGuardianIds(deps.db, h.id), now), done_label: "SOS уже надіслано" };
+      if (h.status === "sos") return await activeSos(deps, h, now);
       patch = { status: "sos", sos_at: now.toISOString() };
       ev = "sos";
-      done = "Наглядачів сповіщено";
+      done = "Сервер прийняв SOS. Отримання Наглядачем не підтверджено";
       break;
     case "sos_cancel":
       if (h.status !== "sos") throw new HttpError(409, "no_sos", "SOS не було");
-      patch = { status: new Date(h.expected_return) <= now ? "check" : "active", sos_at: null, check_sent_at: new Date(h.expected_return) <= now ? now.toISOString() : null };
+      patch = { status: new Date(h.expected_return) <= now ? "check" : "active", sos_at: null, sos_revision: h.sos_revision + 1, check_sent_at: new Date(h.expected_return) <= now ? now.toISOString() : null };
       ev = "sos_cancel";
       done = "SOS скасовано";
       break;
@@ -685,14 +721,28 @@ async function setStatus(deps: GuardianDeps, me: UserRow, b: Record<string, unkn
       ev = "finish";
       done = "Гарного відпочинку! Трек видалено з сервера";
   }
-  const { data, error } = await deps.db.from("hikes").update(patch).eq("id", h.id).neq("status", "closed").select(HIKE_COLS).maybeSingle();
+  // Лише переможець умовного UPDATE сповіщає. Старі ok/extend
+  // не мають перезаписати новий SOS чи відновити скасований.
+  let update = deps.db.from("hikes").update(patch).eq("id", h.id).neq("status", "closed");
+  if (action !== "finish") {
+    update = update.eq("sos_revision", h.sos_revision);
+    update = action === "sos" ? update.neq("status", "sos") : update.eq("status", h.status);
+  }
+  const { data, error } = await update.select(HIKE_COLS).maybeSingle();
   if (error) dbFail("hikes update", error);
-  if (!data) throw new HttpError(409, "hike_closed", "Похід уже завершено");
+  if (!data) {
+    const current = await myOpenHike(deps.db, me.id, h.id);
+    if (action === "sos" && current.status === "sos" && current.sos_revision === h.sos_revision) {
+      return await activeSos(deps, current, now);
+    }
+    throw sosChanged();
+  }
   const updated = data as HikeRow;
   // «Все добре»/продовження під час тривоги — Наглядачам обов'язково; без тривоги «Вдома» теж.
-  if (ev && (ev !== "ok" || wasAlarm)) await notifyGuardians(deps, updated, me, ev);
+  const dispatch = ev && (ev !== "ok" || wasAlarm) ? await notifyGuardians(deps, updated, me, ev) : undefined;
+  if (ev === "sos" && dispatch === "no_guardians") done = "Сервер прийняв SOS. У поході немає Наглядачів";
   const guards = action === "finish" ? [] : await hikeGuardianIds(deps.db, h.id);
-  return { hike: action === "finish" ? null : ownerView(updated, await loadUsers(deps.db, guards), guards, now), done_label: done };
+  return { hike: action === "finish" ? null : ownerView(updated, await loadUsers(deps.db, guards), guards, now, ev === "sos" ? dispatch : undefined), done_label: done };
 }
 
 // ─── Telegram ──────────────────────────────────────────────────────────────
@@ -801,7 +851,7 @@ export async function handleGuardianTick(req: Request, deps: TickDeps): Promise<
     if (e.kind === "check") {
       await pushTo(fullDeps, e.owner_id, {
         title: "Все добре?",
-        body: `Настав час повернення. Відповідайте — інакше за ${CHECK_ANSWER_MIN} хв сповістимо Наглядача`,
+        body: `Настав час повернення. Відповідайте — інакше за ${CHECK_ANSWER_MIN} хв спробуємо сповістити Наглядача`,
         data: { type: "hike_check", hike_id: e.hike_id },
       }, true);
       continue;
@@ -811,7 +861,7 @@ export async function handleGuardianTick(req: Request, deps: TickDeps): Promise<
     if (e.kind === "alert") {
       await notifyGuardians(fullDeps, h, owner, "alert");
       await pushTo(fullDeps, e.owner_id, {
-        title: "Наглядача сповіщено",
+        title: "Тривога активна",
         body: "Ви не відповіли на «Все добре?». Якщо все гаразд — відкрийте застосунок і натисніть «Так, все добре»",
         data: { type: "hike_alert_owner", hike_id: e.hike_id },
       }, true);

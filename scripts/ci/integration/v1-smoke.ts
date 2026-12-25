@@ -71,7 +71,8 @@ const guest = (await auth("signup", { data: {} })).access_token as string;
 const email = `ci-${crypto.randomUUID().slice(0, 8)}@example.test`;
 const password = `Ci-${crypto.randomUUID()}`;
 await auth("admin/users", { email, password, email_confirm: true }, SERVICE);
-const user = (await auth("token?grant_type=password", { email, password })).access_token as string;
+const login = await auth("token?grant_type=password", { email, password });
+const user = login.access_token as string;
 
 // ─── Публічні ───────────────────────────────────────────────────────────────
 await call("regions geometry (public)", "GET", "v1-regions/lvivska/geometry?detail=low");
@@ -114,6 +115,36 @@ if (spores.balance !== 0 || !Array.isArray(spores.earn)) failures.push(`spores: 
 await call("shop", "GET", "v1-shop", { token: user });
 await call("shop buy unknown → 404", "POST", "v1-shop", { token: user, body: { action: "buy", item_id: "no_such_item" }, expect: [404] });
 await call("shop equip standard", "POST", "v1-shop", { token: user, body: { action: "equip", kind: "profile_bg", item_id: null } });
+
+// AUD-001. Лише локальна база, синтетичний похід без одержувачів чи зовнішніх сповіщень.
+if (["127.0.0.1", "localhost", "[::1]"].includes(new URL(API).hostname)) {
+  const id = crypto.randomUUID();
+  const seed = await fetch(`${API}/rest/v1/hikes`, {
+    method: "POST",
+    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id, owner_id: (login.user as { id: string }).id, route: [{ lat: 0, lng: 0, label: "CI" }],
+      expected_return: new Date(Date.now() + 3600000).toISOString(),
+    }),
+  });
+  await seed.body?.cancel();
+  if (!seed.ok) throw new Error(`guardian fixture: ${seed.status}`);
+  const action = (label: string, action: string, expect = [200]) =>
+    call(label, "POST", "v1-guardian", { token: user, body: { action, hike_id: id, sos_revision: 0 }, expect });
+  const results = await Promise.all([action("SOS A", "sos"), action("SOS B", "sos")]);
+  const hikes = results.map((r) => r.hike as Record<string, unknown> | undefined);
+  if (!hikes.every((h) => h?.id === id && h.status === "sos" && h.sos_dispatch === "no_guardians" &&
+    h.sos_revision === 0 && typeof h.sos_at === "string" && h.sos_at === hikes[0]?.sos_at)) {
+    failures.push("guardian: concurrent SOS must resolve to one alarm without recipients");
+  }
+  const cancelled = (await action("cancel SOS", "sos_cancel")).hike as Record<string, unknown> | undefined;
+  if (cancelled?.status !== "active" || cancelled.sos_revision !== 1 || cancelled.sos_at !== null) {
+    failures.push("guardian: cancellation must advance the revision");
+  }
+  const stale = await action("stale SOS", "sos", [409]);
+  if (stale.error !== "sos_changed") failures.push("guardian: expected sos_changed");
+  await action("finish test hike", "finish");
+}
 
 // ─── Гість: дозволене працює, заборонене — 403, а не 5xx ─────────────────────
 await call("guest shop", "GET", "v1-shop", { token: guest });

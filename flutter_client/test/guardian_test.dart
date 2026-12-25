@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_client/features/safety/hike/hike_card.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
 import 'package:flutter_client/features/safety/hike/hike_device.dart';
 import 'package:flutter_client/features/safety/safety_device.dart';
+import 'package:flutter_client/features/safety/sos_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -110,6 +112,130 @@ void main() {
       'track': [{'lat': 50.42, 'lng': 28.62, 'low_accuracy': true, 't': '2026-11-20T09:01:00Z'}],
     }));
     expect(more.track.length, 2);
+  });
+
+  group('SOS Наглядачу', () {
+    late MemoryStore store;
+    late FakeDevice device;
+    late List<Map<String, dynamic>> requests;
+
+    Future<GuardianSessionController> open(WidgetTester tester, FutureOr<FakeResponse> Function(RequestOptions) respond,
+        {bool active = true}) async {
+      store = MemoryStore();
+      if (active) store.data[GuardianSessionController.storeKey] = {'hike_id': hikeId, 'sos_revision': 3};
+      device = FakeDevice(fix: const SafetyFix(lat: 50.45, lng: 30.52, accuracyM: 8));
+      requests = [];
+      final (api, _) = makeClient((r) {
+        requests.add((r.data is String ? jsonDecode(r.data as String) : r.data) as Map<String, dynamic>);
+        return respond(r);
+      });
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          guardianRepositoryProvider.overrideWithValue(GuardianRepository(api)),
+          safetyDeviceProvider.overrideWithValue(device),
+        ],
+        child: const MaterialApp(home: SosScreen()),
+      ));
+      await frames(tester);
+      return ProviderScope.containerOf(tester.element(find.byType(SosScreen)), listen: false).read(guardianSessionProvider.notifier);
+    }
+
+    FakeResponse accepted(String dispatch) => FakeResponse(200, {
+          'data': {
+            'hike': {
+              ...ownerHike(),
+              'status': 'sos',
+              'sos_revision': 3,
+              'sos_at': '2026-12-25T12:34:00Z',
+              'sos_dispatch': dispatch,
+              if (dispatch == 'no_guardians') 'guardians': [],
+            },
+          },
+        });
+
+    testWidgets('без походу доступні місцеві засоби, запитів немає', (tester) async {
+      await open(tester, (_) => const FakeResponse.offline(), active: false);
+      expect(requests, isEmpty);
+      expect(find.textContaining('лише на телефоні'), findsOneWidget);
+      expect(find.text('Повторити SOS'), findsNothing);
+      expect(device.sirens, [true]);
+      expect(find.text('50.45000, 30.52000'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('офлайн → ручний повтор тієї ж редакції → сервіс прийняв, отримання невідоме', (tester) async {
+      final reply = Completer<FakeResponse>();
+      await open(tester, (_) => requests.length == 1 ? const FakeResponse.offline() : reply.future);
+      expect(find.textContaining('Немає підтвердження'), findsOneWidget);
+      expect(find.textContaining('Сервер прийняв'), findsNothing);
+      expect(find.text('50.45000, 30.52000'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sos-call-112')));
+      expect(device.dialed, ['112']);
+      expect(requests.single, {'action': 'sos', 'hike_id': hikeId, 'sos_revision': 3});
+      await tester.tap(find.byKey(const ValueKey('sos-retry')));
+      await frames(tester);
+      expect(requests, hasLength(2));
+      expect(requests.last, requests.first);
+      expect(find.text('Надсилаємо SOS…'), findsOneWidget);
+      expect(find.text('Повторити SOS'), findsNothing);
+      reply.complete(accepted('provider_accepted'));
+      await frames(tester);
+      expect(find.textContaining('Сервер прийняв SOS о '), findsOneWidget);
+      expect(find.textContaining('Сервіс сповіщень прийняв'), findsOneWidget);
+      expect(find.textContaining('Отримання Наглядачем не підтверджено'), findsOneWidget);
+      expect(find.textContaining('Наглядача сповіщено'), findsNothing);
+      expect(find.text('Повторити SOS'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('тайм-аут, відмова і порожня відповідь не видаються за успіх', (tester) async {
+      await open(tester, (r) {
+        if (requests.length == 1) throw DioException(requestOptions: r, type: DioExceptionType.receiveTimeout);
+        if (requests.length == 2) return const FakeResponse(403, {'error': 'registration_required'});
+        return const FakeResponse(200, {'data': {'hike': null}});
+      });
+      expect(find.textContaining('Немає підтвердження'), findsOneWidget);
+      await tester.tap(find.text('Повторити SOS'));
+      await frames(tester);
+      expect(find.textContaining('Сервер відхилив'), findsOneWidget);
+      await tester.tap(find.text('Повторити SOS'));
+      await frames(tester);
+      expect(find.textContaining('Немає підтвердження'), findsOneWidget);
+      expect(find.textContaining('Сервер прийняв'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('тривога без адресатів не показує підтвердження від Наглядача', (tester) async {
+      await open(tester, (_) => accepted('no_guardians'));
+      expect(find.textContaining('У поході немає Наглядачів'), findsOneWidget);
+      expect(find.textContaining('Сервіс сповіщень прийняв'), findsNothing);
+      expect(find.text('Повторити SOS'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('після скасування запізніла відповідь не відновлює SOS', (tester) async {
+      final lateReply = Completer<FakeResponse>();
+      final session = await open(tester, (_) {
+        if (requests.length == 1) return lateReply.future;
+        return FakeResponse(200, {
+          'data': {
+            'hike': {...ownerHike(), 'sos_revision': 4},
+          },
+        });
+      });
+      expect(find.text('Надсилаємо SOS…'), findsOneWidget);
+      await session.act('sos_cancel');
+      expect(requests.last, {'action': 'sos_cancel', 'hike_id': hikeId, 'sos_revision': 3});
+      lateReply.complete(accepted('unconfirmed'));
+      await frames(tester);
+      final saved = store.data[GuardianSessionController.storeKey] as Map<String, dynamic>;
+      expect(saved['sos_revision'], 4);
+      expect(find.textContaining('Стан походу змінився'), findsOneWidget);
+      expect(find.textContaining('Сервер прийняв'), findsNothing);
+      expect(find.text('Повторити SOS'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   group('Похід із Наглядачем', () {
