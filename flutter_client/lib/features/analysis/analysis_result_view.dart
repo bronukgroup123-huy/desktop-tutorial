@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
@@ -55,7 +56,11 @@ class AnalysisResultView extends StatefulWidget {
     this.refreshing = false,
     this.staleLabel,
     this.onShowOnMap,
+    this.onShare,
   });
+
+  /// «Поділитися прогнозом» — під ⟳ праворуч від днів.
+  final VoidCallback? onShare;
 
   /// ⟳ «Оновити аналіз» у записці дня; `null` — не можна (без мережі) або немає де.
   final VoidCallback? onRefresh;
@@ -71,7 +76,7 @@ class AnalysisResultView extends StatefulWidget {
 
   final AnalysisResult result;
 
-  /// Над аркушем: заголовок вкладки й «Поділитися» обабіч затискача (гортається разом з аркушем).
+  /// Перший рядок аркуша: заголовок вкладки обабіч затискача.
   final Widget? top;
 
   /// Верх аркуша над картою: ділянки, дії, плашки (вкладка «Прогноз»).
@@ -252,7 +257,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
           )
         : null;
     // ⟳ «Оновити аналіз» — праворуч від днів (PO 2026-12-25): оновлюються саме вони.
-    final Widget? refresh = widget.onRefresh == null && !widget.refreshing
+    final Widget? refreshButton = widget.onRefresh == null && !widget.refreshing
         ? null
         : IconButton(
             key: const ValueKey('reanalyze'),
@@ -266,6 +271,23 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
                     child: CircularProgressIndicator(strokeWidth: 2.4, color: kPlanshetInk),
                   )
                 : const Icon(Icons.refresh_rounded, size: 28),
+          );
+    // ⟳ і «Поділитися» — стовпчиком праворуч від днів.
+    final Widget? refresh = refreshButton == null && widget.onShare == null
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (refreshButton != null) refreshButton,
+              if (widget.onShare != null)
+                IconButton(
+                  key: const ValueKey('share-forecast'),
+                  tooltip: 'Поділитися прогнозом',
+                  onPressed: widget.onShare,
+                  color: kPlanshetInk,
+                  icon: const Icon(Icons.ios_share_rounded, size: 24),
+                ),
+            ],
           );
     // «Планшет лісника» (UI-048): усе — на аркуші, що гортається поверх лісової підстилки. Кожен
     // блок — окремий елемент списку (PO 2026-12-24: будуються й малюються лише ті, що на екрані).
@@ -298,7 +320,10 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
         children: [
           if (hasMap)
             // Ліс і «Уточнити ліс» — поверх карти; легенда лісу розгортається під нею (PO 2026-12-22).
-            WoodFrame(
+            // Уся мапа — над навігаційною панеллю на першому екрані (PO 2026-12-25).
+            FitAboveBar(
+              resetKey: '${widget.result.date}|${widget.staleLabel}|${widget.result.days.length}',
+              child: WoodFrame(
               child: Stack(
                 children: [
                   widget.miniMapBuilder!(_stickers(r)),
@@ -341,6 +366,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
                     ),
                 ],
               ),
+            ),
             )
           else
             Wrap(
@@ -397,14 +423,12 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
     return CustomScrollView(
       controller: widget.scrollController,
       slivers: [
-        if (widget.top != null)
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: kPlanshetMargin),
-            sliver: SliverToBoxAdapter(child: widget.top),
-          ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(kPlanshetMargin, widget.top == null ? 4 : 0, kPlanshetMargin, 24 + bottom),
-          sliver: PlanshetSliver(roomForClip: widget.top == null, children: blocks),
+          sliver: PlanshetSliver(
+            titled: widget.top != null,
+            children: [if (widget.top != null) widget.top!, ...blocks],
+          ),
         ),
       ],
     );
@@ -413,6 +437,9 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
 
 /// Вкладки днів (UI-048): дата («Ср 11») і позначка «сьогодні» / «завтра» замість обрізаного «Сьог»;
 /// смужка кольору рівня згори, рівень словом і значком, погода. Дні під замком Pro — бліді з 🔒.
+/// Висота смужки днів (PO 2026-12-25: 104 → 90 — без порожнього місця під написами).
+const kDayStripHeight = 90.0;
+
 class AnalysisDayStrip extends StatelessWidget {
   const AnalysisDayStrip({
     super.key,
@@ -442,7 +469,7 @@ class AnalysisDayStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final list = SizedBox(
-        height: 104,
+        height: kDayStripHeight,
         child: ListView(
           scrollDirection: Axis.horizontal,
           children: [
@@ -1476,4 +1503,56 @@ class _WeatherDetail extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Квадрат (мапа ділянки в рамці), що на першому екрані закінчується над навігаційною панеллю
+/// (PO 2026-12-25): на коротких екранах він зменшується рівно настільки, щоб уміститися, але не
+/// менше за [minSide]; на довгих — на всю ширину.
+///
+/// Межу міряє один раз після розкладки — для розміру екрана й [resetKey]. Розгорнута «Погода
+/// докладно» чи легенда лісу мапу не зменшують.
+class FitAboveBar extends StatefulWidget {
+  const FitAboveBar({super.key, required this.child, this.resetKey, this.minSide = 220, this.gap = 6});
+
+  final Widget child;
+  final Object? resetKey;
+  final double minSide;
+
+  /// Проміжок між мапою й панеллю.
+  final double gap;
+
+  @override
+  State<FitAboveBar> createState() => _FitAboveBarState();
+}
+
+class _FitAboveBarState extends State<FitAboveBar> {
+  double? _limit;
+  Object? _measuredFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final key = (mq.size, mq.padding.bottom, widget.resetKey);
+    if (_measuredFor != key) WidgetsBinding.instance.addPostFrameCallback((_) => _measure(key));
+    return LayoutBuilder(builder: (context, box) {
+      final full = box.maxWidth;
+      final limit = _limit;
+      if (limit == null || limit >= full) return widget.child;
+      return Center(child: SizedBox(width: max(widget.minSide, limit), child: widget.child));
+    });
+  }
+
+  void _measure(Object key) {
+    if (!mounted || _measuredFor == key) return;
+    final box = context.findRenderObject() as RenderBox?;
+    final scrollable = Scrollable.maybeOf(context);
+    final viewport = scrollable?.context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || viewport == null || !viewport.hasSize) return;
+    // Верх квадрата, коли аркуш не прокручено.
+    final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy + scrollable!.position.pixels;
+    final bottom = viewport.size.height - MediaQuery.paddingOf(context).bottom - widget.gap;
+    _measuredFor = key;
+    final limit = bottom - top;
+    if (_limit == null || (limit - _limit!).abs() > 1) setState(() => _limit = limit);
+  }
 }

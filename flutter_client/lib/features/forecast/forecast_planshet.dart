@@ -133,6 +133,9 @@ const kPlanshetClipOverhang = 16.0;
 /// Відступи вмісту від країв паперу (згори — під затискачем).
 const kPlanshetPadding = EdgeInsets.fromLTRB(14, 30, 14, 20);
 
+/// Відступи, коли першим блоком на папері йде заголовок обабіч затискача.
+const kPlanshetPaddingTitled = EdgeInsets.fromLTRB(14, 2, 14, 20);
+
 /// Аркуш планшета для [CustomScrollView] (PO 2026-12-24: гортання й відкриття вкладки гальмували).
 ///
 /// Раніше весь аркуш був одним елементом списку: при відкритті будувалися й малювалися всі блоки
@@ -142,9 +145,12 @@ const kPlanshetPadding = EdgeInsets.fromLTRB(14, 30, 14, 20);
 /// під час гортання вміст не перемальовується. Збудований блок не забувається (стан
 /// «Погода докладно», розгорнуті картки й мінікарта лишаються, коли прокрутити туди й назад).
 class PlanshetSliver extends StatelessWidget {
-  const PlanshetSliver({super.key, required this.children, this.roomForClip = true});
+  const PlanshetSliver({super.key, required this.children, this.roomForClip = true, this.titled = false});
 
   final List<Widget> children;
+
+  /// Перший блок — заголовок обабіч затискача ([kPlanshetPaddingTitled]).
+  final bool titled;
 
   /// Місце над папером для затискача; `false` — над аркушем уже є рядок, у який затискач заходить
   /// (заголовок вкладки).
@@ -161,7 +167,7 @@ class PlanshetSliver extends StatelessWidget {
             position: DecorationPosition.foreground,
             decoration: const PlanshetEdgeDecoration(),
             sliver: SliverPadding(
-              padding: kPlanshetPadding,
+              padding: titled ? kPlanshetPaddingTitled : kPlanshetPadding,
               sliver: SliverList.list(children: [for (final c in children) _KeepBuilt(child: c)]),
             ),
           ),
@@ -193,10 +199,13 @@ class _KeepBuiltState extends State<_KeepBuilt> with AutomaticKeepAliveClientMix
 /// Короткий аркуш (повідомлення без ділянки) — одним блоком, щонайменше [minHeight] заввишки
 /// разом із затискачем, щоб середини фону під ним не було видно.
 class PlanshetSheet extends StatelessWidget {
-  const PlanshetSheet({super.key, required this.child, this.minHeight = 0, this.roomForClip = true});
+  const PlanshetSheet({super.key, required this.child, this.minHeight = 0, this.roomForClip = true, this.titled = false});
 
   final Widget child;
   final double minHeight;
+
+  /// Як у [PlanshetSliver.titled].
+  final bool titled;
 
   /// Як у [PlanshetSliver.roomForClip].
   final bool roomForClip;
@@ -207,7 +216,7 @@ class PlanshetSheet extends StatelessWidget {
         width: double.infinity,
         constraints: BoxConstraints(minHeight: max(0, minHeight - (roomForClip ? kPlanshetClipOverhang : 0))),
         margin: EdgeInsets.only(top: roomForClip ? kPlanshetClipOverhang : 0),
-        padding: kPlanshetPadding,
+        padding: titled ? kPlanshetPaddingTitled : kPlanshetPadding,
         decoration: kPlanshetPaperDecoration,
         foregroundDecoration: const PlanshetEdgeDecoration(),
         child: child,

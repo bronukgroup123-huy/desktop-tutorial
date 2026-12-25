@@ -113,54 +113,40 @@ class ForecastScreen extends ConsumerWidget {
   }
 }
 
-/// Рядок над аркушем: «Прогноз» ліворуч, «Поділитися» праворуч, між ними — затискач аркуша.
+/// Заголовок «Прогноз» на папері ліворуч від затискача (PO 2026-12-25: без окремої смуги над аркушем,
+/// щоб на першому екрані вмістилися ділянки, дні, записка й уся мапа). «Поділитися» — біля днів.
 class ForecastTitleRow extends StatelessWidget {
-  const ForecastTitleRow({super.key, this.onShare});
+  const ForecastTitleRow({super.key});
 
-  /// «Поділитися прогнозом» — картинка для Viber / Telegram (рішення PO 2026-11-15); `null` — немає чим.
-  final VoidCallback? onShare;
-
-  /// Висота рядка; затискач заходить у нього на [kPlanshetClipOverhang].
-  static const height = 48.0;
+  /// Висота рядка — під затискачем, що заходить на папір (з проміжком до ділянок).
+  static const height = 34.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, box) => ConstrainedBox(
           key: const ValueKey('forecast-title'),
           constraints: const BoxConstraints(minHeight: height),
-          child: Row(
-            children: [
-              // Лише ліворуч від затискача; з великим шрифтом заголовок зменшується, а не налазить на нього.
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: max(0, (box.maxWidth - kPlanshetClipSize.width) / 2 - 4)),
-                child: const Padding(
-                  padding: EdgeInsets.only(left: 4, top: 2),
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('Прогноз', style: _titleStyle)),
-                ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            // Лише ліворуч від затискача; з великим шрифтом заголовок зменшується, а не налазить на нього.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: max(0, (box.maxWidth - kPlanshetClipSize.width) / 2 - 4)),
+              child: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Прогноз', style: _titleStyle),
               ),
-              const Spacer(),
-            if (onShare != null)
-              IconButton(
-                key: const ValueKey('share-forecast'),
-                tooltip: 'Поділитися прогнозом',
-                icon: const Icon(Icons.ios_share_rounded, color: kPlanshetPaper, shadows: _titleShadow),
-                onPressed: onShare,
-              ),
-            ],
+            ),
           ),
         ),
       );
 }
 
-const _titleShadow = [Shadow(color: Color(0xCC000000), blurRadius: 6, offset: Offset(0, 1))];
-
-/// Заголовок на моху — кремовий з тінню, щоб читався на листі й шишках.
+/// Заголовок на папері — чорнилом, як написи на аркуші.
 const _titleStyle = TextStyle(
   fontFamily: AppTheme.serif,
   fontSize: 22,
   fontWeight: FontWeight.bold,
-  color: kPlanshetPaper,
-  shadows: _titleShadow,
+  color: kPlanshetInk,
 );
 
 /// Основні кнопки на аркуші — темна «дошка», як активна ділянка.
@@ -180,11 +166,13 @@ class _MessagePage extends StatelessWidget {
       builder: (context, box) => ListView(
         padding: EdgeInsets.fromLTRB(kPlanshetMargin, 0, kPlanshetMargin, bottom),
         children: [
-          const ForecastTitleRow(),
           PlanshetSheet(
-            minHeight: max(0, box.maxHeight - ForecastTitleRow.height - bottom),
-            roomForClip: false,
-            child: child,
+            minHeight: max(0, box.maxHeight - bottom),
+            titled: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [const ForecastTitleRow(), const SizedBox(height: 28), child],
+            ),
           ),
         ],
       ),
@@ -590,9 +578,8 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
         onRefresh: offline ? null : _confirmReanalyze,
         refreshing: _busy,
         onShowOnMap: _showOnMap,
-        top: ForecastTitleRow(
-          onShare: () => showShareForecast(context, areaTitle: _area.title, result: result),
-        ),
+        top: const ForecastTitleRow(),
+        onShare: () => showShareForecast(context, areaTitle: _area.title, result: result),
         miniMapBuilder: result.area.bounds == null
             ? null
             : (species) => AreaMiniMap(
