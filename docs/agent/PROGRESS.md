@@ -1761,3 +1761,10 @@ no overflow; map above the nav bar except 360×640. Perf: CPU per frame measured
 ≈75 ms for the sheet in debug, scroll ≈2–3 ms, the only constant work is the 30 fps weather animation (~1 ms/frame);
 GPU can't be measured here → hidden «Лабораторія продуктивності» in settings (7 taps on the sign): frame graph +
 switches for nav blur, moss/grass, weather animation, minimap, backdrop. Full suite 974 passed, analyze clean.
+
+## 2026-12-25 — Pre-release audit documentation
+
+Published the [public audit snapshot](../audits/2026-12-25/AUDIT_SUMMARY.md) for `da40a9e`.
+The 16 AUD identifiers link to acceptance criteria. The release decision for that revision is NO-GO.
+[Commands and results](../audits/2026-12-25/AUDIT_TEST_EVIDENCE.md) distinguish CI, local checks and pending device validation.
+No application, migration, workflow or deployment changes.

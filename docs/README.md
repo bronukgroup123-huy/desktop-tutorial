@@ -14,6 +14,7 @@
 | [AUTH_FLOW.md](./AUTH_FLOW.md) | Supabase Auth → JWT, онбординг, Home Region (slug-only), дозволи |
 | [DECISIONS.md](./DECISIONS.md) | Архітектурні рішення Product Owner (ADR-001…017) — обов'язкові для всіх команд |
 | [BACKEND_PLAN.md](./BACKEND_PLAN.md) | План реалізації бекенду під Flutter: аудит, фази B0–B7, нові таблиці |
+| [Аудит перед релізом · 25.12.2026](./audits/2026-12-25/AUDIT_SUMMARY.md) | Висновок для `da40a9e`, 16 пунктів, план виправлень та умови випуску Android і iOS |
 
 Службові звіти (історія виправлень): `8.7_gdd_fix.md`,
 `8.7b_peak_bonus_fix.md`, `catalog_canonicalization_report.md`.
