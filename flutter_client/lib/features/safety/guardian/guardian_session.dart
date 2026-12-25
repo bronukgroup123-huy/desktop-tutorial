@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/data/providers.dart';
@@ -19,6 +20,7 @@ class GuardianSessionState {
     this.pendingFinish,
     this.pendingHomeNav = false,
     this.restoredSosRevision = 0,
+    this.offlineSince,
   });
 
   final String? hikeId;
@@ -35,7 +37,20 @@ class GuardianSessionState {
   /// Для відкладеного «Я вдома»: чи поверталися за допомогою «Додому» (трофей «Своїм слідом»).
   final bool pendingHomeNav;
 
+  /// Відколи сервер не отримує нашого місця (немає мережі, помилка). `null` — зв'язок є.
+  final DateTime? offlineSince;
+
   bool get active => hikeId != null;
+
+  GuardianSessionState _with({int? sent, DateTime? offlineSince}) => GuardianSessionState(
+        hikeId: hikeId,
+        sent: sent ?? this.sent,
+        view: view,
+        pendingFinish: pendingFinish,
+        pendingHomeNav: pendingHomeNav,
+        restoredSosRevision: restoredSosRevision,
+        offlineSince: offlineSince ?? this.offlineSince,
+      );
 
   Map<String, dynamic> toJson() => {
         'hike_id': hikeId,
@@ -70,9 +85,18 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
   // Відповідь попереднього запиту не повинна відновити скасований SOS.
   int _epoch = 0;
 
+  /// Трек перезаписано з цього індексу, поки запит був у дорозі.
+  int? _rewind;
+
   @override
   GuardianSessionState build() {
     ref.onDispose(() => _timer?.cancel());
+    // Після підміни GPS трек перезаписано з певного місця — ці точки сервер ще не бачив.
+    ref.listen(hikeProvider, (before, now) {
+      if (before == null || now.resyncs <= before.resyncs) return;
+      _rewind = min(_rewind ?? now.resyncAt, now.resyncAt);
+      if (state.active && state.sent > now.resyncAt) state = state._with(sent: now.resyncAt);
+    });
     restored = Future.microtask(_restore);
     return const GuardianSessionState();
   }
@@ -137,13 +161,15 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       final track = ref.read(hikeProvider).track;
       final from = state.sent.clamp(0, track.length);
       final batch = track.sublist(from, min(track.length, from + 500));
+      _rewind = null;
       int? battery;
       try {
         battery = await ref.read(hikeDeviceProvider).battery();
       } catch (_) {}
       final view = await ref.read(guardianRepositoryProvider).track(id, batch, battery: battery);
       if (epoch != _epoch || state.hikeId != id || view.id != id || view.sosRevision < state.sosRevision) return;
-      state = GuardianSessionState(hikeId: id, sent: from + batch.length, view: view);
+      final sent = from + batch.length;
+      state = GuardianSessionState(hikeId: id, sent: min(sent, _rewind ?? sent), view: view);
       await _save();
     } on ApiException catch (e) {
       if (epoch != _epoch) return;
@@ -152,12 +178,20 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
         state = const GuardianSessionState();
         await _save();
         _timer?.cancel();
+      } else {
+        _markOffline();
       }
     } catch (_) {
-      // немає мережі — наступного разу
+      if (epoch == _epoch) _markOffline();
     } finally {
       _syncing = false;
     }
+  }
+
+  /// Не вдалося — точки чекають на телефоні до наступного разу, а людина бачить, що Наглядач
+  /// уже не отримує її місця.
+  void _markOffline() {
+    if (state.active && state.offlineSince == null) state = state._with(offlineSince: clock.now());
   }
 
   /// «Так, все добре» / «Продовжити на годину» / «Скасувати SOS».

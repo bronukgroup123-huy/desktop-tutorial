@@ -1797,3 +1797,17 @@ applied all 100 migrations. All 43 files in `supabase/tests/*.sql` passed with `
 `deno test --no-check -A supabase/tests/ supabase/functions/_shared/` passed 649/649.
 `scripts/ci/integration/v1-smoke.ts` passed 30/30 (handlers served by a local dispatcher, not the
 edge-runtime container). `check-rating-ledger-concurrency.sh` passed. No Flutter changes. Not deployed.
+
+## 2026-12-25 — AUD-003, AUD-006 · Guardian delivery and hike tracking
+
+Server: migration `20261225230000_guardian_outbox` queues SOS and "no answer" alarms together with the hike
+status change; `v1-guardian-tick` retries every minute until a provider accepts them. The owner is told when
+the last Guardian leaves an open hike. `hike_start` creates a hike and its Guardians in one transaction.
+Client: an expired token is refreshed once and the request repeated within the same session; the offline cache
+uses the same session boundary. The track recovers after a wrong GPS fix. The hike card shows when the server
+gets no new location and when nobody is watching; a last-known position shows its age.
+
+New tests: `supabase/tests/guardian_outbox.sql`, cases in `guardian.test.ts`, `api_client_test.dart`,
+`safety_hike_test.dart`, `guardian_test.dart`, `safety_test.dart`. `supabase db reset` applied all 101 migrations;
+44/44 SQL files passed; Deno 654/654; `v1-smoke.ts` 30/30 (local dispatcher); `flutter analyze` clean;
+`flutter test` 990/990. Background behaviour on a locked phone still needs a device check. Not deployed.

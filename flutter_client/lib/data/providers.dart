@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/supabase_config.dart';
 import 'api/api_client.dart';
+import 'api/session_identity.dart';
 import 'local/local_store.dart';
 import 'local/offline_cache.dart';
 import 'local/offline_result.dart';
@@ -57,6 +58,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     )),
     publishableKey: SupabaseConfig.publishableKey,
     accessToken: () => auth.accessToken,
+    refreshSession: auth.refreshSession,
   );
   ref.onDispose(client.dispose);
   return client;
@@ -127,9 +129,9 @@ final offlineCacheProvider = Provider((ref) {
   final cache = OfflineCache(
     ref.watch(localStoreProvider),
     () => auth.userId,
-    // The current token matches ApiClient's authorization boundary; a refresh
-    // or a new login invalidates outstanding responses without storing tokens.
-    session: () => auth.accessToken,
+    // Та сама межа, що й в ApiClient: новий вхід скасовує незавершені відповіді,
+    // звичайне оновлення токена — ні. Токен не зберігаємо.
+    session: () => sessionKey(auth.accessToken),
   );
   ref.onDispose(cache.invalidateSession);
   return cache;

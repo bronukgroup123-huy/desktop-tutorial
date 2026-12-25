@@ -881,3 +881,14 @@ SOS, push, Telegram or emergency calls. Device delivery remains a separate relea
 | SQL tests | 43/43 |
 | Deno tests | 649/649 |
 | `v1-smoke.ts` (local dispatcher) | 30/30 |
+
+## 2026-12-25 — AUD-003, AUD-006 · Guardian delivery and hike tracking
+
+| Check | Result |
+|---|---|
+| 101 migrations on a clean database | pass |
+| SQL tests | 44/44 |
+| Deno tests | 654/654 |
+| `v1-smoke.ts` (local dispatcher) | 30/30 |
+| `flutter analyze`, `flutter test` | clean, 990/990 |
+| Locked phone for over an hour, real push | not checked, needs a device |

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_client/data/api/api_client.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
+import 'package:flutter_client/data/api/session_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_adapter.dart';
@@ -151,6 +152,68 @@ void main() {
     expect(f.adapter.requests, hasLength(1));
     await Future<void>.delayed(Duration.zero);
     expect(events, isEmpty);
+  });
+
+  group('401: токен прострочено', () {
+    late List<RequestOptions> seen;
+    late int refreshes;
+    late String token;
+
+    // Сервер приймає лише оновлений токен (version 2).
+    ApiClient client({String Function()? next}) {
+      seen = [];
+      refreshes = 0;
+      token = _fixtureToken('session-one', 1);
+      final dio = Dio(BaseOptions(baseUrl: 'https://fixture.invalid'))
+        ..httpClientAdapter = FakeAdapter((r) {
+          seen.add(r);
+          return r.headers['Authorization'] == 'Bearer ${_fixtureToken('session-one', 2)}'
+              ? const FakeResponse(200, {'data': 'ok'})
+              : const FakeResponse(401, {'error': 'unauthorized', 'message': 'expired'});
+        });
+      return ApiClient(
+        dio: dio,
+        publishableKey: 'fixture-key',
+        accessToken: () => token,
+        refreshSession: () async {
+          refreshes++;
+          await Future<void>.delayed(Duration.zero);
+          token = next?.call() ?? _fixtureToken('session-one', 2);
+        },
+      );
+    }
+
+    test('одне оновлення на кілька запитів, кожен повторено один раз', () async {
+      final api = client();
+      expect(await Future.wait([api.post('/a', body: {'n': 1}), api.get('/b')]), ['ok', 'ok']);
+      expect(refreshes, 1);
+      expect(seen.length, 4);
+    });
+
+    test('оновити не вдалося — одна помилка, без циклу', () async {
+      final api = client(next: () => _fixtureToken('session-one', 1));
+      await expectLater(api.get('/a'), throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 401)));
+      expect([refreshes, seen.length], [1, 1]);
+    });
+
+    test('новий токен теж відхилено — повтор лише один', () async {
+      final api = client(next: () => _fixtureToken('session-one', 3));
+      await expectLater(api.get('/a'), throwsA(isA<ApiException>()));
+      expect([refreshes, seen.length], [1, 2]);
+    });
+
+    test('увійшов інший акаунт — запит не повторюється від його імені', () async {
+      final api = client(next: () => _fixtureToken('session-two', 2));
+      await expectLater(api.post('/a'), throwsA(isA<ApiException>()));
+      expect(seen.length, 1);
+    });
+  });
+
+  test('кеш і API мають одну межу сесії: оновлення токена її не змінює', () {
+    expect(sessionKey(_fixtureToken('one', 1)), sessionKey(_fixtureToken('one', 2)));
+    expect(sessionKey(_fixtureToken('one', 1)), isNot(sessionKey(_fixtureToken('two', 1))));
+    expect(sessionKey('opaque'), 'opaque');
+    expect(sessionKey(null), isNull);
   });
 
   test('a transport failure after a session change is not an ordinary retryable network error', () async {

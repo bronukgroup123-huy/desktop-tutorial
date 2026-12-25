@@ -1,25 +1,31 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
 import 'api_exception.dart';
+import 'session_identity.dart';
 
 /// Повертає актуальний access token (JWT) поточної сесії або `null`.
 /// Береться з `supabase_flutter` при кожному запиті — токен не зберігаємо вручну.
 typedef AccessTokenGetter = String? Function();
 
+/// Оновити прострочений токен поточної сесії. Помилки не кидає: не вдалося — токен лишається старим.
+typedef SessionRefresher = Future<void> Function();
+
 /// HTTP-клієнт до Edge Functions (`<SUPABASE_URL>/functions/v1`).
 ///
 /// * додає `apikey` і `Authorization: Bearer <JWT>` до кожного запиту;
 /// * розгортає успішну відповідь `{ "data": ... }`;
-/// * перетворює будь-яку помилку на [ApiException].
+/// * перетворює будь-яку помилку на [ApiException];
+/// * на 401 один раз оновлює токен і повторює запит. У фоні (похід із вимкненим екраном)
+///   `supabase_flutter` сам токен не оновлює, а строк його дії — година.
 class ApiClient {
   ApiClient({
     required Dio dio,
     required String publishableKey,
     required AccessTokenGetter accessToken,
-  }) : _dio = dio, _publishableKey = publishableKey, _accessToken = accessToken {
+    SessionRefresher? refreshSession,
+  }) : _dio = dio, _publishableKey = publishableKey, _accessToken = accessToken, _refreshSession = refreshSession {
     _dio.options.validateStatus = (_) => true; // статуси обробляємо самі
     _dio.options.responseType = ResponseType.json;
     _dio.interceptors.add(
@@ -46,6 +52,19 @@ class ApiClient {
   final Dio _dio;
   final String _publishableKey;
   final AccessTokenGetter _accessToken;
+  final SessionRefresher? _refreshSession;
+  Future<void>? _refreshing;
+
+  /// Чи варто повторити запит, відхилений із 401: токен сесії вже новий або вдалося оновити.
+  Future<bool> _renewed(String authorization) async {
+    final refresh = _refreshSession;
+    if (refresh == null) return false;
+    if (_authorization == authorization) {
+      // Кілька запитів із тим самим старим токеном чекають на одне оновлення.
+      await (_refreshing ??= refresh().whenComplete(() => _refreshing = null));
+    }
+    return _authorization != authorization && _sameSession(authorization, _authorization);
+  }
 
   String? get _authorization {
     final token = _accessToken();
@@ -120,6 +139,7 @@ class ApiClient {
     T Function(Response<dynamic>) complete, {
     String? etag,
     bool mutating = false,
+    bool retried = false,
   }) async {
     final authorization = _authorization;
     final options = Options(headers: {
@@ -147,6 +167,11 @@ class ApiClient {
       throw ApiException(code: ApiException.networkError, statusCode: e.response?.statusCode);
     }
 
+    // 401 — сервер відхилив запит до виконання, тож повтор безпечний і для змін.
+    if (response.statusCode == 401 && !retried && authorization != null && await _renewed(authorization)) {
+      return _request(request, complete, etag: etag, mutating: mutating, retried: true);
+    }
+
     // Unwrap and emit mutation events only for the session that sent the request.
     requireCurrentSession();
     return complete(response);
@@ -155,36 +180,12 @@ class ApiClient {
   Future<dynamic> _send(Future<Response<dynamic>> Function(Options) request) =>
       _request(request, _unwrap);
 
+  /// Звичайне оновлення токена — та сама сесія; без потрібних полів у токені — вважаємо іншою.
   static bool _sameSession(String? start, String? current) {
     if (start == current) return true;
     if (start == null || current == null) return false;
-    final original = _sessionIdentity(start);
-    return original != null && original == _sessionIdentity(current);
-  }
-
-  // Supabase keeps session_id across normal token refresh. Decode the SDK's
-  // own tokens for local response correlation only. Server JWT verification
-  // and authorization are unchanged. Missing claims fail closed on rotation.
-  static (String, String, String, bool?)? _sessionIdentity(String authorization) {
-    try {
-      final parts = authorization.substring('Bearer '.length).split('.');
-      if (parts.length != 3) return null;
-      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
-      if (claims is! Map<String, dynamic>) return null;
-      final issuer = claims['iss'];
-      final user = claims['sub'];
-      final session = claims['session_id'];
-      final anonymous = claims['is_anonymous'];
-      if (issuer is! String || issuer.isEmpty ||
-          user is! String || user.isEmpty ||
-          session is! String || session.isEmpty ||
-          (anonymous != null && anonymous is! bool)) {
-        return null;
-      }
-      return (issuer, user, session, anonymous as bool?);
-    } on FormatException {
-      return null;
-    }
+    final original = sessionIdentity(start.substring('Bearer '.length));
+    return original != null && original == sessionIdentity(current.substring('Bearer '.length));
   }
 
   dynamic _unwrap(Response<dynamic> res) {

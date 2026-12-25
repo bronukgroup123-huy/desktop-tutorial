@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +46,8 @@ class HikeState {
     this.startedAt,
     this.track = const [],
     this.rejected = 0,
+    this.resyncs = 0,
+    this.resyncAt = 0,
     this.returnMode,
     this.target = 0,
     this.battery,
@@ -66,6 +69,11 @@ class HikeState {
 
   /// Точок не взято: погана точність GPS або «стрибок» (глушіння / підміна сигналу).
   final int rejected;
+
+  /// Скільки разів трек почато заново після підміни GPS і з якого індексу нові точки
+  /// (Наглядачу їх треба надіслати). Не зберігається.
+  final int resyncs;
+  final int resyncAt;
   final ReturnMode? returnMode;
 
   /// Індекс точки маршруту — ціль для «Новий маршрут» (0 — старт).
@@ -120,6 +128,8 @@ class HikeState {
     bool clearStarted = false,
     List<TrackPoint>? track,
     int? rejected,
+    int? resyncs,
+    int? resyncAt,
     ReturnMode? returnMode,
     bool clearReturn = false,
     int? target,
@@ -141,6 +151,8 @@ class HikeState {
         startedAt: clearStarted ? null : startedAt ?? this.startedAt,
         track: track ?? this.track,
         rejected: rejected ?? this.rejected,
+        resyncs: resyncs ?? this.resyncs,
+        resyncAt: resyncAt ?? this.resyncAt,
         returnMode: clearReturn ? null : returnMode ?? this.returnMode,
         target: target ?? this.target,
         battery: battery ?? this.battery,
@@ -321,6 +333,7 @@ class HikeController extends Notifier<HikeState> {
   Future<bool> start() async {
     if (!state.hasRoute || state.active) return false;
     if (!await _device.ensureLocation()) return false;
+    _jumps = const [];
     state = state.copyWith(status: HikeStatus.active, startedAt: now(), track: const [], rejected: 0, clearReturn: true, sunsetWarned: false, batteryWarned: false, economy: false);
     _save(now: true);
     _listen();
@@ -332,21 +345,49 @@ class HikeController extends Notifier<HikeState> {
     _sub = _device.positions(economy: state.economy).listen(_onPosition, onError: (_) {});
   }
 
+  /// Поспіль відкинуті «стрибки», які самі складаються в рух (див. [resyncTrack]).
+  List<TrackPoint> _jumps = const [];
+
   void _onPosition(TrackPoint p) {
     if (!state.active) return;
     final last = state.track.isEmpty ? null : state.track.last;
-    final reject = checkTrackPoint(last, p);
+    var reject = checkTrackPoint(last, p);
+    // Першій точці порівнювати нема з чим, крім маршруту.
+    if (reject == null && last == null && !nearRoute(geoOf(p), _routeGeo)) reject = TrackReject.jump;
     if (reject == null) {
+      _jumps = const [];
       state = state.copyWith(track: [...state.track, p], here: p);
     } else if (reject == TrackReject.tooClose) {
+      _jumps = const [];
       state = state.copyWith(here: p);
-    } else if (reject != TrackReject.tooClose) {
+    } else {
       state = state.copyWith(rejected: state.rejected + 1);
+      if (reject == TrackReject.jump) _onJump(p);
     }
     _save();
     _checkSunset();
     _checkBattery();
     _checkReroute();
+  }
+
+  List<Geo> get _routeGeo => [for (final r in state.route) (lat: r.lat, lng: r.lng)];
+
+  void _onJump(TrackPoint p) {
+    final next = _jumps.isEmpty ? null : checkTrackPoint(_jumps.last, p);
+    if (next == TrackReject.tooClose) return;
+    _jumps = next == null ? [..._jumps, p] : [p];
+    final keep = resyncTrack(state.track, _jumps, _routeGeo);
+    if (keep == null) return;
+    final from = state.returnFrom;
+    state = state.copyWith(
+      track: [...state.track.sublist(0, keep), ..._jumps],
+      here: p,
+      rejected: math.max(0, state.rejected - _jumps.length),
+      resyncs: state.resyncs + 1,
+      resyncAt: keep,
+      returnFrom: from == null ? null : math.max(1, math.min(from, keep)),
+    );
+    _jumps = const [];
   }
 
   /// «Час повертатися» — за годину до заходу сонця, один раз (ADR-022 §22.3 п.11).

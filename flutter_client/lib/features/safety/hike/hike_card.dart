@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/guardian.dart';
@@ -64,6 +65,10 @@ class _HikeCardState extends ConsumerState<HikeCard> {
     final f = r.fix;
     if (f == null) {
       _snack(r.error == LocateError.denied ? 'Дозвольте доступ до геолокації' : 'Не вдалося визначити місце — вийдіть на відкрите місце');
+      return;
+    }
+    if (f.stale(clock.now())) {
+      _snack('Телефон знає лише старе місце (${f.ageLabel(clock.now())}) — вийдіть на відкрите місце');
       return;
     }
     ref.read(hikeProvider.notifier).addPoint(f.lat, f.lng, label: ref.read(hikeProvider).route.isEmpty ? 'Старт' : null);
@@ -299,6 +304,13 @@ class _HikeCardState extends ConsumerState<HikeCard> {
                 key: const ValueKey('hike-gps'), style: const TextStyle(color: AppTheme.warning, fontSize: 13)),
           ),
         if (session.active) _GuardianStatus(view: session.view, onAction: _guardianAction),
+        if (session.offlineSince case final since? when now.difference(since) >= const Duration(minutes: 2))
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Немає зв\'язку із сервером з ${_hm(since)}. Наглядач не бачить вашого нового місця',
+                key: const ValueKey('hike-guardian-offline'),
+                style: const TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w700)),
+          ),
         const SizedBox(height: 10),
         ..._hikeButtons(context, hike, ctrl),
       ]);
@@ -341,6 +353,16 @@ class _GuardianStatus extends StatelessWidget {
       return const Padding(
         padding: EdgeInsets.only(top: 6),
         child: Text('Наглядач: з\'єднуємося…', key: ValueKey('hike-guardian'), style: TextStyle(color: violet)),
+      );
+    }
+    if (v.guardians.isEmpty && !v.askOk && !v.sos) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text(
+          'У поході немає Наглядача: за вами ніхто не стежить. Повідомте близьких, де ви, або завершіть похід і почніть новий з іншим Наглядачем.',
+          key: ValueKey('hike-guardian-missing'),
+          style: TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w700),
+        ),
       );
     }
     final who = v.guardians.map((g) => '@${g.handle}').join(', ');
