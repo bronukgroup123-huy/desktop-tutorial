@@ -493,59 +493,20 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                   if (a != null) _delete(a);
                 },
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 8),
-          // На вузькому екрані чи з великим шрифтом значки переходять під підпис «Сьогодні: 1 з 5».
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            runSpacing: 2,
-            children: [
-              if (_area.usage != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Text(_area.usage!.label, style: const TextStyle(fontSize: 14, color: kPlanshetMuted)),
-                ),
-              Wrap(
-                children: [
-              // «Оновити аналіз» — підписаний значок (PO 2026-12-22: значки без підписів незрозумілі).
-              if (result != null)
-                _ToolButton(
-                  key: const ValueKey('reanalyze'),
-                  tooltip: 'Оновити аналіз',
-                  label: 'Оновити',
-                  onPressed: _busy || offline ? null : _confirmReanalyze,
-                  icon: _busy
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.4, color: kPlanshetInk),
-                        )
-                      : const Icon(Icons.refresh_rounded),
-                ),
-              // «Хвиля по днях» — завжди тут; доступ і старий аналіз пояснює натискання.
-              if (result != null)
-                ListenableBuilder(
-                  listenable: _play,
-                  builder: (context, _) => _ToolButton(
-                    key: const ValueKey('play-days'),
-                    tooltip: _play.playing ? 'Пауза' : 'Хвиля по днях',
-                    label: _play.playing ? 'Пауза' : 'По днях',
-                    onPressed: _play.press,
-                    icon: Icon(_play.playing ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded),
-                  ),
-                ),
-              _ToolButton(
-                tooltip: 'Показати на карті',
-                label: 'На карті',
-                onPressed: _showOnMap,
-                icon: const Icon(Icons.map_outlined),
-              ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        // Дії — там, де ними користуються (PO 2026-12-25, «ергономіка»): «Оновити» — у записці дня,
+        // «По днях» і «На карті» — на мінікарті. Тут лишаються, лише поки аналізу ще немає.
+        if (result == null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: _ToolButton(
+              tooltip: 'Показати на карті',
+              label: 'На карті',
+              onPressed: _showOnMap,
+              icon: const Icon(Icons.map_outlined),
+            ),
+          )
+        else
+          const SizedBox(height: 10),
         if (result != null && PushService.available && !_pushHidden)
           _WaveAlertsCard(
             onEnable: _enablePush,
@@ -563,20 +524,9 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                     style: const TextStyle(fontSize: 13, color: kPlanshetInk)),
               ],
             ),
-          )
-        else if (stale && (offline || _autoFailed))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: ForecastInfoCard(
-              key: const ValueKey('stale-banner'),
-              icon: Icons.update_rounded,
-              color: AppTheme.accentOrange,
-              // Коротко (PO 2026-12-25): що не так і що робити; «Оновити» — підписана кнопка вище.
-              text: '${result.resultVersion < kExpectedResultVersion ? 'Старий аналіз' : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}'}'
-                  ' — ${offline ? 'оновиться з інтернетом.' : 'натисніть «Оновити».'}',
-            ),
           ),
-        if (offline)
+        // Без інтернету й без аналізу — плашка; з аналізом про це каже записка дня.
+        if (offline && result == null)
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: ForecastInfoCard(
@@ -628,6 +578,18 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
         result: result,
         playController: _play,
         header: header,
+        // Старий прогноз — коротко в записці дня, поруч із ⟳ (PO 2026-12-25), а не окремою плашкою.
+        // Без інтернету — «Збережений прогноз» там само, замість окремої плашки.
+        staleLabel: offline
+            ? 'Збережений прогноз'
+            : stale && _autoFailed
+                ? (result.resultVersion < kExpectedResultVersion
+                    ? 'Старий аналіз'
+                    : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}')
+                : null,
+        onRefresh: offline ? null : _confirmReanalyze,
+        refreshing: _busy,
+        onShowOnMap: _showOnMap,
         top: ForecastTitleRow(
           onShare: () => showShareForecast(context, areaTitle: _area.title, result: result),
         ),
@@ -656,7 +618,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
 
 /// Значок дії з коротким підписом під ним.
 class _ToolButton extends StatelessWidget {
-  const _ToolButton({super.key, required this.icon, required this.label, required this.tooltip, required this.onPressed});
+  const _ToolButton({required this.icon, required this.label, required this.tooltip, required this.onPressed});
 
   final Widget icon;
   final String label;
