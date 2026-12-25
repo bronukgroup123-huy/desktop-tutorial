@@ -345,10 +345,17 @@ class _GuardianStatus extends StatelessWidget {
     }
     final who = v.guardians.map((g) => '@${g.handle}').join(', ');
     final ask = v.askOk || v.sos;
+    // Старі сервери могли повертати безумовне «сповіщено».
+    final detail = switch (v.status) {
+      'sos' when v.guardians.isEmpty => 'У поході немає Наглядачів.',
+      'sos' => 'Отримання Наглядачем не підтверджено.',
+      'alert' => 'Тривога активна. Відповідайте, якщо все гаразд.',
+      _ => v.detailLabel ?? v.statusLabel,
+    };
     final line = Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Text(
-        ask ? (v.detailLabel ?? v.statusLabel) : 'Наглядач $who · ${v.detailLabel ?? v.statusLabel}',
+        ask ? detail : 'Наглядач $who · $detail',
         key: const ValueKey('hike-guardian'),
         style: TextStyle(color: ask ? AppTheme.danger : violet, fontWeight: FontWeight.w600),
       ),
@@ -362,7 +369,7 @@ class _GuardianStatus extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(v.sos ? 'SOS надіслано' : 'Все добре?', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.danger)),
+          Text(v.sos ? 'SOS активний' : 'Все добре?', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.danger)),
           line,
           const SizedBox(height: 8),
           Wrap(

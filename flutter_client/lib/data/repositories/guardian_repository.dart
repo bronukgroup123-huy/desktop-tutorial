@@ -53,8 +53,13 @@ class GuardianRepository {
 
   /// ok | extend | sos | sos_cancel | finish. Після finish — `hike: null`.
   /// [usedHomeNav] — для finish: повернулися за допомогою «Додому» (трофей «Своїм слідом»).
-  Future<({OwnerHike? hike, String? done})> hikeAction(String action, String hikeId, {bool? usedHomeNav}) async {
-    final data = await _post({'action': action, 'hike_id': hikeId, if (usedHomeNav != null) 'used_home_nav': usedHomeNav});
+  Future<({OwnerHike? hike, String? done})> hikeAction(String action, String hikeId, {bool? usedHomeNav, int? sosRevision}) async {
+    final data = await _post({
+      'action': action,
+      'hike_id': hikeId,
+      if (usedHomeNav != null) 'used_home_nav': usedHomeNav,
+      if (sosRevision != null) 'sos_revision': sosRevision,
+    });
     final h = data['hike'];
     return (hike: h == null ? null : OwnerHike.fromJson(h as Map<String, dynamic>), done: data['done_label'] as String?);
   }
