@@ -22,6 +22,7 @@ class HistoryEntry {
         thumb: j['thumb'] as String,
         recognition: Recognition(
           notMushroom: j['not_mushroom'] == true,
+          unclear: j['unclear'] == true,
           candidates: [
             for (final c in (j['candidates'] as List).cast<Map<String, dynamic>>())
               Candidate(
@@ -44,6 +45,7 @@ class HistoryEntry {
         'at': at.toIso8601String(),
         'thumb': thumb,
         'not_mushroom': recognition.notMushroom,
+        'unclear': recognition.unclear,
         'candidates': [
           for (final c in recognition.candidates) {'label': c.label.toJson(), 'likelihood': c.likelihood.name},
         ],

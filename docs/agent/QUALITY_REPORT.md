@@ -900,3 +900,12 @@ SOS, push, Telegram or emergency calls. Device delivery remains a separate relea
 | Deno tests | 655/655 |
 | `flutter analyze`, `flutter test` | clean, 992/992 |
 | Live alerts.in.ua answers | not checked, synthetic fixtures only |
+
+## 2026-12-25 — AUD-007, AUD-008, AUD-009 · Recognition
+
+| Check | Result |
+|---|---|
+| `flutter analyze`, `flutter test` | clean, 1000/1000 |
+| Model bundle tests repeated 25 times | pass |
+| Update of the real 306 MB model on a phone | not checked, needs a device |
+| Threshold on independent field photos | not done, needs the owner |

@@ -1821,3 +1821,15 @@ no longer points to recognition and says why not to rely on it (server text and 
 
 Tests: `safety.test.ts`, `air_alerts_offline_test.dart`, `safety_content_test.dart`. Deno 655/655,
 `flutter analyze` clean, `flutter test` 992/992. No migrations. Not deployed.
+
+## 2026-12-25 — AUD-007, AUD-008, AUD-009 · Recognition model integrity and "unclear" result
+
+Model files are stored under content-based names and a bundle becomes active only when its manifest is written
+after every file is verified, so an interrupted update leaves the previous version working. Files from older app
+versions are checked once by sha256 and reused. Resuming works when the server ignores Range. Label, print and
+manifest counts must match, otherwise recognition does not open. When even the first candidate is below the
+existing "possible" level (0.12), the app names no species and warns that the mushroom may be poisonous.
+
+Tests: `ai_model_test.dart` (25 repeated runs clean), `ai_model_stream_test.dart` (local HTTP server),
+`recognition_test.dart`. `flutter analyze` clean, `flutter test` 1000/1000. No server changes. Not deployed.
+AUD-009 stays open: the threshold needs the owner's approval on an independent set of field photos.

@@ -23,6 +23,10 @@ class AiModelFile {
   final String name;
   final int size;
   final String sha256;
+
+  /// Ім'я на телефоні містить відбиток вмісту: файли різних версій моделі не перезаписують одне
+  /// одного, тож перерване оновлення не може змішати модель однієї версії з назвами видів іншої.
+  String get storedName => '${sha256.length > 16 ? sha256.substring(0, 16) : sha256}-$name';
 }
 
 /// Маніфест моделі (manifest.json у релізі).
@@ -62,6 +66,9 @@ class AiModelManifest {
 
   /// «Температура» схожості (CLIP) — для рівнів кандидатів.
   final double logitScale;
+
+  /// Файл [name] цього комплекту в теці [dir].
+  File file(Directory dir, String name) => File('${dir.path}/${files.firstWhere((f) => f.name == name).storedName}');
 
   int get totalBytes => files.fold(0, (a, f) => a + f.size);
 }
@@ -112,10 +119,16 @@ class AiModelIo {
       if (from > 0) req.headers.set(HttpHeaders.rangeHeader, 'bytes=$from-');
       final res = await req.close();
       if (res.statusCode != 200 && res.statusCode != 206) return false;
-      if (from > 0 && res.statusCode == 200) return false; // сервер не вміє докачувати — почати знову
+      // Сервер не докачує (200 замість 206) і шле файл із початку — уже завантажене пропускаємо.
+      var skip = res.statusCode == 200 ? from : 0;
       await for (final c in res) {
         if (cancelled()) return false;
-        await onChunk(c);
+        if (skip >= c.length) {
+          skip -= c.length;
+          continue;
+        }
+        await onChunk(skip == 0 ? c : c.sublist(skip));
+        skip = 0;
       }
       return true;
     } catch (_) {
@@ -192,13 +205,41 @@ class AiModelController extends Notifier<AiModelState> {
     try {
       final m = AiModelManifest.fromJson(jsonDecode(await f.readAsString()) as Map<String, dynamic>);
       for (final file in m.files) {
-        final p = File('${dir!.path}/${file.name}');
-        if (!await p.exists() || await p.length() != file.size) return null;
+        final p = File('${dir!.path}/${file.storedName}');
+        if (await p.exists() && await p.length() == file.size) continue;
+        if (!await _adoptLegacy(dir, file)) return null;
       }
       return m;
     } catch (_) {
       return null;
     }
+  }
+
+  /// Файл зі старої версії застосунку лежить під звичайним ім'ям і міг лишитися від перерваного
+  /// оновлення — один раз звіряємо sha256 і лише тоді беремо.
+  Future<bool> _adoptLegacy(Directory dir, AiModelFile f) async {
+    final old = File('${dir.path}/${f.name}');
+    final stored = File('${dir.path}/${f.storedName}');
+    try {
+      if (await old.exists() && await old.length() == f.size && await _sha256Of(old.path) == f.sha256) {
+        await old.rename(stored.path);
+        return true;
+      }
+    } on FileSystemException {
+      // нижче
+    }
+    // Перевірка після запуску й «Завантажити» могли збігтися в часі: файл уже перейменовано.
+    return await stored.exists() && await stored.length() == f.size;
+  }
+
+  /// Прибрати файли інших версій. Не вийшло — не біда: спробуємо після наступного завантаження.
+  Future<void> _clean(Directory dir, AiModelManifest keep) async {
+    final names = {'manifest.json', for (final f in keep.files) f.storedName};
+    try {
+      await for (final e in dir.list()) {
+        if (e is File && !names.contains(e.uri.pathSegments.last)) await e.delete();
+      }
+    } catch (_) {}
   }
 
   Future<AiModelManifest?> _remote() async {
@@ -225,10 +266,24 @@ class AiModelController extends Notifier<AiModelState> {
   }
 
   /// Завантажити (або оновити) модель: докачування після обриву, перевірка sha256 кожного файлу.
+  /// Комплект вмикається одним кроком — записом маніфесту, коли всі файли на місці й перевірені;
+  /// до того працює попередня версія.
   Future<void> start() async {
     if (state.downloading) return;
+    state = state.copyWith(downloading: true, clearError: true);
+    try {
+      await _download();
+    } catch (_) {
+      state = state.copyWith(error: 'Не вдалося зберегти модель — перевірте, чи є вільне місце на телефоні.');
+    }
+    state = state.copyWith(downloading: false);
+    await refresh();
+  }
+
+  Future<void> _download() async {
     _cancel = false;
-    final remote = state.remote ?? await _remote();
+    // Маніфест беремо свіжий: реліз міг оновитися, поки застосунок відкритий.
+    final remote = await _remote() ?? state.remote;
     final dir = await AiModelIo.directory();
     if (remote == null || dir == null) {
       state = state.copyWith(error: 'Не вдалося отримати модель — перевірте інтернет.');
@@ -239,17 +294,17 @@ class AiModelController extends Notifier<AiModelState> {
     final todo = <AiModelFile>[];
     var done = 0;
     for (final f in remote.files) {
-      final p = File('${dir.path}/${f.name}');
-      if (await p.exists() && await p.length() == f.size && await _sha256Of(p.path) == f.sha256) {
+      final p = File('${dir.path}/${f.storedName}');
+      if ((await p.exists() && await p.length() == f.size && await _sha256Of(p.path) == f.sha256) || await _adoptLegacy(dir, f)) {
         done += f.size;
       } else {
         todo.add(f);
       }
     }
-    state = state.copyWith(remote: remote, downloading: true, bytesDone: done, bytesTotal: remote.totalBytes, clearError: true);
+    state = state.copyWith(remote: remote, bytesDone: done, bytesTotal: remote.totalBytes);
     String? error;
     for (final f in todo) {
-      final part = File('${dir.path}/${f.name}.part');
+      final part = File('${dir.path}/${f.storedName}.part');
       var have = await part.exists() ? await part.length() : 0;
       if (have > f.size) {
         await part.delete();
@@ -278,13 +333,15 @@ class AiModelController extends Notifier<AiModelState> {
         error = 'Файл моделі пошкоджено під час завантаження — спробуйте ще раз.';
         break;
       }
-      await part.rename('${dir.path}/${f.name}');
+      await part.rename('${dir.path}/${f.storedName}');
     }
     if (!_cancel && error == null) {
-      await File('${dir.path}/manifest.json').writeAsString(jsonEncode(_manifestJson(remote)));
+      final next = File('${dir.path}/manifest.json.next');
+      await next.writeAsString(jsonEncode(_manifestJson(remote)), flush: true);
+      await next.rename('${dir.path}/manifest.json');
+      await _clean(dir, remote);
     }
-    state = state.copyWith(downloading: false, error: error);
-    await refresh();
+    if (error != null) state = state.copyWith(error: error);
   }
 
   void stop() => _cancel = true;

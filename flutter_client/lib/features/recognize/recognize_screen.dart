@@ -125,7 +125,7 @@ class _HistoryTile extends StatelessWidget {
               child: file == null ? Container(color: const Color(0xfff1ece0)) : Image(image: thumb, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: const Color(0xfff1ece0))),
             ),
           ),
-          title: Text(r.notMushroom ? 'Не схоже на гриб' : (top?.label.name ?? '—'), style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.darkGreen)),
+          title: Text(r.notMushroom ? 'Не схоже на гриб' : (top?.label.name ?? 'Не вдалося визначити'), style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.darkGreen)),
           subtitle: Text(
             [historyDate(entry.at), if (top != null && !r.notMushroom) top.likelihood.label, if (r.dangerous != null) '⚠ серед схожих отруйний'].join(' · '),
             style: TextStyle(fontSize: 12, color: r.dangerous != null ? AppTheme.danger : AppTheme.textMuted),
