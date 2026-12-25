@@ -1742,3 +1742,11 @@ alive; note above map; photo share; title row); gallery shot 02b_forecast_full; 
 2026-12-25 — UI (owner), «Прогноз» follow-up (PR #358): stale banner shortened to one line («Старий аналіз — натисніть
 «Оновити».» / «Прогноз від 12.11 — оновиться з інтернетом.»; the ⟳ glyph was missing in the font); weather «photo» widened
 to ≈54 % of the note and reaching its right edge (`kWeatherPhotoBleed`), ≈180×145 dp on a 412 dp phone. Full suite 969 passed.
+2026-12-25 — UI (owner), «Прогноз» first screen (PR #358): days, note, whole map and nav bar fit on the first screen
+without changing area tiles, weather photo or fonts. «Прогноз» moved onto the paper beside the clip (no band above the
+sheet); day strip right under the areas (tiles 104 → 90 dp) with ⟳ «Оновити аналіз» and «Поділитися» at its end; best day
+= ★ on its tab; weather advice beside the photo, details open by tapping the note; stale/offline state = orange label on
+the note (separate banners and the «Сьогодні: N з 5» line removed; the limit is in the «Оновити аналіз?» dialog);
+▶ «По днях» and ⤢ «Показати на карті» on the minimap. `FitAboveBar`: on short screens the map square shrinks just enough
+to end above the nav bar (412×915: 356 dp, unchanged; 393×852: ≈286 dp). Tests updated + 2 new layout tests; full suite
+970 passed, analyze clean.

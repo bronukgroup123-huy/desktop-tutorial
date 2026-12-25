@@ -100,8 +100,12 @@ void main() {
     expect(tester.getRect(find.byKey(const ValueKey('weather-photo'))).right, greaterThanOrEqualTo(note.right - 3));
   });
 
-  testWidgets('Верх вкладки: «Прогноз» і «Поділитися» обабіч затискача, без окремої смуги', (tester) async {
-    await setPhone(tester);
+  Future<void> pumpForecast(WidgetTester tester, Size size, {double navInset = 88}) async {
+    tester.view.physicalSize = size * 2;
+    tester.view.devicePixelRatio = 2;
+    // навігаційна панель + жестова смуга — знизу, як у MainNavigationScreen
+    tester.view.padding = FakeViewPadding(top: 48 * 2, bottom: navInset * 2);
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
       overrides: [
         localStoreProvider.overrideWithValue(MemoryStore()),
@@ -110,13 +114,58 @@ void main() {
       child: const MaterialApp(home: ForecastScreen()),
     ));
     await tester.pump();
+    await tester.pump();
+  }
+
+  testWidgets('Верх вкладки: «Прогноз» на папері біля затискача, «Поділитися» й ⟳ — біля днів', (tester) async {
+    await pumpForecast(tester, phone);
     expect(find.byType(AppBar), findsNothing);
     final title = tester.getRect(find.byKey(const ValueKey('forecast-title')));
     expect(title.height, ForecastTitleRow.height);
-    expect(find.byKey(const ValueKey('share-forecast')), findsOneWidget);
-    // ділянки починаються одразу під затискачем — не нижче ніж 90 dp від верху
-    expect(tester.getRect(find.byKey(const ValueKey('slot-1'))).top, lessThan(90));
+    // заголовок — перший рядок самого аркуша (у SliverList паперу), а не смуга над ним
+    expect(find.ancestor(of: find.byKey(const ValueKey('forecast-title')), matching: find.byType(PlanshetSliver)), findsOneWidget);
+    // ліворуч від затискача, не під ним
+    final text = tester.getRect(find.descendant(of: find.byKey(const ValueKey('forecast-title')), matching: find.text('Прогноз')));
+    expect(text.right, lessThan(phone.width / 2 - kPlanshetClipSize.width / 2 + 1));
+    final strip = tester.getRect(find.byType(AnalysisDayStrip));
+    for (final k in ['reanalyze', 'share-forecast']) {
+      final r = tester.getRect(find.byKey(ValueKey(k)));
+      expect(r.left, greaterThanOrEqualTo(strip.right - 56), reason: k);
+      expect(r.center.dy, inInclusiveRange(strip.top, strip.bottom), reason: k);
+    }
+    // ділянки — одразу під затискачем; дні — над запискою, записка — над мапою
+    expect(tester.getRect(find.byKey(const ValueKey('slot-1'))).top - title.top, lessThanOrEqualTo(ForecastTitleRow.height + 4));
+    // плитки днів — 90 dp; стовпчик ⟳ + «Поділитися» (дві цілі по 48 dp) — трохи вищий
+    expect(tester.getRect(find.byKey(const ValueKey('day-2026-11-11'))).height, lessThanOrEqualTo(kDayStripHeight));
+    expect(strip.height, lessThanOrEqualTo(96));
+    final note = tester.getRect(find.byKey(const ValueKey('weather-card')));
+    expect(strip.bottom, lessThanOrEqualTo(note.top));
+    expect(note.bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('map-frame'))).top));
   });
+
+  testWidgets('Перший екран: дні, записка й уся мапа — над навігаційною панеллю', (tester) async {
+    // 412×915: мапа на всю ширину аркуша й уміщається
+    await pumpForecast(tester, phone);
+    var map = tester.getRect(find.byKey(const ValueKey('map-frame')));
+    final full = map.width;
+    expect(map.bottom, lessThanOrEqualTo(phone.height - 88));
+    expect(map.width, closeTo(map.height, 1));
+
+    // 393×852: мапа зменшується рівно настільки, щоб закінчитися над панеллю, і лишається квадратом
+    await pumpForecast(tester, const Size(393, 852));
+    map = tester.getRect(find.byKey(const ValueKey('map-frame')));
+    expect(map.bottom, lessThanOrEqualTo(852 - 88));
+    expect(map.bottom, greaterThan(852 - 88 - 20), reason: 'не дрібніша, ніж треба');
+    expect(map.width, lessThan(full));
+    expect(map.width, closeTo(map.height, 1));
+
+    // розгорнута «Погода докладно» мапу не зменшує
+    final before = map.width;
+    await tester.tap(find.byKey(const ValueKey('weather-card')));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(const ValueKey('map-frame'))).width, before);
+  });
+
 }
 
 class _CountPaint extends CustomPainter {

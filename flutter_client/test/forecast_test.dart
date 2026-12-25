@@ -177,19 +177,19 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('slot-1')), matching: find.text('5×5 км')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('slot-2')), matching: find.byIcon(Icons.lock_outline_rounded)),
         findsOneWidget);
-    expect(find.text('Сьогодні: 1 з 5 аналізів'), findsOneWidget);
-    // ▶ «Хвиля по днях» — завжди у рядку значків
+    // ліміт аналізів — у діалозі «Оновити аналіз?», а не рядком над аркушем (PO 2026-12-25)
+    expect(find.text('Сьогодні: 1 з 5 аналізів'), findsNothing);
+    // ▶ «Хвиля по днях» — є й без мінікарти (поруч із «Ліс»)
     expect(find.byKey(const ValueKey('play-days')), findsOneWidget);
+    expect(find.text('По днях'), findsOneWidget);
     expect(find.text('Прогноз на 2026-11-12'), findsOneWidget);
     expect(find.textContaining('немає лісу'), findsOneWidget);
-    // «Оновити аналіз» — компактний значок у рядку ділянки, без великої кнопки
+    // «Оновити аналіз» — компактний значок ⟳, без великої кнопки
     expect(find.byTooltip('Оновити аналіз'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Оновити аналіз'), findsNothing);
     expect(find.byTooltip('Показати на карті'), findsOneWidget);
-    // значки дій — з підписами (UI-048); видалення — у меню олівця ділянки
-    expect(find.text('Оновити'), findsOneWidget);
-    expect(find.text('По днях'), findsOneWidget);
-    expect(find.text('На карті'), findsOneWidget);
+    expect(find.text('На карті'), findsNothing, reason: 'велика кнопка — лише коли аналізу ще немає');
+    // видалення — у меню олівця ділянки
     expect(find.text('Видалити ділянку'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('rename-slot-1')));
     await tester.pumpAndSettle();
@@ -376,7 +376,7 @@ void main() {
     expect(adapter.requests.where(_isDaily), isEmpty);
   });
 
-  testWidgets('Щоденне оновлення без інтернету — банер, без запиту', (tester) async {
+  testWidgets('Щоденне оновлення без інтернету — позначка на записці, без запиту', (tester) async {
     final (api, adapter) = makeClient((req) => FakeResponse(200, {'data': resultJson()}));
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -390,8 +390,10 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(adapter.requests, isEmpty);
-    expect(find.byKey(const ValueKey('stale-banner')), findsOneWidget);
-    expect(find.textContaining('оновиться з інтернетом'), findsOneWidget);
+    // окремого банера немає — «Збережений прогноз» помаранчевим на аркуші; без інтернету ⟳ немає (PO 2026-12-25)
+    expect(find.byKey(const ValueKey('stale-banner')), findsNothing);
+    expect(find.text('Збережений прогноз'), findsOneWidget);
+    expect(find.byKey(const ValueKey('reanalyze')), findsNothing);
   });
 
   testWidgets('Поділитися прогнозом: кнопка вгорі, картинка з рівнем і найкращим днем', (tester) async {

@@ -232,12 +232,14 @@ void main() {
           result: AnalysisResult.fromJson(json),
           miniMapBuilder: (species) {
             seen.add([for (final s in species) '${s.name}:${s.level}']);
-            return const SizedBox(height: 50);
+            return const SizedBox.square(dimension: 300); // як справжня мінікарта: ▶ — унизу, «Ліс» — угорі
           },
         ),
       ),
     ));
     expect(seen.last, ['Опеньок:low']); // сьогодні (без кошика в даних — найкращий вид)
+    await tester.ensureVisible(find.byKey(const ValueKey('play-days')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('play-days')));
     await tester.pump();
     expect(find.byTooltip('Пауза'), findsOneWidget);
@@ -268,7 +270,7 @@ void main() {
           result: AnalysisResult.fromJson(json),
           miniMapBuilder: (species) {
             seen.add([for (final s in species) s.name]);
-            return const SizedBox(height: 50);
+            return const SizedBox.square(dimension: 300);
           },
         ),
       ),
@@ -276,7 +278,11 @@ void main() {
     expect(seen.last, ['Білий гриб']); // кошик — з повного списку дня
     // без замка на самому значку (замки в смужці — це дні 4–7)
     expect(find.descendant(of: find.byKey(const ValueKey('play-days')), matching: find.byIcon(Icons.lock_outline_rounded)), findsNothing);
-    expect(find.descendant(of: find.byKey(const ValueKey('play-days')), matching: find.byIcon(Icons.play_circle_outline_rounded)), findsOneWidget);
+    // ▶ «По днях» — плашка на самій мінікарті (PO 2026-12-25)
+    expect(find.descendant(of: find.byKey(const ValueKey('play-days')), matching: find.byIcon(Icons.play_arrow_rounded)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('map-frame')), matching: find.byKey(const ValueKey('play-days'))), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('play-days')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('play-days')));
     await tester.pump();
     expect(find.text('Анімація тижня — у Pro або з рівня «Слідопит»'), findsOneWidget);

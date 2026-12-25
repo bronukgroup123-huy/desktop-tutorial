@@ -312,8 +312,19 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
             onLocked: _showLocked,
           ),
         )
-      else if (refresh != null)
-        Align(alignment: Alignment.centerRight, child: refresh),
+      else if (refresh != null || (note == null && widget.staleLabel != null))
+        // старий результат без днів: ⟳ праворуч, а стан прогнозу — тут, бо записки немає
+        Row(
+          children: [
+            Expanded(
+              child: note == null && widget.staleLabel != null
+                  ? Text(widget.staleLabel!,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.accentOrange))
+                  : const SizedBox.shrink(),
+            ),
+            if (refresh != null) refresh,
+          ],
+        ),
       if (note != null) Padding(padding: const EdgeInsets.only(top: 4, bottom: 10), child: note),
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -376,6 +387,14 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
               children: [
                 forestChip,
                 if (refine != null) refine,
+                // без мінікарти «По днях» — тут, поруч (прокручує вкладки днів або пояснює, чому ні)
+                _MapPill(
+                  key: const ValueKey('play-days'),
+                  tooltip: _play == null ? 'Хвиля по днях' : 'Пауза',
+                  icon: _play == null ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                  label: _play == null ? 'По днях' : 'Пауза',
+                  onPressed: _onPlayPressed,
+                ),
                 if (widget.onShowOnMap != null)
                   _MapIconButton(tooltip: 'Показати на карті', icon: Icons.map_outlined, onPressed: widget.onShowOnMap!),
               ],
@@ -637,9 +656,12 @@ class _DayTile extends StatelessWidget {
         Positioned(
           top: 8,
           right: 9,
-          child: Semantics(
-            label: best,
-            child: const Icon(Icons.star_rounded, key: ValueKey('best-day'), size: 18, color: Color(0xFFD9822B)),
+          // зірка не ловить дотиків — натискання йде на саму вкладку
+          child: IgnorePointer(
+            child: Semantics(
+              label: best,
+              child: const Icon(Icons.star_rounded, key: ValueKey('best-day'), size: 18, color: Color(0xFFD9822B)),
+            ),
           ),
         ),
       ],
