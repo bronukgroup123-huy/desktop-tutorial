@@ -849,3 +849,9 @@ No workflow was manually dispatched. GitHub reports scheduled run `49690625408` 
 `9bde23c`, but its timestamp precedes the merge metadata, so the next schedule remains the unambiguous post-merge
 runtime check. No production data, secret value, Supabase/API/database configuration, B3.0b mode or Flutter/product
 code changed. PR #299 merged as `2858fee` without agent auto-merge.
+
+## 2026-12-25 — Pre-release reference point · da40a9e
+
+The [test evidence](../audits/2026-12-25/AUDIT_TEST_EVIDENCE.md) records commands, results and limits for the audited SHA.
+CI passed 974 Flutter tests, 646 Deno tests and 25 integration checks.
+The [release gates](../audits/2026-12-25/RELEASE_GATE.md) track the remaining device, delivery and recovery evidence.
