@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' show Point, min;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
@@ -229,6 +230,15 @@ class _AreaMiniMapState extends ConsumerState<AreaMiniMap> {
   }
 }
 
+/// Де ⓘ «Дані карти» на мінікарті: угорі праворуч, під кнопкою ⤢ (48 dp).
+const kMapAttributionRight = 6.0;
+const kMapAttributionTop = 52.0;
+
+Point<double> _attributionMargins(BuildContext context) {
+  final k = defaultTargetPlatform == TargetPlatform.android ? MediaQuery.devicePixelRatioOf(context) : 1.0;
+  return Point(kMapAttributionRight * k, kMapAttributionTop * k);
+}
+
 /// Нерухома карта MapLibre рівно на ділянку: без жестів (тягнемо гриби, а не карту).
 class _MiniMapLibre extends StatefulWidget {
   const _MiniMapLibre({
@@ -300,10 +310,10 @@ class _MiniMapLibreState extends State<_MiniMapLibre> {
           doubleClickZoomEnabled: false,
           dragEnabled: false,
           compassEnabled: false,
-          // Атрибуція OpenStreetMap — обов'язкова за ліцензією (ODbL), маленька кнопка в куті.
-          // Лівий нижній кут: правий — для кошика.
-          attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
-          attributionButtonMargins: const Point(4, 4),
+          // Атрибуція OpenStreetMap — обов'язкова за ліцензією (ODbL), маленька кнопка в куті:
+          // угорі праворуч під ⤢ (унизу ліворуч — «По днях», праворуч — кошик). На Android поля — у пікселях.
+          attributionButtonPosition: ml.AttributionButtonPosition.topRight,
+          attributionButtonMargins: _attributionMargins(context),
         ),
       );
 }
@@ -353,7 +363,8 @@ class _SnapshotMap extends StatelessWidget {
             ),
           ),
         ),
-        const Positioned(left: 4, bottom: 4, child: MapAttributionButton()),
+        // угорі праворуч, під ⤢ «на велику карту»: унизу ліворуч її закривала «По днях» (PO 2026-12-25)
+        const Positioned(right: kMapAttributionRight, top: kMapAttributionTop, child: MapAttributionButton()),
       ],
     );
   }

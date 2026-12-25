@@ -22,6 +22,8 @@ import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/features/profile/app_prefs.dart';
 import 'package:flutter_client/features/forecast/home_widget_sync.dart';
 import 'package:flutter_client/features/forecast/share_forecast.dart';
+import 'package:flutter_client/core/perf_lab.dart';
+import 'package:flutter_client/core/ui.dart' show WholeWordsText;
 
 /// Вкладка «Прогноз» — робота з ділянками аналізу (ADR-015 §15.4).
 ///
@@ -99,7 +101,8 @@ class ForecastScreen extends ConsumerWidget {
       backgroundColor: kForecastBgFill,
       body: Stack(
         children: [
-          const Positioned.fill(child: ForecastBackdrop()),
+          // лабораторія продуктивності: фон можна вимкнути, лишається однотонна заливка
+          Positioned.fill(child: PerfLabBuilder(builder: (_, lab) => lab.backdrop ? const ForecastBackdrop() : const SizedBox.shrink())),
           Builder(builder: (context) {
             final mq = MediaQuery.of(context);
             return Padding(
@@ -747,7 +750,7 @@ class _SlotTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
+                  WholeWordsText(
                     slot.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

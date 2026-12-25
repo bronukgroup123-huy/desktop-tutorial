@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/perf_lab.dart';
 
 /// «Планшет лісника» — оформлення вкладки «Прогноз» (UI-048, PO 2026-12-22): лісова підстилка з мохом,
 /// на ній паперовий аркуш на планшеті з затискачем; мох і трава заходять на краї аркуша.
@@ -28,8 +29,7 @@ const kPlanshetMargin = 14.0;
 
 /// Фон вкладки: лісова підстилка, лише ті шматки, які видно (PO 2026-12-22) — смуга вгорі (під
 /// заголовком), унизу (під навігаційною панеллю) і вузькі смуги з боків. Середину закриває аркуш,
-/// тож там лише крихітна розмита копія картини (92×170) — без різкого прямокутника, якщо аркуш
-/// коротший за екран. Бічні смуги — лише 56 px картини (між аркушем і краєм екрана видно 14 dp,
+/// тож там нічого не малюється — лише однотонна заливка [kForecastBgFill] (PO 2026-12-25). Бічні смуги — лише 56 px картини (між аркушем і краєм екрана видно 14 dp,
 /// це ≈26–48 px картини на телефоні й планшеті); нижня — у 0,6 розміру: її майже всю ховає розмита
 /// навігаційна панель (PO 2026-12-23). Розпакованими шматки — ≈1,7 МБ замість ≈6,3 МБ цілої картини.
 class ForecastBackdrop extends StatelessWidget {
@@ -43,7 +43,6 @@ class ForecastBackdrop extends StatelessWidget {
     'assets/forecast/bg_bottom.webp',
     'assets/forecast/bg_left.webp',
     'assets/forecast/bg_right.webp',
-    'assets/forecast/bg_blur.webp',
   ];
 
   @override
@@ -66,7 +65,6 @@ class ForecastBackdrop extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.hardEdge,
             children: [
-              piece(assets[4], 0, 0, _w, _h),
               piece(assets[2], 0, _top, _side, _h - _top - _bottom),
               piece(assets[3], _w - _side, _top, _side, _h - _top - _bottom),
               piece(assets[0], 0, 0, _w, _top),
@@ -157,7 +155,8 @@ class PlanshetSliver extends StatelessWidget {
   final bool roomForClip;
 
   @override
-  Widget build(BuildContext context) => SliverPadding(
+  // Лабораторія продуктивності може вимкнути мох і траву — перебудовується лише оформлення.
+  Widget build(BuildContext context) => PerfLabBuilder(builder: (context, lab) => SliverPadding(
         padding: EdgeInsets.only(top: roomForClip ? kPlanshetClipOverhang : 0),
         sliver: DecoratedSliver(
           key: const ValueKey('planshet-paper'),
@@ -165,14 +164,14 @@ class PlanshetSliver extends StatelessWidget {
           sliver: DecoratedSliver(
             key: const ValueKey('planshet-decor'),
             position: DecorationPosition.foreground,
-            decoration: const PlanshetEdgeDecoration(),
+            decoration: lab.edgeDecor ? const PlanshetEdgeDecoration() : const BoxDecoration(),
             sliver: SliverPadding(
               padding: titled ? kPlanshetPaddingTitled : kPlanshetPadding,
               sliver: SliverList.list(children: [for (final c in children) _KeepBuilt(child: c)]),
             ),
           ),
         ),
-      );
+      ));
 }
 
 /// Блок аркуша, що не перебудовується наново після прокрутки за екран.
@@ -218,7 +217,7 @@ class PlanshetSheet extends StatelessWidget {
         margin: EdgeInsets.only(top: roomForClip ? kPlanshetClipOverhang : 0),
         padding: titled ? kPlanshetPaddingTitled : kPlanshetPadding,
         decoration: kPlanshetPaperDecoration,
-        foregroundDecoration: const PlanshetEdgeDecoration(),
+        foregroundDecoration: perfLab.value.edgeDecor ? const PlanshetEdgeDecoration() : null,
         child: child,
       );
 }

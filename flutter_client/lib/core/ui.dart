@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
@@ -165,4 +166,159 @@ class SectionTitle extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Текст, у якому слова не рвуться посередині (PO 2026-12-25: «ймовірніст-ь», «Ділянк-а» на вузькому
+/// екрані чи з великим шрифтом). Якщо найдовше слово ширше за місце, шрифт зменшується рівно настільки,
+/// але не менше [minScale]. Власний render-об'єкт (а не LayoutBuilder) — працює й усередині
+/// IntrinsicHeight (рядок ділянок).
+class WholeWordsText extends StatelessWidget {
+  const WholeWordsText(this.text, {super.key, this.style, this.maxLines, this.overflow, this.minScale = 0.7});
+
+  final String text;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final double minScale;
+
+  @override
+  Widget build(BuildContext context) => _WholeWords(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+        scaler: MediaQuery.textScalerOf(context),
+        direction: Directionality.of(context),
+        maxLines: maxLines,
+        ellipsis: overflow == TextOverflow.ellipsis,
+        minScale: minScale,
+      );
+}
+
+class _WholeWords extends LeafRenderObjectWidget {
+  const _WholeWords({
+    required this.text,
+    required this.style,
+    required this.scaler,
+    required this.direction,
+    required this.maxLines,
+    required this.ellipsis,
+    required this.minScale,
+  });
+
+  final String text;
+  final TextStyle style;
+  final TextScaler scaler;
+  final TextDirection direction;
+  final int? maxLines;
+  final bool ellipsis;
+  final double minScale;
+
+  @override
+  RenderWholeWords createRenderObject(BuildContext context) => RenderWholeWords()..set(this);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderWholeWords renderObject) => renderObject.set(this);
+}
+
+/// Розкладка [WholeWordsText]: міряє найдовше слово й зменшує шрифт, щоб воно вміщалося в рядок.
+class RenderWholeWords extends RenderBox {
+  _WholeWords? _cfg;
+  final TextPainter _tp = TextPainter();
+
+  /// Множник шрифту після останньої розкладки (1 — без зменшення).
+  double scale = 1;
+
+  void set(covariant Object cfg0) {
+    final cfg = cfg0 as _WholeWords;
+    final old = _cfg;
+    _cfg = cfg;
+    if (old == null ||
+        old.text != cfg.text ||
+        old.style != cfg.style ||
+        old.scaler != cfg.scaler ||
+        old.direction != cfg.direction ||
+        old.maxLines != cfg.maxLines ||
+        old.ellipsis != cfg.ellipsis ||
+        old.minScale != cfg.minScale) {
+      markNeedsLayout();
+      markNeedsSemanticsUpdate();
+    }
+  }
+
+  double _widestWord(TextStyle style) {
+    final c = _cfg!;
+    var widest = 0.0;
+    for (final word in c.text.split(RegExp(r'\s+'))) {
+      if (word.isEmpty) continue;
+      final tp = TextPainter(text: TextSpan(text: word, style: style), textDirection: c.direction, textScaler: c.scaler, maxLines: 1)
+        ..layout();
+      if (tp.width > widest) widest = tp.width;
+      tp.dispose();
+    }
+    return widest;
+  }
+
+  void _layoutFor(double maxWidth) {
+    final c = _cfg!;
+    final widest = maxWidth.isFinite ? _widestWord(c.style) : 0.0;
+    scale = widest > maxWidth ? (maxWidth / widest * 0.98).clamp(c.minScale, 1.0) : 1.0;
+    final st = scale == 1.0 || c.style.fontSize == null ? c.style : c.style.copyWith(fontSize: c.style.fontSize! * scale);
+    _tp
+      ..text = TextSpan(text: c.text, style: st)
+      ..textDirection = c.direction
+      ..textScaler = c.scaler
+      ..maxLines = c.maxLines
+      ..ellipsis = c.ellipsis ? '…' : null
+      ..layout(maxWidth: maxWidth);
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    _layoutFor(double.infinity);
+    return _tp.minIntrinsicWidth;
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    _layoutFor(double.infinity);
+    return _tp.maxIntrinsicWidth;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) {
+    _layoutFor(width);
+    return _tp.height;
+  }
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => computeMinIntrinsicHeight(width);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    _layoutFor(constraints.maxWidth);
+    return constraints.constrain(Size(_tp.width, _tp.height));
+  }
+
+  @override
+  void performLayout() {
+    _layoutFor(constraints.maxWidth);
+    size = constraints.constrain(Size(_tp.width, _tp.height));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => _tp.paint(context.canvas, offset);
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config
+      ..isSemanticBoundary = true
+      ..label = _cfg?.text ?? ''
+      ..textDirection = _cfg?.direction;
+  }
+
+  @override
+  void dispose() {
+    _tp.dispose();
+    super.dispose();
+  }
 }

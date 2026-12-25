@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' show max;
 
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +11,8 @@ import 'package:flutter_client/features/analysis/weather_insight_view.dart';
 import 'package:flutter_client/features/analysis/weather_scene.dart';
 import 'package:flutter_client/features/forecast/forecast_planshet.dart';
 import 'package:flutter_client/features/forecast/forecast_view.dart';
+import 'package:flutter_client/core/perf_lab.dart';
+import 'package:flutter_client/core/ui.dart' show WholeWordsText;
 
 /// ▶ «Хвиля по днях» ззовні: значок стоїть у верхньому рядку «Прогнозу» поруч з
 /// оновленням, картою й видаленням (ADR-015 §15.9).
@@ -238,9 +239,10 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
       open: _forestOpen,
       onTap: () => setState(() => _forestOpen = !_forestOpen),
     );
-    final refine = (widget.onRefineForest != null || widget.refineHintLabel != null)
-        ? _RefineButton(onRefine: widget.onRefineForest, hintLabel: widget.refineHintLabel)
-        : null;
+    final canRefine = widget.onRefineForest != null || widget.refineHintLabel != null;
+    final refine = canRefine ? _RefineButton(onRefine: widget.onRefineForest, hintLabel: widget.refineHintLabel) : null;
+    final refineCompact =
+        canRefine ? _RefineButton(onRefine: widget.onRefineForest, hintLabel: widget.refineHintLabel, compact: true) : null;
     final note = day != null || r.weather != null
         ? _VerdictNote(
             day: day,
@@ -337,14 +339,28 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
               child: WoodFrame(
               child: Stack(
                 children: [
-                  widget.miniMapBuilder!(_stickers(r)),
+                  PerfLabBuilder(
+                    builder: (context, lab) => lab.miniMap
+                        ? widget.miniMapBuilder!(_stickers(r))
+                        // лабораторія продуктивності: без мінікарти — порожній квадрат того самого розміру
+                        : const AspectRatio(aspectRatio: 1, child: ColoredBox(color: Color(0xfff3f1ec))),
+                  ),
+                  // «Ліс» і ✎ «Уточнити ліс» — одним рядком ліворуч; праворуч лишається місце для ⤢ і ⓘ,
+                  // тож на вузькій мапі нічого не налазить (PO 2026-12-25).
                   Positioned(
                     left: 6,
                     top: 0,
-                    right: refine == null ? 54 : null,
-                    child: Align(alignment: Alignment.centerLeft, child: forestChip),
+                    right: 54,
+                    // на дуже вузькій мапі рядок трохи зменшується, а не вилазить за край
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [forestChip, if (refineCompact != null) refineCompact],
+                      ),
+                    ),
                   ),
-                  if (refine != null) Positioned(right: widget.onShowOnMap == null ? 6 : 50, top: 0, child: refine),
                   // Кнопки мапи — на мапі (PO 2026-12-25): ⤢ — на велику карту, ▶ — хвиля по днях.
                   if (widget.onShowOnMap != null)
                     Positioned(
@@ -929,20 +945,46 @@ class _TapPill extends StatelessWidget {
 
 /// «Уточнити ліс» поверх карти; без можливості (ліміт) — пояснення з сервера.
 class _RefineButton extends StatelessWidget {
-  const _RefineButton({this.onRefine, this.hintLabel});
+  const _RefineButton({this.onRefine, this.hintLabel, this.compact = false});
 
   final VoidCallback? onRefine;
   final String? hintLabel;
 
+  /// На мапі — лише ✎ (з підказкою «Уточнити ліс»), щоб не налазити на «Ліс».
+  final bool compact;
+
   @override
-  Widget build(BuildContext context) => _TapPill(
+  Widget build(BuildContext context) => compact
+      ? Tooltip(
+          message: 'Уточнити ліс',
+          child: Semantics(
+            button: true,
+            label: 'Уточнити ліс',
+            excludeSemantics: true,
+            child: _TapPill(
+              key: const ValueKey('refine-forest'),
+              color: kPlanshetBoard.withValues(alpha: onRefine == null ? 0.8 : 0.95),
+              onTap: _onTap(context),
+              child: const Padding(
+                padding: EdgeInsets.all(8),
+                child: Icon(Icons.edit_rounded, size: 18, color: Color(0xFFF2C46B)),
+              ),
+            ),
+          ),
+        )
+      : _full(context);
+
+  VoidCallback _onTap(BuildContext context) =>
+      onRefine ??
+      () => ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(hintLabel!)));
+
+  Widget _full(BuildContext context) => _TapPill(
         key: const ValueKey('refine-forest'),
         color: kPlanshetBoard.withValues(alpha: onRefine == null ? 0.8 : 0.95),
         // Пояснення про уточнення й ліміт — у вікні «Уточнити ліс», не на головному екрані.
-        onTap: onRefine ??
-            () => ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(SnackBar(content: Text(hintLabel!))),
+        onTap: _onTap(context),
         child: const Padding(
           padding: EdgeInsets.fromLTRB(10, 7, 12, 7),
           child: Row(
@@ -1196,7 +1238,7 @@ class _VerdictNoteState extends State<_VerdictNote> {
         if (widget.staleLabel != null)
           Padding(padding: const EdgeInsets.only(bottom: 2), child: _dayLine(day)),
         if (day != null) ...[
-          Text(
+          WholeWordsText(
             day.levelLabel,
             key: const ValueKey('day-verdict'),
             style: TextStyle(
@@ -1220,7 +1262,14 @@ class _VerdictNoteState extends State<_VerdictNote> {
             padding: const EdgeInsets.only(top: 2),
             child: Row(
               children: [
-                Flexible(child: Text(weather.tempLabel, style: const TextStyle(fontSize: 14, color: kPlanshetMuted))),
+                // Лише діапазон («0°…9°») — в один рядок; «у середньому за тиждень» — у «Погода докладно» (PO 2026-12-25).
+                Flexible(
+                  child: Text(tempRange(weather.tempLabel),
+                      key: const ValueKey('weather-temp'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14, color: kPlanshetMuted)),
+                ),
                 // «Погода докладно» — натиснути на записку; стрілка лише підказує (PO 2026-12-25).
                 Semantics(
                   button: true,
@@ -1265,10 +1314,18 @@ class _VerdictNoteState extends State<_VerdictNote> {
         ? null
         : scene != null
             ? _Polaroid(
-                child: WeatherScene(
-                  kind: scene,
-                  sprouts: sproutCount(weather.sprouts),
-                  height: ((width - 10) * 0.84).roundToDouble(),
+                // лабораторія продуктивності: без анімації — сцена нерухома, як із «Менше анімації»
+                child: PerfLabBuilder(
+                  builder: (context, lab) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      disableAnimations: !lab.weatherAnim || MediaQuery.disableAnimationsOf(context),
+                    ),
+                    child: WeatherScene(
+                      kind: scene,
+                      sprouts: sproutCount(weather.sprouts),
+                      height: ((width - 10) * 0.84).roundToDouble(),
+                    ),
+                  ),
                 ),
               )
             // Старий результат без сцени — значок погоди.
@@ -1376,6 +1433,11 @@ class _VerdictNoteState extends State<_VerdictNote> {
           children: [
             if (weather.dayLabel != null)
               Text(weather.dayLabel!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: kPlanshetInk)),
+            if (tempRest(weather.tempLabel) case final rest?)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(rest, key: const ValueKey('weather-temp-rest'), style: const TextStyle(fontSize: 13, color: kPlanshetMuted)),
+              ),
             if (weather.parts.isNotEmpty) ...[
               const SizedBox(height: 6),
               _DayParts(parts: weather.parts, nowHour: widget.nowHour),
@@ -1528,13 +1590,13 @@ class _WeatherDetail extends StatelessWidget {
 }
 
 /// Квадрат (мапа ділянки в рамці), що на першому екрані закінчується над навігаційною панеллю
-/// (PO 2026-12-25): на коротких екранах він зменшується рівно настільки, щоб уміститися, але не
-/// менше за [minSide]; на довгих — на всю ширину.
+/// (PO 2026-12-25): на коротких екранах він зменшується рівно настільки, щоб уміститися; на довгих —
+/// на всю ширину. Якщо довелося б зменшити нижче [minSide] (дуже низький екран) — теж на всю ширину.
 ///
 /// Межу міряє один раз після розкладки — для розміру екрана й [resetKey]. Розгорнута «Погода
 /// докладно» чи легенда лісу мапу не зменшують.
 class FitAboveBar extends StatefulWidget {
-  const FitAboveBar({super.key, required this.child, this.resetKey, this.minSide = 220, this.gap = 6});
+  const FitAboveBar({super.key, required this.child, this.resetKey, this.minSide = 180, this.gap = 6});
 
   final Widget child;
   final Object? resetKey;
@@ -1559,8 +1621,13 @@ class _FitAboveBarState extends State<FitAboveBar> {
     return LayoutBuilder(builder: (context, box) {
       final full = box.maxWidth;
       final limit = _limit;
-      if (limit == null || limit >= full) return widget.child;
-      return Center(child: SizedBox(width: max(widget.minSide, limit), child: widget.child));
+      // Перший кадр — порожній квадрат на всю ширину, поки міряємо: мапа будується один раз уже з
+      // остаточним розміром (інакше знімок мапи не підходив за розміром і MapLibre вантажилась удруге).
+      if (limit == null) return SizedBox(key: const ValueKey('fit-above-bar-measuring'), width: full, height: full);
+      // Не вміщається навіть зменшеною (дуже низький екран) — на всю ширину: її однаково догортають,
+      // а дрібна мапа посередині нікому не допомогла б.
+      final side = limit >= full || limit < widget.minSide ? full : limit;
+      return Center(child: SizedBox(width: side, child: widget.child));
     });
   }
 
@@ -1577,4 +1644,18 @@ class _FitAboveBarState extends State<FitAboveBar> {
     final limit = bottom - top;
     if (_limit == null || (limit - _limit!).abs() > 1) setState(() => _limit = limit);
   }
+}
+
+/// «0°…9°, у середньому 4° за тиждень» → «0°…9°»: у записці — один рядок.
+String tempRange(String label) {
+  final i = label.indexOf(', ');
+  return i < 0 ? label : label.substring(0, i);
+}
+
+/// Решта підпису температури («у середньому 4° за тиждень», з великої) — у «Погода докладно».
+String? tempRest(String label) {
+  final i = label.indexOf(', ');
+  if (i < 0) return null;
+  final rest = label.substring(i + 2).trim();
+  return rest.isEmpty ? null : rest[0].toUpperCase() + rest.substring(1);
 }
