@@ -1,4 +1,4 @@
-"""Check default Flutter auth preferences are excluded from Android backups."""
+"""Check Flutter auth preferences and private app files are excluded from Android backups."""
 
 from pathlib import Path
 import re
@@ -25,7 +25,7 @@ class AndroidAuthBackupTest(unittest.TestCase):
         return policy
 
     def assert_auth_excluded(self, rules):
-        # Require file-level exclusions without suppressing unrelated backups.
+        # Require file-level exclusions for shared preferences.
         excluded = {
             node.get("path")
             for node in rules.findall("exclude")
@@ -47,6 +47,9 @@ class AndroidAuthBackupTest(unittest.TestCase):
         }
         self.assertEqual(auth_files - excluded, set())
         self.assertNotIn(".", excluded)
+        # Tracks, the rescue card, recognition history: app files never leave the phone.
+        self.assertIn(("file", "."), {(n.get("domain"), n.get("path")) for n in rules.findall("exclude")})
+        self.assertIn("HomeWidgetPreferences.xml", excluded)
         self.assertFalse(rules.findall("include"))
 
     def test_legacy_android_backup(self):

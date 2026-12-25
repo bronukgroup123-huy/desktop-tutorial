@@ -341,7 +341,12 @@ class MeNotifier extends AsyncNotifier<Me?> {
   /// Видалити акаунт і вийти.
   Future<void> deleteAccount() async {
     await ref.read(meRepositoryProvider).deleteAccount();
-    await ref.read(authRepositoryProvider).signOut();
+    try {
+      await ref.read(authRepositoryProvider).signOut();
+    } catch (_) {
+      // Акаунта на сервері вже немає; головне, щоб сесії не лишилося на телефоні.
+      if (ref.read(authRepositoryProvider).isSignedIn) rethrow;
+    }
     state = const AsyncData(null);
   }
 

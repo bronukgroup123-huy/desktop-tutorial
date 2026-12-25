@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/data/models/me.dart';
@@ -26,6 +27,7 @@ import 'profile_test.dart' show FakeMe, registered;
 import 'safety_hike_test.dart' show FakeHikeDevice, walk;
 import 'safety_test.dart' show FakeDevice, frames;
 import 'support/memory_store.dart';
+import 'support/account.dart';
 
 const petro = '22222222-2222-4222-8222-222222222222';
 const olena = '11111111-1111-4111-8111-111111111111';
@@ -123,7 +125,7 @@ void main() {
     Future<GuardianSessionController> open(WidgetTester tester, FutureOr<FakeResponse> Function(RequestOptions) respond,
         {bool active = true}) async {
       store = MemoryStore();
-      if (active) store.data[GuardianSessionController.storeKey] = {'hike_id': hikeId, 'sos_revision': 3};
+      if (active) store.data[AccountStore.keyFor(GuardianSessionController.storeKey, testOwner)] = {'hike_id': hikeId, 'sos_revision': 3};
       device = FakeDevice(fix: const SafetyFix(lat: 50.45, lng: 30.52, accuracyM: 8));
       requests = [];
       final (api, _) = makeClient((r) {
@@ -133,6 +135,7 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           localStoreProvider.overrideWithValue(store),
+          accountOwnerProvider.overrideWith(TestOwner.new),
           guardianRepositoryProvider.overrideWithValue(GuardianRepository(api)),
           safetyDeviceProvider.overrideWithValue(device),
         ],
@@ -233,7 +236,7 @@ void main() {
       expect(requests.last, {'action': 'sos_cancel', 'hike_id': hikeId, 'sos_revision': 3});
       lateReply.complete(accepted('unconfirmed'));
       await frames(tester);
-      final saved = store.data[GuardianSessionController.storeKey] as Map<String, dynamic>;
+      final saved = store.data[AccountStore.keyFor(GuardianSessionController.storeKey, testOwner)] as Map<String, dynamic>;
       expect(saved['sos_revision'], 4);
       expect(find.textContaining('Стан походу змінився'), findsOneWidget);
       expect(find.textContaining('Сервер прийняв'), findsNothing);

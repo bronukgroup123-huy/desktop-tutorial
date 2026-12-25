@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/core/device_permissions.dart';
 import 'package:flutter_client/core/push.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/forecast/home_widget_sync.dart';
 import 'package:flutter_client/features/profile/app_prefs.dart';
 import 'package:flutter_client/features/safety/guardian/watched_hikes.dart';
 
@@ -91,7 +93,12 @@ final pushSyncProvider = Provider<void>((ref) {
 final signOutProvider = Provider<Future<void> Function()>((ref) => () async {
       await releasePushDevice(ref.read(devicePermissionsProvider), ref.read(friendsRepositoryProvider).unregisterPush);
       await PushService.forget();
-      await ref.read(authRepositoryProvider).signOut();
+      try {
+        await ref.read(authRepositoryProvider).signOut();
+      } finally {
+        ref.read(accountOwnerProvider.notifier).release();
+        await HomeWidgetSync.clear();
+      }
     });
 
 /// Зняти пристрій на сервері; не вдалося — стерти сам токен, щоб він перестав діяти.

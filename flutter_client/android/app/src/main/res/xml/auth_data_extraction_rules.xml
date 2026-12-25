@@ -2,6 +2,9 @@
 <data-extraction-rules>
     <!-- Exclude the same credentials from both Android cloud backup and phone transfers. -->
     <cloud-backup>
+        <!-- Точні місця, трек, картка для рятувальників, історія фото — лише на цьому телефоні. Карти й модель завантажуються знову. -->
+        <exclude domain="file" path="."/>
+        <exclude domain="sharedpref" path="HomeWidgetPreferences.xml"/>
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml"/>
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml.bak"/>
         <exclude domain="sharedpref" path="mushroom_radar_auth.xml"/>
@@ -12,6 +15,9 @@
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:mushroom_radar_auth.xml.bak"/>
     </cloud-backup>
     <device-transfer>
+        <!-- Точні місця, трек, картка для рятувальників, історія фото — лише на цьому телефоні. Карти й модель завантажуються знову. -->
+        <exclude domain="file" path="."/>
+        <exclude domain="sharedpref" path="HomeWidgetPreferences.xml"/>
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml"/>
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml.bak"/>
         <exclude domain="sharedpref" path="mushroom_radar_auth.xml"/>

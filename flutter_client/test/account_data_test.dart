@@ -1,0 +1,251 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent, AuthState, Session, User;
+
+import 'package:flutter_client/data/local/account_store.dart';
+import 'package:flutter_client/data/local/local_store.dart';
+import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/data/repositories/auth_repository.dart';
+import 'package:flutter_client/data/repositories/friends_repository.dart';
+import 'package:flutter_client/data/repositories/guardian_repository.dart';
+import 'package:flutter_client/features/navigation/push_sync.dart';
+import 'package:flutter_client/features/profile/account_exit.dart';
+import 'package:flutter_client/features/recognize/recognition_history.dart';
+import 'package:flutter_client/features/safety/guardian/guardian_session.dart';
+import 'package:flutter_client/features/safety/hike/hike_controller.dart';
+import 'package:flutter_client/features/safety/hike/hike_device.dart';
+import 'package:flutter_client/features/safety/hike/hike_geo.dart';
+import 'package:flutter_client/features/safety/safety_guides.dart';
+
+import 'data/fake_adapter.dart';
+import 'safety_hike_test.dart' show FakeHikeDevice;
+import 'support/memory_store.dart';
+
+const a = 'aaaaaaaa-0000-4000-8000-000000000001';
+const b = 'bbbbbbbb-0000-4000-8000-000000000002';
+
+class _Auth implements AuthRepository {
+  _Auth(this.userId);
+  @override
+  String? userId;
+  final events = StreamController<AuthState>.broadcast();
+
+  void become(String? id) {
+    // новий рядок щоразу — як після розбору свіжого токена
+    userId = id == null ? null : String.fromCharCodes(id.codeUnits);
+    events.add(id == null
+        ? const AuthState(AuthChangeEvent.signedOut, null)
+        : AuthState(
+            AuthChangeEvent.tokenRefreshed,
+            Session(
+              accessToken: 't',
+              tokenType: 'bearer',
+              user: User(id: userId!, appMetadata: const {}, userMetadata: const {}, aud: 'x', createdAt: '2026-01-01'),
+            )));
+  }
+
+  @override
+  Stream<AuthState> get authStateChanges => events.stream;
+  @override
+  Future<void> signOut() async => become(null);
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+Future<void> idle() => Future<void>.delayed(const Duration(milliseconds: 5));
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Auth auth;
+  late MemoryStore store;
+  late FakeHikeDevice device;
+
+  ProviderContainer open({GuardianRepository? guardian}) {
+    final c = ProviderContainer(overrides: [
+      authRepositoryProvider.overrideWithValue(auth),
+      localStoreProvider.overrideWithValue(store),
+      hikeDeviceProvider.overrideWithValue(device),
+      friendsRepositoryProvider.overrideWithValue(FriendsRepository(makeClient((_) => const FakeResponse(200, {'data': {}})).$1)),
+      if (guardian != null) guardianRepositoryProvider.overrideWithValue(guardian),
+    ]);
+    addTearDown(c.dispose);
+    c.listen(hikeProvider, (_, __) {});
+    c.listen(guardianSessionProvider, (_, __) {});
+    c.listen(rescueCardProvider, (_, __) {});
+    return c;
+  }
+
+  setUp(() {
+    auth = _Auth(a);
+    store = MemoryStore();
+    device = FakeHikeDevice();
+  });
+
+  TrackPoint at(int i) => (lat: 50.45 + i * 0.0002, lng: 30.52, t: DateTime(2026, 9, 1, 10, i), acc: 5.0);
+
+  test('A → B → A: похід, трек і медична картка не змішуються і не губляться', () async {
+    final c = open();
+    await idle();
+    c.read(hikeProvider.notifier).addPoint(50.45, 30.52);
+    expect(await c.read(hikeProvider.notifier).start(), isTrue);
+    device.positionsCtl.add(at(1));
+    await idle();
+    await c.read(rescueCardProvider.notifier).save(const RescueCard(name: 'Олена', allergies: 'пеніцилін'));
+    expect(c.read(hikeProvider).track, hasLength(1));
+
+    auth.become(b);
+    await idle();
+    expect(c.read(hikeProvider).active, isFalse);
+    expect(c.read(hikeProvider).route, isEmpty);
+    expect((await c.read(rescueCardProvider.future)).isEmpty, isTrue);
+    expect(device.positionsCtl.hasListener, isFalse, reason: 'запис попереднього акаунта зупинено');
+    await c.read(rescueCardProvider.notifier).save(const RescueCard(name: 'Петро'));
+
+    auth.become(a);
+    await idle();
+    expect(c.read(hikeProvider).active, isTrue);
+    expect(c.read(hikeProvider).track, hasLength(1), reason: 'точку, ще не записану за розкладом, збережено під час зміни акаунта');
+    expect((await c.read(rescueCardProvider.future)).name, 'Олена');
+    expect(store.data.keys.where((k) => AccountStore.keys.contains(k)), isEmpty);
+  });
+
+  test('Оновлення токена й втрата сесії посеред походу запису не зупиняють; «Вийти» — зупиняє', () async {
+    final c = open();
+    await idle();
+    c.read(hikeProvider.notifier).addPoint(50.45, 30.52);
+    await c.read(hikeProvider.notifier).start();
+    auth.become(a);
+    await idle();
+    auth.become(null);
+    await idle();
+    device.positionsCtl.add(at(1));
+    await idle();
+    expect(c.read(hikeProvider).track, hasLength(1));
+    expect(device.economyCalls, hasLength(1), reason: 'GPS не перезапускали');
+
+    await c.read(signOutProvider)();
+    await idle();
+    expect(c.read(hikeProvider).active, isFalse);
+    expect(device.positionsCtl.hasListener, isFalse);
+  });
+
+  test('Пізня відповідь сервера попередньому акаунту не чіпає Наглядача нового', () async {
+    store.data[AccountStore.keyFor(AccountStore.guardian, a)] = {'hike_id': 'hike-a'};
+    store.data[AccountStore.keyFor(AccountStore.guardian, b)] = {'hike_id': 'hike-b'};
+    final reply = Completer<FakeResponse>();
+    final (api, _) = makeClient((_) => reply.future);
+    final c = open(guardian: GuardianRepository(api));
+    await c.read(guardianSessionProvider.notifier).restored;
+    expect(c.read(guardianSessionProvider).hikeId, 'hike-a');
+    final sync = c.read(guardianSessionProvider.notifier).sync();
+    await idle();
+    auth.become(b);
+    await idle();
+    await c.read(guardianSessionProvider.notifier).restored;
+    reply.complete(const FakeResponse(404, {'error': 'hike_not_found', 'message': 'x'}));
+    await sync;
+    expect(c.read(guardianSessionProvider).hikeId, 'hike-b');
+    expect((store.data[AccountStore.keyFor(AccountStore.guardian, a)] as Map)['hike_id'], 'hike-a',
+        reason: 'похід A дочекається свого власника');
+  });
+
+  testWidgets('Вийти під час походу — лише після попередження', (tester) async {
+    store.data[AccountStore.keyFor(AccountStore.guardian, a)] = {'hike_id': 'hike-a'};
+    bool? leave;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(auth),
+        localStoreProvider.overrideWithValue(store),
+        hikeDeviceProvider.overrideWithValue(device),
+      ],
+      child: MaterialApp(
+        home: Consumer(builder: (context, ref, _) => TextButton(onPressed: () async => leave = await confirmLeaveDuringHike(context, ref), child: const Text('вихід'))),
+      ),
+    ));
+    await tester.tap(find.text('вихід'));
+    await tester.pumpAndSettle();
+    expect(find.text('Похід ще триває'), findsOneWidget);
+    await tester.tap(find.text('Залишитися'));
+    await tester.pumpAndSettle();
+    expect(leave, isFalse);
+    await tester.tap(find.text('вихід'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('leave-hike-yes')));
+    await tester.pumpAndSettle();
+    expect(leave, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('Дані з попередньої версії (без власника)', () {
+    late Directory tmp;
+    late LocalStore files;
+    late Directory photos;
+
+    setUp(() async {
+      tmp = await Directory.systemTemp.createTemp('account_data');
+      addTearDown(() => tmp.delete(recursive: true));
+      files = LocalStore(Directory('${tmp.path}/cache'));
+      photos = Directory('${tmp.path}/recognitions');
+      await photos.create();
+      await File('${photos.path}/index.json').writeAsString(jsonEncode([]));
+      await files.write(AccountStore.rescueCard, {'name': 'Олена'});
+    });
+
+    Future<Object?> cardOf(String id) async => (await AccountStore(files, id).read(AccountStore.rescueCard))?.data;
+
+    test('дістаються тому, хто ввійшов', () async {
+      await adoptLegacyPrivateData(files, photos, sessionUserId: a);
+      expect(await cardOf(a), {'name': 'Олена'});
+      expect(await cardOf(b), isNull);
+      expect(await files.read(AccountStore.rescueCard), isNull);
+      expect([await photos.exists(), await Directory(recognitionsDir(photos.path, a)).exists()], [false, true]);
+    });
+
+    test('ніхто не ввійшов — тому, чий профіль збережено; невідомо чиї — видаляються', () async {
+      await files.write('me_profile', {'user_id': b, 'me': <String, dynamic>{}});
+      await adoptLegacyPrivateData(files, photos, sessionUserId: null);
+      expect(await cardOf(b), {'name': 'Олена'});
+
+      await files.delete('me_profile');
+      await files.write(AccountStore.rescueCard, {'name': 'Хтось'});
+      await photos.create();
+      await adoptLegacyPrivateData(files, photos, sessionUserId: null);
+      expect([await files.read(AccountStore.rescueCard), await photos.exists()], [null, false]);
+    });
+
+    test('видалення акаунта стирає лише його дані', () async {
+      for (final id in [a, b]) {
+        for (final key in AccountStore.keys) {
+          await AccountStore(files, id).write(key, {'x': 1});
+        }
+      }
+      await AccountStore(files, a).wipe();
+      for (final key in AccountStore.keys) {
+        expect(await AccountStore(files, a).read(key), isNull);
+        expect(await AccountStore(files, b).read(key), isNotNull);
+      }
+    });
+
+    test('запис, що вже в дорозі, не повертає стерте', () async {
+      final mine = AccountStore(files, a);
+      final late = mine.write(AccountStore.hike, {'x': 1});
+      final wiped = mine.wipe();
+      await Future.wait([late, wiped, mine.write(AccountStore.hike, {'x': 2})]);
+      expect(await mine.read(AccountStore.hike), isNull);
+    });
+
+    test('історія розпізнавань: без акаунта — порожньо й нічого не пишеться', () async {
+      final before = RecognitionHistory.directory;
+      RecognitionHistory.directory = () async => photos;
+      addTearDown(() => RecognitionHistory.directory = before);
+      expect(await const RecognitionHistory(null).load(), isEmpty);
+      await const RecognitionHistory(null).clear();
+      expect(await photos.exists(), isTrue);
+    });
+  });
+}

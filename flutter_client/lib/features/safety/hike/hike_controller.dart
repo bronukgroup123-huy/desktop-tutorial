@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/trails_repository.dart' show trailsFilesFor;
 import 'package:flutter_client/features/safety/hike/hike_device.dart';
@@ -219,7 +220,7 @@ const kBatteryNotification = 7002;
 
 /// Похід: маршрут → «Почати похід» (запис треку) → «Додому» → «Я вдома».
 class HikeController extends Notifier<HikeState> {
-  static const storeKey = 'hike';
+  static const storeKey = AccountStore.hike;
   StreamSubscription<TrackPoint>? _sub;
   Timer? _saveTimer;
   DateTime? _lastBatteryCheck;
@@ -227,14 +228,30 @@ class HikeController extends Notifier<HikeState> {
   /// Користувач уже щось змінив — збережений стан не відновлюємо поверх (гонка з читанням).
   bool _touched = false;
 
+  /// Приватні дані того акаунта, чий похід зараз показуємо.
+  late AccountStore _store;
+
+  /// Стан, який ще не записано на телефон (точки треку пишемо раз на 20 с).
+  HikeState? _unsaved;
+
   /// Годинник (тести).
   static DateTime Function() now = clock.now;
 
   @override
   HikeState build() {
+    // Інший акаунт — інший похід: запис попереднього зупиняємо, а його дані лишаються за його власником.
+    final store = _store = ref.watch(accountStoreProvider);
+    _touched = false;
+    _jumps = const [];
+    _lastBatteryCheck = null;
+    _plannedAt = null;
     ref.onDispose(() {
       _sub?.cancel();
+      _sub = null;
       _saveTimer?.cancel();
+      final left = _unsaved;
+      _unsaved = null;
+      if (left != null) unawaited(_write(store, left));
     });
     Future.microtask(_restore);
     return const HikeState();
@@ -244,8 +261,10 @@ class HikeController extends Notifier<HikeState> {
 
   /// Після перезапуску застосунку — той самий маршрут і трек; похід триває.
   Future<void> _restore() async {
+    final store = _store;
     try {
-      final e = await ref.read(localStoreProvider).read(storeKey);
+      final e = await store.read(storeKey);
+      if (!identical(store, _store)) return; // за цей час увійшов інший акаунт
       if (e?.data is! Map) return;
       final saved = HikeState.fromJson((e!.data as Map).cast<String, dynamic>());
       if (_touched) return; // уже змінили, поки читали
@@ -257,10 +276,12 @@ class HikeController extends Notifier<HikeState> {
   void _save({bool now = false}) {
     _touched = true;
     _saveTimer?.cancel();
-    Future<void> write() async {
-      try {
-        await ref.read(localStoreProvider).write(storeKey, state.toJson());
-      } catch (_) {}
+    _unsaved = state;
+    final store = _store;
+    void write() {
+      final latest = _unsaved;
+      _unsaved = null;
+      if (latest != null) unawaited(_write(store, latest));
     }
 
     if (now) {
@@ -268,6 +289,12 @@ class HikeController extends Notifier<HikeState> {
     } else {
       _saveTimer = Timer(const Duration(seconds: 20), write);
     }
+  }
+
+  static Future<void> _write(AccountStore store, HikeState value) async {
+    try {
+      await store.write(storeKey, value.toJson());
+    } catch (_) {}
   }
 
   // ─── Маршрут ─────────────────────────────────────────────────────────────

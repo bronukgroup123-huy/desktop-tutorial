@@ -1891,3 +1891,15 @@ Migration `20261225234000_pick_upload_limits.sql` drops the client insert, updat
 Tests: `rls_storage_picks.sql`, `pick_upload_limits.sql`, `picks.test.ts`; live local Storage: direct upload and
 delete refused, signed upload and its retry 200, 35 parallel requests gave exactly 30 files. `v1-smoke.ts` 30/30.
 Not deployed. Orphan clean-up in production is still a dry run (BLK-017, owner).
+
+## 2026-12-25 — Private data on the phone belongs to one account
+
+The hike with its track, the Guardian session, the rescue card, the checklist and the recognition history are stored
+per account (`data/local/account_store.dart`). Another person who signs in on the same phone starts empty; the owner
+finds the data again after returning. A lost session does not stop a running hike; signing out does, after a warning.
+Deleting the account also erases its data on the phone. Signing out clears the home-screen widget. Data saved by
+older versions goes to the signed-in account (or the owner of the cached profile), otherwise it is removed.
+Android cloud backup and device transfer no longer include app files or the widget texts.
+
+Tests: `account_data_test.dart`, `profile_test.dart`, `test_android_auth_backup.py`; Flutter 1017/1017 (two parallel
+halves), `flutter analyze` clean. Not checked on a real phone (backup and restore, home-screen widget). Not deployed.

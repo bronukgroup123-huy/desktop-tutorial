@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/analysis_repository.dart';
@@ -19,6 +20,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'data/fake_adapter.dart';
 import 'safety_test.dart' show FakeDevice, frames;
 import 'support/memory_store.dart';
+import 'support/account.dart';
 
 class FakeHikeDevice implements HikeDevice {
   final positionsCtl = StreamController<TrackPoint>.broadcast();
@@ -120,6 +122,7 @@ void main() {
       c = ProviderContainer(overrides: [
         hikeDeviceProvider.overrideWithValue(device),
         localStoreProvider.overrideWithValue(store),
+        accountOwnerProvider.overrideWith(TestOwner.new),
       ]);
       addTearDown(c.dispose);
     });
@@ -152,7 +155,7 @@ void main() {
       await ctrl.finish();
       expect(c.read(hikeProvider).hasRoute, isFalse);
       await Future<void>.delayed(Duration.zero);
-      expect((store.data[HikeController.storeKey] as Map)['status'], 'none');
+      expect((store.data[AccountStore.keyFor(HikeController.storeKey, testOwner)] as Map)['status'], 'none');
     });
 
     /// Точка за ~1000 км від маршруту — типова підміна GPS.
@@ -211,7 +214,7 @@ void main() {
         startedAt: DateTime(2026, 9, 20, 10),
         track: [walk(0, 0), walk(50, 1)],
       );
-      store.data[HikeController.storeKey] = saved.toJson();
+      store.data[AccountStore.keyFor(HikeController.storeKey, testOwner)] = saved.toJson();
       c.read(hikeProvider);
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
@@ -269,19 +272,21 @@ void main() {
   group('Екрани походу', () {
     late FakeHikeDevice device;
     late FakeDevice phone;
+    late MemoryStore screenStore; // одна на тест: як у застосунку, сховище не змінюється
 
     Widget app(Widget home, {AnalysisRepository? analysis}) => ProviderScope(
           overrides: [
             if (analysis != null) analysisRepositoryProvider.overrideWithValue(analysis),
             hikeDeviceProvider.overrideWithValue(device),
             safetyDeviceProvider.overrideWithValue(phone),
-            localStoreProvider.overrideWithValue(MemoryStore()),
+            localStoreProvider.overrideWithValue(screenStore),
           ],
           child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: home))),
         );
 
     setUp(() {
       device = FakeHikeDevice();
+      screenStore = MemoryStore();
       phone = FakeDevice(fix: const SafetyFix(lat: 50.45, lng: 30.52, accuracyM: 6));
     });
 

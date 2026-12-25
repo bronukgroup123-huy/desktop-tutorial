@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/features/safety/safety_style.dart' show airAlertClock;
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/models/analysis.dart';
@@ -17,6 +18,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'catalog_test.dart' show catalog;
 import 'safety_test.dart' show FakeDevice, frames;
+import 'support/account.dart';
 import 'support/memory_store.dart';
 
 /// Вбудовані тексти (ті самі, що типові на сервері).
@@ -42,6 +44,7 @@ void main() {
   Widget app(Widget home, {List<Override> extra = const [], MemoryStore? store}) => ProviderScope(
         overrides: [
           localStoreProvider.overrideWithValue(store ?? MemoryStore()),
+          accountOwnerProvider.overrideWith(TestOwner.new),
           safetyContentProvider.overrideWith(() => FixedContent(bundled)),
           safetyDeviceProvider.overrideWithValue(FakeDevice()),
           ...extra,
@@ -170,7 +173,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('check-phone')));
     await tester.pump();
     expect(find.text('1 з ${bundled.checklist.length}'), findsOneWidget);
-    expect((store.data[ChecklistNotifier.key] as Map)['done'], ['phone']);
+    expect((store.data[AccountStore.keyFor(ChecklistNotifier.key, testOwner)] as Map)['done'], ['phone']);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('ready-ai')), 200);
     expect(find.text('Є на телефоні'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Завантажити'), findsOneWidget);
@@ -198,7 +201,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('rc-contact')), 'Мама, 067 123 45 67');
     await tester.tap(find.byKey(const ValueKey('rc-save')));
     await frames(tester);
-    expect((store.data[RescueCardNotifier.key] as Map)['allergies'], 'пеніцилін');
+    expect((store.data[AccountStore.keyFor(RescueCardNotifier.key, testOwner)] as Map)['allergies'], 'пеніцилін');
     await tester.tap(find.text('sos'));
     await frames(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('rescue-card-view')));

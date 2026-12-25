@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/models/avatars.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/models/trophies.dart';
@@ -28,6 +29,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'data/fake_adapter.dart';
 import 'data/models_test.dart' show meJson;
 import 'safety_test.dart' show frames;
+import 'support/account.dart';
+import 'support/memory_store.dart';
 
 /// Вертикальна прокрутка вкладки «Профіль» (усередині є горизонтальний ряд трофеїв).
 final profileScroll = find.descendant(of: find.byKey(const ValueKey('profile-list')), matching: find.byType(Scrollable)).first;
@@ -124,6 +127,7 @@ void main() {
   });
 
   late FakeMe fake;
+  late MemoryStore localStore;
   late List<String> checked;
   var available = true;
   var canChangeAvatar = true;
@@ -142,6 +146,8 @@ void main() {
     return ProviderScope(
       overrides: [
         meProvider.overrideWith(() => fake),
+        localStoreProvider.overrideWithValue(localStore = MemoryStore()),
+        accountOwnerProvider.overrideWith(TestOwner.new),
         meRepositoryProvider.overrideWithValue(MeRepository(api)),
         trophiesProvider.overrideWith((ref) async => TrophiesOverview.fromJson(trophiesJson())),
         avatarChoicesProvider.overrideWith((ref) async => AvatarChoices.fromJson(avatarsJson(canChange: canChangeAvatar))),
@@ -406,9 +412,11 @@ void main() {
     expect(fake.calls, isEmpty);
     await tester.tap(find.byKey(const ValueKey('profile-delete')));
     await frames(tester);
+    localStore.data[AccountStore.keyFor(AccountStore.rescueCard, testOwner)] = {'name': 'Олена'};
     await tester.tap(find.byKey(const ValueKey('delete-yes')));
     await frames(tester);
     expect(fake.calls, ['delete']);
+    expect(localStore.data.containsKey(AccountStore.keyFor(AccountStore.rescueCard, testOwner)), isFalse, reason: 'медична картка зникла й з телефону');
   });
 
   testWidgets('Ім\'я й нік: латиниця — підказка одразу; зайнятий — не зберегти; вільний — зберегти', (tester) async {
