@@ -19,7 +19,7 @@ void main() {
           child: TickerMode(
             enabled: tickers,
             child: Scaffold(
-              // як аркуш «Прогнозу»: увесь вміст — один елемент списку, тож сцена живе й за краєм
+              // сцена в довгому блоці: блок ще на екрані, а сама сцена вже за краєм
               body: ListView(
                 children: const [
                   Column(children: [WeatherScene(kind: WeatherSceneKind.rain, height: 104), SizedBox(height: 2000)]),

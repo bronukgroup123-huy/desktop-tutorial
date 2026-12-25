@@ -86,11 +86,11 @@ void main() {
     await _pump(tester, AnalysisResult.fromJson(daysJson()));
     // Заголовка «Прогноз ділянки» більше немає (рішення PO 2026-11-14): смужка днів — біля погоди.
     expect(find.text('Прогноз ділянки'), findsNothing);
-    // «Планшет лісника» (UI-048): записка з днем і ймовірністю — над вкладками днів.
+    // PO 2026-12-25: вкладки днів — над запискою; обраний день видно на вкладці, а не в записці.
     final stripY = tester.getTopLeft(find.byType(AnalysisDayStrip)).dy;
-    expect(tester.getTopLeft(find.byKey(const ValueKey('day-verdict'))).dy, lessThan(stripY));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('day-verdict'))).dy, greaterThan(stripY));
     expect(find.text('Опеньок'), findsWidgets); // сьогодні
-    expect(find.text('Сьогодні'), findsOneWidget);
+    expect(find.byKey(const ValueKey('note-day')), findsNothing, reason: 'день — на вкладці, не в записці');
     expect(find.text('Низька ймовірність'), findsWidgets);
     // вкладки — дата, а не обрізане «Сьог» (дні фікстури — не сьогодні, тож без позначки)
     expect(find.text('Ср 11'), findsOneWidget);
@@ -100,13 +100,14 @@ void main() {
     await tester.pump();
     expect(find.text('Лисичка'), findsWidgets);
     expect(find.text('Опеньок'), findsNothing);
-    expect(find.text('Завтра'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('day-2026-11-13')));
     await tester.pump();
     expect(find.text('Цього дня умов немає.'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('best-day')));
+    // найкращий день — ★ на його вкладці; натискання на зірку обирає цей день
+    expect(find.descendant(of: find.byType(AnalysisDayStrip), matching: find.byKey(const ValueKey('best-day'))), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('best-day')), warnIfMissed: false);
     await tester.pump();
     expect(find.text('Лисичка'), findsWidgets);
 
@@ -125,13 +126,14 @@ void main() {
     final play = WeekPlayController();
     addTearDown(play.dispose);
     await _pump(tester, AnalysisResult.fromJson({...daysJson(), 'week_animation': {'allowed': true}}), play: play);
-    expect(find.byKey(const ValueKey('play-days')), findsNothing); // значок — у рядку екрана
+    // ▶ «По днях» — плашка на самій мінікарті / поруч із «Ліс»; WeekPlayController керує тією самою анімацією
+    expect(find.byKey(const ValueKey('play-days')), findsOneWidget);
     play.press();
     await tester.pump();
     expect(play.playing, isTrue);
-    expect(find.text('Сьогодні'), findsOneWidget);
+    expect(find.text('Опеньок'), findsWidgets); // сьогодні
     await tester.pump(const Duration(milliseconds: 1300));
-    expect(find.text('Завтра'), findsOneWidget);
+    expect(find.text('Лисичка'), findsWidgets); // завтра
     play.press(); // пауза
     await tester.pump();
     expect(play.playing, isFalse);

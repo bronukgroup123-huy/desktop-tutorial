@@ -113,113 +113,212 @@ const List<_Tuft> _pattern = [
 /// Усі картинки оформлення — для попереднього декодування.
 const kPlanshetArt = [...ForecastBackdrop.assets, _moss, _grass1, _grass2, _grass3, _corner];
 
-/// Паперовий аркуш на планшеті: затискач угорі, мох по кутах і вздовж країв.
-class PlanshetSheet extends StatelessWidget {
-  const PlanshetSheet({super.key, required this.child, this.minHeight = 0});
+/// Папір аркуша: кремовий з легкою віньєткою і тінню на планшеті.
+const kPlanshetPaperDecoration = BoxDecoration(
+  color: kPlanshetPaper,
+  borderRadius: BorderRadius.all(Radius.circular(6)),
+  border: Border.fromBorderSide(BorderSide(color: Color(0xFFE6D6B4))),
+  gradient: RadialGradient(
+    center: Alignment(0, -0.3),
+    radius: 1.25,
+    colors: [Color(0xFFFAF3E2), kPlanshetPaper, Color(0xFFEFE2C6)],
+    stops: [0, 0.6, 1],
+  ),
+  boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6))],
+);
 
-  final Widget child;
+/// Затискач виступає над папером.
+const kPlanshetClipOverhang = 16.0;
 
-  /// Аркуш не нижчий за це (разом із затискачем) — щоб на короткому аркуші не видно було середини фону.
-  final double minHeight;
+/// Відступи вмісту від країв паперу (згори — під затискачем).
+const kPlanshetPadding = EdgeInsets.fromLTRB(14, 30, 14, 20);
 
-  /// Затискач виступає над папером.
-  static const clipOverhang = 16.0;
+/// Відступи, коли першим блоком на папері йде заголовок обабіч затискача.
+const kPlanshetPaddingTitled = EdgeInsets.fromLTRB(14, 2, 14, 20);
+
+/// Аркуш планшета для [CustomScrollView] (PO 2026-12-24: гортання й відкриття вкладки гальмували).
+///
+/// Раніше весь аркуш був одним елементом списку: при відкритті будувалися й малювалися всі блоки
+/// разом із десятками купок моху, навіть далеко за екраном. Тепер папір, мох і затискач — дві
+/// «підкладки» ([DecoratedSliver]), які малюють лише видиму частину аркуша, а вміст — окремі
+/// блоки [children]: будуються ті, що на екрані (і поруч), кожен у своєму RepaintBoundary, тож
+/// під час гортання вміст не перемальовується. Збудований блок не забувається (стан
+/// «Погода докладно», розгорнуті картки й мінікарта лишаються, коли прокрутити туди й назад).
+class PlanshetSliver extends StatelessWidget {
+  const PlanshetSliver({super.key, required this.children, this.roomForClip = true, this.titled = false});
+
+  final List<Widget> children;
+
+  /// Перший блок — заголовок обабіч затискача ([kPlanshetPaddingTitled]).
+  final bool titled;
+
+  /// Місце над папером для затискача; `false` — над аркушем уже є рядок, у який затискач заходить
+  /// (заголовок вкладки).
+  final bool roomForClip;
 
   @override
-  Widget build(BuildContext context) => Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            key: const ValueKey('planshet-paper'),
-            width: double.infinity,
-            constraints: BoxConstraints(minHeight: max(0, minHeight - clipOverhang)),
-            margin: const EdgeInsets.only(top: clipOverhang),
-            padding: const EdgeInsets.fromLTRB(14, 36, 14, 20),
-            decoration: BoxDecoration(
-              color: kPlanshetPaper,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: const Color(0xFFE6D6B4)),
-              gradient: const RadialGradient(
-                center: Alignment(0, -0.3),
-                radius: 1.25,
-                colors: [Color(0xFFFAF3E2), kPlanshetPaper, Color(0xFFEFE2C6)],
-                stops: [0, 0.6, 1],
-              ),
-              boxShadow: const [
-                BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6)),
-              ],
+  Widget build(BuildContext context) => SliverPadding(
+        padding: EdgeInsets.only(top: roomForClip ? kPlanshetClipOverhang : 0),
+        sliver: DecoratedSliver(
+          key: const ValueKey('planshet-paper'),
+          decoration: kPlanshetPaperDecoration,
+          sliver: DecoratedSliver(
+            key: const ValueKey('planshet-decor'),
+            position: DecorationPosition.foreground,
+            decoration: const PlanshetEdgeDecoration(),
+            sliver: SliverPadding(
+              padding: titled ? kPlanshetPaddingTitled : kPlanshetPadding,
+              sliver: SliverList.list(children: [for (final c in children) _KeepBuilt(child: c)]),
             ),
-            child: child,
           ),
-          // Мох і трава — поверх паперу, але не ловлять дотики.
-          const Positioned.fill(top: clipOverhang, child: IgnorePointer(child: _EdgeDecor())),
-          const Positioned(top: 0, left: 0, right: 0, child: Center(child: PlanshetClip())),
-        ],
+        ),
       );
 }
 
-class _EdgeDecor extends StatelessWidget {
-  const _EdgeDecor();
+/// Блок аркуша, що не перебудовується наново після прокрутки за екран.
+class _KeepBuilt extends StatefulWidget {
+  const _KeepBuilt({required this.child});
+
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final h = box.maxHeight;
-        final tufts = <Widget>[];
-        for (var base = 0.0; base < h; base += _period) {
-          for (final t in _pattern) {
-            final top = base + t.top;
-            // не нижче за аркуш (з запасом — щоб купка не звисала за нижній край)
-            if (top + t.length > h - 24) continue;
-            tufts.add(_tuft(t, top));
-          }
-        }
-        return Stack(
-          key: const ValueKey('planshet-decor'),
-          clipBehavior: Clip.none,
-          children: [
-            ...tufts,
-            // Купки моху звисають на верхні кути аркуша, обабіч затискача.
-            Positioned(
-              left: -22,
-              top: -22,
-              width: 74,
-              height: 74,
-              child: Transform.flip(flipY: true, child: Image.asset(_corner, gaplessPlayback: true)),
-            ),
-            Positioned(
-              right: -22,
-              top: -22,
-              width: 74,
-              height: 74,
-              child: Transform.flip(flipX: true, flipY: true, child: Image.asset(_corner, gaplessPlayback: true)),
-            ),
-          ],
-        );
-      });
+  State<_KeepBuilt> createState() => _KeepBuiltState();
+}
 
-  Widget _tuft(_Tuft t, double top) {
-    // Картинки — горизонтальні смуги, що ростуть угору; повертаємо так, щоб основа була за краєм аркуша.
-    Widget img = Image.asset(t.asset, fit: BoxFit.fill, gaplessPlayback: true, filterQuality: FilterQuality.medium);
-    if (t.flip) img = Transform.flip(flipX: true, child: img);
-    return Positioned(
-      top: top,
-      left: t.left ? -kDecorOutside : null,
-      right: t.left ? null : -kDecorOutside,
-      width: t.thickness,
-      height: t.length,
-      child: RotatedBox(quarterTurns: t.left ? 1 : 3, child: img),
-    );
+class _KeepBuiltState extends State<_KeepBuilt> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+/// Короткий аркуш (повідомлення без ділянки) — одним блоком, щонайменше [minHeight] заввишки
+/// разом із затискачем, щоб середини фону під ним не було видно.
+class PlanshetSheet extends StatelessWidget {
+  const PlanshetSheet({super.key, required this.child, this.minHeight = 0, this.roomForClip = true, this.titled = false});
+
+  final Widget child;
+  final double minHeight;
+
+  /// Як у [PlanshetSliver.titled].
+  final bool titled;
+
+  /// Як у [PlanshetSliver.roomForClip].
+  final bool roomForClip;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('planshet-paper'),
+        width: double.infinity,
+        constraints: BoxConstraints(minHeight: max(0, minHeight - (roomForClip ? kPlanshetClipOverhang : 0))),
+        margin: EdgeInsets.only(top: roomForClip ? kPlanshetClipOverhang : 0),
+        padding: titled ? kPlanshetPaddingTitled : kPlanshetPadding,
+        decoration: kPlanshetPaperDecoration,
+        foregroundDecoration: const PlanshetEdgeDecoration(),
+        child: child,
+      );
+}
+
+/// Мох і трава вздовж країв аркуша, купки моху на верхніх кутах і металевий затискач — поверх
+/// паперу одним малюнком: без окремого віджета на кожну купку, і лише те, що видно.
+class PlanshetEdgeDecoration extends Decoration {
+  const PlanshetEdgeDecoration();
+
+  /// Купки, що стоять на аркуші висотою [height] (для перевірок).
+  static Iterable<({double top, String asset, bool left})> tuftsFor(double height) sync* {
+    for (var base = 0.0; base < height; base += _period) {
+      for (final t in _pattern) {
+        final top = base + t.top;
+        // не нижче за аркуш (з запасом — щоб купка не звисала за нижній край)
+        if (top + t.length > height - 24) continue;
+        yield (top: top, asset: t.asset, left: t.left);
+      }
+    }
+  }
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _EdgePainter(onChanged ?? () {});
+}
+
+class _EdgePainter extends BoxPainter {
+  _EdgePainter(VoidCallback super.onChanged);
+
+  final _art = <String, DecorationImagePainter>{};
+
+  DecorationImagePainter _image(String asset) => _art[asset] ??= DecorationImage(
+        image: AssetImage(asset),
+        fit: BoxFit.fill,
+        filterQuality: FilterQuality.low,
+      ).createPainter(onChanged!);
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null) return;
+    final paper = offset & size;
+    // Видима частина екрана: купки за нею не малюємо зовсім.
+    final visible = canvas.getLocalClipBounds().inflate(60);
+    for (var base = 0.0; base < size.height; base += _period) {
+      if (paper.top + base > visible.bottom) break;
+      if (paper.top + base + _period < visible.top) continue;
+      for (final t in _pattern) {
+        final top = base + t.top;
+        if (top + t.length > size.height - 24) continue;
+        final dest = Rect.fromLTWH(
+          t.left ? paper.left - kDecorOutside : paper.right + kDecorOutside - t.thickness,
+          paper.top + top,
+          t.thickness,
+          t.length,
+        );
+        if (!dest.overlaps(visible)) continue;
+        // Картинки — горизонтальні смуги, що ростуть угору; повертаємо так, щоб основа була за краєм.
+        canvas
+          ..save()
+          ..translate(dest.center.dx, dest.center.dy)
+          ..rotate(t.left ? pi / 2 : -pi / 2);
+        if (t.flip) canvas.scale(-1, 1);
+        _image(t.asset).paint(
+          canvas,
+          Rect.fromCenter(center: Offset.zero, width: t.length, height: t.thickness),
+          null,
+          configuration,
+        );
+        canvas.restore();
+      }
+    }
+    if (paper.top - 40 > visible.bottom || paper.top + 80 < visible.top) return;
+    // Купки моху звисають на верхні кути аркуша, обабіч затискача.
+    for (final left in [true, false]) {
+      final dest = Rect.fromLTWH(left ? paper.left - 22 : paper.right - 52, paper.top - 22, 74, 74);
+      canvas
+        ..save()
+        ..translate(dest.center.dx, dest.center.dy)
+        ..scale(left ? 1 : -1, -1);
+      _image(_corner).paint(canvas, Rect.fromCenter(center: Offset.zero, width: 74, height: 74), null, configuration);
+      canvas.restore();
+    }
+    canvas
+      ..save()
+      ..translate(paper.center.dx - kPlanshetClipSize.width / 2, paper.top - kPlanshetClipOverhang);
+    const _ClipPainter().paint(canvas, kPlanshetClipSize);
+    canvas.restore();
+  }
+
+  @override
+  void dispose() {
+    for (final a in _art.values) {
+      a.dispose();
+    }
+    super.dispose();
   }
 }
 
 /// Металевий затискач планшета.
-class PlanshetClip extends StatelessWidget {
-  const PlanshetClip({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      const SizedBox(key: ValueKey('planshet-clip'), width: 124, height: 42, child: CustomPaint(painter: _ClipPainter()));
-}
+const kPlanshetClipSize = Size(124, 42);
 
 class _ClipPainter extends CustomPainter {
   const _ClipPainter();

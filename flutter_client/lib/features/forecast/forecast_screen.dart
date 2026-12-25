@@ -92,29 +92,11 @@ class ForecastScreen extends ConsumerWidget {
                   )
                 : _AreaPage(overview: data, area: area!);
 
-    // «Планшет лісника» (UI-048, PO 2026-12-22): лісова підстилка за заголовком і під навігаційною
-    // панеллю; аркуш гортається під заголовком, не налазячи на нього.
+    // «Планшет лісника» (UI-048): лісова підстилка під аркушем і навігаційною панеллю. Заголовок
+    // «Прогноз» — не окремою смугою, а над аркушем обабіч затискача (PO 2026-12-24: «зверху багато
+    // пустого місця»); гортається разом з аркушем.
     return Scaffold(
       backgroundColor: kForecastBgFill,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        toolbarHeight: 50,
-        title: const Text('Прогноз', style: _titleStyle),
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        actions: [
-          // «Поділитися прогнозом» — картинка для Viber / Telegram (рішення PO 2026-11-15).
-          if (area?.lastResult != null)
-            IconButton(
-              key: const ValueKey('share-forecast'),
-              tooltip: 'Поділитися прогнозом',
-              icon: const Icon(Icons.ios_share_rounded, color: kPlanshetPaper, shadows: _titleShadow),
-              onPressed: () => showShareForecast(context, areaTitle: area!.title, result: area.lastResult!),
-            ),
-        ],
-      ),
       body: Stack(
         children: [
           const Positioned.fill(child: ForecastBackdrop()),
@@ -131,15 +113,40 @@ class ForecastScreen extends ConsumerWidget {
   }
 }
 
-const _titleShadow = [Shadow(color: Color(0xCC000000), blurRadius: 6, offset: Offset(0, 1))];
+/// Заголовок «Прогноз» на папері ліворуч від затискача (PO 2026-12-25: без окремої смуги над аркушем,
+/// щоб на першому екрані вмістилися ділянки, дні, записка й уся мапа). «Поділитися» — біля днів.
+class ForecastTitleRow extends StatelessWidget {
+  const ForecastTitleRow({super.key});
 
-/// Заголовок на моху — кремовий з тінню, щоб читався на листі й шишках.
+  /// Висота рядка — під затискачем, що заходить на папір (з проміжком до ділянок).
+  static const height = 34.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => ConstrainedBox(
+          key: const ValueKey('forecast-title'),
+          constraints: const BoxConstraints(minHeight: height),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            // Лише ліворуч від затискача; з великим шрифтом заголовок зменшується, а не налазить на нього.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: max(0, (box.maxWidth - kPlanshetClipSize.width) / 2 - 4)),
+              child: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Прогноз', style: _titleStyle),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Заголовок на папері — чорнилом, як написи на аркуші.
 const _titleStyle = TextStyle(
   fontFamily: AppTheme.serif,
   fontSize: 22,
   fontWeight: FontWeight.bold,
-  color: kPlanshetPaper,
-  shadows: _titleShadow,
+  color: kPlanshetInk,
 );
 
 /// Основні кнопки на аркуші — темна «дошка», як активна ділянка.
@@ -157,9 +164,16 @@ class _MessagePage extends StatelessWidget {
     // Аркуш — щонайменше на весь екран: середина фону під ним не показується.
     return LayoutBuilder(
       builder: (context, box) => ListView(
-        padding: EdgeInsets.fromLTRB(kPlanshetMargin, 4, kPlanshetMargin, bottom),
+        padding: EdgeInsets.fromLTRB(kPlanshetMargin, 0, kPlanshetMargin, bottom),
         children: [
-          PlanshetSheet(minHeight: max(0, box.maxHeight - 4 - bottom), child: child),
+          PlanshetSheet(
+            minHeight: max(0, box.maxHeight - bottom),
+            titled: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [const ForecastTitleRow(), const SizedBox(height: 28), child],
+            ),
+          ),
         ],
       ),
     );
@@ -467,59 +481,20 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                   if (a != null) _delete(a);
                 },
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 8),
-          // На вузькому екрані чи з великим шрифтом значки переходять під підпис «Сьогодні: 1 з 5».
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            runSpacing: 2,
-            children: [
-              if (_area.usage != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Text(_area.usage!.label, style: const TextStyle(fontSize: 14, color: kPlanshetMuted)),
-                ),
-              Wrap(
-                children: [
-              // «Оновити аналіз» — підписаний значок (PO 2026-12-22: значки без підписів незрозумілі).
-              if (result != null)
-                _ToolButton(
-                  key: const ValueKey('reanalyze'),
-                  tooltip: 'Оновити аналіз',
-                  label: 'Оновити',
-                  onPressed: _busy || offline ? null : _confirmReanalyze,
-                  icon: _busy
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.4, color: kPlanshetInk),
-                        )
-                      : const Icon(Icons.refresh_rounded),
-                ),
-              // «Хвиля по днях» — завжди тут; доступ і старий аналіз пояснює натискання.
-              if (result != null)
-                ListenableBuilder(
-                  listenable: _play,
-                  builder: (context, _) => _ToolButton(
-                    key: const ValueKey('play-days'),
-                    tooltip: _play.playing ? 'Пауза' : 'Хвиля по днях',
-                    label: _play.playing ? 'Пауза' : 'По днях',
-                    onPressed: _play.press,
-                    icon: Icon(_play.playing ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded),
-                  ),
-                ),
-              _ToolButton(
-                tooltip: 'Показати на карті',
-                label: 'На карті',
-                onPressed: _showOnMap,
-                icon: const Icon(Icons.map_outlined),
-              ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        // Дії — там, де ними користуються (PO 2026-12-25, «ергономіка»): «Оновити» — у записці дня,
+        // «По днях» і «На карті» — на мінікарті. Тут лишаються, лише поки аналізу ще немає.
+        if (result == null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: _ToolButton(
+              tooltip: 'Показати на карті',
+              label: 'На карті',
+              onPressed: _showOnMap,
+              icon: const Icon(Icons.map_outlined),
+            ),
+          )
+        else
+          const SizedBox(height: 6),
         if (result != null && PushService.available && !_pushHidden)
           _WaveAlertsCard(
             onEnable: _enablePush,
@@ -537,22 +512,9 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                     style: const TextStyle(fontSize: 13, color: kPlanshetInk)),
               ],
             ),
-          )
-        else if (stale && (offline || _autoFailed))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: ForecastInfoCard(
-              key: const ValueKey('stale-banner'),
-              icon: Icons.update_rounded,
-              color: AppTheme.accentOrange,
-              text: result.resultVersion < kExpectedResultVersion
-                  ? 'Аналіз зроблено до оновлення застосунку — частина даних недоступна. '
-                      '${offline ? 'Оновиться, коли з\'явиться інтернет.' : 'Натисніть ⟳.'}'
-                  : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}. '
-                      '${offline ? 'Оновиться автоматично, коли з\'явиться інтернет.' : 'Не вдалося оновити — натисніть ⟳.'}',
-            ),
           ),
-        if (offline)
+        // Без інтернету й без аналізу — плашка; з аналізом про це каже записка дня.
+        if (offline && result == null)
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: ForecastInfoCard(
@@ -604,6 +566,20 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
         result: result,
         playController: _play,
         header: header,
+        // Старий прогноз — коротко в записці дня, поруч із ⟳ (PO 2026-12-25), а не окремою плашкою.
+        // Без інтернету — «Збережений прогноз» там само, замість окремої плашки.
+        staleLabel: offline
+            ? 'Збережений прогноз'
+            : stale && _autoFailed
+                ? (result.resultVersion < kExpectedResultVersion
+                    ? 'Старий аналіз'
+                    : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}')
+                : null,
+        onRefresh: offline ? null : _confirmReanalyze,
+        refreshing: _busy,
+        onShowOnMap: _showOnMap,
+        top: const ForecastTitleRow(),
+        onShare: () => showShareForecast(context, areaTitle: _area.title, result: result),
         miniMapBuilder: result.area.bounds == null
             ? null
             : (species) => AreaMiniMap(
@@ -629,7 +605,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
 
 /// Значок дії з коротким підписом під ним.
 class _ToolButton extends StatelessWidget {
-  const _ToolButton({super.key, required this.icon, required this.label, required this.tooltip, required this.onPressed});
+  const _ToolButton({required this.icon, required this.label, required this.tooltip, required this.onPressed});
 
   final Widget icon;
   final String label;
@@ -715,10 +691,10 @@ class AreaSlotsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 4),
-        // Звичайно 60 px; з великим шрифтом плитки ростуть разом із текстом (UI-001).
+        // Звичайно 54 px; з великим шрифтом плитки ростуть разом із текстом (UI-001).
         child: IntrinsicHeight(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
+            constraints: const BoxConstraints(minHeight: 54),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
