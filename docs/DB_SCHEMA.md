@@ -26,7 +26,7 @@
 | Аналіз ділянки | `analysis_areas`, `analysis_usage`, `analysis_forest_edits`, `analysis_history`, `gdd_state`, `weather_cache` |
 | Сповіщення | `push_devices`, `wave_alerts`, `air_alerts_cache` |
 | Друзі | `friendships`, `friend_request_log`, `user_reports` |
-| Наглядач (ADR-022, `v1-guardian`) | `guardian_links`, `hikes`, `hike_guardians`, `hike_points`, `guardian_telegram`, `telegram_link_codes` |
+| Наглядач (ADR-022, `v1-guardian`) | `guardian_links`, `hikes`, `hike_guardians`, `hike_points`, `guardian_outbox`, `guardian_telegram`, `telegram_link_codes` |
 | Ліміти запитів | `ip_rate_limit`, `notification_rate_limit` |
 | Підтвердження й поширення точок (ADR-019, B3.8, B9.4) | `pick_confirmations`, `point_shares` |
 | Запрошення (B9.5) | `referral_codes`, `referrals` |
@@ -698,6 +698,14 @@ RLS: увімкнено; політики: SELECT authenticated.
 
 Ключі: `FOREIGN KEY (hike_id) REFERENCES hikes(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`; `UNIQUE (hike_id, recorded_at)`.
 RLS: увімкнено; політики: SELECT authenticated.
+
+#### `guardian_outbox`
+
+Черга тривог (`20261225230000`): рядок створює тригер разом зі зміною стану походу, надсилає `v1-guardian`
+одразу і `v1-guardian-tick` повторно. Лише `service_role`; координат немає; закриття походу очищає рядки.
+`hike_id`, `recipient_id`, `kind` (`sos` / `alert` / `guardian_left`), `channel` (`push` / `telegram`),
+`sos_revision`, `status` (`pending` / `sent` / `cancelled`), `attempts`, `next_attempt_at`, `leased_until`,
+`created_at`, `sent_at`.
 
 #### `guardian_telegram`
 
