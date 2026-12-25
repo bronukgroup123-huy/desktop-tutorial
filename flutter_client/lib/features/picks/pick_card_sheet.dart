@@ -385,7 +385,9 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
           onPressed: _busy
               ? null
               : () async {
-                  if (await _confirm('Точку побачать інші грибники. Місце покажемо приблизно — у межах пів кілометра.', 'Опублікувати')) {
+                  // Друзі, яким автор її показував, теж бачитимуть приблизне місце — і після повернення в приватні.
+                  final shared = widget.card.sharedWith.isEmpty ? '' : ' Друзі, з якими ви поділилися, більше не бачитимуть точного місця.';
+                  if (await _confirm('Точку побачать інші грибники. Місце покажемо приблизно — у межах пів кілометра.$shared', 'Опублікувати')) {
                     await _run(() => repo.updatePick(_id, visibility: 'public'), 'Точку опубліковано');
                   }
                 },

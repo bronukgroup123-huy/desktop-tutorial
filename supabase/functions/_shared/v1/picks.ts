@@ -40,7 +40,7 @@ import {
   type TokenVerifier,
 } from "../http.ts";
 import { type ExifCheck, type ExifParser, stripImageMetadata, verifyExif } from "../picks/exif.ts";
-import { fuzzPoint } from "../picks/fuzz.ts";
+import { fuzzPoint, fuzzSeed } from "../picks/fuzz.ts";
 import {
   detectImageFormatFromBytes,
   formatFromContentType,
@@ -534,7 +534,7 @@ async function createPick(
 
   // 10. Публічна точка: чужі бачать лише стабільно зсунуте місце (ADR-018 §18.5).
   const display = input.visibility === "public"
-    ? await fuzzPoint(id, input.lat, input.lng, deps.fuzzSecret)
+    ? await displayPoint(deps, user.id, input.lat, input.lng)
     : null;
 
   const finalPath = `${FINAL_PHOTO_PREFIX}/${id}.${IMAGE_EXT[photo.format]}`;
@@ -606,6 +606,18 @@ async function createPick(
 
   // 13. Підписи й кольори — із сервера.
   return ok({ ...pickResponse(result.pick), ...(confirmation ? { confirmation } : {}) }, req, 201);
+}
+
+/**
+ * Зсунуте місце публічної точки. Поруч уже є публічна точка цього автора — той самий зсув, що й у неї
+ * (ADR-018 §18.5); немає — зсув за автором і клітинкою місцевості.
+ */
+async function displayPoint(deps: PicksDeps, userId: string, lat: number, lng: number): Promise<{ lat: number; lng: number }> {
+  const { data, error } = await deps.db.rpc("pick_display_from_neighbour", { p_user_id: userId, p_lat: lat, p_lng: lng });
+  if (error) dbFail("pick_display_from_neighbour", error);
+  const near = data as { lat?: unknown; lng?: unknown } | null;
+  if (near && typeof near.lat === "number" && typeof near.lng === "number") return { lat: near.lat, lng: near.lng };
+  return await fuzzPoint(fuzzSeed(userId, lat, lng), lat, lng, deps.fuzzSecret);
 }
 
 // ─── Підтвердження відповіддю знахідкою (B3.8, ADR-019 §19.5) ──────────────
@@ -728,7 +740,7 @@ async function updatePick(req: Request, pickId: string, user: AuthUser, deps: Pi
     if (!card || card.is_mine !== true || typeof card.lat !== "number" || typeof card.lng !== "number") {
       throw new HttpError(404, "pick_not_found", "Точку не знайдено");
     }
-    display = await fuzzPoint(pickId, card.lat, card.lng, deps.fuzzSecret);
+    display = await displayPoint(deps, user.id, card.lat, card.lng);
   }
 
   const { data, error } = await deps.db.rpc("update_pick", {

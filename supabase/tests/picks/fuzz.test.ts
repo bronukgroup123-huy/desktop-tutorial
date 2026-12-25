@@ -6,6 +6,7 @@ import {
   FUZZ_MIN_M,
   fuzzOffset,
   fuzzPoint,
+  fuzzSeed,
 } from "../../functions/_shared/picks/fuzz.ts";
 
 const SECRET = "test-secret";
@@ -87,4 +88,20 @@ Deno.test("fuzz: destinationPoint — відомі напрямки", () => {
   // перехід через 180-й меридіан лишає довготу в [-180, 180)
   const wrap = destinationPoint(0, 179.999, 90, 1000);
   assert(wrap.lng >= -180 && wrap.lng < 180 && wrap.lng < 0);
+});
+
+Deno.test("fuzz: десять точок одного місця не усереднюються до справжнього", async () => {
+  const user = uuid(7);
+  let lat = 0;
+  let lng = 0;
+  for (let i = 0; i < 10; i++) {
+    const at = { lat: KYIV.lat + (i % 3) * 0.0001, lng: KYIV.lng + (i % 4) * 0.0001 };
+    const p = await fuzzPoint(fuzzSeed(user, at.lat, at.lng), at.lat, at.lng, SECRET);
+    lat += p.lat / 10;
+    lng += p.lng / 10;
+  }
+  assert(distanceM(KYIV.lat, KYIV.lng, lat, lng) > 280);
+  // інший автор — інший зсув: власна точка не розкриває чужих
+  const seed = (n: number) => fuzzSeed(uuid(n), KYIV.lat, KYIV.lng);
+  assertNotEquals(await fuzzOffset(seed(7), SECRET), await fuzzOffset(seed(8), SECRET));
 });

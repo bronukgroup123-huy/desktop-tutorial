@@ -2,7 +2,7 @@
 import { assertEquals } from "jsr:@std/assert";
 import { handle } from "../../functions/_shared/http.ts";
 import { handlePicks, type PicksStorage, validateUpdateBody } from "../../functions/_shared/v1/picks.ts";
-import { fuzzPoint } from "../../functions/_shared/picks/fuzz.ts";
+import { fuzzPoint, fuzzSeed } from "../../functions/_shared/picks/fuzz.ts";
 import { mockDb, req, type Results, RL_OK, verifyAs } from "./mock-db.ts";
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -40,7 +40,7 @@ Deno.test("PATCH: публікація — зсунуте місце рахує 
   assertEquals(json.data.visibility, "public");
   assertEquals(json.data.description, "біля струмка");
   const a = args(d, "rpc.update_pick");
-  const fuzzed = await fuzzPoint(PICK, EXACT.lat, EXACT.lng, "s");
+  const fuzzed = await fuzzPoint(fuzzSeed(USER, EXACT.lat, EXACT.lng), EXACT.lat, EXACT.lng, "s");
   assertEquals([a.p_display_lat, a.p_display_lng], [fuzzed.lat, fuzzed.lng]);
   assertEquals(a.p_visibility, "public");
   assertEquals(a.p_set_description, true);

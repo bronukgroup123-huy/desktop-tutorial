@@ -162,6 +162,17 @@ void main() {
       expect(find.byKey(const ValueKey('pick-shared-with')), findsNothing);
     });
 
+    testWidgets('публікація поширеної точки попереджає, що друзі втратять точне місце', (tester) async {
+      card = ownCard(sharedWith: [{'user_id': petro, 'handle': 'Петро', 'avatar': null}]);
+      await tester.pumpWidget(app());
+      await open(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('pick-make-public')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('pick-make-public')));
+      await settle(tester);
+      expect(find.textContaining('більше не бачитимуть точного місця'), findsOneWidget);
+    });
+
     testWidgets('у виборі немає тих, хто вже бачить точку; якщо бачать усі — підказка', (tester) async {
       card = ownCard(sharedWith: [
         {'user_id': petro, 'handle': 'Петро', 'avatar': null},

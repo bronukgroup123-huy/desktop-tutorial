@@ -1857,3 +1857,17 @@ failed forecast returns it. An impossible calendar date gets 400 instead of 500.
 
 Tests: `forecast.test.ts` (handler with mocks), a synthetic run against local Supabase. Deno 664/664,
 `v1-smoke.ts` 30/30. No migrations, no Flutter changes. Not deployed.
+
+## 2026-12-25 — Privacy of public points and point shares
+
+Migration `20261225233000_pick_privacy.sql`. Nearby public points of one author (up to 500 m, deleted included)
+share one 300–500 m shift; without a neighbour the shift is derived from the author and a ~1 km cell instead of
+the point id. Existing public points are aligned once (`display_geom` only, the exact `geom` is untouched).
+`confirm_pick` checks distance last, after photo, device and pair-limit checks. Publishing a private point ends its
+friend shares; the app says so before publishing.
+
+Tests: `pick_privacy.sql`, `point_shares.sql`, `fuzz.test.ts`, `picks.test.ts`, `picks-edit.test.ts`,
+`share_pick_test.dart`. Clean `supabase db reset` (102 migrations), SQL 45/45, upgrade with 40 existing points,
+Deno 666/666, `v1-smoke.ts` 30/30, `flutter analyze` clean, `flutter test` 1007 of 1008 with one failure in the new
+test itself (tap before the scroll settled), fixed and rerun with `pick_edit_test.dart` 16/16. Not deployed. Points of different authors at one place still have independent
+shifts; keeping the shifted point inside the forest (ADR-019 §19.6) is not implemented.
