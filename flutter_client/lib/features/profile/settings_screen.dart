@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +8,7 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/catalog/catalog_offline.dart';
+import 'package:flutter_client/features/navigation/push_sync.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/profile/settings_perf_lab.dart';
@@ -93,8 +96,9 @@ class ProfileSettingsScreen extends ConsumerWidget {
                   leading: const InkStamp('logout'),
                   title: 'Вийти',
                   onTap: () {
+                    final signOut = ref.read(signOutProvider);
                     Navigator.of(context).pop();
-                    ref.read(authRepositoryProvider).signOut();
+                    unawaited(signOut());
                   },
                 ),
                 const SizedBox(height: 22),

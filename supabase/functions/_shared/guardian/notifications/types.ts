@@ -35,6 +35,8 @@ export interface PushPayload {
   body: string;
   data?: Record<string, string>;
   priority: "high" | "normal";
+  /** Канал сповіщень Android; немає — типовий. */
+  channelId?: string;
 }
 
 export interface SmsPayload {

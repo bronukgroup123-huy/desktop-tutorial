@@ -49,6 +49,19 @@ jobs:
           printf 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\n' \
             "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > .env
 
+      # Без Firebase магазинна збірка мовчки лишилася б без тривог Наглядача.
+      - name: Require Firebase config (Guardian alarms)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON is required for a store bundle: Guardian alarms use push"
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          node -e 'const c=JSON.parse(require("fs").readFileSync("android/app/google-services.json","utf8"));process.exit(c.client?.some(x=>x.client_info?.android_client_info?.package_name==="ua.mushroomradar.app")?0:1)' \
+            || { echo "::error::GOOGLE_SERVICES_JSON is not for ua.mushroomradar.app"; exit 1; }
+
       - name: Dependencies
         run: flutter pub get
 
@@ -98,4 +111,4 @@ jobs:
 
       - name: Remove signing material
         if: always()
-        run: rm -f android/key.properties android/app/release.jks
+        run: rm -f android/key.properties android/app/release.jks android/app/google-services.json

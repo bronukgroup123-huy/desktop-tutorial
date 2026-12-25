@@ -119,6 +119,12 @@ export function validateAndroidSigningSeparation({ gradle, testWorkflow, storeWo
       !signingStep.includes("unset KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD")) {
     errors.push("store signing must discard secret variables and remove signing material in the signing step");
   }
+  const storeFirebase = stepBlock(storeWorkflow, "Require Firebase config (Guardian alarms)");
+  if (!storeFirebase.includes("secrets.GOOGLE_SERVICES_JSON") ||
+      !/if \[ -z "\$GOOGLE_SERVICES_JSON" \]; then[\s\S]*?exit 1/.test(storeFirebase) ||
+      storeWorkflow.indexOf(storeFirebase) >= storeWorkflow.indexOf(signingStep)) {
+    errors.push("store bundle workflow must fail before building when Firebase config for Guardian alarms is missing");
+  }
   if (!/^\s{2}workflow_dispatch:\s*$/m.test(storeWorkflow)) {
     errors.push("store bundle workflow must be manual-only");
   }

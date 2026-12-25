@@ -50,6 +50,13 @@ jobs:
   build-store:
     steps:
       - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v7
+      - name: Require Firebase config (Guardian alarms)
+        env:
+          GOOGLE_SERVICES_JSON: \${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            exit 1
+          fi
       - name: Dependencies
         run: flutter pub get
       - name: Build signed store AAB
@@ -72,6 +79,15 @@ test("valid setup separates test APK from a fail-closed store AAB", () => {
   assert.deepEqual(
     validateAndroidSigningSeparation({ gradle, testWorkflow, storeWorkflow }),
     { signingSecrets: 4 },
+  );
+});
+
+test("store bundle cannot be built without Firebase for Guardian alarms", () => {
+  const silent = storeWorkflow.replace("            exit 1\n          fi\n      - name: Dependencies", "            echo skip\n          fi\n      - name: Dependencies");
+  assert.notEqual(silent, storeWorkflow);
+  assert.throws(
+    () => validateAndroidSigningSeparation({ gradle, testWorkflow, storeWorkflow: silent }),
+    /Firebase config for Guardian alarms/,
   );
 });
 

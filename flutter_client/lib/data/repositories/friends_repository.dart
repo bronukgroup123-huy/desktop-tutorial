@@ -51,4 +51,7 @@ class FriendsRepository {
   /// Пристрій для push «запит у друзі», «прийнято» (і тривог Наглядача).
   Future<void> registerPush(String token, String platform) =>
       _api.put('/v1-friends/push', body: {'token': token, 'platform': platform});
+
+  /// Цей телефон більше не отримує сповіщень акаунта (вихід або «Сповіщення» вимкнено).
+  Future<void> unregisterPush(String token) => _api.delete('/v1-friends/push', body: {'token': token});
 }

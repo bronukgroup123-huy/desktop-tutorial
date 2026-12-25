@@ -7,6 +7,7 @@
 // POST v1-friends { action, user_id, reason?, comment? } → { user } — запит, прийняти, відхилити,
 //      скасувати, видалити, заблокувати, розблокувати, поскаржитися
 // PUT  v1-friends/push { token, platform } → { registered }       — пристрій для push друзів
+// DELETE v1-friends/push { token } → { registered: false }        — вихід з акаунта / сповіщення вимкнено
 // GET  v1-friends/invite → { code, share_url, share_text, invited, rewarded, bonuses_left, label }
 //      — мій код запрошення (B9.5, ADR-021 §21.4): посилання лише в Google Play, код — через Install Referrer
 //
@@ -370,7 +371,7 @@ const DONE_LABEL: Partial<Record<FriendAction, string>> = {
   report: "Скаргу надіслано, користувача заблоковано",
 };
 
-async function registerPush(req: Request, db: FriendsDb, me: Me) {
+async function pushBody(req: Request): Promise<{ token: string; platform: unknown }> {
   const body = await readJson(req);
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     throw new HttpError(422, "validation_error", "Очікується { token, platform }");
@@ -379,6 +380,19 @@ async function registerPush(req: Request, db: FriendsDb, me: Me) {
   if (typeof b.token !== "string" || b.token.length < 20 || b.token.length > 4096 || /\s/.test(b.token)) {
     throw new HttpError(422, "validation_error", "token — токен пристрою");
   }
+  return { token: b.token, platform: b.platform };
+}
+
+/** Вийшли з акаунта або вимкнули сповіщення: пристрій більше не отримує нічого для цього акаунта. */
+async function unregisterPush(req: Request, db: FriendsDb, me: Me) {
+  const { token } = await pushBody(req);
+  const { error } = await db.from("push_devices").delete().eq("token", token).eq("user_id", me.id);
+  if (error) dbFail("push_devices delete", error);
+  return { registered: false };
+}
+
+async function registerPush(req: Request, db: FriendsDb, me: Me) {
+  const b = await pushBody(req);
   if (b.platform !== "android" && b.platform !== "ios") throw new HttpError(422, "validation_error", "platform — android або ios");
   const { error } = await db.rpc("register_push_device_social", { p_user_id: me.id, p_token: b.token, p_platform: b.platform });
   if (error) dbFail("register_push_device_social", error);
@@ -417,7 +431,7 @@ async function myInvite(db: FriendsDb, me: Me): Promise<Record<string, unknown>>
 }
 
 export async function handleFriends(req: Request, deps: FriendsDeps): Promise<Response> {
-  assertMethod(req, ["GET", "POST", "PUT"]);
+  assertMethod(req, ["GET", "POST", "PUT", "DELETE"]);
   // deno-lint-ignore no-explicit-any
   await enforceRateLimit(deps.db as any, req, "v1-friends");
   const user = await requireUser(req, deps.verify);
@@ -425,9 +439,9 @@ export async function handleFriends(req: Request, deps: FriendsDeps): Promise<Re
   const now = deps.now ? deps.now() : new Date();
   const url = new URL(req.url);
 
-  if (req.method === "PUT") {
+  if (req.method === "PUT" || req.method === "DELETE") {
     if (!/\/push\/?$/.test(url.pathname)) throw new HttpError(404, "not_found", "Невідомий шлях");
-    return ok(await registerPush(req, deps.db, me), req);
+    return ok(await (req.method === "PUT" ? registerPush : unregisterPush)(req, deps.db, me), req);
   }
   if (req.method === "POST") return ok(await doAction(deps, me, validateAction(await readJson(req)), now), req);
 

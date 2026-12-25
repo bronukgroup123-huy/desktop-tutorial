@@ -205,6 +205,45 @@ async function telegramTo(deps: GuardianDeps, userIds: string[], text: string): 
   }
 }
 
+/**
+ * Хто з цих людей має куди отримати тривогу: телефон із ввімкненими сповіщеннями або Telegram.
+ * `null` — дізнатися не вдалося (тоді нікого не лякаємо й нічого не обіцяємо).
+ */
+async function reachable(deps: GuardianDeps, ids: string[]): Promise<Set<string> | null> {
+  const uniq = [...new Set(ids)];
+  if (uniq.length === 0) return new Set();
+  try {
+    const none = Promise.resolve({ data: [], error: null });
+    const found = await Promise.all([
+      deps.send ? deps.db.from("push_devices").select("user_id").in("user_id", uniq) : none,
+      deps.telegram ? deps.db.from("guardian_telegram").select("user_id").in("user_id", uniq) : none,
+    ]);
+    if (found.some((r) => r.error)) return null;
+    return new Set(found.flatMap((r) => (r.data ?? []) as Array<{ user_id: string }>).map((r) => r.user_id));
+  } catch {
+    return null;
+  }
+}
+
+/** «Перевірити сповіщення»: пробна тривога самому собі — тими самими каналами, що й справжня. */
+async function testAlert(deps: GuardianDeps, me: UserRow) {
+  const msg: PushMessage = {
+    title: "Пробна тривога",
+    body: "Так виглядатиме сповіщення, якщо друг натисне SOS. Зараз усе гаразд",
+    data: { type: "guardian_test" },
+  };
+  const [push, telegram] = await Promise.all([
+    inTime(pushTo(deps, me.id, msg, true)),
+    inTime(telegramTo(deps, [me.id], `${msg.title}. ${msg.body}`)),
+  ]);
+  if (!push && !telegram) {
+    if (!deps.send && !deps.telegram) throw new HttpError(503, "alerts_unavailable", "Сервіс сповіщень зараз не працює. Спробуйте пізніше");
+    throw new HttpError(409, "alerts_unreachable", "Пробну тривогу не вдалося надіслати. Увімкніть сповіщення: Профіль → Налаштування → Сповіщення й дозволи");
+  }
+  const where = [push ? "на телефон" : null, telegram ? "у Telegram" : null].filter(Boolean).join(" і ");
+  return { push, telegram, done_label: `Пробну тривогу надіслано ${where}. Якщо її немає за хвилину — перевірте дозволи телефону` };
+}
+
 export type GuardianEvent = "start" | "alert" | "sos" | "sos_cancel" | "ok" | "extend" | "finish" | "autoclose";
 
 /** Текст Наглядачам: лише хто й що; місце — тільки в застосунку після входу (§22.2). */
@@ -479,9 +518,26 @@ async function overview(deps: GuardianDeps, me: UserRow, now: Date) {
     telegram = { available: true, linked: data !== null };
   }
 
+  // Канал перевіряємо лише в тих, хто погодився, і в себе, якщо я чийсь Наглядач.
+  const accepted = myLinks.filter((l) => l.status === "accepted").map((l) => l.guardian_id);
+  const iWatch = askedLinks.some((l) => l.status === "accepted");
+  const reach = await reachable(deps, iWatch ? [...accepted, me.id] : accepted);
+  // Каналів немає в самого сервера — не звинувачуємо телефон друга.
+  const serverOff = !deps.send && !deps.telegram ? "сервіс сповіщень зараз не працює" : null;
+  const alerts = (id: string) => {
+    const ready = reach ? reach.has(id) : null;
+    return {
+      alerts_ready: ready,
+      alerts_label: ready === false ? `Тривога не дійде: ${serverOff ?? "у друга вимкнені сповіщення. Попросіть їх увімкнути"}` : null,
+    };
+  };
+
   return {
     guardians: myLinks.map((l) => ({
       ...person(users.get(l.guardian_id), l.guardian_id),
+      ...(l.status === "accepted"
+        ? alerts(l.guardian_id)
+        : { alerts_ready: null, alerts_label: null }),
       status: l.status,
       status_label: l.status === "accepted" ? "Наглядач" : "Чекаємо згоди",
       actions: [{ id: "remove", label: l.status === "accepted" ? "Прибрати з Наглядачів" : "Скасувати прохання", style: "secondary" }],
@@ -510,6 +566,14 @@ async function overview(deps: GuardianDeps, me: UserRow, now: Date) {
       label: max === FREE_GUARDIANS ? "1 Наглядач у поході · до 3 — у Pro" : `До ${max} Наглядачів у поході`,
     },
     telegram,
+    // Стан моїх власних сповіщень — лише коли від них залежить чиясь безпека.
+    my_alerts: iWatch
+      ? {
+        ready: reach ? reach.has(me.id) : null,
+        label: reach && !reach.has(me.id) ? `Тривоги до вас не дійдуть: ${serverOff ?? "на цьому акаунті вимкнені сповіщення. Увімкнути: Профіль → Налаштування → Сповіщення й дозволи"}` : null,
+        actions: [{ id: "test_alert", label: "Перевірити сповіщення", style: "secondary" }],
+      }
+      : null,
   };
 }
 
@@ -931,6 +995,8 @@ export async function handleGuardian(req: Request, deps: GuardianDeps): Promise<
     case "sos_cancel":
     case "finish":
       return ok(await setStatus(deps, me, b, b.action, now), req);
+    case "test_alert":
+      return ok(await testAlert(deps, me), req);
     case "telegram_link":
       return ok(await telegramLink(deps, me, now), req);
     case "telegram_unlink":

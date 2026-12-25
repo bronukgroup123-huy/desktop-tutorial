@@ -85,6 +85,13 @@ class GuardianCard extends ConsumerWidget {
                         key: const ValueKey('guardian-watching'),
                         style: const TextStyle(color: _violet, fontWeight: FontWeight.w600, fontSize: 13)),
                   ),
+                if (data.myAlertsLabel != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(data.myAlertsLabel!,
+                        key: const ValueKey('guardian-my-alerts-off'),
+                        style: const TextStyle(color: _alarmRed, fontWeight: FontWeight.w700, fontSize: 13)),
+                  ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
@@ -96,6 +103,13 @@ class GuardianCard extends ConsumerWidget {
                       icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
                       label: Text(data.guardians.isEmpty ? 'Обрати Наглядача' : 'Додати Наглядача'),
                     ),
+                    for (final a in data.myAlertsActions)
+                      OutlinedButton.icon(
+                        key: ValueKey('guardian-${a.id}'),
+                        onPressed: () => _testAlert(context, ref),
+                        icon: const Icon(Icons.notifications_active_rounded, size: 18),
+                        label: Text(a.label),
+                      ),
                     if (data.telegramAvailable)
                       OutlinedButton.icon(
                         key: const ValueKey('guardian-telegram'),
@@ -168,6 +182,16 @@ class GuardianCard extends ConsumerWidget {
     await _personAction(context, ref, 'invite', picked);
   }
 
+  Future<void> _testAlert(BuildContext context, WidgetRef ref) async {
+    try {
+      final done = await ref.read(guardianRepositoryProvider).testAlert();
+      if (context.mounted && done != null) showToast(context, done);
+    } on ApiException catch (e) {
+      if (context.mounted) showToast(context, e.userMessage, isError: true);
+    }
+    ref.invalidate(guardianProvider);
+  }
+
   Future<void> _telegram(BuildContext context, WidgetRef ref, bool linked) async {
     try {
       if (linked) {
@@ -215,6 +239,10 @@ class _GuardianRow extends ConsumerWidget {
                   if (person.label != null)
                     Text(person.label!,
                         style: TextStyle(fontSize: 13, color: person.accepted ? _violet : AppTheme.accentOrange, fontWeight: FontWeight.w600)),
+                  if (person.alertsLabel != null)
+                    Text(person.alertsLabel!,
+                        key: ValueKey('guardian-alerts-off-${person.id}'),
+                        style: const TextStyle(fontSize: 13, color: _alarmRed, fontWeight: FontWeight.w600)),
                 ],
               ),
             ),

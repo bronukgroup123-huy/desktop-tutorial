@@ -167,6 +167,19 @@ Deno.test("v1-friends PUT /push: реєстрація пристрою без з
   assertEquals(d.calls.some((c) => c.key === "rpc.register_push_device_social"), true);
 });
 
+Deno.test("v1-friends DELETE /push: прибирає лише свій пристрій; чужий шлях — 404", async () => {
+  const d = db();
+  const token = "x".repeat(40);
+  const res = await run(d, req("DELETE", `${URL}/push`, { token }));
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).data, { registered: false });
+  const del = d.calls.find((c) => c.key === "push_devices.delete")!;
+  assertEquals(del.filters.find(([k]) => k === "token")?.[1], token);
+  assertEquals(del.filters.some(([k]) => k === "user_id"), true);
+  assertEquals((await run(db(), req("DELETE", `${URL}/push`, { token: "ні" }))).status, 422);
+  assertEquals((await run(db(), req("DELETE", URL, { token }))).status, 404);
+});
+
 Deno.test("actionsFor: друзі — видалити з підтвердженням; normalizeQuery", () => {
   const a = actionsFor("friends", "Петро");
   assertEquals(a[0].id, "remove");

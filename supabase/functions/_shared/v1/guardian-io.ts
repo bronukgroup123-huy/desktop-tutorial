@@ -3,10 +3,16 @@
 import { sendPush } from "../guardian/notifications/firebase.ts";
 import type { PushMessage } from "./guardian.ts";
 
-export async function sendGuardianPush(token: string, msg: PushMessage, urgent: boolean) {
-  const r = await sendPush({ token, title: msg.title, body: msg.body, data: msg.data, priority: urgent ? "high" : "normal" });
+/** Канал Android для тривог (створює застосунок, `core/push.dart`): звук і спливання поверх екрана. */
+export const ALARM_CHANNEL = "guardian_alarms";
+
+async function push(token: string, msg: PushMessage, urgent: boolean) {
+  const r = await sendPush({ token, title: msg.title, body: msg.body, data: msg.data, priority: urgent ? "high" : "normal", channelId: urgent ? ALARM_CHANNEL : undefined });
   return { ok: r.success, unregistered: /registration-token-not-registered|not.?registered|invalid-registration/i.test(r.errorMessage ?? "") };
 }
+
+/** Firebase вимкнено на сервері — каналу push немає, і власник про це дізнається з `alerts_ready`. */
+export const sendGuardianPush = Deno.env.get("FIREBASE_ENABLED") === "true" ? push : undefined;
 
 const BOT_TOKEN = Deno.env.get("GUARDIAN_TELEGRAM_BOT_TOKEN") ?? "";
 export const TELEGRAM_BOT = BOT_TOKEN ? (Deno.env.get("GUARDIAN_TELEGRAM_BOT_USERNAME") ?? null) : null;

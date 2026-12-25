@@ -1833,3 +1833,18 @@ existing "possible" level (0.12), the app names no species and warns that the mu
 Tests: `ai_model_test.dart` (25 repeated runs clean), `ai_model_stream_test.dart` (local HTTP server),
 `recognition_test.dart`. `flutter analyze` clean, `flutter test` 1000/1000. No server changes. Not deployed.
 AUD-009 stays open: the threshold needs the owner's approval on an independent set of field photos.
+
+## 2026-12-25 — Guardian alarm channel readiness
+
+Server: `GET v1-guardian` returns `alerts_ready` / `alerts_label` for each accepted Guardian and `my_alerts` for a
+person who watches someone; `test_alert` sends a trial alarm to the caller only. `DELETE v1-friends/push` removes
+the caller's own device. Urgent pushes name the Android channel `guardian_alarms`.
+Client: the push token is registered on every launch, on token change and on resume (`pushSyncProvider`), and
+removed on sign-out, when notifications are switched off, or when the phone forbids them. Alarms are shown while
+the app is open. The Guardian card and the hike start sheet warn when an alarm cannot be delivered.
+CI: the store bundle fails when the Firebase config is missing or belongs to another package.
+
+Tests: `guardian.test.ts`, `friends.test.ts`, `push_sync_test.dart`, `guardian_test.dart`,
+`check-android-signing.test.mjs`. Deno 664/664 (together with the next entry), `v1-smoke.ts` 30/30 (local
+dispatcher), `flutter analyze` clean, `flutter test` 1007/1007. No migrations. Not deployed. Real pushes on
+a phone and the server secret `FIREBASE_ENABLED` were not checked.

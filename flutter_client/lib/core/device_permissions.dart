@@ -68,6 +68,15 @@ class DevicePermissions {
     }
   }
 
+  /// Firebase запущено — можна питати про дозвіл і токен.
+  Future<void> pushReady() => PushService.ready;
+
+  Stream<String> pushTokenChanges() => PushService.tokenChanges;
+
+  Stream<PushNote> foregroundPushes() => PushService.foreground;
+
+  Future<void> showPush(PushNote note) => PushService.show(note);
+
   /// Стерти токен пристрою: сервер більше не зможе надіслати сюди сповіщення, а перша ж невдала відправка
   /// прибирає цей пристрій із бази (`drop_push_device`). Новий токен — лише коли ввімкнуть знову.
   Future<void> deletePushToken() async {

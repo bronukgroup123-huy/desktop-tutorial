@@ -526,3 +526,64 @@ Deno.test("v1-guardian ?hike: довгий трек читається стор�
   assertEquals(data.hike.track.length, 1500);
   assertEquals(data.hike.track[1499].t, all[1499].recorded_at);
 });
+
+Deno.test("v1-guardian огляд: у Наглядача немає каналу для тривог — власник про це знає", async () => {
+  const links: Results = {
+    "guardian_links.select": (c) => ({
+      data: filter(c, "owner_id") === OLENA
+        ? [{ guardian_id: PETRO, status: "accepted", created_at: "" }, { guardian_id: IRA, status: "pending", created_at: "" }]
+        : [],
+      error: null,
+    }),
+  };
+  const guardians = async (extra: Results) =>
+    (await (await run(db({ ...links, ...extra }), req("GET", URL))).json()).data;
+
+  const none = await guardians({ "push_devices.select": { data: [], error: null }, "guardian_telegram.select": { data: [], error: null } });
+  assertEquals(none.guardians[0].alerts_ready, false);
+  assert(none.guardians[0].alerts_label.includes("Тривога не дійде"));
+  // хто ще не погодився — без висновків про його телефон
+  assertEquals(none.guardians[1].alerts_ready, null);
+  assertEquals(none.my_alerts, null);
+
+  const phone = await guardians({ "push_devices.select": { data: [{ user_id: PETRO }], error: null }, "guardian_telegram.select": { data: [], error: null } });
+  assertEquals([phone.guardians[0].alerts_ready, phone.guardians[0].alerts_label], [true, null]);
+  const tg = await guardians({
+    "push_devices.select": { data: [], error: null },
+    "guardian_telegram.select": (c) => ({ data: Array.isArray(filter(c, "user_id")) ? [{ user_id: PETRO }] : null, error: null }),
+  });
+  assertEquals(tg.guardians[0].alerts_ready, true);
+
+  // не дізналися — не лякаємо, але й огляд працює
+  const unknown = await guardians({ "push_devices.select": { data: null, error: { message: "x" } } });
+  assertEquals([unknown.guardians[0].alerts_ready, unknown.guardians[0].alerts_label], [null, null]);
+});
+
+Deno.test("v1-guardian огляд: я Наглядач без сповіщень — попередження й «Перевірити сповіщення»", async () => {
+  const d = db({
+    "guardian_links.select": (c) => ({ data: filter(c, "guardian_id") === PETRO ? [{ owner_id: OLENA, status: "accepted", created_at: "" }] : [], error: null }),
+    "push_devices.select": { data: [], error: null },
+  });
+  const { data } = await (await run(d, req("GET", URL), PETRO)).json();
+  assertEquals(data.my_alerts.ready, false);
+  assertEquals(data.my_alerts.actions[0].id, "test_alert");
+});
+
+Deno.test("v1-guardian test_alert: пробна тривога лише собі; немає каналу → 409", async () => {
+  const sent: Sent = [];
+  const res = await run(db(), req("POST", URL, { action: "test_alert" }), PETRO, { sent });
+  assertEquals(res.status, 200);
+  assertEquals(sent.map((s) => [s.token, s.urgent, s.msg.data?.type]), [["tok-2222", true, "guardian_test"]]);
+
+  const off = await run(db({ "rpc.push_tokens_of": { data: [], error: null } }), req("POST", URL, { action: "test_alert" }), PETRO);
+  assertEquals(off.status, 409);
+  assertEquals((await off.json()).error, "alerts_unreachable");
+});
+
+Deno.test("v1-guardian огляд: сповіщення вимкнені на сервері — не звинувачуємо друга", async () => {
+  const d = db({ "guardian_links.select": (c) => ({ data: filter(c, "owner_id") === OLENA ? [{ guardian_id: PETRO, status: "accepted", created_at: "" }] : [], error: null }) });
+  const bare = (r: Request) => handle((x) => handleGuardian(x, { db: d, verify: verifyAs(OLENA), now: () => NOW }))(r);
+  const { data } = await (await bare(req("GET", URL))).json();
+  assertEquals(data.guardians[0].alerts_label, "Тривога не дійде: сервіс сповіщень зараз не працює");
+  assertEquals((await bare(req("POST", URL, { action: "test_alert" }))).status, 503);
+});

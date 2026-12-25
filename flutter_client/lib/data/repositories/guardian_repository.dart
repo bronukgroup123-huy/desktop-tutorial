@@ -64,6 +64,9 @@ class GuardianRepository {
     return (hike: h == null ? null : OwnerHike.fromJson(h as Map<String, dynamic>), done: data['done_label'] as String?);
   }
 
+  /// Пробна тривога самому собі тими самими каналами, що й справжня.
+  Future<String?> testAlert() async => (await _post({'action': 'test_alert'}))['done_label'] as String?;
+
   Future<String> telegramLink() async => (await _post({'action': 'telegram_link'}))['url'] as String;
 
   Future<void> telegramUnlink() => _post({'action': 'telegram_unlink'});

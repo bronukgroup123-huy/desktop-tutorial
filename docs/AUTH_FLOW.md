@@ -126,6 +126,8 @@ sequenceDiagram
 ## 6. Push-токени
 
 - `PUT v1-friends/push { token, platform }` — запити в друзі, Наглядач (без координат у тексті);
+- `DELETE v1-friends/push { token }` — вихід з акаунта або сповіщення вимкнено;
+- реєстрація — під час кожного запуску, після заміни токена й повернення в застосунок (`pushSyncProvider`);
 - `PUT v1-analysis/push` — хвиля на ділянці.
 
 ---

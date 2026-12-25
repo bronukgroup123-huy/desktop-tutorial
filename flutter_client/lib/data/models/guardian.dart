@@ -21,7 +21,7 @@ List<GuardianButton> _buttons(Map<String, dynamic> j) =>
 
 /// Людина (друг): нік, ім'я, аватар.
 class GuardianPerson {
-  const GuardianPerson({required this.id, required this.handle, this.name, required this.avatar, this.status, this.label, this.actions = const []});
+  const GuardianPerson({required this.id, required this.handle, this.name, required this.avatar, this.status, this.label, this.alertsReady, this.alertsLabel, this.actions = const []});
 
   factory GuardianPerson.fromJson(Map<String, dynamic> j) => GuardianPerson(
         id: req<String>(j, 'id'),
@@ -30,6 +30,8 @@ class GuardianPerson {
         avatar: Avatar.fromJson(req<Map<String, dynamic>>(j, 'avatar')),
         status: opt<String>(j, 'status'),
         label: opt<String>(j, 'status_label') ?? opt<String>(j, 'label'),
+        alertsReady: opt<bool>(j, 'alerts_ready'),
+        alertsLabel: opt<String>(j, 'alerts_label'),
         actions: _buttons(j),
       );
 
@@ -41,6 +43,10 @@ class GuardianPerson {
   /// Для «моїх Наглядачів»: pending | accepted.
   final String? status;
   final String? label;
+
+  /// Чи має людина куди отримати тривогу; `null` — невідомо (сервер не сказав).
+  final bool? alertsReady;
+  final String? alertsLabel;
   final List<GuardianButton> actions;
 
   bool get accepted => status == 'accepted';
@@ -224,6 +230,8 @@ class GuardianOverview {
     this.limitLabel,
     this.telegramAvailable = false,
     this.telegramLinked = false,
+    this.myAlertsLabel,
+    this.myAlertsActions = const [],
   });
 
   factory GuardianOverview.fromJson(Map<String, dynamic> j) {
@@ -232,6 +240,7 @@ class GuardianOverview {
     final limits = opt<Map<String, dynamic>>(j, 'limits') ?? const {};
     final tg = opt<Map<String, dynamic>>(j, 'telegram') ?? const {};
     final hike = opt<Map<String, dynamic>>(j, 'hike');
+    final mine = opt<Map<String, dynamic>>(j, 'my_alerts');
     return GuardianOverview(
       guardians: people('guardians'),
       invites: people('invites'),
@@ -242,6 +251,8 @@ class GuardianOverview {
       limitLabel: limits['label'] as String?,
       telegramAvailable: tg['available'] == true,
       telegramLinked: tg['linked'] == true,
+      myAlertsLabel: mine == null ? null : opt<String>(mine, 'label'),
+      myAlertsActions: mine == null ? const [] : _buttons(mine),
     );
   }
 
@@ -254,6 +265,10 @@ class GuardianOverview {
   final String? limitLabel;
   final bool telegramAvailable;
   final bool telegramLinked;
+
+  /// Я чийсь Наглядач, але тривоги до мене не дійдуть — чому; `null` — усе гаразд або невідомо.
+  final String? myAlertsLabel;
+  final List<GuardianButton> myAlertsActions;
 
   List<GuardianPerson> get acceptedGuardians => guardians.where((g) => g.accepted).toList();
 }

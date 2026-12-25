@@ -10,6 +10,7 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/guardian_repository.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_card.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_session.dart';
+import 'package:flutter_client/features/safety/guardian/guardian_start_sheet.dart';
 import 'package:flutter_client/features/safety/guardian/watched_hikes.dart';
 import 'package:flutter_client/features/safety/hike/hike_card.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
@@ -467,6 +468,62 @@ void main() {
     expect(find.byKey(const ValueKey('watched-call')), findsOneWidget);
     expect(find.byKey(const ValueKey('watched-sms')), findsOneWidget);
     expect(find.byKey(const ValueKey('watched-show-map')), findsOneWidget);
+  });
+
+  testWidgets('Наглядач без сповіщень: попередження в картці, перед походом і для самого Наглядача', (tester) async {
+    const off = 'Тривога не дійде: у друга вимкнені сповіщення. Попросіть їх увімкнути';
+    final data = GuardianOverview.fromJson({
+      'guardians': [
+        {...person(petro, 'Петро', status: 'accepted'), 'alerts_ready': false, 'alerts_label': off},
+        {...person(olena, 'Олена', status: 'accepted'), 'alerts_ready': true, 'alerts_label': null},
+      ],
+      'limits': {'max_guardians_per_hike': 1},
+      'my_alerts': {
+        'ready': false,
+        'label': 'Тривоги до вас не дійдуть: на цьому акаунті вимкнені сповіщення',
+        'actions': [{'id': 'test_alert', 'label': 'Перевірити сповіщення', 'style': 'secondary'}],
+      },
+    });
+    final asked = <Object?>[];
+    final (api, _) = makeClient((r) {
+      asked.add((r.data as Map)['action']);
+      return const FakeResponse(200, {'data': {'push': true, 'telegram': false, 'done_label': 'Пробну тривогу надіслано на телефон'}});
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
+        guardianRepositoryProvider.overrideWithValue(GuardianRepository(api)),
+        guardianProvider.overrideWith((ref) async => data),
+        watchedHikesProvider.overrideWith((ref) => Stream.value(const [])),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(children: [
+              const GuardianCard(),
+              Builder(builder: (c) => TextButton(onPressed: () => showGuardianStartSheet(c, data), child: const Text('старт'))),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('guardian-alerts-off-$petro')), findsOneWidget);
+    expect(find.byKey(const ValueKey('guardian-alerts-off-$olena')), findsNothing);
+    expect(find.byKey(const ValueKey('guardian-my-alerts-off')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('guardian-test_alert')));
+    await frames(tester);
+    expect(asked, ['test_alert']);
+
+    await tester.ensureVisible(find.text('старт'));
+    await tester.tap(find.text('старт'));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('start-alerts-off-$petro')), findsOneWidget);
+    CheckboxListTile row(String id) => tester.widget<CheckboxListTile>(find.byKey(ValueKey('start-guardian-$id')));
+    expect(row(olena).value, isTrue, reason: 'першим пропонуємо того, до кого тривога дійде');
+    expect(row(petro).value, isFalse);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('Гість: Наглядач — після входу', (tester) async {

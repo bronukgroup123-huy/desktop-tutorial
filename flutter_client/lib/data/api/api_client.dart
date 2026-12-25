@@ -113,7 +113,8 @@ class ApiClient {
   Future<dynamic> put(String path, {Object? body}) =>
       _mutate(path, (options) => _dio.put<dynamic>(path, data: body, options: options));
 
-  Future<dynamic> delete(String path) => _mutate(path, (options) => _dio.delete<dynamic>(path, options: options));
+  Future<dynamic> delete(String path, {Object? body}) =>
+      _mutate(path, (options) => _dio.delete<dynamic>(path, data: body, options: options));
 
   /// GET з перевіркою змін (`If-None-Match`). Якщо дані на сервері не змінились —
   /// `notModified: true` без тіла (економія трафіку для офлайн-кешу).
