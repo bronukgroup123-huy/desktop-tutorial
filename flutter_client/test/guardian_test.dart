@@ -225,7 +225,10 @@ void main() {
         });
       });
       expect(find.text('Надсилаємо SOS…'), findsOneWidget);
-      await session.act('sos_cancel');
+      // Dio планує роботу перехоплювачів у тестовому часі.
+      final cancellation = session.act('sos_cancel');
+      await frames(tester);
+      await cancellation;
       expect(requests.last, {'action': 'sos_cancel', 'hike_id': hikeId, 'sos_revision': 3});
       lateReply.complete(accepted('unconfirmed'));
       await frames(tester);

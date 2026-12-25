@@ -864,5 +864,10 @@ The integration smoke case runs only on loopback with an isolated hike and no re
 
 `node --experimental-transform-types --test supabase/tests/v1/guardian.test.ts`
 passed 16/16 in an offline scratch copy with Node test/assert adapters and live I/O disabled.
-Native Deno, Flutter and local Supabase checks run in PR CI. No production changes or real
+On `e0c8186`, `deno test --node-modules-dir=none --no-check --allow-net --allow-read --allow-env supabase/tests/ supabase/functions/_shared/`
+passed 649/649. `deno run --allow-net --allow-env --node-modules-dir=none scripts/ci/integration/v1-smoke.ts`
+passed 30/30 against a fresh local Supabase stack, including concurrent SOS and cancellation.
+`flutter analyze` and the Android test APK build passed. The cancellation widget test now
+advances the fake clock before awaiting the Dio request. See [PR #361](https://github.com/bronukgroup123-huy/desktop-tutorial/pull/361)
+for the final `flutter test` and `flutter test --no-pub` runs. No production changes or real
 SOS, push, Telegram or emergency calls. Device delivery remains a separate release gate.
