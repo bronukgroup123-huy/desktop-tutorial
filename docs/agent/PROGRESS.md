@@ -1750,3 +1750,14 @@ the note (separate banners and the «Сьогодні: N з 5» line removed; th
 ▶ «По днях» and ⤢ «Показати на карті» on the minimap. `FitAboveBar`: on short screens the map square shrinks just enough
 to end above the nav bar (412×915: 356 dp, unchanged; 393×852: ≈286 dp). Tests updated + 2 new layout tests; full suite
 970 passed, analyze clean.
+2026-12-25 — UI/PERF (owner), «Прогноз» on the PO's phone (PR #358): map shrank and «Уточнити ліс» overlapped «Ліс»;
+ⓘ OpenStreetMap was hidden under «По днях». Fixes: temperature in the note = range only («0°…9°»), «у середньому за
+тиждень» moved into «Погода докладно»; «Уточнити ліс» = ✎ next to «Ліс» on the map; ⓘ top-right under ⤢; FitAboveBar
+builds the map once with its final size (before: full size, then shrunk → snapshot cache miss → MapLibre loaded twice);
+minSide 180, and full width when even that would not fit (360×640); no-mid-word breaks via `WholeWordsText`
+(«ймовірніст-ь», «Ділянк-а»); nav labels one line, text scale ≤1.2; backdrop centre image removed (bg_blur).
+Screen sizes rendered (360×640, 360×780, 393×852, 412×915, 430×932, 412×915 ×1.3, full-height at 360/393/412/×1.3):
+no overflow; map above the nav bar except 360×640. Perf: CPU per frame measured in tests (build+layout+paint) — open
+≈75 ms for the sheet in debug, scroll ≈2–3 ms, the only constant work is the 30 fps weather animation (~1 ms/frame);
+GPU can't be measured here → hidden «Лабораторія продуктивності» in settings (7 taps on the sign): frame graph +
+switches for nav blur, moss/grass, weather animation, minimap, backdrop. Full suite 974 passed, analyze clean.
