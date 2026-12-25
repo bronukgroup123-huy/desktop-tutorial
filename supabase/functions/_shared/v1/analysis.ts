@@ -1529,6 +1529,44 @@ async function editForest(
   }
 }
 
+/** Чи лежить точка в квадраті ділянки (центр, сторона в км). */
+export function areaContains(center: { lat: number; lng: number }, sizeKm: number, lat: number, lng: number): boolean {
+  const half = (sizeKm * 1000) / 2;
+  const dLat = Math.abs(lat - center.lat) * 111_320;
+  const dLng = Math.abs(lng - center.lng) * 111_320 * Math.cos((center.lat * Math.PI) / 180);
+  return dLat <= half && dLng <= half;
+}
+
+/**
+ * Доступ до прогнозу для точки (v1-forecast) — ті самі правила, що й в аналізу ділянки: своя область, дні
+ * Free / Pro, точка лише всередині своєї ділянки, добовий ліміт її слоту. Прогноз не вдався — `refund`.
+ */
+export async function takePointForecast(
+  deps: Pick<AnalysisDeps, "db" | "hasAnalysisPro">,
+  user: AuthUser,
+  point: { lat: number; lng: number; date: string },
+  now: Date,
+): Promise<{ regionId: number; refund: () => Promise<void> }> {
+  const d = deps as AnalysisDeps;
+  const today = kyivToday(now);
+  if (point.date < today) throw validationError("Дата прогнозу не може бути в минулому");
+  const regionId = requireHomeRegion(await loadHomeRegionId(d.db, user.id));
+  const pro = await hasPro(d, user);
+  assertInHorizon(point.date, today, pro);
+  await assertInRegion(d, point.lat, point.lng, regionId);
+  const mine = (await loadAreas(d.db, user.id)).filter((a) => {
+    const c = areaCenter(a);
+    return c !== null && areaContains(c, a.size_km, point.lat, point.lng);
+  });
+  if (mine.length === 0) {
+    throw new HttpError(409, "area_required", "Прогноз доступний у межах вашої ділянки. Оберіть її на вкладці «Прогноз».");
+  }
+  const area = mine.find((a) => pro || (a.size_km !== PRO_SIZE_KM && a.slot <= FREE_MAX_AREAS));
+  if (!area) throw new HttpError(403, "pro_required", "Ця ділянка доступна в Pro. Безкоштовно — одна ділянка 5×5 км.");
+  await consume(d, user.id, area.slot, pro ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT, now);
+  return { regionId, refund: () => refund(d, user.id, area.slot) };
+}
+
 async function refund(deps: AnalysisDeps, userId: string, slot: number): Promise<void> {
   try {
     const r = await deps.db.rpc("refund_analysis", { p_user_id: userId, p_slot: slot });

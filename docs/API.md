@@ -90,7 +90,7 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
 | `POST /v1-me/milestone` | JWT | Подія для одноразової нагороди: `{ event: "postcard" }` — листівку надіслано (інше — `400`); гостю — `{ recorded: false }` |
 | `GET /v1-regions/{slug}/geometry?detail=` | публічний | Кордон області (маска «острова»): `bbox`, `center`, `zoom`, `geometry`; кеш + ETag |
 | `GET /v1-forest-zones?bbox=&z=&limit=` | JWT | Ліси **тільки Home Region**: `{ data: FeatureCollection }` з `type_label`/`type_color` |
-| `POST /v1-forecast` | JWT | Прогноз у межах Home Region; рівні з підписами, **без** `score`/`probability` |
+| `POST /v1-forecast` | JWT | Застарілий: прогноз для точки у **своїй ділянці**; дні Free / Pro і добовий ліміт спільні з `v1-analysis`; без ділянки — `409 area_required`; рівні з підписами, **без** `score`/`probability` |
 | `POST /v1-picks/upload-url` | JWT | Тук-тук, крок 1: `{ client_id, content_type, size_bytes }` → `{ upload_url, path, token, expires_at }` (ADR-002) |
 | `POST /v1-picks` | JWT | Тук-тук, крок 3: створити точку `private` / `public` (ADR-018) → `{ id, visibility, status_label, marker_color }` |
 | `GET /v1-picks/map?bbox=&mine=` | JWT | Точки на карті області: публічні інших (зсунуте місце) + власні (точне); `mine=true` — ще й власні приватні |

@@ -4,8 +4,11 @@
 //
 // Body: { lat, lng, date: YYYY-MM-DD, forestType? }
 // 200 { data: { regionName, date, forest, top1, alternative, warnings, noDataReason? } }
-// 400 invalid_body · 401 · 403 outside_home_region · 404 me_not_found ·
-// 409 home_region_required · 429 · 500
+// 400 invalid_body · 401 · 403 outside_home_region / pro_required · 404 me_not_found ·
+// 409 home_region_required / area_required · 422 (дата поза горизонтом) · 429 · 500
+//
+// Застосунок користується v1-analysis; ця функція лишилась для старих збірок і діє за тими самими
+// обмеженнями: точка у своїй ділянці, дні Free / Pro, спільний добовий ліміт (`point-forecast.ts`).
 //
 // Заборона №1 (маніфест): жодних чисел-ймовірностей у відповіді — тільки рівні з
 // готовими підписами й кольорами. RegionGuard — завжди, за Home Region з профілю.
@@ -17,10 +20,16 @@ import { fruitingWhenLabel, levelReasonLabel, limitLabels, waveBlock, whenLabel,
 import { HttpError } from "../http.ts";
 import { IDENTIFY } from "./identify-data.ts";
 
+/** «2026-13-45» і «2026-02-30» відповідають шаблону, але не є датами. */
+export function isRealDate(s: string): boolean {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
 export const ForecastInputSchema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealDate, "такої дати немає"),
   forestType: z.string().max(32).optional(),
 });
 export type ForecastBody = z.infer<typeof ForecastInputSchema>;
@@ -92,25 +101,3 @@ export function parseForecastBody(body: unknown): ForecastBody {
   }
   return r.data;
 }
-
-/** Точка має бути в Home Region (ADR-015 §15.2). Не залежить від feature flag. */
-export async function assertPointInHomeRegion(
-  db: { rpc(fn: string, p: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }> },
-  lat: number,
-  lng: number,
-  regionId: number,
-): Promise<void> {
-  const { data, error } = await db.rpc("point_in_region", {
-    lat,
-    lng,
-    region_id: regionId,
-  });
-  if (error) {
-    console.error("[v1-forecast] point_in_region failed:", error);
-    throw new HttpError(500, "db_error", "Не вдалося перевірити область");
-  }
-  if (data !== true) {
-    throw new HttpError(403, "outside_home_region", "Точка поза вашою областю. Прогноз доступний лише у своїй області.");
-  }
-}
-

@@ -294,6 +294,11 @@ paths:
     post:
       operationId: getForecast
       summary: Прогноз для точки в межах Home Region
+      deprecated: true
+      description: >
+        Лишився для старих збірок; застосунок користується v1-analysis. Точка має лежати у своїй ділянці
+        (409 area_required), дні 4–7 — лише Pro (403 pro_required), дата поза горизонтом — 422, запит списує
+        один аналіз зі слоту ділянки (429 analysis_limit_reached).
       requestBody:
         required: true
         content:
@@ -314,6 +319,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
 
   /v1-picks/upload-url:

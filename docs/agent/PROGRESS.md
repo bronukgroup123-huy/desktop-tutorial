@@ -1848,3 +1848,12 @@ Tests: `guardian.test.ts`, `friends.test.ts`, `push_sync_test.dart`, `guardian_t
 `check-android-signing.test.mjs`. Deno 664/664 (together with the next entry), `v1-smoke.ts` 30/30 (local
 dispatcher), `flutter analyze` clean, `flutter test` 1007/1007. No migrations. Not deployed. Real pushes on
 a phone and the server secret `FIREBASE_ENABLED` were not checked.
+
+## 2026-12-25 — `v1-forecast` follows the `v1-analysis` access rules
+
+The legacy endpoint stays for old builds and now shares `takePointForecast` with area analysis: the point must be
+inside the caller's own area, days 4–7 need Pro, each call uses one analysis of the area's daily limit, and a
+failed forecast returns it. An impossible calendar date gets 400 instead of 500. The current app does not call it.
+
+Tests: `forecast.test.ts` (handler with mocks), a synthetic run against local Supabase. Deno 664/664,
+`v1-smoke.ts` 30/30. No migrations, no Flutter changes. Not deployed.
