@@ -73,23 +73,26 @@ void main() {
   });
 
   testWidgets('Повітряна тривога: банер лише для своєї області, з порадами; тривоги немає — рядок «немає» з назвою області', (tester) async {
-    Widget withAlerts(String? home, String? name, {bool available = true}) => app(
+    final now = clock.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final hm = '${two(now.hour)}:${two(now.minute)}';
+    Widget withAlerts(String? home, String? name, {bool available = true, Duration age = Duration.zero}) => app(
           const Scaffold(body: AirAlertBanner()),
           extra: [
             homeRegionSlugProvider.overrideWithValue(home),
             homeRegionNameProvider.overrideWithValue(name),
             airAlertsProvider.overrideWith((ref) => Stream.value((
                   available: available,
-                  updatedAt: DateTime(2026, 11, 18, 19, 41),
-                  alerts: available ? [(slug: 'zhytomyrska', scope: 'oblast', title: 'Повітряна тривога в області')] : <AirAlert>[],
+                  updatedAt: available ? now.subtract(age) : null,
                   offline: false,
+                  alerts: available ? [(slug: 'zhytomyrska', scope: 'oblast', title: 'Повітряна тривога в області')] : <AirAlert>[],
                 ))),
           ],
         );
     await tester.pumpWidget(withAlerts('lvivska', 'Львівська область'));
     await tester.pump();
     expect(find.byKey(const ValueKey('air-alert')), findsNothing);
-    expect(find.text('Львівська область: повітряної тривоги немає · оновлено 19:41'), findsOneWidget);
+    expect(find.text('Львівська область: повітряної тривоги немає · оновлено $hm'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(withAlerts('zhytomyrska', 'Житомирська область'));
     await tester.pump();
@@ -110,6 +113,22 @@ void main() {
     expect(find.byKey(const ValueKey('air-alert')), findsNothing);
     expect(find.byKey(const ValueKey('air-alert-clear')), findsNothing);
     expect(find.byKey(const ValueKey('air-alert-unknown')), findsOneWidget);
+    // Дані застаріли: «немає» більше не кажемо, а відома тривога ще лишається.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(withAlerts('lvivska', 'Львівська область', age: const Duration(minutes: 30)));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('air-alert-clear')), findsNothing);
+    expect(find.textContaining('невідомо, немає свіжих даних'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(withAlerts('zhytomyrska', 'Житомирська область', age: const Duration(minutes: 30)));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('air-alert')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(withAlerts('zhytomyrska', 'Житомирська область', age: const Duration(days: 7)));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('air-alert')), findsNothing);
+    expect(find.byKey(const ValueKey('air-alert-unknown')), findsOneWidget);
   });
 
   testWidgets('Повітряна тривога: «зменшити анімацію» — кільця не рухаються', (tester) async {
@@ -120,7 +139,7 @@ void main() {
         homeRegionNameProvider.overrideWithValue('Житомирська область'),
         airAlertsProvider.overrideWith((ref) => Stream.value((
               available: true,
-              updatedAt: DateTime(2026, 11, 18, 19, 41),
+              updatedAt: clock.now(),
               alerts: [(slug: 'zhytomyrska', scope: 'oblast', title: 'Повітряна тривога в області')],
               offline: false,
             ))),

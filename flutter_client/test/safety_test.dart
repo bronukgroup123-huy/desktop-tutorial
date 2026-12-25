@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/features/safety/safety_device.dart';
 import 'package:flutter_client/features/safety/safety_screen.dart';
 import 'package:flutter_client/features/safety/sos_screen.dart';
@@ -142,6 +143,29 @@ void main() {
     await tester.pump();
     expect(d.copied, ['50.45123, 30.52341']);
     expect(find.text('Координати скопійовано'), findsOneWidget);
+  });
+
+  test('Останнє відоме місце: вік і чи можна йому вірити', () {
+    final now = DateTime(2026, 9, 20, 12);
+    SafetyFix f(Duration ago) => SafetyFix(lat: 50, lng: 30, accuracyM: 10, lastKnownAt: now.subtract(ago));
+    expect(const SafetyFix(lat: 50, lng: 30, accuracyM: 10).ageLabel(now), isNull);
+    expect(const SafetyFix(lat: 50, lng: 30, accuracyM: 10).stale(now), isFalse);
+    expect(f(const Duration(seconds: 20)).ageLabel(now), 'щойно');
+    expect(f(const Duration(minutes: 12)).ageLabel(now), '12 хв тому');
+    expect(f(const Duration(hours: 3)).ageLabel(now), '3 год тому');
+    expect(f(const Duration(days: 4)).ageLabel(now), '4 дн тому');
+    expect(f(const Duration(minutes: 2)).stale(now), isFalse);
+    expect(f(const Duration(hours: 3)).stale(now), isTrue);
+  });
+
+  testWidgets('Мої координати: супутників немає — видно, що місце старе', (tester) async {
+    final d = FakeDevice(
+        fix: SafetyFix(lat: 50.451234, lng: 30.523411, accuracyM: 9, lastKnownAt: clock.now().subtract(const Duration(hours: 3, minutes: 5))));
+    await tester.pumpWidget(app(d, const Scaffold(body: SingleChildScrollView(child: MyCoordinatesCard()))));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('coords-last-known')), findsOneWidget);
+    expect(find.textContaining('3 год тому'), findsOneWidget);
   });
 
   testWidgets('Немає дозволу на геолокацію — пояснення; на вкладці координати — лише за ⟳', (tester) async {

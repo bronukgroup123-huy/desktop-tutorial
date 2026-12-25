@@ -100,6 +100,13 @@ void main() {
     if (await dir.exists()) await dir.delete(recursive: true);
   });
 
+  Future<void> settleFlow(WidgetTester tester, Finder until) async {
+    for (var i = 0; i < 400 && until.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
   test('Відбитки float16 → float32', () {
     final b = Uint16List.fromList([0x3C00, 0xC000, 0x3555, 0x0000]).buffer.asUint8List();
     final f = decodeF16(b);
@@ -131,6 +138,60 @@ void main() {
     final leaf = rankSpecies([Float32List.fromList([0.05, 0, 0.05, 1])], text, labels);
     expect(leaf.notMushroom, isTrue);
     expect(leaf.dangerous, isNull);
+  });
+
+  test('Немає впевненості — «не вдалося визначити», а не випадковий вид', () {
+    // Однаково схоже на 20 видів: по 5 % на кожен.
+    final many = [for (var i = 0; i < 20; i++) RecognitionLabel(id: 's$i', latin: '', name: 'Вид $i', edibility: 'edible')];
+    final prints = Float32List.fromList([for (var i = 0; i < 20; i++) ...[1, 0]]);
+    final r = rankSpecies([Float32List.fromList([1, 0])], prints, many);
+    expect([r.unclear, r.notMushroom, r.candidates.length], [true, false, 0]);
+    // Пошкоджений вектор — теж.
+    expect(rankSpecies([Float32List.fromList([double.nan, 0])], prints, many).unclear, isTrue);
+    // Склад моделі не сходиться — помилка, а не чужі назви.
+    expect(() => rankSpecies([Float32List.fromList([1, 0])], prints, many.sublist(1)), throwsStateError);
+  });
+
+  test('Комплект моделі: інша кількість назв, ніж у маніфесті, — не відкривається', () async {
+    AiRecognizer.embedderFactory = (_) => FakeEmbedder(const [1, 0]);
+    addTearDown(() => AiRecognizer.embedderFactory = OrtEmbedder.new);
+    AiModelManifest manifest(int species) => AiModelManifest(
+          version: 't',
+          species: species,
+          imageSize: 16,
+          mean: const [0, 0, 0],
+          std: const [1, 1, 1],
+          files: const [
+            AiModelFile(name: 'labels.json', size: 1, sha256: 'a'),
+            AiModelFile(name: 'species_text.f16', size: 1, sha256: 'b'),
+            AiModelFile(name: 'bioclip2_vision_int8.onnx', size: 1, sha256: 'c'),
+          ],
+        );
+    final m = manifest(2);
+    m.file(dir, 'labels.json').writeAsStringSync('[{"id":"a"},{"id":"b"}]');
+    m.file(dir, 'species_text.f16').writeAsBytesSync(List.filled(8, 0));
+    expect((await AiRecognizer.open(dir, m)).labels.length, 2);
+    await expectLater(AiRecognizer.open(dir, manifest(3)), throwsStateError);
+  });
+
+  testWidgets('«Не вдалося визначити»: без назв видів, із застереженням; в історії — так само', (tester) async {
+    const unclear = Recognition(notMushroom: false, unclear: true, candidates: []);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [catalogProvider.overrideWith((ref) => catalog)],
+      child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: RecognitionResultView(recognition: unclear, photo: MemoryImage(photo()))))),
+    ));
+    expect(find.text('Не вдалося визначити вид'), findsOneWidget);
+    expect(find.textContaining('Не їжте'), findsOneWidget);
+    expect(find.text('Схожі гриби'), findsNothing);
+    await tester.runAsync(() => RecognitionHistory.add(unclear, photo()));
+    final history = await tester.runAsync(RecognitionHistory.load);
+    expect(history!.single.recognition.unclear, isTrue);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [catalogProvider.overrideWith((ref) => catalog)],
+      child: const MaterialApp(home: Scaffold(body: RecognitionHistorySheet())),
+    ));
+    await settleFlow(tester, find.text('Не вдалося визначити'));
+    expect(find.text('Не вдалося визначити'), findsOneWidget);
   });
 
   testWidgets('Знімок у 3 кроки: шапка → ніжка → зріз, галочки, повертає 3 кадри', (tester) async {
@@ -185,13 +246,6 @@ void main() {
         ],
         child: MaterialApp(home: RecognitionFlowScreen(photos: photos)),
       );
-
-  Future<void> settleFlow(WidgetTester tester, Finder until) async {
-    for (var i = 0; i < 400 && until.evaluate().isEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-  }
 
   testWidgets('«ШІ думає» → результат: червона плашка, кандидати рівнями, «Відкрити в довіднику»; записано в історію', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);

@@ -124,8 +124,33 @@ TrackReject? checkTrackPoint(TrackPoint? last, TrackPoint next, {double maxAccM 
   final d = distanceM(geoOf(last), geoOf(next));
   if (d < minStepM) return TrackReject.tooClose;
   final s = next.t.difference(last.t).inMilliseconds / 1000;
-  if (d > 200 && s > 0 && d / s * 3.6 > maxKmh) return TrackReject.jump;
+  if (d > 200 && (s <= 0 || d / s * 3.6 > maxKmh)) return TrackReject.jump;
   return null;
+}
+
+/// Далі від маршруту за один похід не зайти: таке місце — майже напевно підміна GPS.
+const kPlausibleRadiusM = 200000.0;
+
+bool nearRoute(Geo p, List<Geo> route) => route.any((r) => distanceM(r, p) <= kPlausibleRadiusM);
+
+/// Відкинуті точки самі складаються в послідовний рух — отже, хибним було старе місце, а не нові.
+/// Повертає, скільки перших точок [track] лишити перед [jumps]; `null` — продовжуємо відкидати.
+///
+/// * нові точки біля маршруту — відкидаємо хвіст треку, що далеко від нього (підміна на старті);
+/// * нові точки далеко, а трек уже біля маршруту — це підміна під час походу, не віримо їй,
+///   скільки б вона не тривала.
+int? resyncTrack(List<TrackPoint> track, List<TrackPoint> jumps, List<Geo> route,
+    {int minPoints = 5, Duration minSpan = const Duration(seconds: 60)}) {
+  if (jumps.length < minPoints || jumps.last.t.difference(jumps.first.t) < minSpan) return null;
+  if (nearRoute(geoOf(jumps.last), route)) {
+    var keep = track.length;
+    while (keep > 0 && !nearRoute(geoOf(track[keep - 1]), route)) {
+      keep--;
+    }
+    return keep < 2 ? 0 : keep; // самотня точка — теж хибна
+  }
+  if (track.any((p) => nearRoute(geoOf(p), route))) return null;
+  return track.length < jumps.length ? 0 : track.length;
 }
 
 /// Повернення «За маршрутом»: найближча точка треку, далі — назад по треку на ≥ [lookAheadM];

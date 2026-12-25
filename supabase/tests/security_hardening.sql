@@ -3,7 +3,8 @@
 -- ============================================================================
 -- Перевіряє: (1) відсутність grants anon/authenticated на 4 таблиці,
 --            (2) FORCE RLS на 4 таблицях,
---            (3) WITH CHECK у 3 UPDATE-політик.
+--            (3) WITH CHECK в UPDATE-політик Guardian v0
+--                (users — лише читання, див. users_write_access.sql).
 
 DO $$
 DECLARE
@@ -38,8 +39,7 @@ BEGIN
   JOIN pg_class c ON c.oid = p.polrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public'
-    AND p.polname IN ('users_self_update', 'guardians_owner_update',
-                      'guardian_rescue_owner_update')
+    AND p.polname IN ('guardians_owner_update', 'guardian_rescue_owner_update')
     AND p.polwithcheck IS NULL;
   IF cnt > 0 THEN
     RAISE EXCEPTION '% policies missing WITH CHECK', cnt;

@@ -78,7 +78,7 @@ void main() {
     s = c.read(aiModelProvider);
     expect(s.ready, isTrue);
     expect(s.installed!.version, '2026.11.17');
-    expect(File('${dir.path}/bioclip2_vision_int8.onnx').lengthSync(), 5000);
+    expect(s.installed!.file(dir, 'bioclip2_vision_int8.onnx').lengthSync(), 5000);
     // Нове відкриття застосунку — модель на місці, без мережі.
     AiModelIo.fetch = (_) async => null;
     final c2 = container();
@@ -109,6 +109,97 @@ void main() {
     await c.read(aiModelProvider.notifier).start();
     expect(c.read(aiModelProvider).ready, isFalse);
     expect(c.read(aiModelProvider).error, contains('пошкоджено'));
+  });
+
+  /// Нова версія: та сама модель, інші назви видів і відбитки (того ж розміру).
+  FakeRelease nextRelease() => FakeRelease(version: '2026.12.01')
+    ..files['species_text.f16'] = List<int>.generate(1200, (i) => (i * 11) % 256)
+    ..files['labels.json'] = utf8.encode('[{"id":"amanita_verna01"}]');
+
+  String labelsOf(AiModelManifest m) => m.file(dir, 'labels.json').readAsStringSync();
+
+  /// Так файли клала попередня версія застосунку — під звичайними іменами.
+  void legacyInstall(Map<String, List<int>> files, Map<String, dynamic> manifest) {
+    for (final e in files.entries) {
+      File('${dir.path}/${e.key}').writeAsBytesSync(e.value);
+    }
+    File('${dir.path}/manifest.json').writeAsStringSync(jsonEncode(manifest));
+  }
+
+  test('Оновлення перервалось після частини файлів — працює попередня версія цілком; потім — нова', () async {
+    FakeRelease().install();
+    final c = container();
+    final ctrl = c.read(aiModelProvider.notifier);
+    await ctrl.start();
+
+    final next = nextRelease()..install();
+    final full = AiModelIo.stream;
+    // Відбитки вже завантажились, назви видів — ні.
+    AiModelIo.stream = (url, from, onChunk, cancelled) => url.endsWith('labels.json') ? Future.value(false) : full(url, from, onChunk, cancelled);
+    await ctrl.start();
+    expect(c.read(aiModelProvider).error, contains('Продовжити'));
+
+    final c2 = container();
+    await c2.read(aiModelProvider.notifier).refresh();
+    var m = c2.read(aiModelProvider).installed!;
+    expect(m.version, '2026.11.17');
+    expect(labelsOf(m), contains('boletus_edulis'));
+    expect(m.file(dir, 'species_text.f16').readAsBytesSync(), FakeRelease().files['species_text.f16']);
+
+    AiModelIo.stream = full;
+    await c2.read(aiModelProvider.notifier).start();
+    m = c2.read(aiModelProvider).installed!;
+    expect(m.version, '2026.12.01');
+    expect(labelsOf(m), contains('amanita_verna01'));
+    expect(next.starts.containsKey('bioclip2_vision_int8.onnx'), isFalse, reason: 'незмінену модель не качаємо вдруге');
+    expect(dir.listSync().length, 4, reason: 'старі файли прибрано');
+  });
+
+  test('Модель від попередньої версії застосунку: справна — без нового завантаження, змішана — не вмикається', () async {
+    final r = FakeRelease()..install();
+    legacyInstall(r.files, r.manifest());
+    final c = container();
+    await c.read(aiModelProvider.notifier).refresh();
+    expect(c.read(aiModelProvider).ready, isTrue);
+    expect(r.starts, isEmpty);
+
+    // Перевірка після запуску й «Завантажити» одночасно — без помилки.
+    dir.listSync().forEach((f) => f.deleteSync());
+    legacyInstall(r.files, r.manifest());
+    final both = container();
+    final ctrl = both.read(aiModelProvider.notifier);
+    await Future.wait([ctrl.refresh(), ctrl.start()]);
+    expect(both.read(aiModelProvider).error, isNull);
+    expect(both.read(aiModelProvider).ready, isTrue);
+    expect(r.starts, isEmpty);
+
+    dir.listSync().forEach((f) => f.deleteSync());
+    // Старий маніфест, але відбитки вже від нової версії — розмір той самий.
+    legacyInstall({...r.files, 'species_text.f16': nextRelease().files['species_text.f16']!}, r.manifest());
+    final c2 = container();
+    await c2.read(aiModelProvider.notifier).refresh();
+    expect(c2.read(aiModelProvider).ready, isFalse);
+    await c2.read(aiModelProvider.notifier).start();
+    expect(c2.read(aiModelProvider).ready, isTrue);
+    expect(r.starts.keys, isNot(contains('bioclip2_vision_int8.onnx')));
+  });
+
+  test('Немає місця під час запису — пояснення, попередня версія працює, можна спробувати ще раз', () async {
+    FakeRelease().install();
+    final c = container();
+    final ctrl = c.read(aiModelProvider.notifier);
+    await ctrl.start();
+    nextRelease().install();
+    final full = AiModelIo.stream;
+    AiModelIo.stream = (_, __, ___, ____) async => throw const FileSystemException('No space left on device');
+    await ctrl.start();
+    final s = c.read(aiModelProvider);
+    expect(s.downloading, isFalse);
+    expect(s.error, contains('вільне місце'));
+    expect(s.installed!.version, '2026.11.17');
+    AiModelIo.stream = full;
+    await ctrl.start();
+    expect(c.read(aiModelProvider).installed!.version, '2026.12.01');
   });
 
   test('Нова версія в релізі — «Оновити»; «Видалити» звільняє місце', () async {

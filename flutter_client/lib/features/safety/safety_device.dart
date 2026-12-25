@@ -12,11 +12,28 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 /// Місце телефона для «Мої координати» / SOS: координати й точність, м.
 class SafetyFix {
-  const SafetyFix({required this.lat, required this.lng, required this.accuracyM});
+  const SafetyFix({required this.lat, required this.lng, required this.accuracyM, this.lastKnownAt});
 
   final double lat;
   final double lng;
   final double accuracyM;
+
+  /// Нового виміру немає — це останнє відоме телефону місце, визначене в цей час.
+  final DateTime? lastKnownAt;
+
+  /// Старе місце: як точку старту чи «я тут» брати не можна.
+  bool stale(DateTime now) => lastKnownAt != null && now.difference(lastKnownAt!) > const Duration(minutes: 5);
+
+  /// «12 хв тому», «3 год тому», «2 дн тому»; `null` — місце щойно виміряне.
+  String? ageLabel(DateTime now) {
+    final at = lastKnownAt;
+    if (at == null) return null;
+    final min = now.difference(at).inMinutes;
+    if (min < 1) return 'щойно';
+    if (min < 60) return '$min хв тому';
+    if (min < 48 * 60) return '${min ~/ 60} год тому';
+    return '${min ~/ (24 * 60)} дн тому';
+  }
 
   /// Гірше за 100 м — можливі глушіння / підміна GPS (ADR-022 §22.5 п.5) або густий ліс.
   bool get lowAccuracy => accuracyM > 100;
@@ -90,7 +107,7 @@ class PhoneSafetyDevice implements SafetyDevice {
       try {
         final last = await Geolocator.getLastKnownPosition();
         if (last != null) {
-          return (fix: SafetyFix(lat: last.latitude, lng: last.longitude, accuracyM: math.max(last.accuracy, 101)), error: null);
+          return (fix: SafetyFix(lat: last.latitude, lng: last.longitude, accuracyM: last.accuracy, lastKnownAt: last.timestamp), error: null);
         }
       } catch (_) {}
       return (fix: null, error: LocateError.unavailable);

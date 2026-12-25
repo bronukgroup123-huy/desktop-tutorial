@@ -155,6 +155,55 @@ void main() {
       expect((store.data[HikeController.storeKey] as Map)['status'], 'none');
     });
 
+    /// Точка за ~1000 км від маршруту — типова підміна GPS.
+    TrackPoint spoof(int minutes) => (lat: 41.0, lng: 29.0 + minutes / 1000, t: walk(0, minutes).t, acc: 8);
+
+    test('Підміна GPS на старті: справжні точки повертають трек, хибне місце зникає', () async {
+      final ctrl = c.read(hikeProvider.notifier)..addPoint(start.lat, start.lng);
+      await ctrl.start();
+      ctrl.debugPosition(spoof(0)); // далеко від маршруту — не початок треку
+      expect(c.read(hikeProvider).track, isEmpty);
+      for (var i = 1; i <= 3; i++) {
+        ctrl.debugPosition(walk(i * 60.0, i));
+      }
+      final s = c.read(hikeProvider);
+      expect(s.track.length, 3);
+      expect(s.walkedM, closeTo(120, 2));
+    });
+
+    test('Одна хибна точка в треку не блокує запис до кінця походу', () async {
+      final ctrl = c.read(hikeProvider.notifier)..addPoint(start.lat, start.lng);
+      await ctrl.start();
+      // ~50 км убік: у межах можливого, тож узята за початок.
+      ctrl.debugPosition((lat: start.lat + 0.45, lng: start.lng, t: walk(0, 0).t, acc: 8));
+      for (var i = 1; i <= 4; i++) {
+        ctrl.debugPosition(walk(i * 60.0, i));
+      }
+      expect(c.read(hikeProvider).track.length, 1);
+      ctrl.debugPosition(walk(300, 5));
+      var s = c.read(hikeProvider);
+      expect(s.resyncs, 1);
+      expect(s.here!.lat, closeTo(walk(300, 5).lat, 1e-9));
+      ctrl.debugPosition(walk(360, 6));
+      s = c.read(hikeProvider);
+      expect(s.track.last.lat, closeTo(walk(360, 6).lat, 1e-9));
+      expect(s.track.sublist(s.resyncAt).length, 6);
+    });
+
+    test('Тривала підміна під час походу не замінює справжній трек; після неї запис триває', () async {
+      final ctrl = c.read(hikeProvider.notifier)..addPoint(start.lat, start.lng);
+      await ctrl.start();
+      ctrl.debugPosition(walk(0, 0));
+      ctrl.debugPosition(walk(100, 2));
+      for (var i = 3; i < 30; i++) {
+        ctrl.debugPosition(spoof(i));
+      }
+      expect(c.read(hikeProvider).track.length, 2);
+      expect(c.read(hikeProvider).here!.lat, closeTo(walk(100, 2).lat, 1e-9));
+      ctrl.debugPosition(walk(900, 31));
+      expect(c.read(hikeProvider).track.length, 3);
+    });
+
     test('Після перезапуску — той самий маршрут і трек, запис триває', () async {
       final saved = HikeState(
         route: const [(lat: 50.45, lng: 30.52, label: 'Старт')],

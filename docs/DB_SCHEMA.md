@@ -26,7 +26,7 @@
 | Аналіз ділянки | `analysis_areas`, `analysis_usage`, `analysis_forest_edits`, `analysis_history`, `gdd_state`, `weather_cache` |
 | Сповіщення | `push_devices`, `wave_alerts`, `air_alerts_cache` |
 | Друзі | `friendships`, `friend_request_log`, `user_reports` |
-| Наглядач (ADR-022, `v1-guardian`) | `guardian_links`, `hikes`, `hike_guardians`, `hike_points`, `guardian_telegram`, `telegram_link_codes` |
+| Наглядач (ADR-022, `v1-guardian`) | `guardian_links`, `hikes`, `hike_guardians`, `hike_points`, `guardian_outbox`, `guardian_telegram`, `telegram_link_codes` |
 | Ліміти запитів | `ip_rate_limit`, `notification_rate_limit` |
 | Підтвердження й поширення точок (ADR-019, B3.8, B9.4) | `pick_confirmations`, `point_shares` |
 | Запрошення (B9.5) | `referral_codes`, `referrals` |
@@ -68,9 +68,8 @@
 | `spores` | INT NOT NULL DEFAULT 0 | баланс спор (≥ 0); змінюють лише ланцюжки нарахувань і покупки |
 | `rewards_seen_id` | BIGINT | позначка «показано» стрічки нарахувань — найбільший показаний `spores_ledger.id` (рухається лише вперед; `20261217100000`, ADR-021 §21.6.5) |
 
-**RLS:** `users_self_read` (SELECT `auth.uid() = id`), `users_self_update`
-(UPDATE `USING (auth.uid() = id)` + `WITH CHECK (auth.uid() = id)`,
-hardening 20260912000017).
+**RLS:** `users_self_read` (SELECT `auth.uid() = id`). Запису для `anon`/`authenticated` немає — ні прав,
+ні політик (`20261225220000`): профіль змінює лише сервер (`v1-me`), рейтинг і спори — журнали.
 
 ### `region_change_log`
 
@@ -388,8 +387,8 @@ service_role клієнт, який обходить RLS).
   `user_push_tokens`, `forest_polygons`, `guardian_tick_log`) — RLS без політик
   (deny-all) + `REVOKE ALL` від `anon`/`authenticated` + `FORCE ROW LEVEL SECURITY`.
 - `service_role` має `BYPASSRLS` → Edge Functions працюють незалежно від FORCE RLS.
-- 3 UPDATE-політики з явним `WITH CHECK`: `users_self_update`,
-  `guardians_owner_update`, `guardian_rescue_owner_update`.
+- 2 UPDATE-політики з явним `WITH CHECK`: `guardians_owner_update`,
+  `guardian_rescue_owner_update` (`users_self_update` прибрано в `20261225220000`).
 - `guardian_fn_config()` — `SECURITY DEFINER`, `search_path = public, vault`,
   EXECUTE лише для `postgres`/`service_role`.
 - `notify_guardian_alert()` — `SECURITY DEFINER`, `SET search_path = public, vault`.
@@ -699,6 +698,14 @@ RLS: увімкнено; політики: SELECT authenticated.
 
 Ключі: `FOREIGN KEY (hike_id) REFERENCES hikes(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`; `UNIQUE (hike_id, recorded_at)`.
 RLS: увімкнено; політики: SELECT authenticated.
+
+#### `guardian_outbox`
+
+Черга тривог (`20261225230000`): рядок створює тригер разом зі зміною стану походу, надсилає `v1-guardian`
+одразу і `v1-guardian-tick` повторно. Лише `service_role`; координат немає; закриття походу очищає рядки.
+`hike_id`, `recipient_id`, `kind` (`sos` / `alert` / `guardian_left`), `channel` (`push` / `telegram`),
+`sos_revision`, `status` (`pending` / `sent` / `cancelled`), `attempts`, `next_attempt_at`, `leased_until`,
+`created_at`, `sent_at`.
 
 #### `guardian_telegram`
 

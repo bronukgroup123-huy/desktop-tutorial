@@ -1308,7 +1308,8 @@ paths:
       summary: Повітряна тривога по областях (alerts.in.ua, ADR-022 §22.5 п.5)
       description: >
         Публічний. Без ключа `ALERTS_IN_UA_TOKEN` на сервері або при збої джерела — `available: false`
-        (застосунок банер не показує). Один запит до alerts.in.ua на всю Україну, кеш 45 с спільний для
+        (застосунок пише, що даних немає, а не «тривоги немає»). Так само — коли відповідь джерела
+        незрозуміла: інша будова, невідомий тип чи область. Один запит до alerts.in.ua на всю Україну, кеш 45 с спільний для
         всіх копій функції (таблиця air_alerts_cache), If-Modified-Since, пауза після 429.
       security:
         - apikey: []
@@ -1572,7 +1573,7 @@ paths:
         точки з точністю гіршою за 100 м — у треку з позначкою, не «останнє місце». ok / extend / sos /
         sos_cancel / finish — `hike_id`. Push і Telegram Наглядачам — без координат. Після finish трек
         видаляється. Для sos / sos_cancel передавайте поточну sos_revision. Скасування збільшує
-        редакцію, застаріла редакція → 409 sos_changed. Повтор активного SOS не розсилає сповіщення.
+        редакцію, застаріла редакція → 409 sos_changed. Повтор активного SOS надсилає лише те, що ще в черзі.
         Підтвердження сервера або провайдера не засвідчує отримання людиною.
         telegram_link → `url` на бота з одноразовим кодом (15 хв).
       security:
@@ -1638,6 +1639,7 @@ paths:
                           status: { type: string, enum: [active, check, alert, sos, closed] }
                           sos_revision: { type: integer, minimum: 0 }
                           sos_at: { type: [string, 'null'], format: date-time }
+                          guardian_missing: { type: boolean, description: 'У незакритому поході не лишилося Наглядача' }
                           sos_dispatch:
                             type: string
                             enum: [provider_accepted, no_guardians, unconfirmed]

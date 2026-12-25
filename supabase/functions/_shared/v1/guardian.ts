@@ -74,6 +74,8 @@ export const MIN_RETURN_MIN = 10;
 export const MAX_RETURN_H = 24;
 /** Без сигналу довше — Наглядач бачить «немає зв'язку N хв». */
 export const NO_SIGNAL_MIN = 20;
+/** Наскільки годинник телефону може поспішати, перш ніж час точок виправляємо. */
+const CLOCK_TOLERANCE_MS = 2 * 60000;
 
 export type HikeStatus = "active" | "check" | "alert" | "sos" | "closed";
 
@@ -153,6 +155,23 @@ async function areFriends(db: GuardianDb, a: string, b: string): Promise<boolean
 // Прийняття сервісом не засвідчує, що людина прочитала повідомлення.
 type SosDispatch = "provider_accepted" | "no_guardians" | "unconfirmed";
 
+/** Сервіс сповіщень, що завис, не має затримувати відповідь на SOS: чекаємо й вважаємо невдачею. */
+const SEND_TIMEOUT_MS = 10_000;
+
+async function inTime(task: Promise<boolean>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), SEND_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function pushTo(deps: GuardianDeps, userId: string, msg: PushMessage, urgent: boolean): Promise<boolean> {
   const send = deps.send;
   if (!send) return false;
@@ -205,16 +224,70 @@ export function guardianMessage(ev: GuardianEvent, who: string, expectedReturn: 
   return { title, body, urgent, data: { type: `hike_${ev}` } };
 }
 
-async function notifyGuardians(deps: GuardianDeps, hike: HikeRow, owner: UserRow | undefined, ev: GuardianEvent): Promise<SosDispatch> {
+/** Звичайні повідомлення (старт, продовження, «вдома») — одна спроба. Тривоги — через чергу нижче. */
+async function notifyGuardians(deps: GuardianDeps, hike: HikeRow, owner: UserRow | undefined, ev: GuardianEvent): Promise<void> {
   const ids = await hikeGuardianIds(deps.db, hike.id);
-  if (ids.length === 0) return "no_guardians";
+  if (ids.length === 0) return;
   const msg = guardianMessage(ev, at(owner), hike.expected_return);
   msg.data.hike_id = hike.id;
-  const accepted = await Promise.all([
+  await Promise.all([
     ...ids.map((g) => pushTo(deps, g, msg, msg.urgent)),
     telegramTo(deps, ids, `${msg.title}\n${msg.body}`),
   ]);
-  return accepted.some(Boolean) ? "provider_accepted" : "unconfirmed";
+}
+
+// ─── Черга тривог (guardian_outbox) ────────────────────────────────────────
+
+interface OutboxRow {
+  id: number;
+  hike_id: string;
+  recipient_id: string;
+  kind: "sos" | "alert" | "guardian_left";
+  channel: "push" | "telegram";
+  owner_id: string;
+  expected_return: string;
+}
+
+/** Власнику: Наглядач відмовився, видалив акаунт або ви більше не друзі. */
+const GUARDIAN_LEFT: PushMessage = {
+  title: "⚠️ Похід без Наглядача",
+  body: "За вашим походом більше ніхто не стежить. Повідомте близьких, де ви, або почніть новий похід з іншим Наглядачем",
+  data: { type: "hike_guardian_left" },
+};
+
+/**
+ * Надіслати тривоги з черги. Рядок з'явився в БД разом зі зміною стану походу; невдала спроба
+ * лишається в черзі для v1-guardian-tick. [hikeId] — лише цей похід, без паузи між спробами.
+ */
+async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | null = null): Promise<void> {
+  const { data, error } = await deps.db.rpc("guardian_outbox_claim", { p_now: now.toISOString(), p_hike: hikeId });
+  if (error) {
+    console.error("[v1-guardian] outbox claim failed:", error);
+    return;
+  }
+  const rows = (data ?? []) as OutboxRow[];
+  if (rows.length === 0) return;
+  // Без ніка тривога теж потрібна: збій читання профілю не зупиняє надсилання.
+  const owners = await loadUsers(deps.db, rows.map((r) => r.owner_id)).catch(() => new Map<string, UserRow>());
+  await Promise.all(rows.map(async (r) => {
+    const base = r.kind === "guardian_left" ? GUARDIAN_LEFT : guardianMessage(r.kind, at(owners.get(r.owner_id)), r.expected_return);
+    const msg: PushMessage = { title: base.title, body: base.body, data: { ...base.data, hike_id: r.hike_id } };
+    const sent = await inTime(
+      r.channel === "push" ? pushTo(deps, r.recipient_id, msg, true) : telegramTo(deps, [r.recipient_id], `${msg.title}\n${msg.body}`),
+    );
+    const { error: e } = await deps.db.rpc("guardian_outbox_done", { p_id: r.id, p_ok: sent, p_now: now.toISOString() });
+    // Результат не записано — рядок звільниться сам і піде ще раз: дубль кращий за втрачену тривогу.
+    if (e) console.error("[v1-guardian] outbox result failed:", e);
+  }));
+}
+
+/** Чи прийняв хоч один сервіс SOS цього циклу — зараз або під час попередніх спроб. */
+async function sosDispatch(deps: GuardianDeps, h: HikeRow, guardianIds: string[]): Promise<SosDispatch> {
+  if (guardianIds.length === 0) return "no_guardians";
+  const { data, error } = await deps.db.from("guardian_outbox").select("recipient_id")
+    .eq("hike_id", h.id).eq("kind", "sos").eq("sos_revision", h.sos_revision).eq("status", "sent").limit(20);
+  if (error) return "unconfirmed";
+  return ((data ?? []) as Array<{ recipient_id: string }>).some((r) => guardianIds.includes(r.recipient_id)) ? "provider_accepted" : "unconfirmed";
 }
 
 // ─── Походи ────────────────────────────────────────────────────────────────
@@ -311,6 +384,8 @@ function ownerView(h: HikeRow, guardians: Map<string, UserRow>, guardianIds: str
     sos_revision: h.sos_revision,
     sos_at: h.sos_at,
     ...(dispatch ? { sos_dispatch: dispatch } : {}),
+    // Наглядач міг відмовитись уже під час походу — тоді тривогу надіслати нікому.
+    guardian_missing: h.status !== "closed" && guardianIds.length === 0,
     detail_label: h.status === "active"
       ? `Повернення до ${back}`
       : h.status === "check"
@@ -438,6 +513,16 @@ async function overview(deps: GuardianDeps, me: UserRow, now: Date) {
   };
 }
 
+interface TrackRow {
+  lat: number;
+  lng: number;
+  accuracy: number | null;
+  low_accuracy: boolean;
+  recorded_at: string;
+}
+const TRACK_PAGE = 1000;
+const TRACK_PAGES = 20;
+
 async function hikeDetail(deps: GuardianDeps, me: UserRow, hikeId: string, sinceRaw: string | null, now: Date) {
   if (!UUID_RE.test(hikeId)) throw bad("hike — ідентифікатор походу");
   const h = await loadHike(deps.db, hikeId);
@@ -452,10 +537,19 @@ async function hikeDetail(deps: GuardianDeps, me: UserRow, hikeId: string, since
     since = new Date(sinceRaw);
     if (Number.isNaN(since.getTime())) throw bad("since — час ISO 8601");
   }
-  let q = deps.db.from("hike_points").select("lat, lng, accuracy, low_accuracy, recorded_at").eq("hike_id", h.id);
-  if (since) q = q.gt("recorded_at", since.toISOString());
-  const { data, error } = await q.order("recorded_at").limit(5000);
-  if (error) dbFail("hike_points select", error);
+  // PostgREST віддає щонайбільше 1000 рядків за запит — читаємо сторінками до найсвіжішої точки.
+  const points: TrackRow[] = [];
+  let after = since?.toISOString() ?? null;
+  for (let page = 0; page < TRACK_PAGES; page++) {
+    let q = deps.db.from("hike_points").select("lat, lng, accuracy, low_accuracy, recorded_at").eq("hike_id", h.id);
+    if (after) q = q.gt("recorded_at", after);
+    const { data, error } = await q.order("recorded_at").limit(TRACK_PAGE);
+    if (error) dbFail("hike_points select", error);
+    const rows = (data ?? []) as TrackRow[];
+    points.push(...rows);
+    if (rows.length < TRACK_PAGE) break;
+    after = rows[rows.length - 1].recorded_at;
+  }
   const users = await loadUsers(deps.db, [h.owner_id, ...guards]);
   const owner = users.get(h.owner_id);
   const summary = watchedSummary(h, owner, now);
@@ -466,7 +560,7 @@ async function hikeDetail(deps: GuardianDeps, me: UserRow, hikeId: string, since
       ...summary,
       is_owner: isOwner,
       route: h.route,
-      track: ((data ?? []) as Array<{ lat: number; lng: number; accuracy: number | null; low_accuracy: boolean; recorded_at: string }>)
+      track: points
         .map((p) => ({ lat: p.lat, lng: p.lng, accuracy: p.accuracy, low_accuracy: p.low_accuracy, t: p.recorded_at })),
       guardians: guards.map((id) => person(users.get(id), id)),
       // «Передати рятувальникам» (§22.2): координати великими цифрами й готовий текст SMS на 112 —
@@ -530,11 +624,14 @@ async function answerInvite(deps: GuardianDeps, me: UserRow, b: Record<string, u
   return { status: "accepted", done_label: "Тепер ви Наглядач" };
 }
 
-async function unlink(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, asOwner: boolean) {
+async function unlink(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, asOwner: boolean, now: Date) {
   const other = targetId(b);
   const [owner, guardian] = asOwner ? [me.id, other] : [other, me.id];
   const { error } = await deps.db.from("guardian_links").delete().eq("owner_id", owner).eq("guardian_id", guardian);
   if (error) dbFail("guardian_links delete", error);
+  // Наглядач відмовився під час походу — власник має дізнатися одразу (рядок створив тригер).
+  const hike = await openHikeOf(deps.db, owner);
+  if (hike) await dispatchOutbox(deps, now, hike.id);
   return { status: "none", done_label: asOwner ? "Прибрано з Наглядачів" : "Ви більше не Наглядач" };
 }
 
@@ -559,6 +656,9 @@ export function validateRoute(raw: unknown): Array<{ lat: number; lng: number; l
   });
 }
 
+const guardianNotAccepted = () =>
+  new HttpError(403, "guardian_not_accepted", "Наглядач ще не погодився — попросіть друга підтвердити в застосунку");
+
 async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, now: Date) {
   const route = validateRoute(b.route);
   const ret = typeof b.expected_return === "string" ? new Date(b.expected_return) : null;
@@ -576,7 +676,10 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
 
   const open = await openHikeOf(deps.db, me.id);
   if (open) {
-    if (clientId && open.client_id === clientId) return { hike: ownerView(open, await loadUsers(deps.db, ids), await hikeGuardianIds(deps.db, open.id), now) };
+    if (clientId && open.client_id === clientId) {
+      const guards = await hikeGuardianIds(deps.db, open.id);
+      return { hike: ownerView(open, await loadUsers(deps.db, guards), guards, now) };
+    }
     throw new HttpError(409, "hike_already_active", "Попередній похід ще не завершено — натисніть «Я вдома»");
   }
 
@@ -584,28 +687,27 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   if (error) dbFail("guardian_links select", error);
   const accepted = new Set(((links ?? []) as Array<{ guardian_id: string; status: string }>).filter((l) => l.status === "accepted").map((l) => l.guardian_id));
   if (ids.some((id) => !accepted.has(id))) {
-    throw new HttpError(403, "guardian_not_accepted", "Наглядач ще не погодився — попросіть друга підтвердити в застосунку");
+    throw guardianNotAccepted();
   }
 
-  const row = {
-    owner_id: me.id,
-    client_id: clientId,
-    status: "active",
-    route,
-    started_at: now.toISOString(),
-    expected_return: ret.toISOString(),
-    last_signal_at: now.toISOString(),
+  // Похід і Наглядачі — одна транзакція: похід без Наглядача не лишається навіть після збою.
+  const { data: created, error: e2 } = await deps.db.rpc("hike_start", {
+    p_owner: me.id,
+    p_client_id: clientId,
+    p_route: route,
+    p_started: now.toISOString(),
+    p_expected_return: ret.toISOString(),
     // Перед стартом пройдено чек-лист (трофей «Готовий до лісу»).
-    checklist_done: b.checklist_done === true,
-  };
-  const { data: created, error: e2 } = await deps.db.from("hikes").insert(row).select(HIKE_COLS).single();
-  if (e2 && (e2 as { code?: string }).code === "23505") {
+    p_checklist_done: b.checklist_done === true,
+    p_guardians: ids,
+  });
+  const failure = e2 as { code?: string; message?: string } | null;
+  if (failure?.code === "23505") {
     throw new HttpError(409, "hike_already_active", "Попередній похід ще не завершено — натисніть «Я вдома»");
   }
-  if (e2 || !created) dbFail("hikes insert", e2);
+  if (failure?.message?.includes("guardian_not_accepted")) throw guardianNotAccepted();
+  if (e2 || !created) dbFail("hike_start", e2);
   const hike = created as HikeRow;
-  const { error: e3 } = await deps.db.from("hike_guardians").insert(ids.map((g) => ({ hike_id: hike.id, guardian_id: g })));
-  if (e3) dbFail("hike_guardians insert", e3);
   await notifyGuardians(deps, hike, me, "start");
   return { hike: ownerView(hike, await loadUsers(deps.db, ids), ids, now) };
 }
@@ -621,14 +723,19 @@ interface InPoint {
 export function validatePoints(raw: unknown, startedAt: Date, now: Date): InPoint[] {
   if (!Array.isArray(raw)) throw bad("points — масив точок");
   if (raw.length > MAX_TRACK_BATCH) throw bad(`До ${MAX_TRACK_BATCH} точок за раз`);
+  const times = raw.map((p) => typeof p?.t === "string" ? new Date(p.t).getTime() : NaN);
+  // Точка не може бути з майбутнього: годинник телефону поспішає. Зсуваємо весь пакет, а не
+  // губимо місце людини — інакше Наглядач бачив би «сигнал щойно» без координат.
+  const newest = Math.max(...times.filter(Number.isFinite), -Infinity);
+  const ahead = newest > now.getTime() + CLOCK_TOLERANCE_MS ? newest - now.getTime() : 0;
   const out: InPoint[] = [];
-  for (const p of raw) {
+  for (const [i, p] of raw.entries()) {
     const o = (p ?? {}) as Record<string, unknown>;
     const lat = num(o.lat, -90, 90), lng = num(o.lng, -180, 180);
-    const t = typeof o.t === "string" ? new Date(o.t) : null;
-    if (lat === null || lng === null || !t || Number.isNaN(t.getTime())) throw bad("Точка треку: lat, lng, t");
-    // Точки з минулого (до старту) і з майбутнього — відкидаємо мовчки (годинник телефону).
-    if (t.getTime() < startedAt.getTime() - 5 * 60000 || t.getTime() > now.getTime() + 2 * 60000) continue;
+    if (lat === null || lng === null || !Number.isFinite(times[i])) throw bad("Точка треку: lat, lng, t");
+    const t = new Date(times[i] - ahead);
+    // Точки до старту відкидаємо мовчки.
+    if (t.getTime() < startedAt.getTime() - 5 * 60000) continue;
     const acc = num(o.acc, 0, 100000);
     out.push({ lat, lng, accuracy: acc, recorded_at: t.toISOString(), low_accuracy: acc !== null && acc > LOW_ACCURACY_M });
   }
@@ -666,9 +773,11 @@ function sosChanged(): HttpError {
 }
 
 async function activeSos(deps: GuardianDeps, h: HikeRow, now: Date) {
+  // Повтор від людини — нагода одразу надіслати те, що ще в черзі. Уже прийняте не дублюємо.
+  await dispatchOutbox(deps, now, h.id);
   const ids = await hikeGuardianIds(deps.db, h.id);
   return {
-    hike: ownerView(h, await loadUsers(deps.db, ids), ids, now, ids.length ? "unconfirmed" : "no_guardians"),
+    hike: ownerView(h, await loadUsers(deps.db, ids), ids, now, await sosDispatch(deps, h, ids)),
     done_label: "SOS уже активний. Отримання Наглядачем не підтверджено",
   };
 }
@@ -739,10 +848,12 @@ async function setStatus(deps: GuardianDeps, me: UserRow, b: Record<string, unkn
   }
   const updated = data as HikeRow;
   // «Все добре»/продовження під час тривоги — Наглядачам обов'язково; без тривоги «Вдома» теж.
-  const dispatch = ev && (ev !== "ok" || wasAlarm) ? await notifyGuardians(deps, updated, me, ev) : undefined;
-  if (ev === "sos" && dispatch === "no_guardians") done = "Сервер прийняв SOS. У поході немає Наглядачів";
+  if (ev === "sos") await dispatchOutbox(deps, now, h.id);
+  else if (ev && (ev !== "ok" || wasAlarm)) await notifyGuardians(deps, updated, me, ev);
   const guards = action === "finish" ? [] : await hikeGuardianIds(deps.db, h.id);
-  return { hike: action === "finish" ? null : ownerView(updated, await loadUsers(deps.db, guards), guards, now, ev === "sos" ? dispatch : undefined), done_label: done };
+  const dispatch = ev === "sos" ? await sosDispatch(deps, updated, guards) : undefined;
+  if (dispatch === "no_guardians") done = "Сервер прийняв SOS. У поході немає Наглядачів";
+  return { hike: action === "finish" ? null : ownerView(updated, await loadUsers(deps.db, guards), guards, now, dispatch), done_label: done };
 }
 
 // ─── Telegram ──────────────────────────────────────────────────────────────
@@ -807,9 +918,9 @@ export async function handleGuardian(req: Request, deps: GuardianDeps): Promise<
     case "decline_invite":
       return ok(await answerInvite(deps, me, b, false, now), req);
     case "remove":
-      return ok(await unlink(deps, me, b, true), req);
+      return ok(await unlink(deps, me, b, true, now), req);
     case "resign":
-      return ok(await unlink(deps, me, b, false), req);
+      return ok(await unlink(deps, me, b, false, now), req);
     case "start":
       return ok(await start(deps, me, b, now), req);
     case "track":
@@ -842,6 +953,8 @@ export async function handleGuardianTick(req: Request, deps: TickDeps): Promise<
   if (!deps.serviceKey || auth !== `Bearer ${deps.serviceKey}`) throw new HttpError(401, "unauthorized", "Лише для розкладу");
   const now = deps.now ? deps.now() : new Date();
   const { data, error } = await deps.db.rpc("hike_tick", { p_now: now.toISOString() });
+  // Тривоги з черги — найперше: ні збій розкладу, ні решта повідомлень їх не затримують.
+  await dispatchOutbox(deps as unknown as GuardianDeps, now);
   if (error) dbFail("hike_tick", error);
   const events = (data ?? []) as Array<{ hike_id: string; kind: "check" | "alert" | "autoclose"; owner_id: string }>;
   const owners = await loadUsers(deps.db, events.map((e) => e.owner_id));
@@ -859,7 +972,6 @@ export async function handleGuardianTick(req: Request, deps: TickDeps): Promise<
     const h = await loadHike(deps.db, e.hike_id);
     if (!h) continue;
     if (e.kind === "alert") {
-      await notifyGuardians(fullDeps, h, owner, "alert");
       await pushTo(fullDeps, e.owner_id, {
         title: "Тривога активна",
         body: "Ви не відповіли на «Все добре?». Якщо все гаразд — відкрийте застосунок і натисніть «Так, все добре»",

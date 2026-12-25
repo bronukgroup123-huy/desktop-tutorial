@@ -7,6 +7,8 @@
 // областях; кеш 45 с — спільний для всіх копій функції (таблиця air_alerts_cache, оновлює
 // одна копія за раз), If-Modified-Since, пауза після 429. Клієнт питає раз на хвилину.
 // GET ?region=<slug> — лише своя область.
+// Відповідь сервісу незрозуміла (інша будова, невідомий тип чи область) — теж `available: false`:
+// «тривоги немає» кажемо лише тоді, коли точно це знаємо.
 // 200 { data: { available, updated_at, regions: [{ slug, scope: "oblast" | "part", title }] } }
 // Публічний: стан тривог — відкриті дані, без даних користувача (гостю теж).
 // ============================================================================
@@ -63,18 +65,39 @@ export interface AirAlertRegion {
   title: string;
 }
 
-/** Активні повітряні тривоги → області застосунку (одна область — один запис, «уся» важливіша). */
-export function parseAlerts(raw: unknown): AirAlertRegion[] {
+/** Область, про яку сервіс повідомив щось незрозуміле; slug `*` — невідомо, яка саме область. */
+export interface UnsureRegion {
+  slug: string;
+  scope: "unknown";
+}
+type ParsedRegion = AirAlertRegion | UnsureRegion;
+
+/** Інші типи загроз alerts.in.ua: відомі нам і не є повітряною тривогою. */
+const OTHER_TYPES = new Set(["artillery_shelling", "urban_fights", "chemical", "nuclear"]);
+
+/**
+ * Активні повітряні тривоги → області застосунку (одна область — один запис, «уся» важливіша).
+ * Незрозумілі записи — окремо, зі `scope: "unknown"`; немає самого списку — виняток.
+ */
+export function parseAlerts(raw: unknown): ParsedRegion[] {
   const alerts = (raw as { alerts?: unknown } | null)?.alerts;
-  if (!Array.isArray(alerts)) return [];
+  if (!Array.isArray(alerts)) throw new Error("alerts.in.ua: no alerts list in the response");
+  const unsure = new Set<string>();
   // slug → місця тривоги в частині області; `null` — тривога на всю область.
   const parts = new Map<string, string[] | null>();
   for (const a of alerts) {
-    if (!a || typeof a !== "object") continue;
+    if (!a || typeof a !== "object") {
+      unsure.add("*");
+      continue;
+    }
     const o = a as Record<string, unknown>;
-    if (o.alert_type !== "air_raid" || o.finished_at) continue;
-    const region = oblastSlug((o.location_oblast ?? o.location_title) as string | undefined);
-    if (!region) continue;
+    if (o.finished_at || OTHER_TYPES.has(o.alert_type as string)) continue;
+    const name = o.location_oblast ?? o.location_title;
+    const region = oblastSlug(typeof name === "string" ? name : null);
+    if (!region || o.alert_type !== "air_raid") {
+      unsure.add(region?.slug ?? "*");
+      continue;
+    }
     const whole = o.location_type === "oblast" && !region.city;
     const prev = parts.get(region.slug);
     if (whole) {
@@ -84,7 +107,7 @@ export function parseAlerts(raw: unknown): AirAlertRegion[] {
       parts.set(region.slug, prev ? [...new Set([...prev, place])] : [place]);
     }
   }
-  return [...parts.entries()]
+  const known = [...parts.entries()]
     .map(([slug, places]): AirAlertRegion =>
       places === null
         ? { slug, scope: "oblast", title: "Повітряна тривога в області" }
@@ -95,6 +118,8 @@ export function parseAlerts(raw: unknown): AirAlertRegion[] {
         }
     )
     .sort((a, b) => a.slug.localeCompare(b.slug));
+  if (unsure.size > 0) console.error("[v1-air-alerts] unrecognised alerts for:", [...unsure].join(", "));
+  return [...known, ...[...unsure].filter((s) => !parts.has(s)).map((slug): UnsureRegion => ({ slug, scope: "unknown" }))];
 }
 
 /** Відповідь alerts.in.ua: 200 — список; 304 — без змін (If-Modified-Since); 429 — забагато запитів. */
@@ -126,7 +151,7 @@ const LEASE_S = 15;
 /** Пауза після 429 без Retry-After. */
 const BACKOFF_S = 120;
 
-interface Snapshot { at: number; regions: AirAlertRegion[] }
+interface Snapshot { at: number; regions: ParsedRegion[] }
 
 /** Кеш у пам'яті копії функції — найшвидший шлях; спільний кеш — таблиця air_alerts_cache. */
 let memory: Snapshot | null = null;
@@ -139,7 +164,7 @@ export function _resetAirAlertsCache(): void {
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
-interface CacheRow { regions: AirAlertRegion[] | null; fetched_at: string | null; last_modified: string | null }
+interface CacheRow { regions: ParsedRegion[] | null; fetched_at: string | null; last_modified: string | null }
 
 async function readRow(db: Db): Promise<CacheRow | null> {
   try {
@@ -174,17 +199,13 @@ export async function handleAirAlerts(
   const region = new URL(req.url).searchParams.get("region");
   const only = region && /^[a-z0-9][a-z0-9-]{1,39}$/.test(region) ? region : null;
   const unavailable = () => ok({ available: false, updated_at: null, regions: [] }, req, 200, { "Cache-Control": "no-store" });
-  const answer = (s: Snapshot) =>
-    ok(
-      {
-        available: true,
-        updated_at: new Date(s.at).toISOString(),
-        regions: only ? s.regions.filter((r) => r.slug === only) : s.regions,
-      },
-      req,
-      200,
-      { "Cache-Control": "no-store" },
-    );
+  const answer = (s: Snapshot) => {
+    const mine = s.regions.filter((r) => !only || r.slug === only || r.slug === "*");
+    const regions = mine.filter((r): r is AirAlertRegion => r.scope !== "unknown");
+    // Відома тривога у своїй області важливіша за незрозумілі записи; без неї «немає» не кажемо.
+    if (regions.length < mine.length && !(only && regions.length > 0)) return unavailable();
+    return ok({ available: true, updated_at: new Date(s.at).toISOString(), regions }, req, 200, { "Cache-Control": "no-store" });
+  };
   if (!deps.token) return unavailable();
   if (memory && now - memory.at <= ALERTS_TTL_MS) return answer(memory);
 

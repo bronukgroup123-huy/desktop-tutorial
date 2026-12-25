@@ -8,6 +8,7 @@ import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_session.dart';
 import 'package:flutter_client/features/safety/safety_device.dart';
 import 'package:flutter_client/features/safety/safety_guides.dart' show RescueCardView;
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/core/app_theme.dart';
 
 const _sosRed = AppTheme.danger;
@@ -326,6 +327,15 @@ class _MyCoordinatesCardState extends ConsumerState<MyCoordinatesCard> {
                 key: const ValueKey('coords-decimal'),
                 style: TextStyle(color: fg, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
             Text(fix.dms, style: TextStyle(color: dim, fontSize: 13)),
+            if (fix.ageLabel(clock.now()) case final age?)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Це останнє відоме місце ($age), а не те, де ви зараз. Рятувальникам скажіть, коли ви там були.',
+                  key: const ValueKey('coords-last-known'),
+                  style: TextStyle(color: light ? const Color(0xffffe082) : AppTheme.warning, fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
             const SizedBox(height: 4),
             Text(
               fix.lowAccuracy

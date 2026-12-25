@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/providers.dart';
 
 /// Банер на вкладці «Безпека» (ADR-003: мінна небезпека — статичний банер ДСНС).
@@ -140,6 +141,22 @@ typedef AirAlertState = ({bool available, DateTime? updatedAt, List<AirAlert> al
 
 const kNoAirAlertData = (available: false, updatedAt: null, alerts: <AirAlert>[], offline: false);
 
+/// Довше без оновлення — про тривогу вже нічого не знаємо (сервер так само віддає дані до 10 хв).
+const kAirAlertFresh = Duration(minutes: 10);
+
+/// Остання відома тривога лишається на екрані довше, ніж «немає»: сховати її зарано небезпечніше.
+const kAirAlertKeep = Duration(hours: 3);
+
+/// Стан із врахуванням віку: застаріле «немає» стає «невідомо» ([AirAlertState.available] = false,
+/// [AirAlertState.updatedAt] — коли знали востаннє). Час без дати або з майбутнього — теж невідомо.
+AirAlertState agedAirAlerts(AirAlertState s, DateTime now) {
+  if (!s.available) return s;
+  final age = s.updatedAt == null ? null : now.difference(s.updatedAt!).abs();
+  final limit = s.alerts.isEmpty ? kAirAlertFresh : kAirAlertKeep;
+  if (age != null && age <= limit) return s;
+  return (available: false, updatedAt: s.updatedAt, alerts: const <AirAlert>[], offline: true);
+}
+
 /// Як часто оновлювати тривоги, поки вкладка «Безпека» відкрита.
 Duration airAlertsRefresh = const Duration(minutes: 1);
 
@@ -176,7 +193,7 @@ final airAlertsProvider = StreamProvider.autoDispose<AirAlertState>((ref) {
 
   void emit(AirAlertState s) {
     last = s;
-    if (!controller.isClosed) controller.add(s);
+    if (!controller.isClosed) controller.add(agedAirAlerts(s, clock.now()));
   }
 
   Future<void> load() async {

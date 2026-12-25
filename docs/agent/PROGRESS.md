@@ -1785,3 +1785,51 @@ passed 30/30 against a fresh local Supabase stack, including concurrent SOS and 
 advances the fake clock before awaiting the Dio request. See [PR #361](https://github.com/bronukgroup123-huy/desktop-tutorial/pull/361)
 for the final `flutter test` and `flutter test --no-pub` runs. No production changes or real
 SOS, push, Telegram or emergency calls. Device delivery remains a separate release gate.
+
+## 2026-12-25 — Server-only writes for `public.users`
+
+Migration `20261225220000_users_server_only_writes` removes the unused client write grants and policy
+from `public.users`. Reading one's own row, Edge Functions, ledgers, triggers and existing rows are unchanged.
+New regression test: `supabase/tests/users_write_access.sql` (fails before the migration, passes after it).
+
+`supabase migration up --local` on a populated database left row contents identical; `supabase db reset`
+applied all 100 migrations. All 43 files in `supabase/tests/*.sql` passed with `psql -v ON_ERROR_STOP=1`.
+`deno test --no-check -A supabase/tests/ supabase/functions/_shared/` passed 649/649.
+`scripts/ci/integration/v1-smoke.ts` passed 30/30 (handlers served by a local dispatcher, not the
+edge-runtime container). `check-rating-ledger-concurrency.sh` passed. No Flutter changes. Not deployed.
+
+## 2026-12-25 — AUD-003, AUD-006 · Guardian delivery and hike tracking
+
+Server: migration `20261225230000_guardian_outbox` queues SOS and "no answer" alarms together with the hike
+status change; `v1-guardian-tick` retries every minute until a provider accepts them. The owner is told when
+the last Guardian leaves an open hike. `hike_start` creates a hike and its Guardians in one transaction.
+Client: an expired token is refreshed once and the request repeated within the same session; the offline cache
+uses the same session boundary. The track recovers after a wrong GPS fix. The hike card shows when the server
+gets no new location and when nobody is watching; a last-known position shows its age.
+
+New tests: `supabase/tests/guardian_outbox.sql`, cases in `guardian.test.ts`, `api_client_test.dart`,
+`safety_hike_test.dart`, `guardian_test.dart`, `safety_test.dart`. `supabase db reset` applied all 101 migrations;
+44/44 SQL files passed; Deno 654/654; `v1-smoke.ts` 30/30 (local dispatcher); `flutter analyze` clean;
+`flutter test` 990/990. Background behaviour on a locked phone still needs a device check. Not deployed.
+
+## 2026-12-25 — Honest air-alert status and poisoning advice
+
+`v1-air-alerts` reports `available: false` when the source answer has an unknown shape, alert type or oblast;
+a known alert in the requested oblast still wins. The app says "no alert" only for data up to 10 minutes old,
+keeps a known alert for up to 3 hours, then shows "unknown" with the time of the last data. The poisoning guide
+no longer points to recognition and says why not to rely on it (server text and bundled copy).
+
+Tests: `safety.test.ts`, `air_alerts_offline_test.dart`, `safety_content_test.dart`. Deno 655/655,
+`flutter analyze` clean, `flutter test` 992/992. No migrations. Not deployed.
+
+## 2026-12-25 — AUD-007, AUD-008, AUD-009 · Recognition model integrity and "unclear" result
+
+Model files are stored under content-based names and a bundle becomes active only when its manifest is written
+after every file is verified, so an interrupted update leaves the previous version working. Files from older app
+versions are checked once by sha256 and reused. Resuming works when the server ignores Range. Label, print and
+manifest counts must match, otherwise recognition does not open. When even the first candidate is below the
+existing "possible" level (0.12), the app names no species and warns that the mushroom may be poisonous.
+
+Tests: `ai_model_test.dart` (25 repeated runs clean), `ai_model_stream_test.dart` (local HTTP server),
+`recognition_test.dart`. `flutter analyze` clean, `flutter test` 1000/1000. No server changes. Not deployed.
+AUD-009 stays open: the threshold needs the owner's approval on an independent set of field photos.

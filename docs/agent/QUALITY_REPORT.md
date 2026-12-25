@@ -871,3 +871,41 @@ passed 30/30 against a fresh local Supabase stack, including concurrent SOS and 
 advances the fake clock before awaiting the Dio request. See [PR #361](https://github.com/bronukgroup123-huy/desktop-tutorial/pull/361)
 for the final `flutter test` and `flutter test --no-pub` runs. No production changes or real
 SOS, push, Telegram or emergency calls. Device delivery remains a separate release gate.
+
+## 2026-12-25 — `public.users` write access
+
+| Check | Result |
+|---|---|
+| Regression test before / after the migration | fails / passes |
+| 100 migrations on a clean database; upgrade of a populated one | pass; rows unchanged |
+| SQL tests | 43/43 |
+| Deno tests | 649/649 |
+| `v1-smoke.ts` (local dispatcher) | 30/30 |
+
+## 2026-12-25 — AUD-003, AUD-006 · Guardian delivery and hike tracking
+
+| Check | Result |
+|---|---|
+| 101 migrations on a clean database | pass |
+| SQL tests | 44/44 |
+| Deno tests | 654/654 |
+| `v1-smoke.ts` (local dispatcher) | 30/30 |
+| `flutter analyze`, `flutter test` | clean, 990/990 |
+| Locked phone for over an hour, real push | not checked, needs a device |
+
+## 2026-12-25 — Honest air-alert status and poisoning advice
+
+| Check | Result |
+|---|---|
+| Deno tests | 655/655 |
+| `flutter analyze`, `flutter test` | clean, 992/992 |
+| Live alerts.in.ua answers | not checked, synthetic fixtures only |
+
+## 2026-12-25 — AUD-007, AUD-008, AUD-009 · Recognition
+
+| Check | Result |
+|---|---|
+| `flutter analyze`, `flutter test` | clean, 1000/1000 |
+| Model bundle tests repeated 25 times | pass |
+| Update of the real 306 MB model on a phone | not checked, needs a device |
+| Threshold on independent field photos | not done, needs the owner |

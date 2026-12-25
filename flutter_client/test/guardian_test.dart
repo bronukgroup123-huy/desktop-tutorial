@@ -245,22 +245,27 @@ void main() {
     late FakeHikeDevice device;
     late List<Map<String, dynamic>> posted;
     late bool askOk;
+    late bool offline;
+    late bool noGuardian;
 
     Widget app(Widget home) {
       // Пристрій — у зоні тесту (інакше скасування потоку GPS завершиться поза fake-часом).
       device = FakeHikeDevice();
       posted = [];
       askOk = false;
+      offline = false;
+      noGuardian = false;
       final (api, _) = makeClient((RequestOptions r) {
         if (r.method == 'POST') {
           final body = (r.data is String ? jsonDecode(r.data as String) : r.data) as Map<String, dynamic>;
+          if (offline) return const FakeResponse.offline();
           posted.add(body);
           if (body['action'] == 'finish') return const FakeResponse(200, {'data': {'hike': null, 'done_label': 'Гарного відпочинку!'}});
           if (body['action'] == 'ok') {
             askOk = false;
             return FakeResponse(200, {'data': {'hike': ownerHike(), 'done_label': 'Добре! Спитаємо ще раз о 17:30'}});
           }
-          return FakeResponse(200, {'data': {'hike': ownerHike(ask: askOk), 'accepted': 0}});
+          return FakeResponse(200, {'data': {'hike': {...ownerHike(ask: askOk), if (noGuardian) 'guardians': []}, 'accepted': 0}});
         }
         return FakeResponse(200, {
           'data': {
@@ -350,6 +355,58 @@ void main() {
       await frames(tester);
       expect(posted.last, {'action': 'finish', 'hike_id': hikeId, 'used_home_nav': false});
       expect(c.read(guardianSessionProvider).active, isFalse);
+    });
+
+    testWidgets('Немає зв\'язку або Наглядача — картка каже прямо; після підміни GPS точки надсилаються знову', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      var now = DateTime(2026, 11, 20, 10);
+      HikeController.now = () => now;
+      await tester.pumpWidget(app(const HikeCard()));
+      await frames(tester);
+      final c = ProviderScope.containerOf(tester.element(find.byType(HikeCard)));
+      final hike = c.read(hikeProvider.notifier)..addPoint(50.45, 30.52);
+      final session = c.read(guardianSessionProvider.notifier);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('hike-start')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('start-with-guardian')));
+      await frames(tester);
+
+      // Місце спершу підмінене (~50 км убік) і вже надіслане; далі — справжній рух.
+      hike.debugPosition((lat: 50.9, lng: 30.52, t: walk(0, 0).t, acc: 8));
+      unawaited(session.sync());
+      await frames(tester);
+      expect(c.read(guardianSessionProvider).sent, 1);
+      for (var i = 1; i <= 5; i++) {
+        hike.debugPosition(walk(i * 60.0, i));
+      }
+      expect(c.read(guardianSessionProvider).sent, c.read(hikeProvider).resyncAt);
+      unawaited(session.sync());
+      await frames(tester);
+      expect((posted.last['points'] as List).length, 5);
+
+      offline = true;
+      unawaited(session.sync());
+      await frames(tester);
+      expect(c.read(guardianSessionProvider).offlineSince, isNotNull);
+      now = clock.now().add(const Duration(minutes: 5));
+      await tester.pump(const Duration(minutes: 1));
+      await frames(tester);
+      expect(find.byKey(const ValueKey('hike-guardian-offline')), findsOneWidget);
+
+      offline = false;
+      noGuardian = true;
+      unawaited(session.sync());
+      await frames(tester);
+      await frames(tester);
+      expect(find.byKey(const ValueKey('hike-guardian-offline')), findsNothing);
+      expect(find.byKey(const ValueKey('hike-guardian-missing')), findsOneWidget);
+      expect(find.textContaining('Наглядач @'), findsNothing);
+      unawaited(hike.finish());
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('«Без Наглядача» — похід лише на телефоні, на сервер нічого', (tester) async {

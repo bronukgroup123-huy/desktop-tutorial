@@ -51,11 +51,14 @@ class Candidate {
   final Likelihood likelihood;
 }
 
-/// Результат: «не гриб» або до трьох кандидатів рівнями.
+/// Результат: «не гриб», «не вдалося визначити» або до трьох кандидатів рівнями.
 class Recognition {
-  const Recognition({required this.notMushroom, required this.candidates});
+  const Recognition({required this.notMushroom, required this.candidates, this.unclear = false});
 
   final bool notMushroom;
+
+  /// Модель не має впевненості навіть у першому кандидаті — видів не називаємо.
+  final bool unclear;
   final List<Candidate> candidates;
 
   /// Серед схожих є отруйний — червона плашка зверху (ADR-006, «безпека першою»).
@@ -106,10 +109,14 @@ Float32List preprocessImage(Uint8List bytes, int size, List<double> mean, List<d
   return out;
 }
 
+/// Рівень «Можливо». Якщо й перший кандидат нижче — це здогад навмання: «не вдалося визначити».
+const kPossibleFrom = 0.12;
+
 /// Кандидати за векторами фото: середній вектор кількох кадрів (шапка, ніжка, зріз), схожість з
 /// відбитками, softmax. Імовірність «не гриб» — сума класів «не гриб».
 Recognition rankSpecies(List<Float32List> photos, Float32List text, List<RecognitionLabel> labels, {double logitScale = 100}) {
   final dim = photos.first.length;
+  if (labels.isEmpty || text.length != labels.length * dim) throw StateError('AI model files do not match');
   final mean = Float32List(dim);
   for (final e in photos) {
     for (var d = 0; d < dim; d++) {
@@ -148,6 +155,10 @@ Recognition rankSpecies(List<Float32List> photos, Float32List text, List<Recogni
     return const Recognition(notMushroom: true, candidates: []);
   }
   final top = species.take(3).toList();
+  // Заперечення порівняння, а не `<`: пошкоджений вектор (NaN) теж не впевненість.
+  if (top.isEmpty || !(top.first.$2 >= kPossibleFrom)) {
+    return const Recognition(notMushroom: false, unclear: true, candidates: []);
+  }
   return Recognition(
     notMushroom: false,
     candidates: [
@@ -156,7 +167,7 @@ Recognition rankSpecies(List<Float32List> photos, Float32List text, List<Recogni
           label: labels[k],
           likelihood: i == 0
               ? (p >= 0.45 ? Likelihood.likely : Likelihood.possible)
-              : (p >= 0.12 ? Likelihood.possible : Likelihood.unlikely),
+              : (p >= kPossibleFrom ? Likelihood.possible : Likelihood.unlikely),
         ),
     ],
   );
@@ -210,17 +221,21 @@ class AiRecognizer {
   @visibleForTesting
   static ImageEmbedder Function(File model) embedderFactory = OrtEmbedder.new;
 
+  /// Відкрити комплект. Склад не сходиться — виняток: краще без розпізнавання, ніж чужі назви видів.
   static Future<AiRecognizer> open(Directory dir, AiModelManifest manifest) async {
     final labels = [
-      for (final j in (jsonDecode(await File('${dir.path}/labels.json').readAsString()) as List).cast<Map<String, dynamic>>())
+      for (final j in (jsonDecode(await manifest.file(dir, 'labels.json').readAsString()) as List).cast<Map<String, dynamic>>())
         RecognitionLabel.fromJson(j),
     ];
-    final text = decodeF16(await File('${dir.path}/species_text.f16').readAsBytes());
+    final text = decodeF16(await manifest.file(dir, 'species_text.f16').readAsBytes());
+    if (labels.isEmpty || labels.length != manifest.species || text.length % labels.length != 0) {
+      throw StateError('AI model files do not match');
+    }
     return AiRecognizer(
       manifest: manifest,
       labels: labels,
       text: text,
-      embedder: embedderFactory(File('${dir.path}/bioclip2_vision_int8.onnx')),
+      embedder: embedderFactory(manifest.file(dir, 'bioclip2_vision_int8.onnx')),
     );
   }
 

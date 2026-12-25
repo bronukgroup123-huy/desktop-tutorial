@@ -37,5 +37,13 @@ class AuthRepository {
         authScreenLaunchMode: LaunchMode.externalApplication,
       );
 
+  /// Оновити токен (сервер відповів 401). Без мережі чи з відкликаною сесією — без винятку:
+  /// запит завершиться своєю помилкою.
+  Future<void> refreshSession() async {
+    try {
+      await _auth.refreshSession().timeout(const Duration(seconds: 15));
+    } catch (_) {}
+  }
+
   Future<void> signOut() => _auth.signOut();
 }

@@ -50,6 +50,31 @@ function db(extra: Results = {}) {
   });
 }
 
+/** Черга тривог у пам'яті: ті самі правила «забрати → записати результат», що в міграції. */
+function outbox(kind: "sos" | "alert" | "guardian_left", over: { recipient?: string; revision?: number } = {}) {
+  const rows = (["push", "telegram"] as const).map((channel, i) => ({
+    id: i + 1, hike_id: HIKE, recipient_id: over.recipient ?? PETRO, kind, channel, owner_id: OLENA,
+    expected_return: "2026-11-20T14:00:00Z", status: "pending", sos_revision: over.revision ?? 0,
+  }));
+  const results: Results = {
+    "rpc.guardian_outbox_claim": () => {
+      const due = rows.filter((r) => r.status === "pending");
+      due.forEach((r) => r.status = "leased");
+      return { data: due, error: null };
+    },
+    "rpc.guardian_outbox_done": (c) => {
+      const p = c.args[0] as { p_id: number; p_ok: boolean };
+      rows.find((r) => r.id === p.p_id)!.status = p.p_ok ? "sent" : "pending";
+      return { data: null, error: null };
+    },
+    "guardian_outbox.select": (c) => ({
+      data: rows.filter((r) => c.filters.every(([k, v]) => !(k in r) || r[k as keyof typeof r] === v)),
+      error: null,
+    }),
+  };
+  return { rows, results };
+}
+
 type Sent = Array<{ token: string; msg: PushMessage; urgent: boolean }>;
 
 function run(d: ReturnType<typeof mockDb>, r: Request, as = OLENA, opts: { anon?: boolean; sent?: Sent; tg?: string[]; pro?: boolean } = {}) {
@@ -120,7 +145,7 @@ Deno.test("v1-guardian start: Наглядач не погодився → 403; 
   const d = db({
     "hikes.select": { data: null, error: null },
     "guardian_links.select": { data: [{ guardian_id: PETRO, status: "accepted" }], error: null },
-    "hikes.insert": { data: hike({ expected_return: "2026-11-20T15:00:00Z" }), error: null },
+    "rpc.hike_start": { data: hike({ expected_return: "2026-11-20T15:00:00Z" }), error: null },
     "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
     "guardian_telegram.select": { data: [{ user_id: PETRO, chat_id: 777 }], error: null },
   });
@@ -135,8 +160,20 @@ Deno.test("v1-guardian start: Наглядач не погодився → 403; 
   assertEquals(sent[0].token, "tok-2222");
   assert(!COORDS.test(sent[0].msg.body), sent[0].msg.body);
   assert(!COORDS.test(tg[0]), tg[0]);
-  const hg = d.calls.find((c) => c.key === "hike_guardians.insert")!;
-  assertEquals(hg.args[0], [{ hike_id: HIKE, guardian_id: PETRO }]);
+  const started = d.calls.find((c) => c.key === "rpc.hike_start")!.args[0] as Record<string, unknown>;
+  assertEquals(started.p_guardians, [PETRO]);
+  assertEquals(started.p_owner, OLENA);
+  assertEquals(data.hike.guardian_missing, false);
+
+  // Наглядач відмовився між перевіркою і записом; похід уже відкрито іншим запитом.
+  const accepted = {
+    "hikes.select": { data: null, error: null },
+    "guardian_links.select": { data: [{ guardian_id: PETRO, status: "accepted" }], error: null },
+  };
+  const raced = await run(db({ ...accepted, "rpc.hike_start": { data: null, error: { code: "P0001", message: "guardian_not_accepted" } } }), req("POST", URL, body));
+  assertEquals([raced.status, (await raced.json()).error], [403, "guardian_not_accepted"]);
+  const twice = await run(db({ ...accepted, "rpc.hike_start": { data: null, error: { code: "23505", message: "duplicate" } } }), req("POST", URL, body));
+  assertEquals([twice.status, (await twice.json()).error], [409, "hike_already_active"]);
 });
 
 Deno.test("v1-guardian track: точка з поганою точністю — у трек з позначкою, але не «останнє місце»", async () => {
@@ -193,6 +230,7 @@ Deno.test("v1-guardian sos: тривога Наглядачам одразу, т
   const sent: Sent = [];
   const tg: string[] = [];
   const d = db({
+    ...outbox("sos").results,
     "hikes.select": { data: hike(), error: null },
     "hikes.update": { data: hike({ status: "sos", sos_at: NOW.toISOString() }), error: null },
     "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
@@ -230,6 +268,7 @@ Deno.test("v1-guardian SOS: немає Наглядача — немає пов�
 Deno.test("v1-guardian SOS: збій push не приховує результат Telegram, отримання не обіцяємо", async () => {
   for (const accepted of [false, true]) {
     const d = db({
+      ...outbox("sos").results,
       "hikes.select": { data: hike(), error: null },
       "hikes.update": { data: hike({ status: "sos", sos_at: NOW.toISOString() }), error: null },
       "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
@@ -250,7 +289,11 @@ Deno.test("v1-guardian SOS: одночасні запити, повтор, ск�
   let row = hike();
   const sent: Sent = [];
   let transitions = 0;
+  // Черга наповнюється лише зміною стану (у БД це робить тригер).
+  const queue = outbox("sos");
+  queue.rows.forEach((x) => x.status = "none");
   const d = db({
+    ...queue.results,
     "hikes.select": () => ({ data: { ...row }, error: null }),
     "hikes.update": (c) => {
       const matches = c.filters.every(([name, value]) => {
@@ -260,6 +303,10 @@ Deno.test("v1-guardian SOS: одночасні запити, повтор, ск�
       if (!matches) return { data: null, error: null };
       transitions++;
       row = { ...row, ...(c.args[0] as Partial<HikeRow>) };
+      queue.rows.forEach((x) => {
+        x.status = row.status === "sos" ? "pending" : "cancelled";
+        x.sos_revision = row.sos_revision;
+      });
       return { data: row, error: null };
     },
     "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
@@ -269,7 +316,8 @@ Deno.test("v1-guardian SOS: одночасні запити, повтор, ск�
   const responses = await Promise.all([act("sos", 0), act("sos", 0)]);
   for (const r of responses) assertEquals((await r.json()).data.hike.status, "sos");
   const repeat = (await (await act("sos", 0)).json()).data;
-  assertEquals(repeat.hike.sos_dispatch, "unconfirmed");
+  // Повтор не дублює прийняте сервісом і чесно повертає попередній результат.
+  assertEquals(repeat.hike.sos_dispatch, "provider_accepted");
   assertEquals(transitions, 1);
   assertEquals(sent.length, 1);
   const cancel = (await (await act("sos_cancel", 0)).json()).data;
@@ -340,6 +388,7 @@ Deno.test("v1-guardian-tick: лише service_role; «Все добре?» гр�
   const sent: Sent = [];
   const tg: string[] = [];
   const d = db({
+    ...outbox("alert").results,
     "rpc.hike_tick": { data: [{ hike_id: HIKE, kind: "check", owner_id: OLENA }, { hike_id: HIKE, kind: "alert", owner_id: OLENA }], error: null },
     "hikes.select": { data: hike({ status: "alert" }), error: null },
     "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
@@ -354,8 +403,8 @@ Deno.test("v1-guardian-tick: лише service_role; «Все добре?» гр�
   )(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
   assertEquals(res.status, 200);
   assertEquals(sent.map((s) => [s.token, s.msg.data.type]), [
-    ["tok-1111", "hike_check"],
     ["tok-2222", "hike_alert"],
+    ["tok-1111", "hike_check"],
     ["tok-1111", "hike_alert_owner"],
   ]);
   assertEquals(tg.length, 1);
@@ -387,7 +436,7 @@ Deno.test("v1-guardian telegram_link → посилання на бота з к�
   assertEquals((await (await hook(d3, "s3")).json()).data.linked, false);
 });
 
-Deno.test("guardianMessage: жодних координат у текстах Наглядачу; validatePoints сортує й відкидає майбутнє", () => {
+Deno.test("guardianMessage: жодних координат у текстах Наглядачу; validatePoints сортує й відкидає точки до старту", () => {
   for (const ev of ["start", "alert", "sos", "sos_cancel", "ok", "extend", "finish", "autoclose"] as const) {
     const m = guardianMessage(ev, "@Олена", "2026-11-20T14:00:00Z");
     assert(!COORDS.test(m.body), m.body);
@@ -395,7 +444,85 @@ Deno.test("guardianMessage: жодних координат у текстах Н
   const pts = validatePoints([
     { lat: 1, lng: 1, t: "2026-11-20T09:50:00Z", acc: 5 },
     { lat: 2, lng: 2, t: "2026-11-20T09:40:00Z" },
-    { lat: 3, lng: 3, t: "2026-11-20T11:00:00Z" },
+    { lat: 3, lng: 3, t: "2026-11-20T10:01:00Z" },
+    { lat: 4, lng: 4, t: "2026-11-20T08:00:00Z" }, // до старту
   ], new Date("2026-11-20T09:00:00Z"), NOW);
-  assertEquals(pts.map((p) => p.lat), [2, 1]);
+  assertEquals(pts.map((p) => p.lat), [2, 1, 3]);
+});
+
+Deno.test("v1-guardian SOS: збій сервісів — повтор людини одразу пробує знову, прийняте не дублюється", async () => {
+  const queue = outbox("sos");
+  let online = false;
+  const sent: string[] = [];
+  const d = db({
+    ...queue.results,
+    "hikes.select": { data: hike({ status: "sos", sos_at: NOW.toISOString() }), error: null },
+    "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+  });
+  const sos = async () => {
+    const res = await handle((x) => handleGuardian(x, {
+      db: d, verify: verifyAs(OLENA), now: () => NOW,
+      send: (t) => { if (online) sent.push(t); return Promise.resolve({ ok: online }); },
+    }))(req("POST", URL, { action: "sos", hike_id: HIKE, sos_revision: 0 }));
+    return (await res.json()).data.hike.sos_dispatch;
+  };
+  assertEquals(await sos(), "unconfirmed");
+  assertEquals(queue.rows.map((r) => r.status), ["pending", "pending"]);
+  online = true;
+  assertEquals(await sos(), "provider_accepted");
+  assertEquals(await sos(), "provider_accepted");
+  assertEquals(sent, ["tok-2222"]);
+});
+
+Deno.test("v1-guardian-tick: тривога йде з черги, навіть коли сам розклад повернув помилку", async () => {
+  const sent: Sent = [];
+  const d = db({ ...outbox("alert").results, "rpc.hike_tick": { data: null, error: { message: "boom" } } });
+  const res = await handle((x) => handleGuardianTick(x, {
+    db: d, serviceKey: "svc", now: () => NOW,
+    send: (token, msg, urgent) => { sent.push({ token, msg, urgent }); return Promise.resolve({ ok: true }); },
+  }))(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+  assertEquals(res.status, 500);
+  assertEquals(sent.map((s) => [s.token, s.msg.data.type, s.urgent]), [["tok-2222", "hike_alert", true]]);
+});
+
+Deno.test("v1-guardian resign під час походу: власник одразу дізнається, що Наглядача немає", async () => {
+  const sent: Sent = [];
+  const d = db({ ...outbox("guardian_left", { recipient: OLENA }).results, "hikes.select": { data: hike(), error: null } });
+  const res = await run(d, req("POST", URL, { action: "resign", user_id: OLENA }), PETRO, { sent });
+  assertEquals(res.status, 200);
+  assertEquals(sent[0].token, "tok-1111");
+  assertEquals(sent[0].msg.data, { type: "hike_guardian_left", hike_id: HIKE });
+  assert(!COORDS.test(sent[0].msg.body));
+
+  const mine = db({
+    "guardian_links.select": { data: [], error: null },
+    "hike_guardians.select": { data: [], error: null },
+    "hikes.select": (c) => ({ data: filter(c, "owner_id") ? hike() : [], error: null }),
+    "guardian_telegram.select": { data: null, error: null },
+  });
+  assertEquals((await (await run(mine, req("GET", URL))).json()).data.hike.guardian_missing, true);
+});
+
+Deno.test("validatePoints: годинник телефону поспішає — пакет зсувається, місце не губиться", () => {
+  const at = (min: number) => new Date(NOW.getTime() + min * 60000).toISOString();
+  const pts = validatePoints([{ lat: 1, lng: 1, t: at(3) }, { lat: 2, lng: 2, t: at(5) }], new Date("2026-11-20T09:00:00Z"), NOW);
+  assertEquals(pts.map((p) => p.recorded_at), [at(-2), at(0)]);
+  assertEquals(validatePoints([], new Date(at(-60)), NOW), []);
+});
+
+Deno.test("v1-guardian ?hike: довгий трек читається сторінками до найсвіжішої точки", async () => {
+  const all = Array.from({ length: 1500 }, (_, i) => ({
+    lat: 50, lng: 28, accuracy: 5, low_accuracy: false, recorded_at: new Date(Date.parse("2026-11-20T07:00:00Z") + i * 1000).toISOString(),
+  }));
+  const d = db({
+    "hikes.select": { data: hike(), error: null },
+    "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+    "hike_points.select": (c) => {
+      const after = filter(c, "recorded_at>") as string | undefined;
+      return { data: all.filter((p) => !after || p.recorded_at > after).slice(0, 1000), error: null };
+    },
+  });
+  const { data } = await (await run(d, req("GET", `${URL}?hike=${HIKE}`), PETRO)).json();
+  assertEquals(data.hike.track.length, 1500);
+  assertEquals(data.hike.track[1499].t, all[1499].recorded_at);
 });

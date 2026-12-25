@@ -247,6 +247,7 @@ class RecognitionResultView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(catalogProvider).valueOrNull;
     if (recognition.notMushroom) return _NotMushroom(photo: photo);
+    if (recognition.unclear) return _Unclear(photo: photo);
     final danger = recognition.dangerous;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -396,6 +397,54 @@ class _CandidateCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Модель не впевнена в жодному виді: назв не показуємо, щоб випадкову не прийняли за відповідь.
+class _Unclear extends StatelessWidget {
+  const _Unclear({required this.photo});
+
+  final ImageProvider photo;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        key: const ValueKey('result-unclear'),
+        children: [
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Image(image: photo, width: 140, height: 140, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 140, height: 140)),
+          ),
+          const SizedBox(height: 16),
+          Text('Не вдалося визначити вид', textAlign: TextAlign.center, style: AppTheme.blockTitle),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: AppTheme.danger, borderRadius: BorderRadius.circular(14)),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.dangerous_rounded, color: Colors.white, size: 26),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text('Гриб може бути отруйним. Не їжте й не куштуйте його.',
+                      style: TextStyle(color: Colors.white, height: 1.3, fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text('Зніміть ще раз при денному світлі: шапку, ніжку й зріз окремо, щоб гриб займав більшу частину кадру.',
+              textAlign: TextAlign.center, style: TextStyle(color: AppTheme.textMuted)),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            key: const ValueKey('result-retake'),
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.darkGreen),
+            icon: const Icon(Icons.photo_camera_rounded),
+            label: const Text('Перезняти'),
+          ),
+        ],
+      );
 }
 
 /// «Не гриб»: персонаж розводить руками.
