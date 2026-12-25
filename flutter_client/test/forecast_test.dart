@@ -391,7 +391,7 @@ void main() {
     await tester.pump();
     expect(adapter.requests, isEmpty);
     expect(find.byKey(const ValueKey('stale-banner')), findsOneWidget);
-    expect(find.textContaining('коли з\'явиться інтернет'), findsOneWidget);
+    expect(find.textContaining('оновиться з інтернетом'), findsOneWidget);
   });
 
   testWidgets('Поділитися прогнозом: кнопка вгорі, картинка з рівнем і найкращим днем', (tester) async {

@@ -983,7 +983,10 @@ class _DayParts extends StatelessWidget {
 /// від руки й анімована сцена з грибом-маскотом на фото; небезпечна погода й висновок для грибів —
 /// завжди видно; частини доби, опади, «Коли їхати» й аналітика — за «Погода докладно».
 /// Частка ширини записки під «фото» погоди і межі його ширини.
-const kWeatherPhotoShare = 0.46, kWeatherPhotoMin = 132.0, kWeatherPhotoMax = 220.0;
+const kWeatherPhotoShare = 0.54, kWeatherPhotoMin = 132.0, kWeatherPhotoMax = 250.0;
+
+/// Наскільки «фото» погоди заходить у правий відступ записки (PO 2026-12-25: «праворуч є місце»).
+const kWeatherPhotoBleed = 10.0;
 
 class _VerdictNote extends StatefulWidget {
   const _VerdictNote({
@@ -1101,7 +1104,7 @@ class _VerdictNoteState extends State<_VerdictNote> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               LayoutBuilder(builder: (context, box) {
-                final w = kWeatherPhotoShare * box.maxWidth;
+                final w = kWeatherPhotoShare * (box.maxWidth + kWeatherPhotoBleed);
                 // Старий результат без сцени — лише значок, йому досить вузької колонки.
                 final width = scene == null ? 72.0 : w.clamp(kWeatherPhotoMin, kWeatherPhotoMax).toDouble();
                 final p = photo(width);
@@ -1110,8 +1113,13 @@ class _VerdictNoteState extends State<_VerdictNote> {
                   children: [
                     Expanded(child: text),
                     if (p != null) ...[
-                      const SizedBox(width: 10),
-                      SizedBox(key: const ValueKey('weather-photo'), width: width, child: Center(child: p)),
+                      // «Фото» — до самого правого краю записки, трохи заходячи на поле: місце під нього
+                      // береться з проміжку перед ним, а малюється зсунутим праворуч.
+                      SizedBox(width: scene == null ? 10 : 10 - kWeatherPhotoBleed),
+                      Transform.translate(
+                        offset: Offset(scene == null ? 0 : kWeatherPhotoBleed, 0),
+                        child: SizedBox(key: const ValueKey('weather-photo'), width: width, child: Center(child: p)),
+                      ),
                     ],
                   ],
                 );

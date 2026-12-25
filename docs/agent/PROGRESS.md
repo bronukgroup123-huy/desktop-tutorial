@@ -1739,3 +1739,6 @@ flutter analyze clean.
 - Weather note moved before the minimap; weather «photo» ≈46 % of the note width (variant B, ≈154×129 on a 412 dp phone).
 Tests: new test/forecast_sheet_lazy_test.dart (≤8 of 40 blocks built at open, no content repaint while scrolling, kept
 alive; note above map; photo share; title row); gallery shot 02b_forecast_full; full suite 969 passed, analyze clean.
+2026-12-25 — UI (owner), «Прогноз» follow-up (PR #358): stale banner shortened to one line («Старий аналіз — натисніть
+«Оновити».» / «Прогноз від 12.11 — оновиться з інтернетом.»; the ⟳ glyph was missing in the font); weather «photo» widened
+to ≈54 % of the note and reaching its right edge (`kWeatherPhotoBleed`), ≈180×145 dp on a 412 dp phone. Full suite 969 passed.

@@ -71,7 +71,7 @@ void main() {
     expect(PlanshetEdgeDecoration.tuftsFor(100), isEmpty, reason: 'на дуже короткому аркуші — без купок збоку');
   });
 
-  testWidgets('Записка з погодою — перед мапою, «фото» погоди ≈45 % записки', (tester) async {
+  testWidgets('Записка з погодою — перед мапою, «фото» погоди ≈половина записки, до правого краю', (tester) async {
     await setPhone(tester);
     final j = daysJson();
     final days = [
@@ -93,9 +93,11 @@ void main() {
     final map = tester.getRect(find.byKey(const ValueKey('map-frame')));
     expect(note.bottom, lessThan(map.top), reason: 'записка — над мапою');
     final photo = tester.getSize(find.byKey(const ValueKey('weather-photo')));
-    expect(photo.width, greaterThan(note.width * 0.4));
-    expect(photo.width, lessThan(note.width * 0.5));
-    expect(tester.getSize(find.byKey(const ValueKey('weather-scene-rain'))).height, greaterThan(115));
+    expect(photo.width, greaterThan(note.width * 0.48));
+    expect(photo.width, lessThan(note.width * 0.6));
+    expect(tester.getSize(find.byKey(const ValueKey('weather-scene-rain'))).height, greaterThan(135));
+    // праворуч — без порожнього поля: «фото» доходить до краю записки
+    expect(tester.getRect(find.byKey(const ValueKey('weather-photo'))).right, greaterThanOrEqualTo(note.right - 3));
   });
 
   testWidgets('Верх вкладки: «Прогноз» і «Поділитися» обабіч затискача, без окремої смуги', (tester) async {

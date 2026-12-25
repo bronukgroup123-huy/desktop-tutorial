@@ -571,11 +571,9 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
               key: const ValueKey('stale-banner'),
               icon: Icons.update_rounded,
               color: AppTheme.accentOrange,
-              text: result.resultVersion < kExpectedResultVersion
-                  ? 'Аналіз зроблено до оновлення застосунку — частина даних недоступна. '
-                      '${offline ? 'Оновиться, коли з\'явиться інтернет.' : 'Натисніть ⟳.'}'
-                  : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}. '
-                      '${offline ? 'Оновиться автоматично, коли з\'явиться інтернет.' : 'Не вдалося оновити — натисніть ⟳.'}',
+              // Коротко (PO 2026-12-25): що не так і що робити; «Оновити» — підписана кнопка вище.
+              text: '${result.resultVersion < kExpectedResultVersion ? 'Старий аналіз' : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}'}'
+                  ' — ${offline ? 'оновиться з інтернетом.' : 'натисніть «Оновити».'}',
             ),
           ),
         if (offline)
