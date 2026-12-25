@@ -8,6 +8,7 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/catalog/catalog_offline.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
+import 'package:flutter_client/features/profile/settings_perf_lab.dart';
 import 'package:flutter_client/features/profile/settings_permissions.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart' show trailGraphProvider;
@@ -41,7 +42,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
         centerTitle: false,
         titleSpacing: 0,
         foregroundColor: kLevelInk,
-        title: const CabinSign('Налаштування'),
+        title: const PerfLabUnlock(child: CabinSign('Налаштування')),
       ),
       body: Theme(
         // дотик — теплий медовий відблиск на папері, а не сірий
@@ -67,6 +68,8 @@ class ProfileSettingsScreen extends ConsumerWidget {
               PermissionRows(registered: !guest, divider: const _Rule()),
               const _Section('Вигляд'),
               const ReduceMotionTile(),
+              // прихована (7 дотиків до таблички): пошук того, що гальмує, на справжньому телефоні
+              const PerfLabSection(header: _Section('Лабораторія продуктивності'), divider: _Rule()),
               if (!guest) ...[
                 const _Section('Акаунт'),
                 AppTile(

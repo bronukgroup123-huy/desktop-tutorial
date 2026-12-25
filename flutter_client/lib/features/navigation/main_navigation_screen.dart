@@ -14,6 +14,7 @@ import 'package:flutter_client/features/navigation/room_art_warmup.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart' show cabinetFor, profileBgAsset;
 import 'package:flutter_client/features/map/map_wallpaper.dart' show mapWallpaperAsset, mapWallpaperSupported;
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/core/perf_lab.dart';
 
 class MainNavigationScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -100,12 +101,12 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       body: _NavInsets(bar: bar, keyboard: mq.viewInsets.bottom, child: navigationShell),
       // ClipRect і BackdropFilter — завжди в дереві (вмикається лише розмиття), щоб панель не перебудовувалась.
       bottomNavigationBar: ClipRect(
-        child: BackdropFilter(
+        child: PerfLabBuilder(builder: (context, lab) => BackdropFilter(
           key: const ValueKey('main-nav-frost'),
           // «Розпізнати»: прозора мутно-зелена — мох розмито просвічує крізь панель (PO 2026-12-20);
           // «Безпека» — так само, у темно-зеленому кольорі вкладки (PO 2026-12-21)
           // «Прогноз» — у коричнево-зеленому кольорі лісової підстилки (UI-048, PO 2026-12-22)
-          enabled: recognize || safety || forecast,
+          enabled: (recognize || safety || forecast) && lab.navBlur,
           filter: ImageFilter.blur(sigmaX: kRecognizeNavBlur, sigmaY: kRecognizeNavBlur),
           child: Container(
         key: const ValueKey('main-nav-bar'),
@@ -140,7 +141,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
           ),
         ),
       ),
-        ),
+        )),
       ),
     );
   }
@@ -347,8 +348,15 @@ class _TabButton extends StatelessWidget {
                 colorFilter: isActive ? null : ColorFilter.matrix(saturationMatrix(kProfileNavIdleSaturation)),
               ),
               const SizedBox(height: 2),
-              Text(
+              // один рядок: з великим шрифтом підпис зменшується, а не переноситься й не випирає з панелі
+              // (висота панелі фіксована — шрифт підпису росте щонайбільше в 1,2 раза)
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.2,
+                child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
                 tab.label,
+                maxLines: 1,
                 style: profile
                     ? TextStyle(
                         fontSize: 11,
@@ -368,6 +376,8 @@ class _TabButton extends StatelessWidget {
                             fontWeight: FontWeight.w500,
                             color: isActive ? AppTheme.orange : AppTheme.textMuted,
                           ),
+              ),
+              ),
               ),
             ],
           ),

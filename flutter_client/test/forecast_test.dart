@@ -14,6 +14,7 @@ import 'package:flutter_client/features/forecast/forecast_screen.dart';
 import 'package:flutter_client/features/forecast/forecast_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_client/core/ui.dart' show WholeWordsText;
 import 'package:google_fonts/google_fonts.dart';
 
 import 'data/analysis_test.dart' show resultJson;
@@ -173,7 +174,12 @@ void main() {
     ));
     await tester.pump();
     // три клітинки: «Ділянка 1 · 5×5 км», дві інші під замком Pro
-    expect(find.descendant(of: find.byKey(const ValueKey('slot-1')), matching: find.text('Ділянка 1')), findsOneWidget);
+    // назва — WholeWordsText (слова не рвуться посередині), не звичайний Text
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('slot-1')),
+            matching: find.byWidgetPredicate((w) => w is WholeWordsText && w.text == 'Ділянка 1')),
+        findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('slot-1')), matching: find.text('5×5 км')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('slot-2')), matching: find.byIcon(Icons.lock_outline_rounded)),
         findsOneWidget);

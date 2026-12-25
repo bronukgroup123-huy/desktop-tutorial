@@ -89,6 +89,7 @@ void main() {
         ),
       ),
     ));
+    await tester.pump(); // мапа будується після виміру місця над панеллю (FitAboveBar)
     final note = tester.getRect(find.byKey(const ValueKey('weather-card')));
     final map = tester.getRect(find.byKey(const ValueKey('map-frame')));
     expect(note.bottom, lessThan(map.top), reason: 'записка — над мапою');
@@ -166,6 +167,21 @@ void main() {
     expect(tester.getRect(find.byKey(const ValueKey('map-frame'))).width, before);
   });
 
+
+  testWidgets('Розміри екранів: мапа не заходить під панель; на дуже низькому — на всю ширину', (tester) async {
+    for (final size in const [Size(360, 780), Size(393, 852), Size(412, 915), Size(430, 932)]) {
+      await pumpForecast(tester, size);
+      final map = tester.getRect(find.byKey(const ValueKey('map-frame')));
+      expect(map.bottom, lessThanOrEqualTo(size.height - 88), reason: '$size');
+      expect(map.width, closeTo(map.height, 1), reason: '$size');
+      expect(tester.takeException(), isNull, reason: '$size');
+    }
+    // 360×640: дні й записка вже займають майже весь екран — мапа на всю ширину аркуша, її догортають
+    await pumpForecast(tester, const Size(360, 640));
+    final map = tester.getRect(find.byKey(const ValueKey('map-frame')));
+    expect(map.width, closeTo(360 - 2 * (kPlanshetMargin + 14), 1));
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _CountPaint extends CustomPainter {
