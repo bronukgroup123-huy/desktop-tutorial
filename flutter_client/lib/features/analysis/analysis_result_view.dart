@@ -241,8 +241,6 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
             day: day,
             weather: r.weather,
             staleLabel: widget.staleLabel,
-            onRefresh: widget.onRefresh,
-            refreshing: widget.refreshing,
             nowHour: _nowHourIfToday(r.date),
             insight: widget.result.weatherInsight,
             selected: _selected,
@@ -253,12 +251,48 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
             }),
           )
         : null;
+    // ⟳ «Оновити аналіз» — праворуч від днів (PO 2026-12-25): оновлюються саме вони.
+    final Widget? refresh = widget.onRefresh == null && !widget.refreshing
+        ? null
+        : IconButton(
+            key: const ValueKey('reanalyze'),
+            tooltip: 'Оновити аналіз',
+            onPressed: widget.refreshing ? null : widget.onRefresh,
+            color: widget.staleLabel != null ? AppTheme.accentOrange : kPlanshetInk,
+            icon: widget.refreshing
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.4, color: kPlanshetInk),
+                  )
+                : const Icon(Icons.refresh_rounded, size: 28),
+          );
     // «Планшет лісника» (UI-048): усе — на аркуші, що гортається поверх лісової підстилки. Кожен
     // блок — окремий елемент списку (PO 2026-12-24: будуються й малюються лише ті, що на екрані).
     // Записка з головним (день, ймовірність, погода) — перед мапою, щоб її видно було одразу.
     final blocks = <Widget>[
       if (widget.header != null) widget.header!,
-      if (note != null) Padding(padding: const EdgeInsets.only(top: 4, bottom: 16), child: note),
+      // Дні — одразу під ділянками (PO 2026-12-25: на першому екрані видно дні, записку й усю мапу).
+      if (widget.result.days.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: AnalysisDayStrip(
+            days: widget.result.days,
+            lockedDays: widget.result.lockedDays,
+            selected: _selected,
+            bestDate: widget.result.bestDay?.date,
+            bestLabel: widget.result.bestDay?.label,
+            trailing: refresh,
+            onSelect: (date) => setState(() {
+              _stopPlay();
+              _selected = date;
+            }),
+            onLocked: _showLocked,
+          ),
+        )
+      else if (refresh != null)
+        Align(alignment: Alignment.centerRight, child: refresh),
+      if (note != null) Padding(padding: const EdgeInsets.only(top: 4, bottom: 10), child: note),
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -328,57 +362,8 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
           ),
         ],
       ),
-      if (widget.result.days.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AnalysisDayStrip(
-                days: widget.result.days,
-                lockedDays: widget.result.lockedDays,
-                selected: _selected,
-                onSelect: (date) => setState(() {
-                  _stopPlay();
-                  _selected = date;
-                }),
-                onLocked: _showLocked,
-              ),
-              if (widget.result.bestDay case final best?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: InkWell(
-                    key: const ValueKey('best-day'),
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => setState(() {
-                      _stopPlay();
-                      _selected = best.date;
-                    }),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.star_rounded, size: 20, color: Color(0xFFD9822B)),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(best.label,
-                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kPlanshetInk)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              if (day?.approximateLabel case final approx?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(approx, style: TextStyle(fontSize: 13, color: muted)),
-                ),
-            ],
-          ),
-        )
-      else
-        // Старий результат без днів — лише дата прогнозу.
+      // Старий результат без днів — лише дата прогнозу.
+      if (widget.result.days.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Text('Прогноз на ${r.date}', style: TextStyle(fontSize: 13, color: muted)),
@@ -436,6 +421,9 @@ class AnalysisDayStrip extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onLocked,
+    this.bestDate,
+    this.bestLabel,
+    this.trailing,
   });
 
   final List<AnalysisDay> days;
@@ -444,8 +432,16 @@ class AnalysisDayStrip extends StatelessWidget {
   final ValueChanged<String> onSelect;
   final VoidCallback onLocked;
 
+  /// Найкращий день — ★ на його вкладці (PO 2026-12-25: замість окремого рядка під смужкою).
+  final String? bestDate;
+  final String? bestLabel;
+
+  /// Праворуч від смужки, не гортається з нею (⟳ «Оновити аналіз»).
+  final Widget? trailing;
+
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) {
+    final list = SizedBox(
         height: 104,
         child: ListView(
           scrollDirection: Axis.horizontal,
@@ -456,6 +452,7 @@ class AnalysisDayStrip extends StatelessWidget {
                 date: d.date,
                 fallbackLabel: d.dayLabel,
                 levelColor: d.levelColor,
+                best: d.date == bestDate ? (bestLabel ?? 'Найкращий день') : null,
                 selected: d.date == selected,
                 onTap: () => onSelect(d.date),
                 child: Column(
@@ -503,6 +500,8 @@ class AnalysisDayStrip extends StatelessWidget {
           ],
         ),
       );
+    return trailing == null ? list : Row(children: [Expanded(child: list), trailing!]);
+  }
 }
 
 /// Колір рівня, затемнений до читабельного на папері (світло-зелений / жовтий інакше губляться).
@@ -538,7 +537,11 @@ class _DayTile extends StatelessWidget {
     required this.child,
     this.levelColor,
     this.locked = false,
+    this.best,
   });
+
+  /// Підпис найкращого дня — ★ у куті вкладки; `null` — звичайний день.
+  final String? best;
 
   final String date;
   final String fallbackLabel;
@@ -552,7 +555,7 @@ class _DayTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final mark = dayTabMark(date);
     final fg = locked ? kPlanshetMuted : kPlanshetInk;
-    return Padding(
+    final tile = Padding(
       padding: const EdgeInsets.only(right: 6),
       child: Material(
         color: locked ? const Color(0xFFEFE5CF) : (selected ? Colors.white : const Color(0xFFFBF5E7)),
@@ -598,6 +601,21 @@ class _DayTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (best == null) return tile;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        tile,
+        Positioned(
+          top: 8,
+          right: 9,
+          child: Semantics(
+            label: best,
+            child: const Icon(Icons.star_rounded, key: ValueKey('best-day'), size: 18, color: Color(0xFFD9822B)),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1080,19 +1098,13 @@ class _VerdictNote extends StatefulWidget {
     this.selectable = const {},
     this.nowHour,
     this.staleLabel,
-    this.onRefresh,
-    this.refreshing = false,
   });
 
   final AnalysisDay? day;
   final AnalysisWeather? weather;
 
-  /// Прогноз застарів — помаранчевим замість дня («Старий аналіз», «Прогноз від 12.11»).
+  /// Прогноз застарів — помаранчевим над рівнем («Старий аналіз», «Прогноз від 12.11», «Збережений прогноз»).
   final String? staleLabel;
-
-  /// ⟳ поруч із днем — оновити аналіз; `null` — кнопки немає.
-  final VoidCallback? onRefresh;
-  final bool refreshing;
 
   /// Година зараз, якщо показано сьогоднішній день (сцена — за частиною доби); інакше `null`.
   final int? nowHour;
@@ -1127,34 +1139,14 @@ class _VerdictNoteState extends State<_VerdictNote> {
         ? null
         : (now != null ? 'Зараз: ${now.sceneLabel.toLowerCase()}, ${now.tempLabel}' : weather.sceneLabel);
     final rainAhead = weather?.rainAhead(widget.nowHour);
+    final tone = _tone[weather?.verdictTone] ?? _tone['neutral']!;
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.onRefresh != null || widget.staleLabel != null)
-          // День (або «Старий аналіз») і ⟳ «Оновити» — в одному рядку, де видно, що саме оновлюється.
-          Row(
-            children: [
-              Flexible(child: _dayLine(day)),
-              if (widget.onRefresh != null)
-                IconButton(
-                  key: const ValueKey('reanalyze'),
-                  tooltip: 'Оновити аналіз',
-                  onPressed: widget.refreshing ? null : widget.onRefresh,
-                  color: widget.staleLabel != null ? AppTheme.accentOrange : kPlanshetInk,
-                  icon: widget.refreshing
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.2, color: kPlanshetInk),
-                        )
-                      : const Icon(Icons.refresh_rounded, size: 24),
-                ),
-            ],
-          )
-        else if (day != null)
-          _dayLine(day),
+        // День видно на смужці днів над запискою; тут — лише стан прогнозу, коли він не свіжий.
+        if (widget.staleLabel != null)
+          Padding(padding: const EdgeInsets.only(bottom: 2), child: _dayLine(day)),
         if (day != null) ...[
-          const SizedBox(height: 2),
           Text(
             day.levelLabel,
             key: const ValueKey('day-verdict'),
@@ -1177,7 +1169,45 @@ class _VerdictNoteState extends State<_VerdictNote> {
         if (weather != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(weather.tempLabel, style: const TextStyle(fontSize: 14, color: kPlanshetMuted)),
+            child: Row(
+              children: [
+                Flexible(child: Text(weather.tempLabel, style: const TextStyle(fontSize: 14, color: kPlanshetMuted))),
+                // «Погода докладно» — натиснути на записку; стрілка лише підказує (PO 2026-12-25).
+                Semantics(
+                  button: true,
+                  label: _advanced ? 'Сховати подробиці' : 'Погода докладно',
+                  onTap: _toggle,
+                  child: Icon(
+                    _advanced ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                    key: const ValueKey('weather-advanced'),
+                    size: 24,
+                    color: kPlanshetInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (day?.approximateLabel case final approx?)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(approx, style: const TextStyle(fontSize: 13, color: kPlanshetMuted)),
+          ),
+        // Порада погоди — поруч із «фото», а не окремим рядком на всю ширину.
+        if (weather?.verdictLabel != null)
+          Padding(
+            key: const ValueKey('weather-verdict'),
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 1), child: Icon(tone.$2, size: 18, color: tone.$1)),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(weather!.verdictLabel!,
+                      style: TextStyle(fontSize: 14, height: 1.2, color: tone.$1, fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
           ),
       ],
     );
@@ -1199,7 +1229,6 @@ class _VerdictNoteState extends State<_VerdictNote> {
                 decoration: BoxDecoration(color: AppTheme.accentOrange.withValues(alpha: 0.14), shape: BoxShape.circle),
                 child: Icon(weatherIcon(weather.icon), size: 34, color: const Color(0xFFC46A1E)),
               );
-    final tone = _tone[weather?.verdictTone] ?? _tone['neutral']!;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1210,8 +1239,7 @@ class _VerdictNoteState extends State<_VerdictNote> {
           child: Container(
           key: const ValueKey('weather-card'),
           width: double.infinity,
-          // з ⟳ угорі рядок дня сам 48 dp заввишки — менший відступ над ним
-          padding: EdgeInsets.fromLTRB(14, widget.onRefresh != null || widget.staleLabel != null ? 2 : 16, 12, 4),
+          padding: const EdgeInsets.fromLTRB(14, 16, 12, 4),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
@@ -1262,47 +1290,8 @@ class _VerdictNoteState extends State<_VerdictNote> {
                     ],
                   ),
                 ),
-              if (weather?.verdictLabel != null)
-                Padding(
-                  key: const ValueKey('weather-verdict'),
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(tone.$2, size: 19, color: tone.$1),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(weather!.verdictLabel!,
-                            style: TextStyle(fontSize: 14, color: tone.$1, fontWeight: FontWeight.w700)),
-                      ),
-                      // «Погода докладно» — стрілкою в кінці поради, без окремого рядка (PO 2026-12-25).
-                      Transform.translate(
-                        offset: const Offset(6, -12),
-                        child: IconButton(
-                          key: const ValueKey('weather-advanced'),
-                          tooltip: _advanced ? 'Сховати подробиці' : 'Погода докладно',
-                          onPressed: _toggle,
-                          color: kPlanshetInk,
-                          icon: Icon(_advanced ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 26),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               if (weather != null && _advanced) _details(weather, rainAhead),
-              if (weather?.verdictLabel != null)
-                const SizedBox(height: 2)
-              else if (weather != null)
-                TextButton.icon(
-                  key: const ValueKey('weather-advanced'),
-                  onPressed: _toggle,
-                  style: TextButton.styleFrom(foregroundColor: kPlanshetInk, padding: const EdgeInsets.symmetric(horizontal: 4)),
-                  icon: Icon(_advanced ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 22),
-                  label: Text(_advanced ? 'Сховати подробиці' : 'Погода докладно',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                )
-              else
-                const SizedBox(height: 10),
+              const SizedBox(height: 10),
             ],
           ),
         ),

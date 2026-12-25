@@ -506,7 +506,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
             ),
           )
         else
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
         if (result != null && PushService.available && !_pushHidden)
           _WaveAlertsCard(
             onEnable: _enablePush,
