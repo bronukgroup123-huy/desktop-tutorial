@@ -28,6 +28,20 @@ export function buildFallback(
   const date = ctx.input.date.toISOString().slice(0, 10);
   const forest = "Ліс: невідомо. Прогноз базовий.";
 
+  // Без погоди «жоден вид не пройшов» — неправда: шанси просто не рахувались.
+  if (ctx.weather.source === "unavailable") {
+    return {
+      regionName: ctx.regionName,
+      date,
+      forest,
+      top1: null,
+      alternative: null,
+      warnings: [],
+      noDataReason: "Немає даних погоди на цей день.",
+      weather: ctx.weather,
+    };
+  }
+
   const basicRules = allRules.filter((r) =>
     BASIC_FALLBACK_SPECIES.includes(r.mushroomType)
   );

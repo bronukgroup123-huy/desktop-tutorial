@@ -56,11 +56,12 @@ export function samplePoints(lat: number, lng: number, sizeKm: number): Array<[n
   return pts;
 }
 
-type Fetch = (url: string) => Promise<Response>;
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+const TERRAIN_TIMEOUT_MS = 5_000;
 
 async function getJson(fetchFn: Fetch, url: string): Promise<unknown | null> {
   try {
-    const res = await fetchFn(url);
+    const res = await fetchFn(url, { signal: AbortSignal.timeout(TERRAIN_TIMEOUT_MS) });
     if (!res.ok) return null;
     return await res.json();
   } catch {

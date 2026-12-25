@@ -2,7 +2,7 @@
 // з аналізом ділянки (`takePointForecast`), щоб старий маршрут не обходив днів Pro й добового ліміту.
 import type { ForecastInput, ForecastResult } from "../forecast/types.ts";
 import { assertMethod, enforceRateLimit, HttpError, ok, readJson, requireUser, type TokenVerifier } from "../http.ts";
-import { type AnalysisDb, takePointForecast } from "./analysis.ts";
+import { type AnalysisDb, assertWeather, takePointForecast } from "./analysis.ts";
 import { parseForecastBody, shapeSpecies } from "./forecast.ts";
 import { forestLabel, weatherBlock } from "./forecast-labels.ts";
 
@@ -34,6 +34,7 @@ export async function handlePointForecast(req: Request, deps: PointForecastDeps)
   let result: ForecastResult;
   try {
     result = await deps.forecast(input);
+    assertWeather([result]);
   } catch (err) {
     await access.refund();
     if (err instanceof HttpError) throw err;

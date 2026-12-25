@@ -3,6 +3,7 @@ import {
   buildSeries,
   computeGDD,
   computeSoilState,
+  fetchWeatherSeries,
   type OpenMeteoResponse,
   pressureTrendFromDiff,
   weatherAsOf,
@@ -149,4 +150,23 @@ Deno.test("buildSeries: години днів прогнозу (код, опад
   assertEquals(hours.h.length, 24);
   assertEquals([hours.h[19], hours.code[19], hours.rain[19], hours.temp[19]], [19, 61, 2.3, 20]);
   assertEquals(weatherAsOf(s, "2026-08-30").day?.hours, null);
+});
+
+Deno.test("fetchWeatherSeries: завислий сервіс обривається в межах спільного часу, а не чекає без кінця", async () => {
+  let calls = 0;
+  const hang = (_: string, init?: RequestInit) => {
+    calls++;
+    return new Promise<Response>((_ok, fail) => init!.signal!.addEventListener("abort", () => fail(init!.signal!.reason)));
+  };
+  const started = Date.now();
+  assertEquals(await fetchWeatherSeries(50, 30, hang, { attemptMs: 40, totalMs: 200 }), null);
+  assertEquals(calls, 1); // пауза перед другою спробою вже довша за решту часу
+  assertEquals(Date.now() - started < 2000, true);
+});
+
+Deno.test("fetchWeatherSeries: перша спроба невдала, друга — з відповіддю", async () => {
+  let calls = 0;
+  const flaky = () => Promise.resolve(++calls === 1 ? new Response("x", { status: 502 }) : Response.json({ daily: { time: [] }, hourly: {} }));
+  await fetchWeatherSeries(50, 30, flaky);
+  assertEquals(calls, 2);
 });

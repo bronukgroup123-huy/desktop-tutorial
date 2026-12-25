@@ -38,11 +38,19 @@ export interface OpenMeteoResponse {
   };
 }
 
+/** Скільки чекаємо одну відповідь Open-Meteo і всі спроби разом. */
+export const WEATHER_ATTEMPT_MS = 6_000;
+export const WEATHER_TOTAL_MS = 12_000;
+
+type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
+
 async function fetchOpenMeteo(
   lat: number,
   lng: number,
   pastDays = 30,
-  forecastDays = 7
+  forecastDays = 7,
+  fetchFn: FetchFn = fetch,
+  limits: { attemptMs: number; totalMs: number } = { attemptMs: WEATHER_ATTEMPT_MS, totalMs: WEATHER_TOTAL_MS },
 ): Promise<OpenMeteoResponse | null> {
   const params = new URLSearchParams({
     latitude: lat.toFixed(4),
@@ -74,20 +82,22 @@ async function fetchOpenMeteo(
 
   const url = `${OPEN_METEO_URL}?${params}`;
 
-  // Retry 3 рази з exponential backoff (§15.3)
+  // До 3 спроб з exponential backoff (§15.3), але разом не довше totalMs
+  const deadline = Date.now() + limits.totalMs;
   for (let attempt = 0; attempt < 3; attempt++) {
+    const left = deadline - Date.now();
+    if (left <= 0) break;
     try {
-      const resp = await fetch(url);
-      if (!resp.ok) {
-        console.warn(`Open-Meteo HTTP ${resp.status}, attempt ${attempt + 1}`);
-        await new Promise((r) => setTimeout(r, 2 ** attempt * 500));
-        continue;
-      }
-      return (await resp.json()) as OpenMeteoResponse;
+      const resp = await fetchFn(url, { signal: AbortSignal.timeout(Math.min(limits.attemptMs, left)) });
+      if (resp.ok) return (await resp.json()) as OpenMeteoResponse;
+      await resp.body?.cancel();
+      console.warn(`Open-Meteo HTTP ${resp.status}, attempt ${attempt + 1}`);
     } catch (e) {
       console.warn(`Open-Meteo fetch error attempt ${attempt + 1}:`, e);
-      await new Promise((r) => setTimeout(r, 2 ** attempt * 500));
     }
+    const pause = 2 ** attempt * 500;
+    if (attempt === 2 || Date.now() + pause >= deadline) break;
+    await new Promise((r) => setTimeout(r, pause));
   }
 
   return null;
@@ -427,8 +437,13 @@ export const PAST_DAYS = 30;
 export const FORECAST_DAYS = 7;
 
 /** Ряд погоди для точки; `null` — Open-Meteo недоступний. */
-export async function fetchWeatherSeries(lat: number, lng: number): Promise<WeatherSeries | null> {
-  const data = await fetchOpenMeteo(lat, lng, PAST_DAYS, FORECAST_DAYS);
+export async function fetchWeatherSeries(
+  lat: number,
+  lng: number,
+  fetchFn?: FetchFn,
+  limits?: { attemptMs: number; totalMs: number },
+): Promise<WeatherSeries | null> {
+  const data = await fetchOpenMeteo(lat, lng, PAST_DAYS, FORECAST_DAYS, fetchFn, limits);
   return data ? buildSeries(data, PAST_DAYS, new Date()) : null;
 }
 
@@ -491,7 +506,7 @@ export function parseEnsemble(json: unknown): Record<string, DayRange> {
 export async function fetchEnsembleRanges(
   lat: number,
   lng: number,
-  fetchFn: (url: string) => Promise<Response> = fetch,
+  fetchFn: FetchFn = fetch,
 ): Promise<Record<string, DayRange>> {
   const url = "https://ensemble-api.open-meteo.com/v1/ensemble?" + new URLSearchParams({
     latitude: lat.toFixed(4),
@@ -502,7 +517,7 @@ export async function fetchEnsembleRanges(
     timezone: "Europe/Kyiv",
   });
   try {
-    const res = await fetchFn(url);
+    const res = await fetchFn(url, { signal: AbortSignal.timeout(WEATHER_ATTEMPT_MS) });
     if (!res.ok) return {};
     return parseEnsemble(await res.json());
   } catch {

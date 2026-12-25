@@ -452,6 +452,26 @@ Deno.test("analysis POST: розрахунок упав → 500 і списан�
   assert(find(d2, "rpc.refund_analysis") !== undefined);
 });
 
+Deno.test("analysis POST: погоди немає → 503 без списання, без збереження і без порожньої ділянки", async () => {
+  const forecast = () => Promise.resolve(result({ weather: { source: "unavailable" } as unknown as ForecastResult["weather"] }));
+  const d = db();
+  const { res, json } = await run(d, req("POST", URL_, body()), { forecast });
+  assertEquals([res.status, json.error, res.headers.get("retry-after")], [503, "weather_unavailable", "300"]);
+  assertEquals(find(d, "rpc.refund_analysis")!.args[0], { p_user_id: USER, p_slot: 1 });
+  assertEquals(find(d, "rpc.delete_analysis_area")!.args[0], { p_user_id: USER, p_area_id: AREA });
+  assertEquals(find(d, "rpc.save_analysis_result"), undefined);
+
+  // наявна ділянка й безкоштовне оновлення: ділянка і збережений прогноз лишаються, повертати нічого
+  const mine = { id: AREA, slot: 1, size_km: 5, center: EWKB, last_analyzed_at: "2026-11-10T18:00:00Z", last_result: { result_version: 6 } };
+  for (const refresh of [undefined, "daily", "weather"]) {
+    const own = db({ "analysis_areas.select": { data: [mine], error: null } });
+    const r = await run(own, req("POST", URL_, refresh ? { area_id: AREA, refresh } : { area_id: AREA, date: "2026-11-11" }), { forecast });
+    assertEquals([r.res.status, r.json.error], [503, "weather_unavailable"], String(refresh));
+    assertEquals(find(own, "rpc.refund_analysis") !== undefined, refresh === undefined);
+    assertEquals([find(own, "rpc.delete_analysis_area"), find(own, "rpc.save_analysis_result")], [undefined, undefined]);
+  }
+});
+
 Deno.test("analysis POST: дата — сьогодні…+2 дні безкоштовно, …+6 у Pro; далі → 403/422; минуле → 422", async () => {
   assertEquals((await run(db(), req("POST", URL_, body({ date: "2026-11-13" })))).res.status, 200);
 

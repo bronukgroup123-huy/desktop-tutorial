@@ -932,6 +932,7 @@ async function runAnalysis(
   let used: number;
   let override: ForestOverride | null = null;
   let free = false;
+  let isNew = false;
 
   if (input.target.kind === "area") {
     // Повторний аналіз збереженої ділянки — центр і розмір незмінні.
@@ -1018,6 +1019,7 @@ async function runAnalysis(
       throw new HttpError(409, "area_limit_reached", createHint(maxAreas(pro), pro).create_hint_label);
     }
     area = { id: row.id, slot: Number(row.slot), lat: t.lat, lng: t.lng, sizeKm: t.sizeKm };
+    isNew = true;
   }
 
   try {
@@ -1030,10 +1032,23 @@ async function runAnalysis(
   } catch (err) {
     // Розрахунок не вдався — списаний аналіз повертаємо.
     if (!free) await refund(deps, user.id, area.slot);
+    // Нової ділянки без результату не лишаємо: інакше повторна спроба впреться в ліміт ділянок.
+    if (isNew) await dropArea(deps, user.id, area.id);
     if (err instanceof HttpError) throw err;
     console.error("[v1-analysis] analysis failed:", err);
     throw new HttpError(500, "internal_error", "Не вдалося виконати аналіз. Спробуйте ще раз.");
   }
+}
+
+/** Погоди немає на жоден день — прогнозу немає з чого рахувати: 503, а списаний аналіз повертається. */
+export function assertWeather(results: ForecastResult[]): void {
+  if (results.length === 0 || !results.every((r) => r.weather?.source === "unavailable")) return;
+  throw new HttpError(
+    503,
+    "weather_unavailable",
+    "Дані погоди зараз недоступні, тому прогноз не пораховано. Аналіз не списано — спробуйте за кілька хвилин.",
+    { "Retry-After": "300" },
+  );
 }
 
 interface AreaRef {
@@ -1092,6 +1107,7 @@ async function analyzeArea(
   const runs: Array<{ forestType: string | null; results: ForecastResult[] }> = [];
   for (const forestType of runTypes) {
     const results = await deps.forecast({ lat: area.lat, lng: area.lng, dates, forestType, homeRegionId: regionId, terrain });
+    assertWeather(results);
     if (results.length !== dates.length) throw new Error(`forecast returned ${results.length} days, expected ${dates.length}`);
     runs.push({ forestType, results });
   }
@@ -1573,6 +1589,15 @@ async function refund(deps: AnalysisDeps, userId: string, slot: number): Promise
     if (r.error) console.warn("[v1-analysis] refund failed:", r.error);
   } catch (refundErr) {
     console.warn("[v1-analysis] refund failed:", refundErr);
+  }
+}
+
+async function dropArea(deps: AnalysisDeps, userId: string, areaId: string): Promise<void> {
+  try {
+    const r = await deps.db.rpc("delete_analysis_area", { p_user_id: userId, p_area_id: areaId });
+    if (r.error) console.warn("[v1-analysis] drop area failed:", r.error);
+  } catch (err) {
+    console.warn("[v1-analysis] drop area failed:", err);
   }
 }
 

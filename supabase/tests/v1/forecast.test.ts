@@ -44,7 +44,7 @@ const USER = "11111111-1111-4111-8111-111111111111";
 const EWKB = "0101000020E61000000000000000803E403333333333334940"; // POINT(30.5 50.4)
 const area = (o: Record<string, unknown> = {}) => ({ id: "a1", slot: 1, size_km: 5, center: EWKB, ...o });
 
-async function call(body: Record<string, unknown>, opts: { results?: Results; pro?: boolean; fail?: boolean } = {}) {
+async function call(body: Record<string, unknown>, opts: { results?: Results; pro?: boolean; fail?: boolean; noWeather?: boolean } = {}) {
   let engine = 0;
   const d = mockDb({
     ...RL_OK,
@@ -64,7 +64,7 @@ async function call(body: Record<string, unknown>, opts: { results?: Results; pr
         engine++;
         if (opts.fail) return Promise.reject(new Error("weather down"));
         return Promise.resolve({
-          regionName: "Київська", date: i.date.toISOString().slice(0, 10), forest: "pine", top1: SPECIES, alternative: null, warnings: [], weather: null,
+          regionName: "Київська", date: i.date.toISOString().slice(0, 10), forest: "pine", top1: SPECIES, alternative: null, warnings: [], weather: opts.noWeather ? { source: "unavailable" } : null,
         } as unknown as ForecastResult);
       },
     })
@@ -108,6 +108,8 @@ Deno.test("v1-forecast: добовий ліміт вичерпано → 429; з
   const failed = await call({}, { fail: true });
   assertEquals(failed.status, 500);
   assertEquals(failed.has("rpc.refund_analysis"), true);
+  const dry = await call({}, { noWeather: true });
+  assertEquals([dry.status, dry.json.error, dry.has("rpc.refund_analysis")], [503, "weather_unavailable", true]);
 });
 
 Deno.test("v1-forecast: лише точка у своїй ділянці; ділянка Pro без Pro закрита", async () => {
