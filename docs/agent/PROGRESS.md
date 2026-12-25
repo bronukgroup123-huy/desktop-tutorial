@@ -1871,3 +1871,23 @@ Tests: `pick_privacy.sql`, `point_shares.sql`, `fuzz.test.ts`, `picks.test.ts`, 
 Deno 666/666, `v1-smoke.ts` 30/30, `flutter analyze` clean, `flutter test` 1007 of 1008 with one failure in the new
 test itself (tap before the scroll settled), fixed and rerun with `pick_edit_test.dart` 16/16. Not deployed. Points of different authors at one place still have independent
 shifts; keeping the shifted point inside the forest (ADR-019 §19.6) is not implemented.
+
+## 2026-12-25 — Weather outage no longer costs an analysis
+
+Open-Meteo requests have a 6 s limit each and 12 s for all attempts (terrain requests 5 s). When there is no
+weather for any day, `v1-analysis` and `v1-forecast` answer `503 weather_unavailable`, return the used analysis,
+keep the stored forecast, and a new area is not left behind without a result. The fallback text names the missing
+weather instead of "no species passed the filter".
+
+Tests: `weather.test.ts`, `fallback.test.ts`, `analysis.test.ts`, `forecast.test.ts`; a live local run without
+access to Open-Meteo: 503, usage 0, no area. Deno 671/671. No migrations. Not deployed.
+
+## 2026-12-25 — Find photos are written only through signed upload links
+
+Migration `20261225234000_pick_upload_limits.sql` drops the client insert, update and delete policies of
+`mushroom-photos` (reading own drafts stays) and adds `take_pick_upload`: 30 different files per person in
+24 hours, a retry of the same file is free. `POST v1-picks/upload-url` answers `429 upload_limit_reached`.
+
+Tests: `rls_storage_picks.sql`, `pick_upload_limits.sql`, `picks.test.ts`; live local Storage: direct upload and
+delete refused, signed upload and its retry 200, 35 parallel requests gave exactly 30 files. `v1-smoke.ts` 30/30.
+Not deployed. Orphan clean-up in production is still a dry run (BLK-017, owner).

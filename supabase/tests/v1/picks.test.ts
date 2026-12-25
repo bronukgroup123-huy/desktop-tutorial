@@ -98,6 +98,7 @@ function db(extra: Results = {}) {
     "mushroom_catalog.select": { data: { id: "boletus_edulis" }, error: null },
     "rpc.point_in_region": { data: true, error: null },
     "rpc.can_create_pick": { data: [{ allowed: true, code: null, message: null }], error: null },
+    "rpc.take_pick_upload": { data: true, error: null },
     "rpc.create_pick": (call: Call) => created(String((call.args[0] as Record<string, unknown>).p_visibility)),
     ...extra,
   });
@@ -220,6 +221,17 @@ Deno.test("upload-url: повтор з тим самим client_id → нове 
   assert(second.json.data.upload_url !== first.json.data.upload_url);
   // upsert: повторне завантаження на той самий шлях дозволене
   assertEquals(s.calls.map((c) => c.options), [{ upsert: true }, { upsert: true }]);
+});
+
+Deno.test("upload-url: добовий ліміт файлів → 429, збій перевірки → 500; посилання не видається", async () => {
+  const up = { client_id: CLIENT, content_type: "image/jpeg", size_bytes: 1000 };
+  for (const [reply, status] of [[{ data: false, error: null }, 429], [{ data: null, error: { message: "x" } }, 500]] as const) {
+    const d = db({ "rpc.take_pick_upload": reply });
+    const { res, calls } = await run(d, req("POST", UPLOAD, up));
+    assertEquals(res.status, status);
+    assertEquals(find(d, "rpc.take_pick_upload")?.args[0], { p_user_id: USER, p_path: DRAFT });
+    assertEquals(calls.filter((c) => c.op === "sign").length, 0);
+  }
 });
 
 Deno.test("upload-url: без токена або з недійсним → 401", async () => {

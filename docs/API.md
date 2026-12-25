@@ -91,7 +91,7 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
 | `GET /v1-regions/{slug}/geometry?detail=` | публічний | Кордон області (маска «острова»): `bbox`, `center`, `zoom`, `geometry`; кеш + ETag |
 | `GET /v1-forest-zones?bbox=&z=&limit=` | JWT | Ліси **тільки Home Region**: `{ data: FeatureCollection }` з `type_label`/`type_color` |
 | `POST /v1-forecast` | JWT | Застарілий: прогноз для точки у **своїй ділянці**; дні Free / Pro і добовий ліміт спільні з `v1-analysis`; без ділянки — `409 area_required`; рівні з підписами, **без** `score`/`probability` |
-| `POST /v1-picks/upload-url` | JWT | Тук-тук, крок 1: `{ client_id, content_type, size_bytes }` → `{ upload_url, path, token, expires_at }` (ADR-002) |
+| `POST /v1-picks/upload-url` | JWT | Тук-тук, крок 1: `{ client_id, content_type, size_bytes }` → `{ upload_url, path, token, expires_at }` (ADR-002); понад 30 файлів за 24 год — `429 upload_limit_reached` |
 | `POST /v1-picks` | JWT | Тук-тук, крок 3: створити точку `private` / `public` (ADR-018) → `{ id, visibility, status_label, marker_color }` |
 | `GET /v1-picks/map?bbox=&mine=` | JWT | Точки на карті області: публічні інших (зсунуте місце) + власні (точне); `mine=true` — ще й власні приватні |
 | `GET /v1-picks/{id}` | JWT | Картка точки: фото (тимчасове посилання), назва, опис, дата, статус, застереження |
@@ -270,6 +270,7 @@ curl -X POST "$SUPABASE_URL/functions/v1/v1-analysis" \
 | Дата далі ніж +3 дні — лише Pro | `403 pro_required` |
 | Безкоштовно — 5 аналізів на добу (київський час) | `429 analysis_limit_reached` + `Retry-After` |
 | Некоректні поля | `422 validation_error` |
+| Немає даних погоди (12 с на всі спроби) | `503 weather_unavailable` + `Retry-After`; аналіз не списано, нову ділянку не створено |
 
 Pro ще не продається (B6.3), тож 10×10 зараз недоступна нікому; застосунок показує її із замком
 за `sizes[].lock_label`. Якщо розрахунок упав, списаний аналіз повертається.

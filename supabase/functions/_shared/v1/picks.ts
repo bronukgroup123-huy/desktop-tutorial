@@ -205,6 +205,12 @@ async function createUploadUrl(
   const input = validateUploadUrlBody(await readJson(req));
 
   const path = uploadPath(user.id, input.clientId, input.format);
+  // Різних файлів за добу — не більше ліміту; повтор того самого файлу не рахується.
+  const grant = await deps.db.rpc("take_pick_upload", { p_user_id: user.id, p_path: path });
+  if (grant.error) dbFail("take_pick_upload", grant.error);
+  if (grant.data !== true) {
+    throw new HttpError(429, "upload_limit_reached", "Сьогодні вже забагато фото. Спробуйте завтра.", { "Retry-After": "3600" });
+  }
   // upsert: повторний запит із тим самим client_id дає нове посилання на той самий шлях.
   const { data, error } = await deps.storage.createSignedUploadUrl(path, { upsert: true });
   if (error || !data) storageFail("createSignedUploadUrl", error);
