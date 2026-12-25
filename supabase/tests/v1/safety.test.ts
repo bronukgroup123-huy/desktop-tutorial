@@ -54,6 +54,11 @@ Deno.test("v1-app-config: банери з feature_flags перекривають
 Deno.test("Тексти безпеки: застосунок вбудовує ті самі типові тексти (офлайн з першого запуску)", async () => {
   const asset = JSON.parse(await Deno.readTextFile(new URL("../../../flutter_client/assets/safety/safety_content.json", import.meta.url)));
   assertEquals(asset, DEFAULT_SAFETY_CONTENT);
+  // При отруєнні — лише 103 і лікарі: розпізнавання не радимо.
+  const poisoning = DEFAULT_SAFETY_CONTENT.guides.find((g) => g.id === "poisoning")!;
+  const [first, dont] = poisoning.sections.map((s) => s.items.join(" "));
+  assert(!/розпізна/i.test(first));
+  assert(/розпізнаван/i.test(dont));
   // Часткова заміна: некоректні частини ігноруються.
   const merged = mergeSafetyContent(null, { checklist: [{ id: "x" }], version: 2 });
   assertEquals([merged.version, merged.checklist.length], [2, DEFAULT_SAFETY_CONTENT.checklist.length]);
@@ -79,7 +84,40 @@ Deno.test("Повітряна тривога: лише air_raid і активн�
   assertEquals(oblastSlug("Івано-Франківська область"), { slug: "ivano-frankivska", city: false });
   assertEquals(oblastSlug("Автономна Республіка Крим"), { slug: "krym", city: false });
   assertEquals(oblastSlug("Атлантида"), null);
-  assertEquals(parseAlerts({ nope: 1 }), []);
+  assertEquals(parseAlerts({ alerts: [] }), []);
+});
+
+Deno.test("v1-air-alerts: незрозуміла відповідь сервісу — «даних немає», а не «тривоги немає»", async () => {
+  const ask = async (body: unknown, region = "lvivska") => {
+    _resetAirAlertsCache();
+    const { db } = alertsDb(() => 5_000_000);
+    const fetcher = () => Promise.resolve({ status: 200, body });
+    // Друга відповідь — уже зі спільного кешу: має бути такою самою.
+    const url = `http://localhost/v1-air-alerts?region=${region}`;
+    const get = async () =>
+      (await (await handle((r) => handleAirAlerts(r, { db, now: () => 5_000_000, token: "secret", fetcher }))(new Request(url))).json()).data;
+    const first = await get();
+    _resetAirAlertsCache();
+    assertEquals((await get()).available, first.available);
+    return first;
+  };
+  const alert = (over: Record<string, unknown>) => ({
+    location_title: "Львівська область", location_oblast: "Львівська область", location_type: "oblast", alert_type: "air_raid", finished_at: null, ...over,
+  });
+  for (const broken of [{}, null, { alerts: null }, { alerts: { "0": alert({}) } }, { alerts: [null] }]) {
+    assertEquals((await ask(broken)).available, false);
+  }
+  // Новий тип загрози: невідомо лише для своєї області.
+  assertEquals((await ask({ alerts: [alert({ alert_type: "air_raid_v2" })] })).available, false);
+  assertEquals((await ask({ alerts: [alert({ alert_type: "air_raid_v2" })] }, "sumska")).available, true);
+  // Невідома область: «немає» не кажемо ніде, але відома тривога лишається.
+  const odd = alert({ location_oblast: "Нова область" });
+  assertEquals((await ask({ alerts: [odd] })).available, false);
+  const mixed = await ask({ alerts: [odd, alert({})] });
+  assertEquals([mixed.available, mixed.regions.length], [true, 1]);
+  // Відомі інші загрози — не повітряна тривога.
+  assertEquals(await ask({ alerts: [alert({ alert_type: "artillery_shelling" })] }).then((d) => [d.available, d.regions.length]), [true, 0]);
+  _resetAirAlertsCache();
 });
 
 /** Стан таблиці air_alerts_cache + RPC оренди — як у міграції 20261118120000. */

@@ -127,6 +127,14 @@ class SafetyNoticeBanner extends StatelessWidget {
   }
 }
 
+/// «14:05», а для іншого дня — «18.11 о 14:05».
+String _airStamp(DateTime at, DateTime now) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  final hm = '${two(at.hour)}:${two(at.minute)}';
+  final sameDay = at.year == now.year && at.month == now.month && at.day == now.day;
+  return sameDay ? hm : '${two(at.day)}.${two(at.month)} о $hm';
+}
+
 /// «Повітряна тривога в області» (ADR-022 §22.5 п.5) — для області застосунку; поради для лісу.
 class AirAlertBanner extends ConsumerWidget {
   const AirAlertBanner({super.key});
@@ -136,20 +144,28 @@ class AirAlertBanner extends ConsumerWidget {
     final slug = ref.watch(homeRegionSlugProvider);
     final async = ref.watch(airAlertsProvider);
     // Поки перший раз вантажимо — тримаємо місце рядка, щоб вкладка не «стрибала».
-    final state = async.valueOrNull;
+    final raw = async.valueOrNull;
+    final now = clock.now();
+    // Лише своя область: чужа тривога не робить «немає» свіжішим.
+    final state = raw == null
+        ? null
+        : agedAirAlerts((available: raw.available, updatedAt: raw.updatedAt, alerts: [for (final a in raw.alerts) if (a.slug == slug) a], offline: raw.offline), now);
     if (slug == null) return const SizedBox.shrink();
     if (state == null) return const _AirStatusRow(key: ValueKey('air-alert-loading'), text: 'Перевіряємо повітряну тривогу…', icon: Icons.sync_rounded);
     if (!state.available) {
-      return const _AirStatusRow(
-        key: ValueKey('air-alert-unknown'),
-        text: 'Повітряна тривога: дані зараз недоступні',
+      final known = state.updatedAt;
+      return _AirStatusRow(
+        key: const ValueKey('air-alert-unknown'),
+        text: known == null
+            ? 'Повітряна тривога: дані зараз недоступні'
+            : 'Повітряна тривога: невідомо, немає свіжих даних. Останні — ${_airStamp(known, now)}',
         icon: Icons.cloud_off_rounded,
         muted: true,
       );
     }
-    final alert = state.alerts.where((a) => a.slug == slug).firstOrNull;
+    final alert = state.alerts.firstOrNull;
     final at = state.updatedAt;
-    final hm = at == null ? null : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final hm = at == null ? null : _airStamp(at, now);
     final stamp = state.offline ? ' · немає зв\'язку${hm == null ? '' : ', дані на $hm'}' : (hm == null ? '' : ' · оновлено $hm');
     if (alert == null) {
       // Тривоги немає — спокійний рядок: видно, що перевірка працює і для якої області.

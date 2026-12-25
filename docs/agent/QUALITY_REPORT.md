@@ -892,3 +892,11 @@ SOS, push, Telegram or emergency calls. Device delivery remains a separate relea
 | `v1-smoke.ts` (local dispatcher) | 30/30 |
 | `flutter analyze`, `flutter test` | clean, 990/990 |
 | Locked phone for over an hour, real push | not checked, needs a device |
+
+## 2026-12-25 — Honest air-alert status and poisoning advice
+
+| Check | Result |
+|---|---|
+| Deno tests | 655/655 |
+| `flutter analyze`, `flutter test` | clean, 992/992 |
+| Live alerts.in.ua answers | not checked, synthetic fixtures only |

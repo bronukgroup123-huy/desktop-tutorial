@@ -1811,3 +1811,13 @@ New tests: `supabase/tests/guardian_outbox.sql`, cases in `guardian.test.ts`, `a
 `safety_hike_test.dart`, `guardian_test.dart`, `safety_test.dart`. `supabase db reset` applied all 101 migrations;
 44/44 SQL files passed; Deno 654/654; `v1-smoke.ts` 30/30 (local dispatcher); `flutter analyze` clean;
 `flutter test` 990/990. Background behaviour on a locked phone still needs a device check. Not deployed.
+
+## 2026-12-25 — Honest air-alert status and poisoning advice
+
+`v1-air-alerts` reports `available: false` when the source answer has an unknown shape, alert type or oblast;
+a known alert in the requested oblast still wins. The app says "no alert" only for data up to 10 minutes old,
+keeps a known alert for up to 3 hours, then shows "unknown" with the time of the last data. The poisoning guide
+no longer points to recognition and says why not to rely on it (server text and bundled copy).
+
+Tests: `safety.test.ts`, `air_alerts_offline_test.dart`, `safety_content_test.dart`. Deno 655/655,
+`flutter analyze` clean, `flutter test` 992/992. No migrations. Not deployed.
