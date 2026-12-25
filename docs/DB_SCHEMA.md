@@ -68,9 +68,8 @@
 | `spores` | INT NOT NULL DEFAULT 0 | баланс спор (≥ 0); змінюють лише ланцюжки нарахувань і покупки |
 | `rewards_seen_id` | BIGINT | позначка «показано» стрічки нарахувань — найбільший показаний `spores_ledger.id` (рухається лише вперед; `20261217100000`, ADR-021 §21.6.5) |
 
-**RLS:** `users_self_read` (SELECT `auth.uid() = id`), `users_self_update`
-(UPDATE `USING (auth.uid() = id)` + `WITH CHECK (auth.uid() = id)`,
-hardening 20260912000017).
+**RLS:** `users_self_read` (SELECT `auth.uid() = id`). Запису для `anon`/`authenticated` немає — ні прав,
+ні політик (`20261225220000`): профіль змінює лише сервер (`v1-me`), рейтинг і спори — журнали.
 
 ### `region_change_log`
 
@@ -388,8 +387,8 @@ service_role клієнт, який обходить RLS).
   `user_push_tokens`, `forest_polygons`, `guardian_tick_log`) — RLS без політик
   (deny-all) + `REVOKE ALL` від `anon`/`authenticated` + `FORCE ROW LEVEL SECURITY`.
 - `service_role` має `BYPASSRLS` → Edge Functions працюють незалежно від FORCE RLS.
-- 3 UPDATE-політики з явним `WITH CHECK`: `users_self_update`,
-  `guardians_owner_update`, `guardian_rescue_owner_update`.
+- 2 UPDATE-політики з явним `WITH CHECK`: `guardians_owner_update`,
+  `guardian_rescue_owner_update` (`users_self_update` прибрано в `20261225220000`).
 - `guardian_fn_config()` — `SECURITY DEFINER`, `search_path = public, vault`,
   EXECUTE лише для `postgres`/`service_role`.
 - `notify_guardian_alert()` — `SECURITY DEFINER`, `SET search_path = public, vault`.

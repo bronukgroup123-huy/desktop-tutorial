@@ -871,3 +871,13 @@ passed 30/30 against a fresh local Supabase stack, including concurrent SOS and 
 advances the fake clock before awaiting the Dio request. See [PR #361](https://github.com/bronukgroup123-huy/desktop-tutorial/pull/361)
 for the final `flutter test` and `flutter test --no-pub` runs. No production changes or real
 SOS, push, Telegram or emergency calls. Device delivery remains a separate release gate.
+
+## 2026-12-25 — `public.users` write access
+
+| Check | Result |
+|---|---|
+| Regression test before / after the migration | fails / passes |
+| 100 migrations on a clean database; upgrade of a populated one | pass; rows unchanged |
+| SQL tests | 43/43 |
+| Deno tests | 649/649 |
+| `v1-smoke.ts` (local dispatcher) | 30/30 |

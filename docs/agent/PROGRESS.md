@@ -1785,3 +1785,15 @@ passed 30/30 against a fresh local Supabase stack, including concurrent SOS and 
 advances the fake clock before awaiting the Dio request. See [PR #361](https://github.com/bronukgroup123-huy/desktop-tutorial/pull/361)
 for the final `flutter test` and `flutter test --no-pub` runs. No production changes or real
 SOS, push, Telegram or emergency calls. Device delivery remains a separate release gate.
+
+## 2026-12-25 — Server-only writes for `public.users`
+
+Migration `20261225220000_users_server_only_writes` removes the unused client write grants and policy
+from `public.users`. Reading one's own row, Edge Functions, ledgers, triggers and existing rows are unchanged.
+New regression test: `supabase/tests/users_write_access.sql` (fails before the migration, passes after it).
+
+`supabase migration up --local` on a populated database left row contents identical; `supabase db reset`
+applied all 100 migrations. All 43 files in `supabase/tests/*.sql` passed with `psql -v ON_ERROR_STOP=1`.
+`deno test --no-check -A supabase/tests/ supabase/functions/_shared/` passed 649/649.
+`scripts/ci/integration/v1-smoke.ts` passed 30/30 (handlers served by a local dispatcher, not the
+edge-runtime container). `check-rating-ledger-concurrency.sh` passed. No Flutter changes. Not deployed.
