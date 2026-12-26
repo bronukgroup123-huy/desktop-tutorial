@@ -1925,3 +1925,15 @@ available offline after it was loaded once. Deleting the account deletes unsent 
 
 Tests: `pick_drafts_test.dart` (offline, restart, send once); Flutter 1024/1024, analyze clean. Not checked on a
 real phone. Finds are not sent automatically in the background.
+
+## 2026-12-26 — Tables are written only by the server; indexes for account deletion
+
+Migration `20261226110000_server_only_table_writes`: client roles lose write privileges on every table and sequence in
+`public`, including future ones; reading and RLS policies are unchanged. The app never writes tables directly.
+Thirteen indexes cover foreign keys used when an account, a pick, an area or a hike is deleted.
+
+Tests: `server_only_table_writes.sql` (fails without the migration), `rls_guardian_sessions.sql` adjusted: a direct write
+is now refused even for own rows. Clean `db reset` (105 migrations), SQL 47/47, Deno 672/672, `v1-smoke` 30/30, 40
+parallel requests by one person → 30 accepted, a second person on the same address is not affected.
+
+All open release work is now listed in `docs/agent/RELEASE_TODO.md`.
