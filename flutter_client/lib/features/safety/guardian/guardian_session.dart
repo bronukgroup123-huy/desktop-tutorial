@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
@@ -75,12 +76,13 @@ enum SosResult { accepted, unconfirmed, rejected, changed }
 /// батареєю; відповідь сервера каже, чи настав час «Все добре?». Без мережі точки чекають на
 /// телефоні й ідуть пізніше (§22.5 п.5).
 class GuardianSessionController extends Notifier<GuardianSessionState> {
-  static const storeKey = 'guardian_hike';
+  static const storeKey = AccountStore.guardian;
   static Duration syncEvery = const Duration(minutes: 1);
   Timer? _timer;
   bool _syncing = false;
   bool _finishing = false;
-  late final Future<void> restored;
+  late Future<void> restored;
+  late AccountStore _store;
 
   // Відповідь попереднього запиту не повинна відновити скасований SOS.
   int _epoch = 0;
@@ -90,6 +92,10 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
 
   @override
   GuardianSessionState build() {
+    // Інший акаунт — відповіді на запити попереднього більше не стосуються цього стану.
+    _store = ref.watch(accountStoreProvider);
+    _epoch++;
+    _rewind = null;
     ref.onDispose(() => _timer?.cancel());
     // Після підміни GPS трек перезаписано з певного місця — ці точки сервер ще не бачив.
     ref.listen(hikeProvider, (before, now) {
@@ -102,9 +108,10 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
   }
 
   Future<void> _restore() async {
+    final store = _store;
     try {
-      final e = await ref.read(localStoreProvider).read(storeKey);
-      if (e?.data is! Map || state.active) return;
+      final e = await store.read(storeKey);
+      if (!identical(store, _store) || e?.data is! Map || state.active) return;
       state = GuardianSessionState.fromJson((e!.data as Map).cast<String, dynamic>());
       if (state.active || state.pendingFinish != null) _schedule();
     } catch (_) {}
@@ -112,7 +119,7 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
 
   Future<void> _save() async {
     try {
-      await ref.read(localStoreProvider).write(storeKey, state.toJson());
+      await _store.write(storeKey, state.toJson());
     } catch (_) {}
   }
 
@@ -124,6 +131,7 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
   /// Почати похід з Наглядачем (після того, як похід на телефоні почався).
   /// [checklistDone] — перед стартом пройдено чек-лист (трофей «Готовий до лісу»).
   Future<OwnerHike> start({required DateTime expectedReturn, required List<String> guardianIds, bool checklistDone = false}) async {
+    final store = _store;
     final hike = ref.read(hikeProvider);
     final clientId = '${hike.startedAt?.millisecondsSinceEpoch ?? 0}-${Random().nextInt(1 << 30)}';
     final view = await ref.read(guardianRepositoryProvider).start(
@@ -133,6 +141,7 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
           clientId: clientId,
           checklistDone: checklistDone,
         );
+    if (!identical(store, _store)) throw const ApiException(code: ApiException.sessionChangedAfterDispatch);
     _epoch++;
     state = GuardianSessionState(hikeId: view.id, view: view);
     await _save();

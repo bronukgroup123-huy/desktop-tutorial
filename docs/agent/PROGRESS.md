@@ -1833,3 +1833,73 @@ existing "possible" level (0.12), the app names no species and warns that the mu
 Tests: `ai_model_test.dart` (25 repeated runs clean), `ai_model_stream_test.dart` (local HTTP server),
 `recognition_test.dart`. `flutter analyze` clean, `flutter test` 1000/1000. No server changes. Not deployed.
 AUD-009 stays open: the threshold needs the owner's approval on an independent set of field photos.
+
+## 2026-12-25 — Guardian alarm channel readiness
+
+Server: `GET v1-guardian` returns `alerts_ready` / `alerts_label` for each accepted Guardian and `my_alerts` for a
+person who watches someone; `test_alert` sends a trial alarm to the caller only. `DELETE v1-friends/push` removes
+the caller's own device. Urgent pushes name the Android channel `guardian_alarms`.
+Client: the push token is registered on every launch, on token change and on resume (`pushSyncProvider`), and
+removed on sign-out, when notifications are switched off, or when the phone forbids them. Alarms are shown while
+the app is open. The Guardian card and the hike start sheet warn when an alarm cannot be delivered.
+CI: the store bundle fails when the Firebase config is missing or belongs to another package.
+
+Tests: `guardian.test.ts`, `friends.test.ts`, `push_sync_test.dart`, `guardian_test.dart`,
+`check-android-signing.test.mjs`. Deno 664/664 (together with the next entry), `v1-smoke.ts` 30/30 (local
+dispatcher), `flutter analyze` clean, `flutter test` 1007/1007. No migrations. Not deployed. Real pushes on
+a phone and the server secret `FIREBASE_ENABLED` were not checked.
+
+## 2026-12-25 — `v1-forecast` follows the `v1-analysis` access rules
+
+The legacy endpoint stays for old builds and now shares `takePointForecast` with area analysis: the point must be
+inside the caller's own area, days 4–7 need Pro, each call uses one analysis of the area's daily limit, and a
+failed forecast returns it. An impossible calendar date gets 400 instead of 500. The current app does not call it.
+
+Tests: `forecast.test.ts` (handler with mocks), a synthetic run against local Supabase. Deno 664/664,
+`v1-smoke.ts` 30/30. No migrations, no Flutter changes. Not deployed.
+
+## 2026-12-25 — Privacy of public points and point shares
+
+Migration `20261225233000_pick_privacy.sql`. Nearby public points of one author (up to 500 m, deleted included)
+share one 300–500 m shift; without a neighbour the shift is derived from the author and a ~1 km cell instead of
+the point id. Existing public points are aligned once (`display_geom` only, the exact `geom` is untouched).
+`confirm_pick` checks distance last, after photo, device and pair-limit checks. Publishing a private point ends its
+friend shares; the app says so before publishing.
+
+Tests: `pick_privacy.sql`, `point_shares.sql`, `fuzz.test.ts`, `picks.test.ts`, `picks-edit.test.ts`,
+`share_pick_test.dart`. Clean `supabase db reset` (102 migrations), SQL 45/45, upgrade with 40 existing points,
+Deno 666/666, `v1-smoke.ts` 30/30, `flutter analyze` clean, `flutter test` 1007 of 1008 with one failure in the new
+test itself (tap before the scroll settled), fixed and rerun with `pick_edit_test.dart` 16/16. Not deployed. Points of different authors at one place still have independent
+shifts; keeping the shifted point inside the forest (ADR-019 §19.6) is not implemented.
+
+## 2026-12-25 — Weather outage no longer costs an analysis
+
+Open-Meteo requests have a 6 s limit each and 12 s for all attempts (terrain requests 5 s). When there is no
+weather for any day, `v1-analysis` and `v1-forecast` answer `503 weather_unavailable`, return the used analysis,
+keep the stored forecast, and a new area is not left behind without a result. The fallback text names the missing
+weather instead of "no species passed the filter".
+
+Tests: `weather.test.ts`, `fallback.test.ts`, `analysis.test.ts`, `forecast.test.ts`; a live local run without
+access to Open-Meteo: 503, usage 0, no area. Deno 671/671. No migrations. Not deployed.
+
+## 2026-12-25 — Find photos are written only through signed upload links
+
+Migration `20261225234000_pick_upload_limits.sql` drops the client insert, update and delete policies of
+`mushroom-photos` (reading own drafts stays) and adds `take_pick_upload`: 30 different files per person in
+24 hours, a retry of the same file is free. `POST v1-picks/upload-url` answers `429 upload_limit_reached`.
+
+Tests: `rls_storage_picks.sql`, `pick_upload_limits.sql`, `picks.test.ts`; live local Storage: direct upload and
+delete refused, signed upload and its retry 200, 35 parallel requests gave exactly 30 files. `v1-smoke.ts` 30/30.
+Not deployed. Orphan clean-up in production is still a dry run (BLK-017, owner).
+
+## 2026-12-25 — Private data on the phone belongs to one account
+
+The hike with its track, the Guardian session, the rescue card, the checklist and the recognition history are stored
+per account (`data/local/account_store.dart`). Another person who signs in on the same phone starts empty; the owner
+finds the data again after returning. A lost session does not stop a running hike; signing out does, after a warning.
+Deleting the account also erases its data on the phone. Signing out clears the home-screen widget. Data saved by
+older versions goes to the signed-in account (or the owner of the cached profile), otherwise it is removed.
+Android cloud backup and device transfer no longer include app files or the widget texts.
+
+Tests: `account_data_test.dart`, `profile_test.dart`, `test_android_auth_backup.py`; Flutter 1017/1017 (two parallel
+halves), `flutter analyze` clean. Not checked on a real phone (backup and restore, home-screen widget). Not deployed.

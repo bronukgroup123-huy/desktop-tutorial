@@ -27,7 +27,7 @@
 | Сповіщення | `push_devices`, `wave_alerts`, `air_alerts_cache` |
 | Друзі | `friendships`, `friend_request_log`, `user_reports` |
 | Наглядач (ADR-022, `v1-guardian`) | `guardian_links`, `hikes`, `hike_guardians`, `hike_points`, `guardian_outbox`, `guardian_telegram`, `telegram_link_codes` |
-| Ліміти запитів | `ip_rate_limit`, `notification_rate_limit` |
+| Ліміти запитів | `ip_rate_limit`, `notification_rate_limit`, `pick_upload_grants` (видані за добу посилання на фото) |
 | Підтвердження й поширення точок (ADR-019, B3.8, B9.4) | `pick_confirmations`, `point_shares` |
 | Запрошення (B9.5) | `referral_codes`, `referrals` |
 | Тести знань (ADR-023, B3.10) | `quiz_modules`, `quiz_questions`, `quiz_attempts`, `quiz_results`, `quiz_reports` |
@@ -218,7 +218,7 @@ OSM-геозони лісів (migration `20260911000003`).
 | `trip_id` | UUID NULL | походи (зарезервовано) |
 | `client_id` | UUID NULL, UNIQUE (`user_id`, `client_id`) | ключ ідемпотентності офлайн-черги (ADR-002) |
 | `geom` | `GEOGRAPHY(Point, 4326)` NOT NULL | **точні** координати — тільки автору і серверу |
-| `display_geom` | `GEOGRAPHY(Point, 4326)` NULL | зсунуте місце публічної точки (300–500 м, ADR-018 §18.5); CHECK: у `public` завжди заповнене |
+| `display_geom` | `GEOGRAPHY(Point, 4326)` NULL | зсунуте місце публічної точки (300–500 м, ADR-018 §18.5; зсув спільний для сусідніх точок автора — `pick_display_from_neighbour`, `20261225233000`); CHECK: у `public` завжди заповнене |
 | `photo_url` | TEXT NULL | шлях у bucket `mushroom-photos` (не публічний URL): `picks/<id>.<ext>` для v1-picks, `<user_id>/<id>.<ext>` для старого `POST /picks` |
 | `mushroom_type` | TEXT NOT NULL | id каталогу; `unknown` для «Не знаю» (сумісність зі старим кодом прогнозу) |
 | `species_id` | TEXT NULL → `mushroom_catalog(id)` | вид із довідника; NULL = «Не знаю». CHECK: `public` ⇒ NOT NULL |
@@ -784,6 +784,11 @@ RLS: увімкнено; політик немає — доступ лише ser
 
 Ключі: `FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE`; `FOREIGN KEY (confirmer_id) REFERENCES users(id) ON DELETE CASCADE`; `FOREIGN KEY (pick_id) REFERENCES mushroom_picks(id) ON DELETE CASCADE`; `FOREIGN KEY (reply_pick_id) REFERENCES mushroom_picks(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`; `UNIQUE (reply_pick_id)`.
 RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `pick_upload_grants`
+
+Посилання на завантаження фото, видані за 24 години (`20261225234000`): `user_id`, `path`, `created_at`; ключ
+(`user_id`, `path`). Пише лише `take_pick_upload` (service_role); старші за добу рядки прибирає вона ж.
 
 #### `point_shares`
 

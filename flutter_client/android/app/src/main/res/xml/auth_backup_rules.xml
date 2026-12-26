@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <!-- Точні місця, трек, картка для рятувальників, історія фото — лише на цьому телефоні. Карти й модель завантажуються знову. -->
+    <exclude domain="file" path="."/>
+    <exclude domain="sharedpref" path="HomeWidgetPreferences.xml"/>
     <!-- Supabase session and OAuth PKCE state share the legacy Flutter preferences. -->
     <exclude domain="sharedpref" path="FlutterSharedPreferences.xml"/>
     <exclude domain="sharedpref" path="FlutterSharedPreferences.xml.bak"/>

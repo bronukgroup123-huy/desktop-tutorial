@@ -126,6 +126,11 @@ Deno.test('buildFallback: 0 сезонних видів → top1=null + noDataRe
   assertEquals(r.forest, 'Ліс: невідомо. Прогноз базовий.');
 });
 
+Deno.test('buildFallback: погоди немає → чесна причина, без виду', () => {
+  const r = buildFallback(makeCtx({ weather: makeWeather({ source: 'unavailable' }) }), [basicRule('russula_vesca', 'Russula vesca')]);
+  assertEquals([r.top1, r.noDataReason], [null, 'Немає даних погоди на цей день.']);
+});
+
 Deno.test('buildFallback: 1 сезонний вид → top1=він, alternative=null', () => {
   const ctx = makeCtx();
   const rules = [basicRule('russula_vesca', 'Russula vesca')];

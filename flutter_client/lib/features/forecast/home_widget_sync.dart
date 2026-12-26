@@ -40,6 +40,20 @@ class HomeWidgetSync {
     }
   }
 
+  /// Вийшли з акаунта — на головному екрані телефону не лишається його ділянки.
+  static Future<void> clear() async {
+    _last = null;
+    if (kIsWeb) return;
+    try {
+      for (final key in const ['title', 'level', 'species', 'best', 'updated']) {
+        await HomeWidget.saveWidgetData<String>(key, null);
+      }
+      await HomeWidget.updateWidget(androidName: androidProvider);
+    } catch (_) {
+      // Немає плагіна / віджета — нічого страшного.
+    }
+  }
+
   @visibleForTesting
   static void reset() => _last = null;
 }

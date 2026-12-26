@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/navigation/push_sync.dart';
 
 /// Поки відновлюється сесія і вантажиться профіль (`GET /v1-me`).
 /// Якщо профіль не завантажився — текст помилки з сервера і «Повторити».
@@ -36,7 +37,7 @@ class SplashScreen extends ConsumerWidget {
                       child: const Text('Повторити'),
                     ),
                     TextButton(
-                      onPressed: () => ref.read(authRepositoryProvider).signOut(),
+                      onPressed: () => ref.read(signOutProvider)(),
                       child: const Text('Вийти'),
                     ),
                   ],

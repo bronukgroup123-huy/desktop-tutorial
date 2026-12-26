@@ -114,6 +114,13 @@ class _PermissionRowsState extends ConsumerState<PermissionRows> with WidgetsBin
       if (!await _confirmPushOff(context)) return;
       setState(() => _busy = true);
       await ref.read(pushOnProvider.notifier).set(false);
+      final token = await _device.pushToken();
+      if (token != null) {
+        try {
+          // Друзі, чий ви Наглядач, одразу побачать, що тривога сюди не дійде.
+          await ref.read(friendsRepositoryProvider).unregisterPush(token).timeout(const Duration(seconds: 5));
+        } catch (_) {}
+      }
       await _device.deletePushToken();
       if (mounted) setState(() => _busy = false);
       return;
@@ -136,7 +143,7 @@ class _PermissionRowsState extends ConsumerState<PermissionRows> with WidgetsBin
         try {
           await ref.read(friendsRepositoryProvider).registerPush(token, _device.platform);
         } catch (_) {
-          // сервер недоступний — зареєструється, коли відкриють «Друзі»
+          // сервер недоступний — зареєструється сам (`pushSyncProvider`)
         }
       }
     } finally {

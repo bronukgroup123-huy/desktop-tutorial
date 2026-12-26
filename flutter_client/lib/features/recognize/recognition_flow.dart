@@ -41,13 +41,14 @@ class _RecognitionFlowScreenState extends ConsumerState<RecognitionFlowScreen> {
   }
 
   Future<void> _run() async {
+    final history = ref.read(recognitionStoreProvider); // акаунт, який зробив знімок
     final minimum = Future<void>.delayed(RecognitionFlowScreen.minThinking);
     try {
       final recognizer = await ref.read(recognizerProvider.future);
       if (recognizer == null) throw StateError('no model');
       final r = await recognizer.recognize(widget.photos);
       await minimum;
-      await RecognitionHistory.add(r, widget.photos.first);
+      await history.add(r, widget.photos.first);
       ref.invalidate(recognitionHistoryProvider);
       if (mounted) setState(() => _result = r);
     } catch (_) {

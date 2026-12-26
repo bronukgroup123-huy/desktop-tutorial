@@ -98,6 +98,7 @@ function db(extra: Results = {}) {
     "mushroom_catalog.select": { data: { id: "boletus_edulis" }, error: null },
     "rpc.point_in_region": { data: true, error: null },
     "rpc.can_create_pick": { data: [{ allowed: true, code: null, message: null }], error: null },
+    "rpc.take_pick_upload": { data: true, error: null },
     "rpc.create_pick": (call: Call) => created(String((call.args[0] as Record<string, unknown>).p_visibility)),
     ...extra,
   });
@@ -222,6 +223,17 @@ Deno.test("upload-url: повтор з тим самим client_id → нове 
   assertEquals(s.calls.map((c) => c.options), [{ upsert: true }, { upsert: true }]);
 });
 
+Deno.test("upload-url: добовий ліміт файлів → 429, збій перевірки → 500; посилання не видається", async () => {
+  const up = { client_id: CLIENT, content_type: "image/jpeg", size_bytes: 1000 };
+  for (const [reply, status] of [[{ data: false, error: null }, 429], [{ data: null, error: { message: "x" } }, 500]] as const) {
+    const d = db({ "rpc.take_pick_upload": reply });
+    const { res, calls } = await run(d, req("POST", UPLOAD, up));
+    assertEquals(res.status, status);
+    assertEquals(find(d, "rpc.take_pick_upload")?.args[0], { p_user_id: USER, p_path: DRAFT });
+    assertEquals(calls.filter((c) => c.op === "sign").length, 0);
+  }
+});
+
 Deno.test("upload-url: без токена або з недійсним → 401", async () => {
   const noToken = new Request(UPLOAD, {
     method: "POST",
@@ -332,7 +344,18 @@ Deno.test("create: публічна точка → 201 «Перевіряєть�
   assertEquals([p.p_lat, p.p_lng], [KYIV.lat, KYIV.lng]);
 });
 
-Deno.test("create: зсув публічної точки стабільний для того самого id", async () => {
+Deno.test("create: поруч уже є своя публічна точка — зсув той самий, що й у неї", async () => {
+  const d = db({ "rpc.pick_display_from_neighbour": { data: { lat: 50.4531, lng: 30.5211 }, error: null } });
+  await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis" })));
+  assertEquals([createArgs(d).p_display_lat, createArgs(d).p_display_lng], [50.4531, 30.5211]);
+  assertEquals(find(d, "rpc.pick_display_from_neighbour")?.args[0], { p_user_id: USER, p_lat: KYIV.lat, p_lng: KYIV.lng });
+  // не дізналися про сусідів — точку не публікуємо
+  const down = db({ "rpc.pick_display_from_neighbour": { data: null, error: { message: "x" } } });
+  assertEquals((await run(down, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis" })))).res.status, 500);
+  assertEquals(find(down, "rpc.create_pick"), undefined);
+});
+
+Deno.test("create: зсув публічної точки стабільний для того самого місця", async () => {
   const a = db();
   const b = db();
   const input = body({ visibility: "public", species_id: "boletus_edulis" });
@@ -817,6 +840,7 @@ Deno.test("create: порядок перевірок — область → ви
     "rpc.point_in_region",
     "mushroom_catalog.select",
     "rpc.can_create_pick",
+    "rpc.pick_display_from_neighbour",
     "rpc.create_pick",
   ]);
 });

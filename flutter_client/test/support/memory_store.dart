@@ -21,5 +21,8 @@ class MemoryStore extends LocalStore {
   }
 
   @override
+  Future<void> delete(String key) async => data.remove(key);
+
+  @override
   Future<Uint8List?> readBytes(String key) async => null;
 }

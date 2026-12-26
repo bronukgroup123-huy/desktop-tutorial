@@ -1,16 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:io' show Platform;
 
-import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/features/friends/invite_screen.dart';
 import 'package:flutter_client/features/cat/cat_gift.dart';
 import 'package:flutter_client/core/app_theme.dart';
-import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/friends.dart';
@@ -20,7 +16,6 @@ import 'package:flutter_client/features/friends/friends_porch.dart';
 import 'package:flutter_client/features/profile/cabin_sheet.dart';
 import 'package:flutter_client/features/picks/shared_picks_screen.dart';
 import 'package:flutter_client/features/profile/profile_header.dart' show kLevelInk;
-import 'package:flutter_client/features/profile/app_prefs.dart';
 import 'package:flutter_client/features/shop/cabin_room.dart' show CabinSign;
 import 'package:flutter_client/features/profile/user_avatar.dart';
 
@@ -39,27 +34,6 @@ class FriendsScreen extends ConsumerStatefulWidget {
 }
 
 class _FriendsScreenState extends ConsumerState<FriendsScreen> {
-  @override
-  void initState() {
-    super.initState();
-    // Сповіщення «запит у друзі» / «прийнято» — тихо, якщо Firebase у збірці немає.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _registerPush());
-  }
-
-  Future<void> _registerPush() async {
-    if (kIsWeb || !PushService.available) return;
-    // сповіщення вимкнули в налаштуваннях (PO 2026-12-19) — не реєструвати токен знову
-    if (await pushTurnedOff(ref)) return;
-    try {
-      // ignore: deprecated_member_use
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token == null || !mounted) return;
-      await ref.read(friendsRepositoryProvider).registerPush(token, Platform.isIOS ? 'ios' : 'android');
-    } catch (_) {
-      // без сповіщень друзі працюють так само
-    }
-  }
-
   final _porchKey = GlobalKey();
 
   /// Панель речі ґанку відкривається до столу (PO 2026-12-15): кухлі й книга гостей лишаються видно над нею.

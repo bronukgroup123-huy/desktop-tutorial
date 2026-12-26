@@ -45,7 +45,8 @@ class _SheetState extends ConsumerState<_Sheet> {
         ('до заходу сонця', widget.sunset!),
     ];
     final g = widget.data.acceptedGuardians;
-    if (g.isNotEmpty) _picked.add(g.first.id);
+    // Першим — того, до кого тривога точно дійде.
+    if (g.isNotEmpty) _picked.add(g.firstWhere((p) => p.alertsReady != false, orElse: () => g.first).id);
   }
 
   String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -100,6 +101,11 @@ class _SheetState extends ConsumerState<_Sheet> {
                 }),
                 secondary: UserAvatar(avatar: g.avatar, size: 36),
                 title: Text('@${g.handle}'),
+                subtitle: g.alertsLabel == null
+                    ? null
+                    : Text(g.alertsLabel!,
+                        key: ValueKey('start-alerts-off-${g.id}'),
+                        style: const TextStyle(fontSize: 13, color: AppTheme.danger, fontWeight: FontWeight.w600)),
               ),
             if (widget.data.limitLabel != null)
               Text(widget.data.limitLabel!, style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),

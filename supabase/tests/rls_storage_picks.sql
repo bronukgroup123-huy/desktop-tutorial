@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Приватність фото знахідок (ADR-002 / ADR-018, SEC-006)
 --   * bucket mushroom-photos не публічний;
---   * клієнт бачить і змінює лише чернетки у своїй UUID-теці;
+--   * клієнт бачить лише чернетки у своїй UUID-теці, а пише тільки за підписаним посиланням сервера;
 --   * чужі чернетки та фінальні очищені фото у server-only теці picks/ невидимі;
 --   * anon без Supabase-сесії не має доступу.
 -- Самодостатній тест: усе в транзакції, наприкінці ROLLBACK.
@@ -52,13 +52,20 @@ BEGIN
     RAISE EXCEPTION 'Test 2b failed: foreign draft or server-only final photo is visible';
   END IF;
 
-  -- Своя чернетка дозволена (саме цей префікс видає POST v1-picks/upload-url).
-  INSERT INTO storage.objects (bucket_id, name, owner_id)
-  VALUES (
-    'mushroom-photos',
-    'd1000000-0000-4000-8000-000000000001/44444444-4444-4444-8444-444444444444.webp',
-    'd1000000-0000-4000-8000-000000000001'
-  );
+  -- Напряму не можна навіть у свою теку: лише за посиланням POST v1-picks/upload-url (20261225234000).
+  BEGIN
+    INSERT INTO storage.objects (bucket_id, name, owner_id)
+    VALUES (
+      'mushroom-photos',
+      'd1000000-0000-4000-8000-000000000001/44444444-4444-4444-8444-444444444444.webp',
+      'd1000000-0000-4000-8000-000000000001'
+    );
+    RAISE EXCEPTION 'Test 2g failed: direct upload into own prefix';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  UPDATE storage.objects SET metadata = '{"tampered":true}' WHERE bucket_id = 'mushroom-photos' AND name LIKE 'd1000000-%';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 0 THEN RAISE EXCEPTION 'Test 2h failed: user updated own draft directly'; END IF;
 
   BEGIN
     INSERT INTO storage.objects (bucket_id, name, owner_id)

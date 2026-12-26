@@ -21,9 +21,9 @@ const kPermissionsAskedKey = 'pref_permissions_asked';
 
 /// Чи вимкнув користувач сповіщення в налаштуваннях — читається прямо зі сховища (провайдер вантажиться
 /// асинхронно, а реєстрація токена буває одразу після відкриття екрана). Немає сховища — не вимикав.
-Future<bool> pushTurnedOff(WidgetRef ref) async {
+Future<bool> pushTurnedOff(T Function<T>(ProviderListenable<T>) read) async {
   try {
-    return (await ref.read(localStoreProvider).read(kPushOnKey))?.data == false;
+    return (await read(localStoreProvider).read(kPushOnKey))?.data == false;
   } catch (_) {
     return false;
   }

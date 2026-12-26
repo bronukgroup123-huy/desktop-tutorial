@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +8,8 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/catalog/catalog_offline.dart';
+import 'package:flutter_client/features/navigation/push_sync.dart';
+import 'package:flutter_client/features/profile/account_exit.dart';
 import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/profile/settings_perf_lab.dart';
@@ -92,9 +96,11 @@ class ProfileSettingsScreen extends ConsumerWidget {
                   key: const ValueKey('profile-sign-out'),
                   leading: const InkStamp('logout'),
                   title: 'Вийти',
-                  onTap: () {
+                  onTap: () async {
+                    if (!await confirmLeaveDuringHike(context, ref) || !context.mounted) return;
+                    final signOut = ref.read(signOutProvider);
                     Navigator.of(context).pop();
-                    ref.read(authRepositoryProvider).signOut();
+                    unawaited(signOut());
                   },
                 ),
                 const SizedBox(height: 22),
@@ -106,6 +112,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
                   subtitle: 'Назавжди: профіль, точки, ділянки, рейтинг',
                   danger: true,
                   onTap: () async {
+                    if (!await confirmLeaveDuringHike(context, ref) || !context.mounted) return;
                     if (await _confirmDelete(context, ref) && context.mounted) Navigator.of(context).pop();
                   },
                 ),
@@ -171,7 +178,7 @@ Future<bool> _confirmDelete(BuildContext context, WidgetRef ref) async {
   );
   if (yes != true) return false;
   try {
-    await ref.read(meProvider.notifier).deleteAccount();
+    await ref.read(deleteAccountProvider)();
     return true;
   } catch (_) {
     if (context.mounted) showToast(context, 'Не вдалося видалити акаунт. Перевірте інтернет і спробуйте ще раз.', isError: true);

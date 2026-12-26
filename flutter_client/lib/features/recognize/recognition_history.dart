@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/features/recognize/recognizer.dart';
 
 /// Історія розпізнавань — лише на телефоні (фото нікуди не відправляються, ADR-006 / ADR-009):
@@ -53,9 +54,17 @@ class HistoryEntry {
 }
 
 class RecognitionHistory {
-  RecognitionHistory._();
+  const RecognitionHistory(this.owner);
 
-  /// Тека історії (у тестах підміняється).
+  /// Акаунт, чия це історія: інший на цьому телефоні її не бачить. `null` — нікого немає, нічого не зберігаємо.
+  final String? owner;
+
+  Future<Directory?> _dir() async {
+    final base = owner == null ? null : await directory();
+    return base == null ? null : Directory(recognitionsDir(base.path, owner!));
+  }
+
+  /// Основа назви теки історії (у тестах підміняється).
   static Future<Directory?> Function() directory = () async {
     try {
       return Directory('${(await getApplicationSupportDirectory()).path}/recognitions');
@@ -64,8 +73,8 @@ class RecognitionHistory {
     }
   };
 
-  static Future<List<HistoryEntry>> load() async {
-    final dir = await directory();
+  Future<List<HistoryEntry>> load() async {
+    final dir = await _dir();
     final f = dir == null ? null : File('${dir.path}/index.json');
     if (f == null || !await f.exists()) return [];
     try {
@@ -76,8 +85,8 @@ class RecognitionHistory {
   }
 
   /// Додати результат (найновіший — першим); зайві старі записи й мініатюри — видалити.
-  static Future<HistoryEntry?> add(Recognition r, Uint8List photo, {DateTime? now}) async {
-    final dir = await directory();
+  Future<HistoryEntry?> add(Recognition r, Uint8List photo, {DateTime? now}) async {
+    final dir = await _dir();
     if (dir == null) return null;
     await dir.create(recursive: true);
     final at = now ?? clock.now();
@@ -98,13 +107,13 @@ class RecognitionHistory {
     return entry;
   }
 
-  static Future<void> clear() async {
-    final dir = await directory();
+  Future<void> clear() async {
+    final dir = await _dir();
     if (dir != null && await dir.exists()) await dir.delete(recursive: true);
   }
 
-  static Future<File?> thumbFile(HistoryEntry e) async {
-    final dir = await directory();
+  Future<File?> thumbFile(HistoryEntry e) async {
+    final dir = await _dir();
     return dir == null ? null : File('${dir.path}/${e.thumb}');
   }
 }
@@ -118,4 +127,6 @@ Uint8List _thumbnail(Uint8List bytes) {
   return Uint8List.fromList(img.encodeJpg(small, quality: 80));
 }
 
-final recognitionHistoryProvider = FutureProvider<List<HistoryEntry>>((ref) => RecognitionHistory.load());
+final recognitionStoreProvider = Provider<RecognitionHistory>((ref) => RecognitionHistory(ref.watch(accountOwnerProvider)));
+
+final recognitionHistoryProvider = FutureProvider<List<HistoryEntry>>((ref) => ref.watch(recognitionStoreProvider).load());

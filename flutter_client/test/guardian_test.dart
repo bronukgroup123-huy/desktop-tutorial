@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/data/models/me.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/guardian_repository.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_card.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_session.dart';
+import 'package:flutter_client/features/safety/guardian/guardian_start_sheet.dart';
 import 'package:flutter_client/features/safety/guardian/watched_hikes.dart';
 import 'package:flutter_client/features/safety/hike/hike_card.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
@@ -25,6 +27,7 @@ import 'profile_test.dart' show FakeMe, registered;
 import 'safety_hike_test.dart' show FakeHikeDevice, walk;
 import 'safety_test.dart' show FakeDevice, frames;
 import 'support/memory_store.dart';
+import 'support/account.dart';
 
 const petro = '22222222-2222-4222-8222-222222222222';
 const olena = '11111111-1111-4111-8111-111111111111';
@@ -122,7 +125,7 @@ void main() {
     Future<GuardianSessionController> open(WidgetTester tester, FutureOr<FakeResponse> Function(RequestOptions) respond,
         {bool active = true}) async {
       store = MemoryStore();
-      if (active) store.data[GuardianSessionController.storeKey] = {'hike_id': hikeId, 'sos_revision': 3};
+      if (active) store.data[AccountStore.keyFor(GuardianSessionController.storeKey, testOwner)] = {'hike_id': hikeId, 'sos_revision': 3};
       device = FakeDevice(fix: const SafetyFix(lat: 50.45, lng: 30.52, accuracyM: 8));
       requests = [];
       final (api, _) = makeClient((r) {
@@ -132,6 +135,7 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           localStoreProvider.overrideWithValue(store),
+          accountOwnerProvider.overrideWith(TestOwner.new),
           guardianRepositoryProvider.overrideWithValue(GuardianRepository(api)),
           safetyDeviceProvider.overrideWithValue(device),
         ],
@@ -232,7 +236,7 @@ void main() {
       expect(requests.last, {'action': 'sos_cancel', 'hike_id': hikeId, 'sos_revision': 3});
       lateReply.complete(accepted('unconfirmed'));
       await frames(tester);
-      final saved = store.data[GuardianSessionController.storeKey] as Map<String, dynamic>;
+      final saved = store.data[AccountStore.keyFor(GuardianSessionController.storeKey, testOwner)] as Map<String, dynamic>;
       expect(saved['sos_revision'], 4);
       expect(find.textContaining('Стан походу змінився'), findsOneWidget);
       expect(find.textContaining('Сервер прийняв'), findsNothing);
@@ -467,6 +471,62 @@ void main() {
     expect(find.byKey(const ValueKey('watched-call')), findsOneWidget);
     expect(find.byKey(const ValueKey('watched-sms')), findsOneWidget);
     expect(find.byKey(const ValueKey('watched-show-map')), findsOneWidget);
+  });
+
+  testWidgets('Наглядач без сповіщень: попередження в картці, перед походом і для самого Наглядача', (tester) async {
+    const off = 'Тривога не дійде: у друга вимкнені сповіщення. Попросіть їх увімкнути';
+    final data = GuardianOverview.fromJson({
+      'guardians': [
+        {...person(petro, 'Петро', status: 'accepted'), 'alerts_ready': false, 'alerts_label': off},
+        {...person(olena, 'Олена', status: 'accepted'), 'alerts_ready': true, 'alerts_label': null},
+      ],
+      'limits': {'max_guardians_per_hike': 1},
+      'my_alerts': {
+        'ready': false,
+        'label': 'Тривоги до вас не дійдуть: на цьому акаунті вимкнені сповіщення',
+        'actions': [{'id': 'test_alert', 'label': 'Перевірити сповіщення', 'style': 'secondary'}],
+      },
+    });
+    final asked = <Object?>[];
+    final (api, _) = makeClient((r) {
+      asked.add((r.data as Map)['action']);
+      return const FakeResponse(200, {'data': {'push': true, 'telegram': false, 'done_label': 'Пробну тривогу надіслано на телефон'}});
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
+        guardianRepositoryProvider.overrideWithValue(GuardianRepository(api)),
+        guardianProvider.overrideWith((ref) async => data),
+        watchedHikesProvider.overrideWith((ref) => Stream.value(const [])),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(children: [
+              const GuardianCard(),
+              Builder(builder: (c) => TextButton(onPressed: () => showGuardianStartSheet(c, data), child: const Text('старт'))),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('guardian-alerts-off-$petro')), findsOneWidget);
+    expect(find.byKey(const ValueKey('guardian-alerts-off-$olena')), findsNothing);
+    expect(find.byKey(const ValueKey('guardian-my-alerts-off')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('guardian-test_alert')));
+    await frames(tester);
+    expect(asked, ['test_alert']);
+
+    await tester.ensureVisible(find.text('старт'));
+    await tester.tap(find.text('старт'));
+    await frames(tester);
+    expect(find.byKey(const ValueKey('start-alerts-off-$petro')), findsOneWidget);
+    CheckboxListTile row(String id) => tester.widget<CheckboxListTile>(find.byKey(ValueKey('start-guardian-$id')));
+    expect(row(olena).value, isTrue, reason: 'першим пропонуємо того, до кого тривога дійде');
+    expect(row(petro).value, isFalse);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('Гість: Наглядач — після входу', (tester) async {

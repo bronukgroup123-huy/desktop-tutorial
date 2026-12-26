@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/catalog/catalog_detail_screen.dart';
 import 'package:flutter_client/features/catalog/catalog_photo.dart';
@@ -19,6 +20,7 @@ import 'package:image/image.dart' as img;
 import 'catalog_article_test.dart' show oblasts;
 import 'catalog_test.dart' show catalog;
 import 'support/test_fonts.dart';
+import 'support/account.dart';
 
 /// Справжнє фото-заглушка (PNG), щоб працювали підготовка й мініатюра.
 Uint8List photo({int w = 320, int h = 240, int r = 200, int g = 120, int b = 40}) {
@@ -177,17 +179,17 @@ void main() {
   testWidgets('«Не вдалося визначити»: без назв видів, із застереженням; в історії — так само', (tester) async {
     const unclear = Recognition(notMushroom: false, unclear: true, candidates: []);
     await tester.pumpWidget(ProviderScope(
-      overrides: [catalogProvider.overrideWith((ref) => catalog)],
+      overrides: [accountOwnerProvider.overrideWith(TestOwner.new), catalogProvider.overrideWith((ref) => catalog)],
       child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: RecognitionResultView(recognition: unclear, photo: MemoryImage(photo()))))),
     ));
     expect(find.text('Не вдалося визначити вид'), findsOneWidget);
     expect(find.textContaining('Не їжте'), findsOneWidget);
     expect(find.text('Схожі гриби'), findsNothing);
-    await tester.runAsync(() => RecognitionHistory.add(unclear, photo()));
-    final history = await tester.runAsync(RecognitionHistory.load);
+    await tester.runAsync(() => const RecognitionHistory(testOwner).add(unclear, photo()));
+    final history = await tester.runAsync(const RecognitionHistory(testOwner).load);
     expect(history!.single.recognition.unclear, isTrue);
     await tester.pumpWidget(ProviderScope(
-      overrides: [catalogProvider.overrideWith((ref) => catalog)],
+      overrides: [accountOwnerProvider.overrideWith(TestOwner.new), catalogProvider.overrideWith((ref) => catalog)],
       child: const MaterialApp(home: Scaffold(body: RecognitionHistorySheet())),
     ));
     await settleFlow(tester, find.text('Не вдалося визначити'));
@@ -241,6 +243,7 @@ void main() {
 
   Widget flow(AiRecognizer r, List<Uint8List> photos) => ProviderScope(
         overrides: [
+          accountOwnerProvider.overrideWith(TestOwner.new),
           catalogProvider.overrideWith((ref) => catalog),
           recognizerProvider.overrideWith((ref) => r),
         ],
@@ -265,7 +268,7 @@ void main() {
     expect(find.byKey(const ValueKey('candidate-twins-boletus_edulis')), findsOneWidget);
     expect(find.textContaining('%'), findsNothing); // жодних відсотків
     expect((r.embedder as FakeEmbedder).calls, 3);
-    final history = await tester.runAsync(RecognitionHistory.load);
+    final history = await tester.runAsync(const RecognitionHistory(testOwner).load);
     expect(history, hasLength(1));
     expect(history!.first.recognition.candidates.first.label.id, 'boletus_edulis');
   });
@@ -288,10 +291,10 @@ void main() {
 
   testWidgets('Історія: запис із мініатюрою й найімовірнішим грибом; торкнутися — повний результат', (tester) async {
     await tester.runAsync(() async {
-      await RecognitionHistory.add(rankSpecies([Float32List.fromList([0.9, 0.42, 0.1, 0])], text, labels), photo());
+      await const RecognitionHistory(testOwner).add(rankSpecies([Float32List.fromList([0.9, 0.42, 0.1, 0])], text, labels), photo());
     });
     await tester.pumpWidget(ProviderScope(
-      overrides: [catalogProvider.overrideWith((ref) => catalog)],
+      overrides: [accountOwnerProvider.overrideWith(TestOwner.new), catalogProvider.overrideWith((ref) => catalog)],
       child: const MaterialApp(home: Scaffold(body: RecognitionHistorySheet())),
     ));
     await settleFlow(tester, find.text('Білий гриб'));

@@ -1,13 +1,12 @@
 // ============================================================================
 // Тук-тук: зсунуте місце публічної точки (ADR-018 §18.5, BACKEND_PLAN B3.1)
 //
-// Чужі очі бачать публічну точку з похибкою 300–500 м. Зсув стабільний для
-// кожної точки: кут і відстань виводяться з id точки, тому повторні запити
-// не дають «усереднити» справжнє місце.
+// Чужі очі бачать публічну точку з похибкою 300–500 м. Зсув виводиться з автора
+// й клітинки місцевості (`fuzzSeed`), а не з окремої точки: інакше кілька точок
+// того самого місця давали б його усереднити. Сусідні точки одного автора беруть
+// зсув одна в одної (`pick_display_from_neighbour`), тож межа клітинки не заважає.
 //
-// Чому HMAC, а не просто SHA-256(id): id точки публічний (він є у відповідях
-// API), а алгоритм відкритий. Із самого лише id будь-хто обчислив би зсув і
-// «відмотав» його назад до точних координат. Тому зсув залежить ще й від
+// Чому HMAC, а не просто SHA-256: алгоритм відкритий, тому зсув залежить ще й від
 // серверного секрету, якого клієнт не знає.
 //
 // Чисті функції (Web Crypto), тестуються без мережі.
@@ -29,8 +28,17 @@ export interface FuzzOffset {
   distanceM: number;
 }
 
-/** Детермінований зсув для точки: HMAC-SHA-256(secret, id) → кут і відстань. */
-export async function fuzzOffset(pickId: string, secret: string): Promise<FuzzOffset> {
+/** Клітинка ≈ 1×1 км у межах України. */
+const CELL_LAT = 0.01;
+const CELL_LNG = 0.015;
+
+/** Основа зсуву: автор + клітинка місцевості. */
+export function fuzzSeed(userId: string, lat: number, lng: number): string {
+  return `${userId}:${Math.floor(lat / CELL_LAT)}:${Math.floor(lng / CELL_LNG)}`;
+}
+
+/** Детермінований зсув: HMAC-SHA-256(secret, seed) → кут і відстань. */
+export async function fuzzOffset(seed: string, secret: string): Promise<FuzzOffset> {
   if (!secret) throw new Error("fuzz secret is required");
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -40,7 +48,7 @@ export async function fuzzOffset(pickId: string, secret: string): Promise<FuzzOf
     false,
     ["sign"],
   );
-  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(DOMAIN + pickId.toLowerCase()));
+  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(DOMAIN + seed.toLowerCase()));
   const view = new DataView(mac);
   const angle = view.getUint32(0) / 2 ** 32; // [0, 1)
   const dist = view.getUint32(4) / 2 ** 32; // [0, 1)
@@ -83,15 +91,15 @@ export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number
 
 /**
  * Зсунуте місце публічної точки (`display_geom`).
- * Той самий (id, secret) завжди дає той самий зсув; координати — 6 знаків (~0.1 м).
+ * Той самий (seed, secret) завжди дає той самий зсув; координати — 6 знаків (~0.1 м).
  */
 export async function fuzzPoint(
-  pickId: string,
+  seed: string,
   lat: number,
   lng: number,
   secret: string,
 ): Promise<{ lat: number; lng: number }> {
-  const { bearingDeg, distanceM: d } = await fuzzOffset(pickId, secret);
+  const { bearingDeg, distanceM: d } = await fuzzOffset(seed, secret);
   const p = destinationPoint(lat, lng, bearingDeg, d);
   return { lat: Number(p.lat.toFixed(6)), lng: Number(p.lng.toFixed(6)) };
 }

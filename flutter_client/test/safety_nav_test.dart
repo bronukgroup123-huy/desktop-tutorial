@@ -120,10 +120,14 @@ void main() {
 
   group('Компас веде маршрутом', () {
     late FakeHikeDevice device;
-    setUp(() => device = FakeHikeDevice());
+    late MemoryStore store; // одне на тест: як у застосунку, сховище не змінюється
+    setUp(() {
+      device = FakeHikeDevice();
+      store = MemoryStore();
+    });
 
     Widget app(Widget home) => ProviderScope(
-          overrides: [hikeDeviceProvider.overrideWithValue(device), localStoreProvider.overrideWithValue(MemoryStore())],
+          overrides: [hikeDeviceProvider.overrideWithValue(device), localStoreProvider.overrideWithValue(store)],
           child: MaterialApp(home: home),
         );
 

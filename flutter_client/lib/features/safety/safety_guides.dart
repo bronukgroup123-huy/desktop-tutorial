@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/models/analysis.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/analysis/mushroom_stickers.dart' show SpeciesIcon;
 import 'package:flutter_client/features/catalog/catalog_offline.dart';
@@ -386,7 +387,7 @@ class DangerousMushrooms extends ConsumerWidget {
 
 /// Позначки чек-листа — на сьогодні (наступного дня — заново), лише на телефоні.
 class ChecklistNotifier extends AsyncNotifier<Set<String>> {
-  static const key = 'safety_checklist';
+  static const key = AccountStore.checklist;
 
   static String today() {
     final n = clock.now();
@@ -395,8 +396,9 @@ class ChecklistNotifier extends AsyncNotifier<Set<String>> {
 
   @override
   Future<Set<String>> build() async {
+    final store = ref.watch(accountStoreProvider);
     try {
-      final e = await ref.read(localStoreProvider).read(key);
+      final e = await store.read(key);
       final m = e?.data as Map?;
       if (m != null && m['date'] == today()) return {for (final x in (m['done'] as List? ?? const [])) x as String};
     } catch (_) {}
@@ -408,7 +410,7 @@ class ChecklistNotifier extends AsyncNotifier<Set<String>> {
     next.contains(id) ? next.remove(id) : next.add(id);
     state = AsyncData(next);
     try {
-      await ref.read(localStoreProvider).write(key, {'date': today(), 'done': next.toList()});
+      await ref.read(accountStoreProvider).write(key, {'date': today(), 'done': next.toList()});
     } catch (_) {}
   }
 }
@@ -527,12 +529,13 @@ class RescueCard {
 }
 
 class RescueCardNotifier extends AsyncNotifier<RescueCard> {
-  static const key = 'rescue_card';
+  static const key = AccountStore.rescueCard;
 
   @override
   Future<RescueCard> build() async {
+    final store = ref.watch(accountStoreProvider);
     try {
-      final e = await ref.read(localStoreProvider).read(key);
+      final e = await store.read(key);
       if (e?.data is Map) return RescueCard.fromJson((e!.data as Map).cast<String, dynamic>());
     } catch (_) {}
     return const RescueCard();
@@ -541,7 +544,7 @@ class RescueCardNotifier extends AsyncNotifier<RescueCard> {
   Future<void> save(RescueCard card) async {
     state = AsyncData(card);
     try {
-      await ref.read(localStoreProvider).write(key, card.toJson());
+      await ref.read(accountStoreProvider).write(key, card.toJson());
     } catch (_) {}
   }
 }

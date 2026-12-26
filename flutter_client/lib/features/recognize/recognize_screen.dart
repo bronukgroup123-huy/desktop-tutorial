@@ -69,7 +69,7 @@ class RecognitionHistorySheet extends ConsumerWidget {
                     TextButton(
                       key: const ValueKey('history-clear'),
                       onPressed: () async {
-                        await RecognitionHistory.clear();
+                        await ref.read(recognitionStoreProvider).clear();
                         ref.invalidate(recognitionHistoryProvider);
                       },
                       child: const Text('Очистити'),
@@ -101,17 +101,17 @@ class RecognitionHistorySheet extends ConsumerWidget {
   }
 }
 
-class _HistoryTile extends StatelessWidget {
+class _HistoryTile extends ConsumerWidget {
   const _HistoryTile({required this.entry});
 
   final HistoryEntry entry;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final r = entry.recognition;
     final top = r.candidates.firstOrNull;
     return FutureBuilder<File?>(
-      future: RecognitionHistory.thumbFile(entry),
+      future: ref.watch(recognitionStoreProvider).thumbFile(entry),
       builder: (context, snap) {
         final file = snap.data;
         final ImageProvider thumb = file != null ? FileImage(file) : const AssetImage('assets/icons/ic_recognize.svg') as ImageProvider;

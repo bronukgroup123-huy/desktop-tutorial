@@ -90,8 +90,8 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
 | `POST /v1-me/milestone` | JWT | Подія для одноразової нагороди: `{ event: "postcard" }` — листівку надіслано (інше — `400`); гостю — `{ recorded: false }` |
 | `GET /v1-regions/{slug}/geometry?detail=` | публічний | Кордон області (маска «острова»): `bbox`, `center`, `zoom`, `geometry`; кеш + ETag |
 | `GET /v1-forest-zones?bbox=&z=&limit=` | JWT | Ліси **тільки Home Region**: `{ data: FeatureCollection }` з `type_label`/`type_color` |
-| `POST /v1-forecast` | JWT | Прогноз у межах Home Region; рівні з підписами, **без** `score`/`probability` |
-| `POST /v1-picks/upload-url` | JWT | Тук-тук, крок 1: `{ client_id, content_type, size_bytes }` → `{ upload_url, path, token, expires_at }` (ADR-002) |
+| `POST /v1-forecast` | JWT | Застарілий: прогноз для точки у **своїй ділянці**; дні Free / Pro і добовий ліміт спільні з `v1-analysis`; без ділянки — `409 area_required`; рівні з підписами, **без** `score`/`probability` |
+| `POST /v1-picks/upload-url` | JWT | Тук-тук, крок 1: `{ client_id, content_type, size_bytes }` → `{ upload_url, path, token, expires_at }` (ADR-002); понад 30 файлів за 24 год — `429 upload_limit_reached` |
 | `POST /v1-picks` | JWT | Тук-тук, крок 3: створити точку `private` / `public` (ADR-018) → `{ id, visibility, status_label, marker_color }` |
 | `GET /v1-picks/map?bbox=&mine=` | JWT | Точки на карті області: публічні інших (зсунуте місце) + власні (точне); `mine=true` — ще й власні приватні |
 | `GET /v1-picks/{id}` | JWT | Картка точки: фото (тимчасове посилання), назва, опис, дата, статус, застереження |
@@ -112,7 +112,7 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
 | `GET /v1-app-config` | публічний | Тексти «Безпеки»: банер ДСНС (ADR-003), «Заблукали?», «Отруєння», «Інші небезпеки», чек-лист, поради на час тривоги; змінюються без релізу (`feature_flags`), ETag |
 | `GET /v1-air-alerts?region=<slug>` | публічний | Повітряна тривога (alerts.in.ua): один запит на всю Україну розкладається по областях, кеш 45 с спільний для всіх копій функції; `region` — лише своя область; `{ available, regions: [{ slug, scope, title }] }`; без ключа — `available: false` |
 | `GET` · `POST /v1-friends` | JWT, акаунт з ніком | Друзі, запити, заблоковані; пошук за ніком `?q=`; публічний профіль `?user=` (трофеї — лише отримані, з `group` — полицею вітрини; клієнт показує лише полиці з отриманими) · дії: запит, прийняти, відхилити, скасувати, видалити, заблокувати, розблокувати, поскаржитися (ADR-021 §21.1–21.2); гість → `403 registration_required` |
-| `PUT /v1-friends/push` | JWT, акаунт з ніком | Пристрій для push друзів і Наглядача |
+| `PUT` · `DELETE /v1-friends/push` | JWT, акаунт з ніком | Пристрій для push друзів і Наглядача · зняти його (вихід, сповіщення вимкнено) |
 | `GET /v1-friends/invite` | JWT, акаунт з ніком | Мій код запрошення: `code`, `share_url`, `share_text`, скільки запрошено й винагороджено (B9.5, ADR-021 §21.4) |
 | `GET` · `POST /v1-guardian` | JWT, не гість | Наглядач (ADR-022): мої Наглядачі, прохання, за ким дивлюсь, мій похід · згода, «Йду в ліс», трек, «Все добре?», SOS, «Я вдома», Telegram |
 | `GET` · `POST /v1-shop` | JWT | «Лавка»: товари на полицях за спори (гостю — лише перегляд) · `buy` / `equip`; купити й вибрати — лише після входу (`403 registration_required`), бракує спор → `402 not_enough_spores` (B9.6b, ADR-021 §21.6.1) |
@@ -124,6 +124,14 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
   `terms_version_outdated` (409), `bbox_too_large` (400), `rate_limited` (429 + `Retry-After`).
 - Усі v1-* мають rate limit за IP.
 - Наглядач — лише `v1-guardian` (ADR-022); для гостя → `403 registration_required`.
+
+### Чи дійде тривога до Наглядача
+
+`GET /v1-guardian` повертає для кожного Наглядача, що погодився, `alerts_ready`: `true`, якщо в нього є
+зареєстрований телефон або Telegram, `false`, якщо немає нічого (тоді `alerts_label` містить попередження),
+`null`, якщо сервер цього не дізнався. `my_alerts` каже те саме про мене, коли я чийсь Наглядач.
+`{ "action": "test_alert" }` надсилає пробну тривогу самому собі. Застосунок реєструє телефон під час
+кожного запуску й знімає його, коли людина виходить або забороняє сповіщення.
 
 ### SOS у `v1-guardian` (AUD-001)
 
@@ -262,6 +270,7 @@ curl -X POST "$SUPABASE_URL/functions/v1/v1-analysis" \
 | Дата далі ніж +3 дні — лише Pro | `403 pro_required` |
 | Безкоштовно — 5 аналізів на добу (київський час) | `429 analysis_limit_reached` + `Retry-After` |
 | Некоректні поля | `422 validation_error` |
+| Немає даних погоди (12 с на всі спроби) | `503 weather_unavailable` + `Retry-After`; аналіз не списано, нову ділянку не створено |
 
 Pro ще не продається (B6.3), тож 10×10 зараз недоступна нікому; застосунок показує її із замком
 за `sizes[].lock_label`. Якщо розрахунок упав, списаний аналіз повертається.

@@ -10,6 +10,7 @@ import 'package:flutter_client/data/download_bonus.dart';
 import 'package:flutter_client/features/friends/referral.dart';
 import 'package:flutter_client/features/navigation/nav_bar_style.dart';
 import 'package:flutter_client/features/navigation/permissions_intro.dart';
+import 'package:flutter_client/features/navigation/push_sync.dart';
 import 'package:flutter_client/features/navigation/room_art_warmup.dart';
 import 'package:flutter_client/features/profile/trophy_cabinet.dart' show cabinetFor, profileBgAsset;
 import 'package:flutter_client/features/map/map_wallpaper.dart' show mapWallpaperAsset, mapWallpaperSupported;
@@ -71,6 +72,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(pushSyncProvider);
     // Кімнати профілю (друзі, крамниця, навчання, спори) — у кеш, коли «Профіль» відкрили вперше.
     if (widget.navigationShell.currentIndex == kTabProfile) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

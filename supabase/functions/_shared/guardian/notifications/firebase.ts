@@ -80,6 +80,7 @@ export async function sendPush(payload: PushPayload): Promise<SendResult> {
       },
       android: {
         priority: payload.priority === "high" ? "high" : "normal",
+        ...(payload.channelId ? { notification: { channelId: payload.channelId, sound: "default" } } : {}),
       },
       apns: {
         headers: {

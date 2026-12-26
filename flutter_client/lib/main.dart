@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_client/core/android_auth_storage.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/supabase_config.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/local/local_store.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
@@ -182,10 +183,13 @@ Future<void> main() async {
   // Сповіщення «Почалась хвиля»: Firebase — лише якщо налаштований у збірці (не блокує запуск).
   unawaited(PushService.init());
 
-  final cacheDir = Directory('${(await getApplicationSupportDirectory()).path}/offline_cache');
+  final support = (await getApplicationSupportDirectory()).path;
+  final store = LocalStore(Directory('$support/offline_cache'));
+  await adoptLegacyPrivateData(store, Directory('$support/recognitions'),
+      sessionUserId: Supabase.instance.client.auth.currentSession?.user.id);
 
   runApp(ProviderScope(
-    overrides: [localStoreProvider.overrideWithValue(LocalStore(cacheDir))],
+    overrides: [localStoreProvider.overrideWithValue(store)],
     child: const MyApp(),
   ));
 }

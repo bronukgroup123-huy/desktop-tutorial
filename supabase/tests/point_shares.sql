@@ -3,7 +3,7 @@
 --   * лише своєю приватною точкою і лише з друзями; публічну — ні; повтор не дублює;
 --   * друг бачить точку на карті й у картці з точним місцем і «від @нік», інші — ні;
 --   * автор бачить, з ким поділився; друг переслати далі не може;
---   * відкликати — одному чи всім; точка стала публічною / видалена — поширення не діє;
+--   * відкликати — одному чи всім; точка стала публічною — поширення завершено; видалена — не діє;
 --   * кінець дружби відкликає поширення, повторна дружба доступ не повертає;
 --   * не більше 20 отримувачів; RLS: читають лише власник і отримувач; функції — лише service_role.
 -- Самодостатній тест: усе в транзакції, наприкінці ROLLBACK.
@@ -110,10 +110,12 @@ BEGIN
   card := public.get_pick_card(f, rid, priv);
   IF card->>'shared_from' IS NOT NULL OR (card->>'is_exact')::boolean THEN RAISE EXCEPTION 'Test 6a failed: %', card; END IF;
   IF jsonb_array_length(public.picks_shared_with_me(f)) <> 0 THEN RAISE EXCEPTION 'Test 6b failed'; END IF;
+  -- повернули в приватні — старий доступ не повертається, доки автор не поділиться знову (20261225233000)
   UPDATE public.mushroom_picks SET pick_type = 'private' WHERE id = priv;
+  IF public.get_pick_card(f, rid, priv) IS NOT NULL THEN RAISE EXCEPTION 'Test 6c failed: old share came back'; END IF;
 
   -- 7. відкликати одному
-  r := public.share_pick(o, priv, ARRAY[f2]);
+  r := public.share_pick(o, priv, ARRAY[f, f2]);
   r := public.revoke_pick_share(o, priv, f);
   IF (r->>'revoked')::int <> 1 OR public.get_pick_card(f, rid, priv) IS NOT NULL
      OR public.get_pick_card(f2, rid, priv) IS NULL THEN
