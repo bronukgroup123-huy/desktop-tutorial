@@ -5,6 +5,7 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/forecast/home_widget_sync.dart';
+import 'package:flutter_client/features/picks/pick_drafts.dart';
 import 'package:flutter_client/features/recognize/recognition_history.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_session.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
@@ -41,14 +42,16 @@ Future<bool> confirmLeaveDuringHike(BuildContext context, WidgetRef ref) async {
 }
 
 /// Видалити акаунт на сервері, а потім — усе приватне з цього телефону: маршрут і трек, картку для
-/// рятувальників, чек-лист, історію розпізнавань, підписи віджета.
+/// рятувальників, чек-лист, історію розпізнавань, ненадіслані знахідки, підписи віджета.
 final deleteAccountProvider = Provider<Future<void> Function()>((ref) => () async {
       final data = ref.read(accountStoreProvider);
       final history = ref.read(recognitionStoreProvider);
+      final drafts = ref.read(pickDraftStoreProvider);
       await ref.read(meProvider.notifier).deleteAccount();
       await ref.read(hikeProvider.notifier).finish();
       ref.read(accountOwnerProvider.notifier).release();
       await data.wipe();
       await history.clear();
+      await drafts.wipe();
       await HomeWidgetSync.clear();
     });

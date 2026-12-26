@@ -1914,3 +1914,14 @@ per module; request counters are kept for a day (cron `rate-limit-cleanup`).
 Tests: `rate-limit.test.ts`, `knowledge_tests.sql`, `ip_rate_limit_endpoints.sql`; clean `db reset` (104 migrations),
 SQL 46/46, Deno 672/672, `deno check` of all v1 functions. Whether the hosting gateway sets the client address
 itself is not verified (needs staging).
+
+## 2026-12-26 — An unsent find stays on the phone
+
+The new-find form stores the photo, place, time and choices on the phone as soon as it opens
+(`features/picks/pick_drafts.dart`, one directory per account) and removes them when the server accepts the find.
+Without a connection the form closes with a clear message; the map shows «Не надіслано: N». Sending again uses the
+same `client_id`, so there is no duplicate. Retaking the photo also takes a new location. The species list is
+available offline after it was loaded once. Deleting the account deletes unsent finds.
+
+Tests: `pick_drafts_test.dart` (offline, restart, send once); Flutter 1024/1024, analyze clean. Not checked on a
+real phone. Finds are not sent automatically in the background.
