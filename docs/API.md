@@ -69,7 +69,9 @@ access_token** з Supabase Auth (див. [AUTH_FLOW.md](./AUTH_FLOW.md)).
 
 ### Rate limiting
 
-Реалізовано за IP (`_shared/rate-limit.ts`, міграція `..._ip_rate_limit`): `regions` і всі `v1-*`. Перевищення → `429 rate_limited` + `Retry-After`.
+Ендпоінти зі входом рахують запити **на людину**, а на IP-адресу — у 10 разів більше (`requireLimitedUser`): за однією
+адресою мобільного оператора багато людей. Публічні (`regions`, `v1-regions`, `v1-app-config`, `v1-air-alerts`) — на IP.
+Лічильники зберігаються добу. Реалізовано за IP (`_shared/rate-limit.ts`, міграція `..._ip_rate_limit`): `regions` і всі `v1-*`. Перевищення → `429 rate_limited` + `Retry-After`.
 
 ---
 
@@ -122,7 +124,7 @@ Dart-клієнт). Розділ 1 нижче — `GET /regions` (список �
 - Помилки: `{ "error": "code", "message"?: "текст UA" }`. Нові коди: `home_region_required` (409),
   `outside_home_region` (403), `registration_required` (403), `region_change_not_allowed` (403),
   `terms_version_outdated` (409), `bbox_too_large` (400), `rate_limited` (429 + `Retry-After`).
-- Усі v1-* мають rate limit за IP.
+- Усі v1-* мають rate limit: зі входом — на людину, публічні — на IP.
 - Наглядач — лише `v1-guardian` (ADR-022); для гостя → `403 registration_required`.
 
 ### Чи дійде тривога до Наглядача

@@ -1903,3 +1903,14 @@ Android cloud backup and device transfer no longer include app files or the widg
 
 Tests: `account_data_test.dart`, `profile_test.dart`, `test_android_auth_backup.py`; Flutter 1017/1017 (two parallel
 halves), `flutter analyze` clean. Not checked on a real phone (backup and restore, home-screen widget). Not deployed.
+
+## 2026-12-26 — Request limits per person, knowledge-test reports and attempts
+
+Signed-in endpoints count requests per person; the limit per address is ten times higher (`requireLimitedUser`).
+Migration `20261226100000_quiz_and_limits_hardening`: only reports from registered people hide a question, at most
+10 reports a day per person, and a module always keeps enough questions for a full attempt; one open scored attempt
+per module; request counters are kept for a day (cron `rate-limit-cleanup`).
+
+Tests: `rate-limit.test.ts`, `knowledge_tests.sql`, `ip_rate_limit_endpoints.sql`; clean `db reset` (104 migrations),
+SQL 46/46, Deno 672/672, `deno check` of all v1 functions. Whether the hosting gateway sets the client address
+itself is not verified (needs staging).

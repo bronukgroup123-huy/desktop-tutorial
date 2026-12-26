@@ -4,7 +4,8 @@
 --   * спроба — без правильних відповідей; оцінка single / multi / order; поріг 80 %;
 --   * бали — один раз (+ журнал рейтингу); повтор на бали після невдачі — через 24 год;
 --   * критичне питання з помилкою — модуль не зараховано; здати двічі чи після строку — ні;
---   * 3 скарги — питання сховане; сертифікат — лише коли пройдено всі модулі; клієнту — без доступу;
+--   * 3 скарги зареєстрованих людей — питання сховане, але не нижче повної спроби; до 10 скарг за добу;
+--   * на бали — одна незавершена спроба (20261226100000); сертифікат — лише коли пройдено всі модулі; клієнту — без доступу;
 --   * спроба бере питання порівну з кожної теми; якщо тема мала — решту добирають інші (20261128110000).
 -- Самодостатній тест: усе в транзакції, наприкінці ROLLBACK.
 -- ============================================================================
@@ -15,7 +16,9 @@ INSERT INTO auth.users (id, email, is_anonymous) VALUES
   ('d1000000-0000-4000-8000-0000000091d1', 'q1@test.local', false),
   ('d2000000-0000-4000-8000-0000000091d2', 'q2@test.local', false),
   ('d3000000-0000-4000-8000-0000000091d3', 'q3@test.local', true),
-  ('d4000000-0000-4000-8000-0000000091d4', 'q4@test.local', false);
+  ('d4000000-0000-4000-8000-0000000091d4', 'q4@test.local', false),
+  ('d5000000-0000-4000-8000-0000000091d5', 'q5@test.local', true),
+  ('d6000000-0000-4000-8000-0000000091d6', 'q6@test.local', true);
 
 SET LOCAL ROLE service_role;
 
@@ -130,18 +133,69 @@ BEGIN
   IF public.quiz_submit(u1, att, '{}')->>'code' <> 'attempt_not_found' THEN RAISE EXCEPTION 'Test 12b failed'; END IF;
 END $$;
 
--- скарги: три різні людини — питання сховане й не потрапляє в нові спроби
+-- одна незавершена спроба на бали
 DO $$
-DECLARE r JSONB;
+DECLARE
+  u4 CONSTANT UUID := 'd4000000-0000-4000-8000-0000000091d4';
+  a JSONB; b JSONB; other UUID;
 BEGIN
+  a := public.quiz_start(u4, false, 'app', false);
+  b := public.quiz_start(u4, false, 'app', false);
+  IF a->>'attempt_id' IS DISTINCT FROM b->>'attempt_id'
+     OR (SELECT jsonb_agg(x->'id') FROM jsonb_array_elements(a->'questions') x)
+        IS DISTINCT FROM (SELECT jsonb_agg(x->'id') FROM jsonb_array_elements(b->'questions') x) THEN
+    RAISE EXCEPTION 'Test 12c failed: second scored attempt opened';
+  END IF;
+  -- тренування — окремо й скільки завгодно
+  IF public.quiz_start(u4, false, 'app', true)->>'attempt_id' = a->>'attempt_id' THEN RAISE EXCEPTION 'Test 12d failed'; END IF;
+  -- спроба, відкрита до оновлення паралельно з іншою: після невдачі здати її не можна
+  INSERT INTO public.quiz_attempts (user_id, module_id, practice, question_ids, expires_at)
+  SELECT user_id, module_id, false, question_ids, expires_at FROM public.quiz_attempts WHERE id = (a->>'attempt_id')::uuid
+  RETURNING id INTO other;
+  IF (public.quiz_submit(u4, (a->>'attempt_id')::uuid, '{}')->>'passed')::boolean THEN RAISE EXCEPTION 'Test 12e failed'; END IF;
+  b := public.quiz_submit(u4, other, pg_temp.right_answers(other));
+  IF b->>'code' <> 'retry_later' OR b->>'next_scored_at' IS NULL OR b ? 'review' THEN RAISE EXCEPTION 'Test 12f failed: %', b - 'review'; END IF;
+END $$;
+
+-- скарги: три зареєстровані людини — питання сховане й не потрапляє в нові спроби
+DO $$
+DECLARE r JSONB; i INT;
+BEGIN
+  -- повна спроба — 12 питань із 12: ховати нічого
+  FOR i IN 1..3 LOOP
+    r := public.quiz_report(('d' || CASE i WHEN 3 THEN 4 ELSE i END || '000000-0000-4000-8000-0000000091d' || CASE i WHEN 3 THEN 4 ELSE i END)::uuid, 't_app_2', NULL);
+  END LOOP;
+  IF (r->>'hidden')::boolean THEN RAISE EXCEPTION 'Test 13 failed: module left without a full attempt'; END IF;
+  UPDATE public.quiz_modules SET questions_per_attempt = 10 WHERE id = 'app';
+
+  -- гості: питання лишається
+  FOR i IN 1..3 LOOP
+    r := public.quiz_report(('d' || CASE i WHEN 1 THEN 3 ELSE i + 3 END || '000000-0000-4000-8000-0000000091d' || CASE i WHEN 1 THEN 3 ELSE i + 3 END)::uuid, 't_app_1', NULL);
+  END LOOP;
+  IF (r->>'hidden')::boolean OR (SELECT count(*) FROM public.quiz_reports WHERE question_id = 't_app_1') <> 3 THEN
+    RAISE EXCEPTION 'Test 13b failed: guest reports %', r;
+  END IF;
+
   PERFORM public.quiz_report('d1000000-0000-4000-8000-0000000091d1', 't_app_1', 'Неточно');
   PERFORM public.quiz_report('d1000000-0000-4000-8000-0000000091d1', 't_app_1', 'Ще раз'); -- той самий — не рахується
   r := public.quiz_report('d2000000-0000-4000-8000-0000000091d2', 't_app_1', NULL);
-  IF (r->>'hidden')::boolean THEN RAISE EXCEPTION 'Test 13 failed: hidden after 2'; END IF;
-  r := public.quiz_report('d3000000-0000-4000-8000-0000000091d3', 't_app_1', NULL);
-  IF (r->>'hidden')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 13b failed'; END IF;
+  IF (r->>'hidden')::boolean THEN RAISE EXCEPTION 'Test 13c failed: hidden after 2'; END IF;
+  r := public.quiz_report('d4000000-0000-4000-8000-0000000091d4', 't_app_1', NULL);
+  IF (r->>'hidden')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 13d failed'; END IF;
   r := public.quiz_start('d4000000-0000-4000-8000-0000000091d4', false, 'app', true);
-  IF r::text LIKE '%t_app_1"%' THEN RAISE EXCEPTION 'Test 13c failed: hidden question served'; END IF;
+  IF r::text LIKE '%t_app_1"%' THEN RAISE EXCEPTION 'Test 13e failed: hidden question served'; END IF;
+
+  -- до 10 скарг за добу від людини; повторна на те саме питання — не нова
+  FOR i IN 3..10 LOOP
+    IF (public.quiz_report('d1000000-0000-4000-8000-0000000091d1', 't_app_' || i, NULL)->>'ok')::boolean IS NOT TRUE THEN
+      RAISE EXCEPTION 'Test 13f failed at %', i;
+    END IF;
+  END LOOP;
+  IF public.quiz_report('d1000000-0000-4000-8000-0000000091d1', 't_app_11', NULL)->>'code' <> 'report_limit_reached'
+     OR (public.quiz_report('d1000000-0000-4000-8000-0000000091d1', 't_app_3', NULL)->>'ok')::boolean IS NOT TRUE
+     OR public.quiz_report('d1000000-0000-4000-8000-0000000091d1', 'nope', NULL)->>'code' <> 'question_not_found' THEN
+    RAISE EXCEPTION 'Test 13g failed';
+  END IF;
 END $$;
 
 -- сертифікат: лише коли пройдено всі сім модулів

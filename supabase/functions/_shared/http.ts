@@ -115,7 +115,7 @@ export async function readJson(req: Request): Promise<unknown> {
 
 // ─── Rate limit ────────────────────────────────────────────────────────────
 
-/** Ліміти запитів на IP за хвилину для v1-ендпоінтів. */
+/** Ліміти запитів за хвилину для v1-ендпоінтів: на людину, а без входу — на IP. */
 export const V1_RATE_LIMITS: Record<string, number> = {
   "v1-forecast": 30,
   "v1-forest-zones": 30,
@@ -140,18 +140,43 @@ export const V1_RATE_LIMITS: Record<string, number> = {
 /** Мінімальний тип клієнта, потрібний для rate limit (RPC + fallback upsert). */
 type RateLimitDb = Parameters<typeof checkAndIncrementIpRateLimit>[0];
 
+/**
+ * За однією адресою мобільного оператора — сотні людей, тому для ендпоінтів зі входом ліміт рахується на людину,
+ * а на адресу — у стільки разів вищий (захист від потоку запитів і до перевірки токена).
+ */
+export const SHARED_IP_FACTOR = 10;
+
+/** Публічні ендпоінти: ліміт на IP. */
 export async function enforceRateLimit(
   db: RateLimitDb,
   req: Request,
   endpoint: string,
 ): Promise<void> {
+  await takeRequest(db, getClientIp(req), endpoint, V1_RATE_LIMITS[endpoint]);
+}
+
+/** Ендпоінти зі входом: стеля на IP → JWT → ліміт на людину. */
+export async function requireLimitedUser(
+  db: RateLimitDb,
+  req: Request,
+  verify: TokenVerifier,
+  endpoint: string,
+): Promise<AuthUser> {
+  const limit = V1_RATE_LIMITS[endpoint];
+  await takeRequest(db, getClientIp(req), endpoint, limit * SHARED_IP_FACTOR);
+  const user = await requireUser(req, verify);
+  await takeRequest(db, `user:${user.id}`, endpoint, limit);
+  return user;
+}
+
+async function takeRequest(db: RateLimitDb, key: string, endpoint: string, limit: number): Promise<void> {
   let rl: Awaited<ReturnType<typeof checkAndIncrementIpRateLimit>>;
   try {
     rl = await checkAndIncrementIpRateLimit(
       db,
-      getClientIp(req),
+      key,
       endpoint,
-      V1_RATE_LIMITS[endpoint],
+      limit,
     );
   } catch (error) {
     if (error instanceof RateLimitUnavailableError) {
