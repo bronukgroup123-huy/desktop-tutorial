@@ -9,12 +9,11 @@
 
 import {
   assertMethod,
-  enforceRateLimit,
   HttpError,
   loadHomeRegionId,
   ok,
   requireHomeRegion,
-  requireUser,
+  requireLimitedUser,
   type TokenVerifier,
   type UsersReadDb,
 } from "../http.ts";
@@ -124,9 +123,7 @@ export async function handleForestZones(
 ): Promise<Response> {
   assertMethod(req, ["GET"]);
   // deno-lint-ignore no-explicit-any
-  await enforceRateLimit(deps.db as any, req, "v1-forest-zones");
-
-  const user = await requireUser(req, deps.verify);
+  const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-forest-zones");
   const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
   const q = parseForestZonesQuery(new URL(req.url));
 

@@ -14,7 +14,7 @@
 // й видати однією транзакцією. Тут — валідація і тексти. Гість лише переглядає.
 // ============================================================================
 
-import { assertMethod, type AuthUser, enforceRateLimit, HttpError, ok, readJson, requireUser, type TokenVerifier } from "../http.ts";
+import { assertMethod, type AuthUser, HttpError, ok, readJson, requireLimitedUser, type TokenVerifier } from "../http.ts";
 import { sporesLabel } from "./spores.ts";
 
 export interface ShopDb {
@@ -216,8 +216,7 @@ async function equip(db: ShopDb, user: AuthUser, body: Record<string, unknown>) 
 export async function handleShop(req: Request, deps: ShopDeps): Promise<Response> {
   assertMethod(req, ["GET", "POST"]);
   // deno-lint-ignore no-explicit-any
-  await enforceRateLimit(deps.db as any, req, "v1-shop");
-  const user = await requireUser(req, deps.verify);
+  const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-shop");
   const path = new URL(req.url).pathname.replace(/\/+$/, "");
   if (!/\/v1-shop$/.test(path)) throw new HttpError(404, "not_found", "Невідомий шлях");
 

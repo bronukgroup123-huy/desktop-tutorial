@@ -32,6 +32,7 @@ import 'package:flutter_client/features/map/offline_glyphs.dart';
 import 'package:flutter_client/features/map/region_camera.dart';
 import 'package:flutter_client/features/map/region_picker.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
+import 'package:flutter_client/features/picks/pick_drafts.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart';
 import 'package:flutter_client/features/picks/pick_card_sheet.dart';
 import 'package:flutter_client/features/safety/hike/compass_screen.dart' show routePath;
@@ -731,6 +732,14 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     }
   }
 
+  /// «Не надіслано»: вибрати чернетку → та сама форма.
+  Future<void> _openDrafts() async {
+    final draft = await showPickDrafts(context);
+    if (draft == null || !mounted) return;
+    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => NewPickScreen.draft(draft)));
+    if (mounted) ref.invalidate(picksMapProvider);
+  }
+
   // ─── Аналіз ділянки ────────────────────────────────────────────────────────
 
   /// Картка походу знизу карти; «На карті» — ставити точки маршруту.
@@ -1044,6 +1053,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     final areas = overview.valueOrNull?.areas ?? const <AnalysisArea>[];
     final forestLabel = _forestLabel;
     final hike = ref.watch(hikeProvider);
+    final drafts = ref.watch(pickDraftsProvider).valueOrNull?.length ?? 0;
     final routeEdit = ref.watch(routeEditProvider);
     // «Похід» з «Безпеки» — відкрити картку походу, щойно карта на екрані.
     if (ref.watch(hikeSheetRequestProvider)) {
@@ -1233,6 +1243,17 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
                           ? 'Оновити офлайн карту · ${mapUpdate.sizeLabel}'
                           : 'Оновлення карти… ${(_updateProgress! * 100).round()}%',
                       onPressed: _updateBasemap,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (drafts > 0) ...[
+                    _MapPill(
+                      key: const ValueKey('map-drafts'),
+                      icon: Icons.outbox_rounded,
+                      label: 'Не надіслано: $drafts',
+                      active: true,
+                      activeColor: AppTheme.accentOrange,
+                      onPressed: _openDrafts,
                     ),
                     const SizedBox(height: 8),
                   ],

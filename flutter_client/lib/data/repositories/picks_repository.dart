@@ -73,8 +73,9 @@ class PicksRepository {
         ];
       });
 
-  Future<SpeciesList> fetchSpecies() async =>
-      SpeciesList.fromJson(await _api.get('/v1-picks/species') as Map<String, dynamic>);
+  /// Без інтернету — останній список, щоб назвати знахідку в лісі.
+  Future<SpeciesList> fetchSpecies() =>
+      _get('pick_species', () => _api.get('/v1-picks/species'), (r) => SpeciesList.fromJson(r as Map<String, dynamic>));
 
   /// Межа розміру фото — як у bucket `mushroom-photos` на сервері.
   static const int maxPhotoBytes = 5 * 1024 * 1024;

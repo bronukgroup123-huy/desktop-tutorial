@@ -24,11 +24,10 @@
 import {
   assertMethod,
   type AuthUser,
-  enforceRateLimit,
   HttpError,
   ok,
   readJson,
-  requireUser,
+  requireLimitedUser,
   type TokenVerifier,
 } from "../http.ts";
 
@@ -67,6 +66,7 @@ const STATUS: Record<string, number> = {
   already_submitted: 409,
   attempt_expired: 410,
   question_not_found: 404,
+  report_limit_reached: 429,
   validation_error: 400,
 };
 
@@ -202,8 +202,7 @@ async function report(req: Request, db: QuizDb, user: AuthUser, questionId: stri
 export async function handleQuiz(req: Request, deps: QuizDeps): Promise<Response> {
   assertMethod(req, ["GET", "POST"]);
   // deno-lint-ignore no-explicit-any
-  await enforceRateLimit(deps.db as any, req, "v1-quiz");
-  const user = await requireUser(req, deps.verify);
+  const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-quiz");
   const path = new URL(req.url).pathname.replace(/\/+$/, "");
 
   if (req.method === "GET") {

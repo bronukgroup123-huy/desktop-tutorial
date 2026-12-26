@@ -1,7 +1,7 @@
 // Обробник POST v1-forecast (логіка; мережеві залежності — у `v1-forecast/index.ts`). Доступ — спільний
 // з аналізом ділянки (`takePointForecast`), щоб старий маршрут не обходив днів Pro й добового ліміту.
 import type { ForecastInput, ForecastResult } from "../forecast/types.ts";
-import { assertMethod, enforceRateLimit, HttpError, ok, readJson, requireUser, type TokenVerifier } from "../http.ts";
+import { assertMethod, HttpError, ok, readJson, requireLimitedUser, type TokenVerifier } from "../http.ts";
 import { type AnalysisDb, assertWeather, takePointForecast } from "./analysis.ts";
 import { parseForecastBody, shapeSpecies } from "./forecast.ts";
 import { forestLabel, weatherBlock } from "./forecast-labels.ts";
@@ -18,8 +18,7 @@ export interface PointForecastDeps {
 export async function handlePointForecast(req: Request, deps: PointForecastDeps): Promise<Response> {
   assertMethod(req, ["POST"]);
   // deno-lint-ignore no-explicit-any
-  await enforceRateLimit(deps.db as any, req, "v1-forecast");
-  const user = await requireUser(req, deps.verify);
+  const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-forecast");
   const body = parseForecastBody(await readJson(req));
   const access = await takePointForecast(deps, user, body, deps.now ? deps.now() : new Date());
 

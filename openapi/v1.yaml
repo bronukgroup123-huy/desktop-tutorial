@@ -1000,7 +1000,7 @@ paths:
   /v1-quiz/questions/{id}/report:
     post:
       operationId: reportQuizQuestion
-      summary: «Помилка в питанні» — 3 скарги від різних людей ховають питання до перевірки
+      summary: «Помилка в питанні» — 3 скарги від різних зареєстрованих людей ховають питання до перевірки
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -1013,6 +1013,11 @@ paths:
       responses:
         '200': { description: Прийнято }
         '404': { $ref: '#/components/responses/Error' }
+        '429':
+          description: '`report_limit_reached` (понад 10 питань за добу) або `rate_limited`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /v1-analysis/feedback:
     get:

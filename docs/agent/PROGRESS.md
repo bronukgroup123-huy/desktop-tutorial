@@ -1903,3 +1903,37 @@ Android cloud backup and device transfer no longer include app files or the widg
 
 Tests: `account_data_test.dart`, `profile_test.dart`, `test_android_auth_backup.py`; Flutter 1017/1017 (two parallel
 halves), `flutter analyze` clean. Not checked on a real phone (backup and restore, home-screen widget). Not deployed.
+
+## 2026-12-26 — Request limits per person, knowledge-test reports and attempts
+
+Signed-in endpoints count requests per person; the limit per address is ten times higher (`requireLimitedUser`).
+Migration `20261226100000_quiz_and_limits_hardening`: only reports from registered people hide a question, at most
+10 reports a day per person, and a module always keeps enough questions for a full attempt; one open scored attempt
+per module; request counters are kept for a day (cron `rate-limit-cleanup`).
+
+Tests: `rate-limit.test.ts`, `knowledge_tests.sql`, `ip_rate_limit_endpoints.sql`; clean `db reset` (104 migrations),
+SQL 46/46, Deno 672/672, `deno check` of all v1 functions. Whether the hosting gateway sets the client address
+itself is not verified (needs staging).
+
+## 2026-12-26 — An unsent find stays on the phone
+
+The new-find form stores the photo, place, time and choices on the phone as soon as it opens
+(`features/picks/pick_drafts.dart`, one directory per account) and removes them when the server accepts the find.
+Without a connection the form closes with a clear message; the map shows «Не надіслано: N». Sending again uses the
+same `client_id`, so there is no duplicate. Retaking the photo also takes a new location. The species list is
+available offline after it was loaded once. Deleting the account deletes unsent finds.
+
+Tests: `pick_drafts_test.dart` (offline, restart, send once); Flutter 1024/1024, analyze clean. Not checked on a
+real phone. Finds are not sent automatically in the background.
+
+## 2026-12-26 — Tables are written only by the server; indexes for account deletion
+
+Migration `20261226110000_server_only_table_writes`: client roles lose write privileges on every table and sequence in
+`public`, including future ones; reading and RLS policies are unchanged. The app never writes tables directly.
+Thirteen indexes cover foreign keys used when an account, a pick, an area or a hike is deleted.
+
+Tests: `server_only_table_writes.sql` (fails without the migration), `rls_guardian_sessions.sql` adjusted: a direct write
+is now refused even for own rows. Clean `db reset` (105 migrations), SQL 47/47, Deno 672/672, `v1-smoke` 30/30, 40
+parallel requests by one person → 30 accepted, a second person on the same address is not affected.
+
+All open release work is now listed in `docs/agent/RELEASE_TODO.md`.

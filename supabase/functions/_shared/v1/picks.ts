@@ -30,13 +30,12 @@ import {
   assertMethod,
   assertRegistered,
   type AuthUser,
-  enforceRateLimit,
   HttpError,
   loadHomeRegionId,
   ok,
   readJson,
   requireHomeRegion,
-  requireUser,
+  requireLimitedUser,
   type TokenVerifier,
 } from "../http.ts";
 import { type ExifCheck, type ExifParser, stripImageMetadata, verifyExif } from "../picks/exif.ts";
@@ -805,8 +804,7 @@ export async function handlePicks(req: Request, deps: PicksDeps): Promise<Respon
       : ["POST"],
   );
   // deno-lint-ignore no-explicit-any
-  await enforceRateLimit(deps.db as any, req, "v1-picks");
-  const user = await requireUser(req, deps.verify);
+  const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-picks");
   const now = deps.now ? deps.now() : new Date();
 
   switch (route.kind) {

@@ -217,7 +217,8 @@ Deno.test("v1-me POST: лише cat-gift, rewards/seen, milestone; інші шл
   const db = mockDb({ ...RL_OK });
   const res = await runCat(db, req("POST", "http://localhost/v1-me", { name: "x" }));
   assertEquals(res.status, 405);
-  assertEquals(db.calls.map((c) => c.key), ["rpc.check_and_increment_ip_rate_limit"]);
+  // лише лічильники: адреса й людина
+  assertEquals(db.calls.map((c) => c.key), Array(2).fill("rpc.check_and_increment_ip_rate_limit"));
 });
 
 // ─── Перші кроки й нові рівні; стрічка нарахувань для анімації (PO 2026-12-16) ───

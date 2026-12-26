@@ -22,11 +22,10 @@ import { loadEquipped } from "./shop.ts";
 import {
   assertMethod,
   assertRegistered,
-  enforceRateLimit,
   HttpError,
   ok,
   readJson,
-  requireUser,
+  requireLimitedUser,
   type AuthUser,
   type TokenVerifier,
 } from "../http.ts";
@@ -433,8 +432,7 @@ async function myInvite(db: FriendsDb, me: Me): Promise<Record<string, unknown>>
 export async function handleFriends(req: Request, deps: FriendsDeps): Promise<Response> {
   assertMethod(req, ["GET", "POST", "PUT", "DELETE"]);
   // deno-lint-ignore no-explicit-any
-  await enforceRateLimit(deps.db as any, req, "v1-friends");
-  const user = await requireUser(req, deps.verify);
+  const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-friends");
   const me = await requireProfile(deps.db, user);
   const now = deps.now ? deps.now() : new Date();
   const url = new URL(req.url);
