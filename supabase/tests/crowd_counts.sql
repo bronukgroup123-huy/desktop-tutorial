@@ -29,6 +29,11 @@ BEGIN
   IF j->'verified' <> '{"boletus_edulis": 2, "cantharellus_cibarius": 1}'::jsonb OR (j->>'negatives')::int <> 1 THEN
     RAISE EXCEPTION 'Test 1 failed: %', j;
   END IF;
+  -- приватна з фото без гриба і публічна, яку ще не підтвердили, прогнозу не змінюють
+  INSERT INTO public.mushroom_picks (user_id, geom, display_geom, mushroom_type, species_id, pick_type, verification_status, ai_check)
+  VALUES (u, pt::extensions.geography, NULL, 'boletus_edulis', 'boletus_edulis', 'private', 'pending', '{"subject":"not_mushroom"}'),
+         (u, pt::extensions.geography, pt::extensions.geography, 'boletus_edulis', 'boletus_edulis', 'public', 'pending', '{"subject":"mushroom"}');
+  IF public.crowd_counts(50.40, 28.60, 10000, now() - INTERVAL '7 days') <> j THEN RAISE EXCEPTION 'Test 1b failed'; END IF;
   -- далеко від усього — порожньо
   j := public.crowd_counts(48.0, 35.0, 10000, now() - INTERVAL '7 days');
   IF j <> '{"verified": {}, "negatives": 0}'::jsonb THEN RAISE EXCEPTION 'Test 2 failed: %', j; END IF;

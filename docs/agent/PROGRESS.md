@@ -1964,3 +1964,14 @@ was already earned stays. The app says so when the pick is saved. Migration `202
 
 Tests: `not_mushroom_no_rewards.sql` (fails without the migration), `pick_photo_check_test.dart`; clean `db reset` (107
 migrations), SQL 49/49, Deno 680/680, Flutter 1036/1036, analyze clean.
+
+## 2026-12-27 — A photo without a mushroom is not a find; how picks affect the forecast
+
+Migration `20261227120000_not_mushroom_not_a_find`: a pick where the model says «not a mushroom» no longer changes the
+trust in «Знайшли?» answers and is left out of «Ваші знахідки тут збіглися з прогнозом». Correction to the earlier note:
+such private picks never changed the forecast level itself. Checked on the real functions: only picks confirmed by people
+do (3 of a species within 10 km in 7 days → one level up); private and unconfirmed public picks do not. B3.9 in
+`BACKEND_PLAN.md` described another behaviour and is corrected; open questions are in `RELEASE_TODO.md`.
+
+Tests: `trip_feedback.sql`, `rls_area_finds.sql` (both fail without the migration), `crowd_counts.sql`; clean `db reset`
+(108 migrations), SQL 49/49, Deno 680/680.

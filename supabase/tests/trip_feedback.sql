@@ -95,6 +95,7 @@ DECLARE
   la DOUBLE PRECISION;
   lo DOUBLE PRECISION;
   r JSONB;
+  answer TEXT;
 BEGIN
   SELECT extensions.ST_Y(center::extensions.geometry) + 0.2, extensions.ST_X(center::extensions.geometry)
     INTO la, lo FROM public.analysis_areas WHERE user_id = u1 AND slot = 1;
@@ -110,6 +111,21 @@ BEGIN
   INSERT INTO public.mushroom_picks (user_id, geom, mushroom_type, pick_type, verification_status, captured_at)
   VALUES (u1, extensions.ST_SetSRID(extensions.ST_MakePoint(lo, la), 4326)::extensions.geography, 'unknown',
           'private', 'pending', (today - 1)::timestamp + INTERVAL '10 hours');
+
+  -- на тому фото ШІ бачить «не гриб»: це не знахідка — ні суперечності, ні зміни довіри (спробу відкочуємо)
+  FOREACH answer IN ARRAY ARRAY['not_found', 'found'] LOOP
+    BEGIN
+      UPDATE public.users SET feedback_trust = 0.9 WHERE id = u1;
+      UPDATE public.mushroom_picks SET ai_check = '{"subject":"not_mushroom"}' WHERE user_id = u1;
+      r := public.submit_trip_feedback(u1, false, today - 1, la, lo, answer);
+      IF (r->>'ok')::boolean IS NOT TRUE OR r->>'points_reason' = 'contradiction'
+         OR (SELECT feedback_trust FROM public.users WHERE id = u1) <> 0.9 THEN
+        RAISE EXCEPTION 'Test 7b failed: % %', answer, r;
+      END IF;
+      RAISE EXCEPTION 'undo' USING ERRCODE = 'UN001';
+    EXCEPTION WHEN SQLSTATE 'UN001' THEN NULL;
+    END;
+  END LOOP;
 
   r := public.submit_trip_feedback(u1, false, today - 1, la, lo, 'not_found');
   IF (r->>'ok')::boolean IS NOT TRUE OR r->>'points' <> 'none' OR r->>'points_reason' <> 'contradiction' THEN
