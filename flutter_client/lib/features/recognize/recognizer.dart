@@ -66,7 +66,7 @@ class Recognition {
   RecognitionLabel? get dangerous => notMushroom ? null : candidates.where((c) => c.label.poisonous).map((c) => c.label).firstOrNull;
 }
 
-/// Що на фото знахідки: гриб, «не впевнений» або не гриб.
+/// Що на фото: гриб, «не впевнений» або не гриб.
 enum PhotoSubject { mushroom, unclear, notMushroom }
 
 /// Відбитки видів: float16 (N×D) → Float32List.
@@ -254,7 +254,7 @@ class AiRecognizer {
     for (final p in photos) {
       vectors.add(await _embed(p));
     }
-    return rankSpecies(vectors, text, labels, logitScale: manifest.logitScale);
+    return _judge(vectors).$2;
   }
 
   Future<Float32List> _embed(Uint8List photo) async {
@@ -262,20 +262,23 @@ class AiRecognizer {
     return embedder.embed(await compute(_prep, (photo, m.imageSize, m.mean, m.std)), m.imageSize);
   }
 
-  /// Одне фото знахідки: чи є на ньому гриб і на які види схоже. Види — лише коли гриб видно впевнено.
-  Future<(PhotoSubject, Recognition)> checkFind(Uint8List photo) async {
+  /// Одне фото знахідки: чи є на ньому гриб і на які види схоже.
+  Future<(PhotoSubject, Recognition)> checkFind(Uint8List photo) async => _judge([await _embed(photo)]);
+
+  /// Види — лише коли гриб видно впевнено. Кадрів кілька — досить одного з грибом: зріз або ніжка впритул
+  /// самі можуть на гриб не скидатися.
+  (PhotoSubject, Recognition) _judge(List<Float32List> vectors) {
     const none = Recognition(notMushroom: false, unclear: true, candidates: []);
-    final vector = await _embed(photo);
-    final r = rankSpecies([vector], text, labels, logitScale: manifest.logitScale);
+    final r = rankSpecies(vectors, text, labels, logitScale: manifest.logitScale);
     final g = gate;
     if (g == null) {
       if (r.notMushroom) return (PhotoSubject.notMushroom, r);
       return (r.unclear ? PhotoSubject.unclear : PhotoSubject.mushroom, r);
     }
-    final score = g.score(vector);
-    if (score < g.notBelow) return (PhotoSubject.notMushroom, const Recognition(notMushroom: true, candidates: []));
-    // Заперечення, а не `<`: пошкоджений вектор (NaN) — теж не впевненість.
-    if (!(score >= g.sureFrom) || r.candidates.isEmpty) return (PhotoSubject.unclear, none);
+    final scores = vectors.map(g.score);
+    if (scores.every((s) => s < g.notBelow)) return (PhotoSubject.notMushroom, const Recognition(notMushroom: true, candidates: []));
+    // Пошкоджений вектор (NaN) — теж не впевненість: порівняння з ним хибне.
+    if (!scores.any((s) => s >= g.sureFrom) || r.candidates.isEmpty) return (PhotoSubject.unclear, none);
     return (PhotoSubject.mushroom, r);
   }
 

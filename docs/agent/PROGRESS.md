@@ -2007,3 +2007,9 @@ removes it.
 - Editing `ai-model.yml`, `catalog.yml` or `twin-photos.yml` no longer starts a build that publishes from `main`.
 - Local: smoke 79/79, Deno 680/680, `deno check` clean, forests 11, trails 5, `scripts/ci` tests pass. Not run: the AI model
   build with the pinned Python versions.
+
+## 2026-12-27 — «Розпізнати» uses the mushroom gate
+
+`AiRecognizer.recognize` and `checkFind` share one rule. On the held-out photos the screen named a species for 236 of 380
+photos without mushrooms, now for 13; all 428 mushroom photos that got a name still get one. With several frames one clear
+frame is enough. `recognition_test.dart` fails on the old rule. Not measured: close-ups of stems and cuts, a real phone.
