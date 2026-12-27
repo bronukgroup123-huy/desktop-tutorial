@@ -43,7 +43,9 @@ class _Repo extends PicksRepository {
 
 /// Кожен крок файлового вводу-виводу потребує окремого «справжнього» проміжку — чекаємо на результат, а не на час.
 Future<void> settle(WidgetTester tester, [bool Function()? done]) async {
-  for (var i = 0; i < (done == null ? 40 : 400) && !(done?.call() ?? false); i++) {
+  final clock = Stopwatch()..start();
+  bool more(int i) => done == null ? i < 40 : !done() && clock.elapsed < const Duration(seconds: 20);
+  for (var i = 0; more(i); i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2)));
     await tester.pump(const Duration(milliseconds: 25));
   }
@@ -156,7 +158,20 @@ void main() {
           replyTo: (pickId: 'p1', species: species), // вид уже вибрано
         );
 
-    Future<List<PickDraft>> saved(WidgetTester tester) async => (await tester.runAsync(() => PickDraftStore(testOwner).load()))!;
+    /// Чернетки на диску, щойно [ready]. Форма пише сама, у своїй черзі: скільки це триває, залежить від машини.
+    Future<List<PickDraft>> saved(WidgetTester tester, bool Function(List<PickDraft>) ready) async {
+      late List<PickDraft> drafts;
+      final clock = Stopwatch()..start();
+      do {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 10));
+        drafts = (await tester.runAsync(() => PickDraftStore(testOwner).load()))!;
+      } while (!ready(drafts) && clock.elapsed < const Duration(seconds: 20));
+      return drafts;
+    }
+
+    bool one(List<PickDraft> drafts) => drafts.length == 1;
+    bool none(List<PickDraft> drafts) => drafts.isEmpty;
 
     Future<void> send(WidgetTester tester) async {
       await tester.ensureVisible(find.text('Підтвердити знахідкою'));
@@ -171,11 +186,11 @@ void main() {
 
     testWidgets('без інтернету → перезапуск → надіслано з тим самим id, чернетки немає', (tester) async {
       await open(tester, fresh);
-      expect(await saved(tester), hasLength(1), reason: 'записано ще до «Зберегти» — на випадок, якщо система закриє застосунок');
+      expect(await saved(tester, one), hasLength(1), reason: 'записано ще до «Зберегти» — на випадок, якщо система закриє застосунок');
       await send(tester);
       expect(find.textContaining('Знахідка на телефоні'), findsOneWidget);
       expect(find.byType(NewPickScreen), findsNothing);
-      final d = (await saved(tester)).single;
+      final d = (await saved(tester, one)).single;
 
       repo.online = true;
       await open(tester, () => NewPickScreen.draft(d));
@@ -184,7 +199,7 @@ void main() {
       expect(repo.sent[1].clientId, repo.sent[0].clientId);
       expect([repo.sent[1].point, repo.sent[1].capturedAt, repo.sent[1].replyTo, repo.sent[1].speciesId],
           [repo.sent[0].point, repo.sent[0].capturedAt, 'p1', 'boletus_edulis']);
-      expect(await saved(tester), isEmpty);
+      expect(await saved(tester, none), isEmpty);
     });
 
     testWidgets('«Назад»: зберегти або видалити', (tester) async {
@@ -194,22 +209,23 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('draft-keep')));
       await settle(tester, () => !present(find.byType(NewPickScreen)));
       expect(find.byType(NewPickScreen), findsNothing);
-      final d = (await saved(tester)).single;
+      final d = (await saved(tester, one)).single;
 
       await open(tester, () => NewPickScreen.draft(d));
       await tester.pageBack();
       await settle(tester);
       await tester.tap(find.byKey(const ValueKey('draft-discard')));
       await settle(tester, () => !present(find.byType(NewPickScreen)));
-      expect(await saved(tester), isEmpty);
+      expect(await saved(tester, none), isEmpty);
     });
 
     testWidgets('«Перезняти» — нове місце разом із фото; місця немає — лишається попереднє фото', (tester) async {
       await open(tester, fresh);
       await tester.tap(find.byKey(const ValueKey('pick-retake')));
       await settle(tester);
-      var d = (await saved(tester)).single;
-      expect(d.point, const LatLng(50.46, 30.53));
+      const taken = LatLng(50.46, 30.53);
+      var d = (await saved(tester, (all) => one(all) && all.single.point == taken)).single;
+      expect(d.point, taken);
       expect(d.capturedAt, isNot(DateTime(2026, 11, 26, 10)));
 
       nextFix = null;
@@ -217,8 +233,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('pick-retake')));
       await settle(tester);
       expect(find.textContaining('Лишили попереднє фото'), findsOneWidget);
-      d = (await saved(tester)).single;
-      expect([d.point, d.capturedAt], [const LatLng(50.46, 30.53), at]);
+      d = (await saved(tester, one)).single;
+      expect([d.point, d.capturedAt], [taken, at]);
     });
   });
 

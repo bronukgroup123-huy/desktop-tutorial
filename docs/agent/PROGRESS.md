@@ -2024,3 +2024,7 @@ Deno 677/677 (three tests of the removed branch deleted), `deno check` clean, sm
 CI on PR #365 first failed: `v1-smoke.ts` used the signed upload URL as is, and served functions know Supabase by an
 internal host (`kong:8000`). The test now keeps the path and token and uses its own API address; reproduced locally with
 a different host name on the server side, 79/79.
+
+Then `pick_drafts_test.dart` failed in one of two CI runs of the same commit: the form writes the draft by itself and the
+test waited a fixed 40 steps. It now waits for the draft itself (up to 20 s). With 1.5 s added before every draft write the
+old test fails 3 of 7, the new one passes 7 of 7; full suite 1037/1037. Test only, the app is unchanged.
