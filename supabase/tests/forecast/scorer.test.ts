@@ -1,4 +1,4 @@
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import { scoreSpecies, scoreAll, scoreToLevel } from '../../functions/_shared/forecast/scorer.ts';
 import type {
   SpeciesRule, ForecastContext, WeatherData, FeatureFlags,

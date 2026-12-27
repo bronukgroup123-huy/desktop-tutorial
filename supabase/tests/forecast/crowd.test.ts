@@ -1,4 +1,4 @@
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import { applyCrowdAdjust } from '../../functions/_shared/forecast/crowd.ts';
 import type {
   ScoredSpecies, ProbabilityLevel, ForecastContext, CrowdData,

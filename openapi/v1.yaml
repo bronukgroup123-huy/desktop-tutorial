@@ -90,6 +90,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MeResponse' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
     patch:
@@ -1533,9 +1534,10 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1-friends/push:
     put:
       operationId: registerSocialPush
-      summary: Пристрій для push друзів і Наглядача (PUT v1-friends/push)
+      summary: Пристрій для push друзів і Наглядача
       description: Токен FCM; налаштування «Почалась хвиля» не змінює.
       security:
         - bearerAuth: []

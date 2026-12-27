@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { distanceM } from "../../functions/_shared/picks/fuzz.ts";
 import {

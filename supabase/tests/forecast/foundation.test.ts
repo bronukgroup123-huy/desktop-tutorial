@@ -1,4 +1,4 @@
-import { assertEquals, assert } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assert } from "jsr:@std/assert@1.0.19";
 import { rowToRule } from "../../functions/_shared/forecast/db.ts";
 import { loadFeatureFlags, DEFAULT_FEATURE_FLAGS } from "../../functions/_shared/forecast/flags.ts";
 import { isInSeason, toMmdd } from "../../functions/_shared/forecast/constants.ts";

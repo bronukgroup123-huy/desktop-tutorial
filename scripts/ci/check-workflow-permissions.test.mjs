@@ -6,7 +6,10 @@ import { fileURLToPath } from "node:url";
 import {
   checkRepository,
   validateAiModelPublisherIsolation,
-  validateAndroidTestActionPins,
+  pinsAsMajors,
+  validateActionPins,
+  validatePythonPins,
+  validateRemoteImports,
   validateAutonomyCredentialIsolation,
   validateArtifactActionMajors,
   validateBasemapToolchain,
@@ -32,6 +35,9 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
+/** Процес у вигляді, який читають перевірки: SHA вже замінено основною версією. */
+const workflow = (file) => pinsAsMajors(readFileSync(resolve(root, ".github/workflows", file), "utf8"));
+
 test("all repository workflows declare reviewed top-level permissions", () => {
   assert.deepEqual(checkRepository(root), {
     workflows: 18,
@@ -47,7 +53,7 @@ for (const file of [
   "smoke-test.yml",
 ]) {
   test(`${file} keeps its production-capable job on main`, () => {
-    const source = readFileSync(resolve(root, `.github/workflows/${file}`), "utf8");
+    const source = workflow(file);
     assert.doesNotThrow(() => validatePrivilegedWorkflowRefIsolation(file, source));
   });
 }
@@ -60,13 +66,13 @@ test("privileged workflows keep production secrets out of workflow and job scope
     "season-replay.yml",
     "smoke-test.yml",
   ]) {
-    const source = readFileSync(resolve(root, `.github/workflows/${file}`), "utf8");
+    const source = workflow(file);
     assert.doesNotThrow(() => validateProductionSecretScope(file, source));
   }
 });
 
 test("production deploy cannot regain a non-main manual path", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/deploy.yml"), "utf8").replace(
+  const source = workflow("deploy.yml").replace(
     "    if: github.ref == 'refs/heads/main'",
     "    if: github.ref != ''",
   );
@@ -77,7 +83,7 @@ test("production deploy cannot regain a non-main manual path", () => {
 });
 
 test("store signing checkout cannot persist a repository credential", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/android-store.yml"), "utf8").replace(
+  const source = workflow("android-store.yml").replace(
     "          persist-credentials: false",
     "          persist-credentials: true",
   );
@@ -88,7 +94,7 @@ test("store signing checkout cannot persist a repository credential", () => {
 });
 
 test("season replay cannot expose management credentials to pull-request code", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/season-replay.yml"), "utf8").replace(
+  const source = workflow("season-replay.yml").replace(
     "permissions:\n  contents: read",
     "permissions:\n  contents: read\n\nenv:\n  SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}",
   );
@@ -100,13 +106,13 @@ test("season replay cannot expose management credentials to pull-request code", 
 
 test("data generators are isolated from main-only release publishers", () => {
   for (const file of ["basemap.yml", "catalog.yml", "trails.yml"]) {
-    const source = readFileSync(resolve(root, `.github/workflows/${file}`), "utf8");
+    const source = workflow(file);
     assert.doesNotThrow(() => validateDataPublisherIsolation(file, source));
   }
 });
 
 test("catalog generation cannot regain release write permission", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/catalog.yml"), "utf8").replace(
+  const source = workflow("catalog.yml").replace(
     "  photos:\n    permissions:\n      contents: read",
     "  photos:\n    permissions:\n      contents: write",
   );
@@ -114,7 +120,7 @@ test("catalog generation cannot regain release write permission", () => {
 });
 
 test("basemap publication cannot run from a non-main ref", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/basemap.yml"), "utf8").replace(
+  const source = workflow("basemap.yml").replace(
     "if: github.ref == 'refs/heads/main' && (github.event.inputs.publish == 'true' || github.event_name == 'schedule')",
     "if: github.ref != '' && (github.event.inputs.publish == 'true' || github.event_name == 'schedule')",
   );
@@ -122,7 +128,7 @@ test("basemap publication cannot run from a non-main ref", () => {
 });
 
 test("trails publisher cannot check out generated repository code", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/trails.yml"), "utf8").replace(
+  const source = workflow("trails.yml").replace(
     "    steps:\n      - name: Download generated trails",
     "    steps:\n      - uses: actions/checkout@v7\n      - name: Download generated trails",
   );
@@ -130,7 +136,7 @@ test("trails publisher cannot check out generated repository code", () => {
 });
 
 test("secret-bearing forest generation cannot run from a non-main ref", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/forests.yml"), "utf8").replace(
+  const source = workflow("forests.yml").replace(
     "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'",
     "    if: github.event_name != 'pull_request'",
   );
@@ -138,7 +144,7 @@ test("secret-bearing forest generation cannot run from a non-main ref", () => {
 });
 
 test("forest-type region secrets cannot be exposed on a manually selected branch", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/forest-type-pilot.yml"), "utf8").replace(
+  const source = workflow("forest-type-pilot.yml").replace(
     "    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'",
     "    if: github.event_name == 'pull_request' || github.ref != ''",
   );
@@ -146,12 +152,12 @@ test("forest-type region secrets cannot be exposed on a manually selected branch
 });
 
 test("AI model build is isolated from the main-only release publisher", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/ai-model.yml"), "utf8");
+  const source = workflow("ai-model.yml");
   assert.doesNotThrow(() => validateAiModelPublisherIsolation(source));
 });
 
 test("AI model branch builds cannot publish a shared release", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/ai-model.yml"), "utf8").replace(
+  const source = workflow("ai-model.yml").replace(
     "    if: github.ref == 'refs/heads/main'",
     "    if: github.ref != ''",
   );
@@ -159,7 +165,7 @@ test("AI model branch builds cannot publish a shared release", () => {
 });
 
 test("AI model build checkout cannot persist repository credentials", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/ai-model.yml"), "utf8").replace(
+  const source = workflow("ai-model.yml").replace(
     "          persist-credentials: false",
     "          persist-credentials: true",
   );
@@ -167,12 +173,12 @@ test("AI model build checkout cannot persist repository credentials", () => {
 });
 
 test("twin photo fetch is isolated from its branch publisher", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/twin-photos.yml"), "utf8");
+  const source = workflow("twin-photos.yml");
   assert.doesNotThrow(() => validateTwinPhotosPublisherIsolation(source));
 });
 
 test("twin photo fetch cannot receive the publisher token", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/twin-photos.yml"), "utf8").replace(
+  const source = workflow("twin-photos.yml").replace(
     "    permissions:\n      contents: read\n    outputs:",
     "    permissions:\n      contents: read\n    env:\n      GH_TOKEN: ${{ github.token }}\n    outputs:",
   );
@@ -180,7 +186,7 @@ test("twin photo fetch cannot receive the publisher token", () => {
 });
 
 test("twin photo publisher cannot push before scanning the patch", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/twin-photos.yml"), "utf8").replace(
+  const source = workflow("twin-photos.yml").replace(
     "            dir /patch/twin-photos.patch --no-banner --redact --verbose",
     "            version",
   );
@@ -188,12 +194,12 @@ test("twin photo publisher cannot push before scanning the patch", () => {
 });
 
 test("autonomy workflow isolates the untrusted maintenance job from repository write credentials", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8");
+  const source = workflow("codex-autonomy.yml");
   assert.doesNotThrow(() => validateAutonomyCredentialIsolation(source));
 });
 
 test("autonomy maintenance job cannot receive the publisher token", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8").replace(
+  const source = workflow("codex-autonomy.yml").replace(
     "    permissions:\n      contents: read\n    outputs:",
     "    permissions:\n      contents: read\n    env:\n      GH_TOKEN: ${{ github.token }}\n    outputs:",
   );
@@ -201,7 +207,7 @@ test("autonomy maintenance job cannot receive the publisher token", () => {
 });
 
 test("autonomy checkout credentials cannot be persisted", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8").replace(
+  const source = workflow("codex-autonomy.yml").replace(
     "          persist-credentials: false",
     "          persist-credentials: true",
   );
@@ -209,7 +215,7 @@ test("autonomy checkout credentials cannot be persisted", () => {
 });
 
 test("autonomy publisher cannot receive the OpenAI key", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8").replace(
+  const source = workflow("codex-autonomy.yml").replace(
     "  publish:\n",
     "  publish:\n    env:\n      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}\n",
   );
@@ -217,7 +223,7 @@ test("autonomy publisher cannot receive the OpenAI key", () => {
 });
 
 test("autonomy publisher cannot push before scanning the generated patch", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/codex-autonomy.yml"), "utf8").replace(
+  const source = workflow("codex-autonomy.yml").replace(
     "            dir /patch/autonomy.patch --no-banner --redact --verbose",
     "            version",
   );
@@ -356,7 +362,7 @@ test("wave alerts cannot inherit the Supabase management token", () => {
 });
 
 test("wave alerts cannot mint an OIDC token from a manually selected non-main ref", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/wave-alerts.yml"), "utf8").replace(
+  const source = workflow("wave-alerts.yml").replace(
     "    if: github.ref == 'refs/heads/main'",
     "    if: github.ref != ''",
   );
@@ -364,7 +370,7 @@ test("wave alerts cannot mint an OIDC token from a manually selected non-main re
 });
 
 test("wave alerts checkout cannot persist the repository credential", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/wave-alerts.yml"), "utf8").replace(
+  const source = workflow("wave-alerts.yml").replace(
     "          persist-credentials: false",
     "          persist-credentials: true",
   );
@@ -372,12 +378,12 @@ test("wave alerts checkout cannot persist the repository credential", () => {
 });
 
 test("test workflow runs all shifted Deno clocks in a non-blocking unit step", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8");
+  const source = workflow("test.yml");
   assert.doesNotThrow(() => validateShiftedClockDeno(source));
 });
 
 test("shifted-clock Deno diagnostics cannot become blocking", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8").replace(
+  const source = workflow("test.yml").replace(
     "      - name: Shifted-clock Deno tests (non-blocking)\n        continue-on-error: true",
     "      - name: Shifted-clock Deno tests (non-blocking)\n        continue-on-error: false",
   );
@@ -385,12 +391,12 @@ test("shifted-clock Deno diagnostics cannot become blocking", () => {
 });
 
 test("shifted-clock Deno diagnostics retain every audited offset", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8").replace("+193d", "+194d");
+  const source = workflow("test.yml").replace("+193d", "+194d");
   assert.throws(() => validateShiftedClockDeno(source), /must cover \+18d, \+42d and \+193d/);
 });
 
 test("one shifted-clock failure cannot skip the remaining offsets", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8").replace(
+  const source = workflow("test.yml").replace(
     'if faketime -f "$offset" deno test $DENO_FLAGS --no-check',
     'faketime -f "$offset" deno test $DENO_FLAGS --no-check',
   );
@@ -641,7 +647,7 @@ test("basemap source cache follows the pinned Planetiler version", () => {
 });
 
 test("secret scan does not leave checkout credentials in the scanned worktree", () => {
-  const source = readFileSync(resolve(root, ".github/workflows/security.yml"), "utf8");
+  const source = workflow("security.yml");
   assert.doesNotThrow(() => validateSecurityScanCheckout(source));
   assert.throws(
     () => validateSecurityScanCheckout(source.replace("persist-credentials: false", "persist-credentials: true")),
@@ -649,21 +655,39 @@ test("secret scan does not leave checkout credentials in the scanned worktree", 
   );
 });
 
-test("Android test APK rejects moving refs, unreviewed SHAs and unknown actions", () => {
+test("every action uses its reviewed immutable pin with the version next to it", () => {
   const source = readFileSync(resolve(root, ".github/workflows/android.yml"), "utf8");
-  assert.doesNotThrow(() => validateAndroidTestActionPins(source));
-  const checkout = /actions\/checkout@[0-9a-f]{40}/;
+  assert.doesNotThrow(() => validateActionPins("android.yml", source));
+  const checkout = /actions\/checkout@[0-9a-f]{40} # v7/;
   assert.match(source, checkout);
-  assert.throws(
-    () => validateAndroidTestActionPins(source.replace(checkout, "actions/checkout@v7")),
-    /actions\/checkout must use its reviewed immutable pin, found v7/,
+  for (const ref of ["v7", "main", "a".repeat(40) + " # v7", "3d3c42e5aac5ba805825da76410c181273ba90b1", "3d3c42e5aac5ba805825da76410c181273ba90b1 # v6"]) {
+    assert.throws(
+      () => validateActionPins("android.yml", source.replace(checkout, `actions/checkout@${ref}`)),
+      /actions\/checkout@.* must use its reviewed immutable pin/,
+      ref,
+    );
+  }
+  for (const line of ["      - uses: example/unreviewed@v1", "        uses: 'example/unreviewed@v1'", '      - "uses": example/unreviewed@v1', "      - uses: docker://alpine:3"]) {
+    assert.throws(() => validateActionPins("x.yml", `${source}\n${line}\n`), /unreviewed action/, line);
+  }
+  assert.doesNotThrow(() => validateActionPins("x.yml", "      - uses: ./.github/actions/supabase-public-config\n"));
+});
+
+test("Python packages in workflows have exact versions", () => {
+  assert.doesNotThrow(() =>
+    validatePythonPins("x.yml", 'pip install --index-url https://example.test/cpu torch==2.1.0 \\\n  numpy==1.2.3\npip install -q -r a/requirements.txt\n')
   );
-  assert.throws(
-    () => validateAndroidTestActionPins(source.replace(checkout, "actions/checkout@" + "a".repeat(40))),
-    /actions\/checkout must use its reviewed immutable pin/,
+  for (const command of ["pip install pillow", "pip install -q rasterio==1.5.2 numpy", 'pip install "numpy<2"', "pip install a==1.0 \\\n  b", "pip3 install a>=1.0"]) {
+    assert.throws(() => validatePythonPins("x.yml", command + "\n"), /must have an exact version/, command);
+  }
+});
+
+test("server code imports only exact npm: and jsr: versions", () => {
+  assert.doesNotThrow(() =>
+    validateRemoteImports("x.ts", 'import a from "npm:@scope/a@1.2.3";\nimport b from "npm:b@12.7.0/app";\nimport c from "jsr:@std/c@1.0.32/parse-args";\nimport d from "npm:d@3.0.0-beta.5";\nimport e from "../e.ts";')
   );
-  assert.throws(
-    () => validateAndroidTestActionPins(source + "\n      - uses: example/unreviewed@v1\n"),
-    /unreviewed action example\/unreviewed/,
-  );
+  for (const specifier of ["npm:zod@3", "npm:zod", "jsr:@std/assert", "npm:a@^1.2.3", "https://deno.land/std@0.208.0/assert/mod.ts", "https://esm.sh/a@1.2.3"]) {
+    assert.throws(() => validateRemoteImports("x.ts", `import x from "${specifier}";`), /must be an exact npm: or jsr: version/, specifier);
+    assert.throws(() => validateRemoteImports("x.ts", `const x = await import('${specifier}');`), /must be an exact npm: or jsr: version/, specifier);
+  }
 });

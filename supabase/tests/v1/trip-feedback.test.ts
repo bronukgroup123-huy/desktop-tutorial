@@ -1,5 +1,5 @@
 // B3.11 «Знайшли?» — v1-analysis/feedback (ADR-014). Правила балів і довіри — у SQL-тесті trip_feedback.sql.
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { handleAnalysis } from "../../functions/_shared/v1/analysis.ts";
 import { accuracyLabel, FEEDBACK_EXPLAIN } from "../../functions/_shared/v1/trip-feedback.ts";

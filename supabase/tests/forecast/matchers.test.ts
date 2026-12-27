@@ -1,4 +1,4 @@
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import {
   matchGeo, matchWeather, matchSeason, matchSoil,
 } from '../../functions/_shared/forecast/matchers.ts';

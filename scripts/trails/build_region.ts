@@ -9,8 +9,8 @@
 // Дані: © OpenStreetMap contributors (ODbL).
 // ============================================================================
 
-import { parseArgs } from "jsr:@std/cli@1/parse-args";
-import { TextLineStream } from "jsr:@std/streams@1/text-line-stream";
+import { parseArgs } from "jsr:@std/cli@1.0.32/parse-args";
+import { TextLineStream } from "jsr:@std/streams@1.2.0/text-line-stream";
 import { encode, FORMAT_VERSION, TrailBuilder } from "./lib.ts";
 
 const args = parseArgs(Deno.args, { string: ["input", "slug", "out"], default: { out: "dist" } });

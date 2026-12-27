@@ -1,4 +1,4 @@
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import { ForecastEngine } from '../../functions/_shared/forecast/engine.ts';
 import type { ForecastDbClient } from '../../functions/_shared/forecast/context.ts';
 import type { DbClient, RegionRow } from '../../functions/_shared/forecast/db.ts';

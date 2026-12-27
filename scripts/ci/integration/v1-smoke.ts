@@ -7,8 +7,12 @@
 // продакшені отримував 503. Тут кожен виклик іде через справжній обмежувач (RPC), RLS і SQL-функції.
 //
 // Запуск (див. .github/workflows/integration.yml):
-//   API_URL=… ANON_KEY=… SERVICE_ROLE_KEY=… deno run --allow-net --allow-env scripts/ci/integration/v1-smoke.ts
-// Без зовнішніх мереж: Open-Meteo, тривоги, Telegram не викликаємо.
+//   API_URL=… ANON_KEY=… SERVICE_ROLE_KEY=… deno run --allow-net --allow-env --allow-read=openapi scripts/ci/integration/v1-smoke.ts
+// Погода — синтетичний ряд у weather_cache, тож від Open-Meteo результат не залежить (рельєф ділянки сервер
+// питає сам; немає відповіді — рахує без нього). Тривоги, Telegram і push не налаштовані й нічого не надсилають.
+//
+// Наприкінці звіряємося з openapi/v1.yaml: кожна операція викликана, має успішну відповідь (винятки — NO_SUCCESS),
+// а кожен отриманий статус описано в специфікації. Нова операція без виклику тут — червоний CI.
 // ============================================================================
 
 const API = Deno.env.get("API_URL") ?? "http://127.0.0.1:54321";
@@ -16,8 +20,59 @@ const ANON = Deno.env.get("ANON_KEY") ?? Deno.env.get("PUBLISHABLE_KEY") ?? "";
 const SERVICE = Deno.env.get("SERVICE_ROLE_KEY") ?? Deno.env.get("SECRET_KEY") ?? "";
 if (!ANON || !SERVICE) throw new Error("ANON_KEY і SERVICE_ROLE_KEY потрібні (supabase status -o env)");
 
+// Тест створює користувачів, точки й походи та видаляє акаунт — лише для локальної бази.
+if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(API).hostname)) throw new Error("Лише локальний Supabase");
+
 const failures: string[] = [];
 let passed = 0;
+
+// ─── Операції зі специфікації ───────────────────────────────────────────────
+interface Operation { id: string; method: string; path: string; pattern: RegExp; responses: Set<string>; statuses: Set<number> }
+
+/** Методи, шляхи й статуси з openapi/v1.yaml (відступи файлу сталі; розбіжність ловить звірка кількості). */
+function parseOperations(yaml: string): Operation[] {
+  const out: Operation[] = [];
+  let path = "", method = "";
+  for (const line of yaml.split("\n")) {
+    if (/^\S/.test(line)) path = "";
+    const p = line.match(/^ {2}(\/[^:]+):\s*$/);
+    if (p) path = p[1];
+    if (!path) continue;
+    const m = line.match(/^ {4}(get|post|put|patch|delete):\s*$/);
+    if (m) method = m[1].toUpperCase();
+    const id = line.match(/^ {6}operationId: (\S+)/);
+    if (id) {
+      const pattern = new RegExp(`^${path.split("/").map((s) => (s.startsWith("{") ? "[^/]+" : s)).join("/")}$`);
+      out.push({ id: id[1], method, path, pattern, responses: new Set(), statuses: new Set() });
+    }
+    const status = line.match(/^ {8}'(\d{3})':/);
+    if (status) out.at(-1)?.responses.add(status[1]);
+  }
+  return out;
+}
+
+const spec = await Deno.readTextFile(new URL("../../../openapi/v1.yaml", import.meta.url));
+const operations = parseOperations(spec);
+const declared = (spec.match(/^\s+operationId:/gm) ?? []).length;
+if (operations.length === 0 || operations.length !== declared || operations.some((o) => o.responses.size === 0)) {
+  throw new Error(`openapi/v1.yaml: розібрано ${operations.length} з ${declared} операцій`);
+}
+
+/** Успіх недосяжний у цьому тесті — перевіряємо справжню відмову. */
+const NO_SUCCESS = new Map([["claimCertificateReward", "сертифікат потребує всіх модулів, відкрито не всі"]]);
+
+function record(method: string, path: string, status: number): void {
+  const bare = `/${path.split("?")[0]}`;
+  // Точний шлях важливіший за шаблон: /v1-picks/map — не /v1-picks/{id}.
+  const found = operations.filter((o) => o.method === method && o.pattern.test(bare))
+    .sort((a, b) => Number(a.path.includes("{")) - Number(b.path.includes("{")))[0];
+  if (!found) {
+    failures.push(`${method} ${bare}: такої операції немає в openapi/v1.yaml`);
+    return;
+  }
+  found.statuses.add(status);
+  if (!found.responses.has(String(status))) failures.push(`${found.id}: статус ${status} не описано в openapi/v1.yaml`);
+}
 
 async function json(res: Response): Promise<Record<string, unknown>> {
   const text = await res.text();
@@ -44,6 +99,7 @@ async function call(
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
   });
   const body = await json(res);
+  record(method, path, res.status);
   const expect = opts.expect ?? [200];
   if (expect.includes(res.status)) {
     passed++;
@@ -53,6 +109,21 @@ async function call(
     console.log(`✗ ${label} — ${res.status} ${JSON.stringify(body).slice(0, 400)}`);
   }
   return (body.data ?? body) as Record<string, unknown>;
+}
+
+function check(label: string, ok: unknown, seen?: unknown): void {
+  if (!ok) failures.push(`${label}: ${JSON.stringify(seen ?? null).slice(0, 300)}`);
+}
+
+/** Запис у базу напряму (службовий ключ) — лише для підготовки даних. */
+async function seed(method: "POST" | "PATCH", path: string, body: unknown): Promise<void> {
+  const res = await fetch(`${API}/rest/v1/${path}`, {
+    method,
+    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`seed ${path}: ${res.status} ${await res.text()}`);
+  await res.body?.cancel();
 }
 
 async function auth(path: string, body: unknown, key = ANON): Promise<Record<string, unknown>> {
@@ -69,11 +140,16 @@ async function auth(path: string, body: unknown, key = ANON): Promise<Record<str
 // ─── Користувачі: гість (анонімний вхід, ADR-001) і зареєстрований ───────────
 const guestLogin = await auth("signup", { data: {} });
 const guest = guestLogin.access_token as string;
-const email = `ci-${crypto.randomUUID().slice(0, 8)}@example.test`;
-const password = `Ci-${crypto.randomUUID()}`;
-await auth("admin/users", { email, password, email_confirm: true }, SERVICE);
-const login = await auth("token?grant_type=password", { email, password });
-const user = login.access_token as string;
+async function register(): Promise<{ id: string; token: string }> {
+  const email = `ci-${crypto.randomUUID().slice(0, 8)}@example.test`;
+  const password = `Ci-${crypto.randomUUID()}`;
+  await auth("admin/users", { email, password, email_confirm: true }, SERVICE);
+  const login = await auth("token?grant_type=password", { email, password });
+  return { id: (login.user as { id: string }).id, token: login.access_token as string };
+}
+const { id: userId, token: user } = await register();
+const { id: friendId, token: friend } = await register();
+const guestId = (guestLogin.user as { id: string }).id;
 
 // ─── Публічні ───────────────────────────────────────────────────────────────
 await call("regions geometry (public)", "GET", "v1-regions/lvivska/geometry?detail=low");
@@ -117,37 +193,117 @@ await call("shop", "GET", "v1-shop", { token: user });
 await call("shop buy unknown → 404", "POST", "v1-shop", { token: user, body: { action: "buy", item_id: "no_such_item" }, expect: [404] });
 await call("shop equip standard", "POST", "v1-shop", { token: user, body: { action: "equip", kind: "profile_bg", item_id: null } });
 
-// AUD-001. Лише локальна база, синтетичний похід без одержувачів чи зовнішніх сповіщень.
-if (["127.0.0.1", "localhost", "[::1]"].includes(new URL(API).hostname)) {
-  const id = crypto.randomUUID();
-  const seed = await fetch(`${API}/rest/v1/hikes`, {
-    method: "POST",
-    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      id, owner_id: (login.user as { id: string }).id, route: [{ lat: 0, lng: 0, label: "CI" }],
-      expected_return: new Date(Date.now() + 3600000).toISOString(),
-    }),
+// ─── Профіль: нагороди й події ───────────────────────────────────────────────
+await call("me rewards", "GET", "v1-me?rewards=1", { token: user });
+await call("me rewards seen", "POST", "v1-me/rewards/seen", { token: user, body: { upto: 1 } });
+await call("me milestone", "POST", "v1-me/milestone", { token: user, body: { event: "postcard" } });
+await call("me cat gift", "POST", "v1-me/cat-gift", { token: user });
+await call("me trophies", "GET", "v1-me?trophies=1", { token: user });
+await call("me avatars", "GET", "v1-me?avatars=1", { token: user });
+
+// ─── Тести знань: здати спробу, скарга на питання, нагорода без сертифіката ──
+const submitted = await call("quiz submit", "POST", `v1-quiz/attempts/${attempt.attempt_id}/submit`, { token: user, body: { answers: {} } });
+check("quiz submit: порожні відповіді — 0 правильних", submitted.correct === 0 && submitted.total === 15, submitted);
+await call("quiz submit twice", "POST", `v1-quiz/attempts/${attempt.attempt_id}/submit`, { token: user, body: { answers: {} }, expect: [409] });
+await call("quiz question report", "POST", `v1-quiz/questions/${(questions[0] as { id: string }).id}/report`, { token: user, body: { comment: "CI" } });
+await call("certificate reward without a certificate", "POST", "v1-quiz/certificate/reward", { token: user, expect: [403, 409] });
+
+// ─── Друзі ───────────────────────────────────────────────────────────────────
+await call("friend: home region", "PATCH", "v1-me", {
+  token: friend,
+  body: { handle: `друг_${Math.floor(Math.random() * 1e6)}`, home_region_slug: "lvivska", ...(terms ? { accept_terms_version: terms } : {}) },
+});
+await call("friend request", "POST", "v1-friends", { token: user, body: { action: "request", user_id: friendId } });
+await call("friend accept", "POST", "v1-friends", { token: friend, body: { action: "accept", user_id: userId } });
+await call("friend profile", "GET", `v1-friends?user=${friendId}`, { token: user });
+await call("friend invite", "GET", "v1-friends/invite", { token: user });
+const device = `ci-device-${crypto.randomUUID()}`;
+await call("social push on", "PUT", "v1-friends/push", { token: user, body: { token: device, platform: "android" } });
+await call("social push off", "DELETE", "v1-friends/push", { token: user, body: { token: device } });
+
+// ─── Ліси, тривоги ───────────────────────────────────────────────────────────
+await call("forest zones", "GET", "v1-forest-zones?bbox=24.0,49.8,24.1,49.9&z=12", { token: user });
+await call("air alerts (public)", "GET", "v1-air-alerts?region=lvivska");
+
+// ─── Прогноз: ділянка від створення до видалення на синтетичній погоді ───────
+const LAT = 49.84, LNG = 24.03;
+const kyivDay = (offset: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(Date.now() + offset * 86_400_000);
+const dates = Array.from({ length: 37 }, (_, i) => kyivDay(i - 30));
+const each = <T>(v: T) => dates.map(() => v);
+await seed("POST", "weather_cache", {
+  cell_key: "49.85:24.05",
+  fetched_at: new Date().toISOString(),
+  payload: {
+    version: 3, dates, today: kyivDay(0), precip: each(4), tmax: each(18), tmin: each(9), tmean: each(13), humidity: each(85),
+    soil: each(0.3), soilT: each(12), pressureStart: each(1012), pressureEnd: each(1013), fetchedAt: new Date().toISOString(),
+  },
+});
+const area = await call("analysis: new area", "POST", "v1-analysis", { token: user, body: { lat: LAT, lng: LNG, size_km: 5 } });
+const areaId = (area.area as { id?: string } | undefined)?.id;
+check("analysis: ділянка й дні прогнозу", areaId && (area.days as unknown[] | undefined)?.length === 3, area);
+await call("analysis: second area → limit", "POST", "v1-analysis", { token: user, body: { lat: LAT, lng: LNG, size_km: 5 }, expect: [409] });
+await call("analysis: rename area", "PUT", `v1-analysis/areas/${areaId}`, { token: user, body: { label: "CI" } });
+await call("analysis: refine forest", "PUT", `v1-analysis/areas/${areaId}/forest`, {
+  token: user,
+  body: { override: { types: [], extra: [{ species: "spruce", presence: "dominant" }] } },
+});
+await call("forecast for a point of the area", "POST", "v1-forecast", { token: user, body: { lat: LAT, lng: LNG, date: kyivDay(0) } });
+await call("trip feedback", "POST", "v1-analysis/feedback", { token: user, body: { lat: LAT, lng: LNG, answer: "found" } });
+await call("trip feedback twice", "POST", "v1-analysis/feedback", { token: user, body: { lat: LAT, lng: LNG, answer: "found" }, expect: [409] });
+await call("wave push", "PUT", "v1-analysis/push", { token: user, body: { token: device, platform: "android", wave_alerts: true } });
+await call("analysis: delete a foreign area", "DELETE", `v1-analysis/areas/${areaId}`, { token: friend, expect: [404] });
+await call("analysis: delete area", "DELETE", `v1-analysis/areas/${areaId}`, { token: user });
+
+// ─── Знахідка: завантажити фото → створити → поділитися → прибрати доступ → видалити ─
+const jpeg = Uint8Array.from(atob(
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAAQABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAA//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJgAlf/Z",
+), (c) => c.charCodeAt(0));
+async function createPick(token: string, body: Record<string, unknown>, expect: number[]): Promise<Record<string, unknown>> {
+  const clientId = crypto.randomUUID();
+  const upload = await call("pick upload url", "POST", "v1-picks/upload-url", {
+    token,
+    body: { client_id: clientId, content_type: "image/jpeg", size_bytes: jpeg.length },
   });
-  await seed.body?.cancel();
-  if (!seed.ok) throw new Error(`guardian fixture: ${seed.status}`);
+  const put = await fetch(String(upload.upload_url), { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: jpeg });
+  const text = await put.text();
+  if (!put.ok) throw new Error(`photo upload: ${put.status} ${text.slice(0, 300)}`);
+  const pickBody = { client_id: clientId, path: upload.path, lat: LAT, lng: LNG, captured_at: new Date().toISOString(), ...body };
+  const pick = await call("pick create", "POST", "v1-picks", { token, body: pickBody, expect });
+  const again = await call("pick create: retry → the same pick", "POST", "v1-picks", { token, body: pickBody });
+  check("pick retry: та сама точка", again.id === pick.id && pick.id, [pick, again]);
+  return pick;
+}
+const minePick = (await createPick(user, { visibility: "private", species_id: "boletus_edulis" }, [201])).id;
+await call("pick: share with a friend", "POST", `v1-picks/${minePick}/shares`, { token: user, body: { friend_ids: [friendId] } });
+const shared = await call("pick: friend sees it", "GET", "v1-picks/shared", { token: friend });
+check("pick: друг бачить точку", (shared.picks as Array<{ id: string }> | undefined)?.some((p) => p.id === minePick), shared);
+await call("pick: revoke one friend", "DELETE", `v1-picks/${minePick}/shares/${friendId}`, { token: user });
+await call("pick: revoke everyone", "DELETE", `v1-picks/${minePick}/shares`, { token: user });
+await call("pick: friend no longer opens it", "GET", `v1-picks/${minePick}`, { token: friend, expect: [404] });
+await call("pick: edit description", "PATCH", `v1-picks/${minePick}`, { token: user, body: { description: "CI" } });
+await call("pick: friend cannot delete it", "DELETE", `v1-picks/${minePick}`, { token: friend, expect: [404] });
+await call("pick: delete", "DELETE", `v1-picks/${minePick}`, { token: user });
+await call("pick: deleted → 404", "GET", `v1-picks/${minePick}`, { token: user, expect: [404] });
+
+// AUD-001. Синтетичний похід без одержувачів чи зовнішніх сповіщень.
+{
+  const id = crypto.randomUUID();
+  await seed("POST", "hikes", {
+    id, owner_id: userId, route: [{ lat: 0, lng: 0, label: "CI" }], expected_return: new Date(Date.now() + 3600000).toISOString(),
+  });
+  await call("guardian overview", "GET", "v1-guardian", { token: user });
 
   // Скарга на фото й перевірка фото перед публікацією: справжні SQL-функції, точки — без файлів у Storage.
   const pick = async (owner: string, visibility: string) => {
     const pickId = crypto.randomUUID();
-    const res = await fetch(`${API}/rest/v1/mushroom_picks`, {
-      method: "POST",
-      headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: pickId, user_id: owner, geom: "SRID=4326;POINT(24.03 49.84)", photo_url: `picks/${pickId}.jpg`,
-        display_geom: visibility === "public" ? "SRID=4326;POINT(24.03 49.84)" : null,
-        mushroom_type: "boletus_edulis", species_id: "boletus_edulis", pick_type: visibility,
-      }),
+    await seed("POST", "mushroom_picks", {
+      id: pickId, user_id: owner, geom: "SRID=4326;POINT(24.03 49.84)", photo_url: `picks/${pickId}.jpg`,
+      display_geom: visibility === "public" ? "SRID=4326;POINT(24.03 49.84)" : null,
+      mushroom_type: "boletus_edulis", species_id: "boletus_edulis", pick_type: visibility,
     });
-    if (!res.ok) throw new Error(`pick fixture: ${res.status} ${await res.text()}`);
-    await res.body?.cancel();
     return pickId;
   };
-  const foreignPick = await pick((guestLogin.user as { id: string }).id, "public");
+  const foreignPick = await pick(guestId, "public");
   const reportPath = `v1-picks/${foreignPick}/photo-report`;
   await call("photo report: guest", "POST", reportPath, { token: guest, body: { reason: "person" }, expect: [403] });
   await call("photo report: unknown reason", "POST", reportPath, { token: user, body: { reason: "x" }, expect: [422] });
@@ -156,7 +312,7 @@ if (["127.0.0.1", "localhost", "[::1]"].includes(new URL(API).hostname)) {
   if (!reported.photo_reported_label || (reported.actions as string[]).includes("report_photo")) {
     failures.push(`photo report: ${JSON.stringify(reported).slice(0, 300)}`);
   }
-  const ownPick = await pick((login.user as { id: string }).id, "private");
+  const ownPick = await pick(userId, "private");
   await call("publish an unchecked photo", "PATCH", `v1-picks/${ownPick}`, { token: user, body: { visibility: "public" }, expect: [422] });
 
   const action = (label: string, action: string, expect = [200]) =>
@@ -186,6 +342,22 @@ await call("guest friends → registration_required", "GET", "v1-friends", { tok
 
 // ─── Без токена — 401 (і не 5xx) ─────────────────────────────────────────────
 await call("me without token → 401", "GET", "v1-me", { expect: [401] });
+
+// ─── Видалення акаунта — останнє: токен ще дійсний, але профілю вже немає ────
+await call("delete the account", "DELETE", "v1-me", { token: friend });
+await call("deleted account → 404", "GET", "v1-me", { token: friend, expect: [401, 404] });
+
+// ─── Повнота: кожну операцію зі специфікації справді викликано ───────────────
+for (const o of operations) {
+  if (o.statuses.size === 0) failures.push(`${o.id}: операцію ${o.method} ${o.path} не викликано — додайте її в цей тест`);
+  else if (![...o.statuses].some((x) => x >= 200 && x < 300) && !NO_SUCCESS.has(o.id)) {
+    failures.push(`${o.id}: жодної успішної відповіді (${[...o.statuses].join(", ")})`);
+  }
+}
+for (const id of NO_SUCCESS.keys()) {
+  if (!operations.some((o) => o.id === id)) failures.push(`NO_SUCCESS: операції ${id} немає в openapi/v1.yaml`);
+}
+console.log(`\nОперацій зі специфікації викликано: ${operations.filter((o) => o.statuses.size > 0).length} з ${operations.length}`);
 
 console.log(`\n${passed} перевірок пройшло, ${failures.length} — ні`);
 if (failures.length) {

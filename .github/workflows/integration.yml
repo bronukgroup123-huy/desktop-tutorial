@@ -23,15 +23,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: supabase/setup-cli@v3
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 2.1.4
 
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
-          deno-version: v2.x
+          deno-version: 2.9.10
 
       - name: Start Supabase (DB with all migrations, Auth, REST, Storage, Edge Runtime)
         run: supabase start -x studio,imgproxy,realtime
@@ -50,7 +50,7 @@ jobs:
         run: |
           eval "$(supabase status -o env)"
           export API_URL ANON_KEY SERVICE_ROLE_KEY PUBLISHABLE_KEY SECRET_KEY
-          deno run --allow-net --allow-env --node-modules-dir=none scripts/ci/integration/v1-smoke.ts
+          DENO_NO_PACKAGE_JSON=1 deno run --allow-net --allow-env --allow-read=openapi --node-modules-dir=none --lock=deno.lock --frozen scripts/ci/integration/v1-smoke.ts
 
       - name: Functions log
         if: failure()

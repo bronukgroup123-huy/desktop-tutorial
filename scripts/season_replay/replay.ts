@@ -2,7 +2,7 @@
 //   deno run -A scripts/season_replay/replay.ts --from 2025-04-01 --to 2025-11-15 \
 //     --point "Житомир:50.30:28.60" --point "Овруч:51.32:28.80" --forest pine,deciduous,mixed \
 //     [--rules rules.json] [--out out]
-import { parseArgs } from "jsr:@std/cli@1/parse-args";
+import { parseArgs } from "jsr:@std/cli@1.0.32/parse-args";
 import type { ForestType } from "../../supabase/functions/_shared/forecast/types.ts";
 import { buildSeries, type OpenMeteoResponse } from "../../supabase/functions/_shared/forecast/weather.ts";
 import { dateRange, replay, type ReplayRun } from "./core.ts";

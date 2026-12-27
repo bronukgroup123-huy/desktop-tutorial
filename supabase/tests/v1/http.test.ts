@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects, assertThrows } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1.0.19";
 import {
   assertRegistered,
   bearerToken,

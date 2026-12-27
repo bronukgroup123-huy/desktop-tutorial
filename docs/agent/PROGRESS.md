@@ -1994,3 +1994,16 @@ Functions were deployed, the test APK was rebuilt. Nothing was checked on a real
 All checks that need a real phone are written down step by step in `docs/agent/PHONE_CHECKS.md` (24 items, 19 before the
 release). The old `mushroom-radar.apk` is still in the release: this session may not edit releases (HTTP 403), the owner
 removes it.
+
+## 2026-12-27 — End-to-end API coverage and exact dependency versions
+
+- `v1-smoke.ts` now calls all 45 operations of `openapi/v1.yaml` against real handlers and a migrated database (79 checks,
+  was 35), including a real photo upload, area analysis on synthetic weather, friends, sharing and account deletion. It
+  fails when an operation is not called, never succeeds (one listed exception) or returns an undocumented status; seen
+  failing with an extra operation in the spec.
+- The spec was wrong twice: device registration is `/v1-friends/push`, and `GET /v1-me` can return 403.
+- GitHub Actions use commit SHAs, Python packages `==`, server imports exact `npm:`/`jsr:` versions; `deno.lock` is
+  regenerated and checked with `--frozen`. `check-workflow-permissions.mjs` enforces all of it.
+- Editing `ai-model.yml`, `catalog.yml` or `twin-photos.yml` no longer starts a build that publishes from `main`.
+- Local: smoke 79/79, Deno 680/680, `deno check` clean, forests 11, trails 5, `scripts/ci` tests pass. Not run: the AI model
+  build with the pinned Python versions.

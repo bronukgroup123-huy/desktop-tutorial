@@ -2,7 +2,7 @@
 // області теж вела додому). Env: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY.
 //   deno run -A scripts/trails/regions_config.ts [--only <slug>] > extract.json
 
-import { parseArgs } from "jsr:@std/cli@1/parse-args";
+import { parseArgs } from "jsr:@std/cli@1.0.32/parse-args";
 
 const args = parseArgs(Deno.args, { string: ["only", "dir"], default: { dir: "osm/regions" } });
 const env = (n: string) => Deno.env.get(n) ?? (() => { throw new Error(`Missing env ${n}`); })();

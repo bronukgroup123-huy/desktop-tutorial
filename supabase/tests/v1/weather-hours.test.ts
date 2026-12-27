@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { dayParts, rainSpans, restOfDay } from "../../functions/_shared/v1/weather-hours.ts";
 import { weatherInsight } from "../../functions/_shared/v1/weather-insight.ts";
 import { mergeWeather, weatherRefreshAllowed } from "../../functions/_shared/v1/analysis.ts";

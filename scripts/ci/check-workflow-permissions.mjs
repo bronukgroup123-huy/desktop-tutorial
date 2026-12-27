@@ -406,36 +406,77 @@ export function validateShiftedClockDeno(source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
-const ANDROID_TEST_ACTION_PINS = new Map([
-  ["actions/checkout", "3d3c42e5aac5ba805825da76410c181273ba90b1"],
-  ["actions/setup-java", "d1374f8ac74474200d16ef8ecee22c7ae7a51880"],
-  ["subosito/flutter-action", "65e5822761c45b7f5db6a348c78e39e77e3ff2dc"],
-  ["actions/upload-artifact", "cf430e030ddbb5b0abf93d22962f4752f3646cd9"],
-  ["actions/download-artifact", "9000827ccba6bdab643e8b6fd33ac0654aef8333"],
-  ["softprops/action-gh-release", "b8fc24e13ab96efed5a0dd7ec0e96411a26065e3"],
+/** Кожна дія GitHub — лише перевірений коміт; оновлення версії змінює SHA тут і в процесах разом. */
+const REVIEWED_ACTIONS = new Map([
+  ["actions/checkout", ["3d3c42e5aac5ba805825da76410c181273ba90b1", "v7"]],
+  ["actions/cache", ["caa296126883cff596d87d8935842f9db880ef25", "v5"]],
+  ["actions/cache/restore", ["caa296126883cff596d87d8935842f9db880ef25", "v5"]],
+  ["actions/setup-java", ["d1374f8ac74474200d16ef8ecee22c7ae7a51880", "v6"]],
+  ["actions/setup-node", ["249970729cb0ef3589644e2896645e5dc5ba9c38", "v6"]],
+  ["actions/setup-python", ["ece7cb06caefa5fff74198d8649806c4678c61a1", "v6"]],
+  ["actions/upload-artifact", ["cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7"]],
+  ["actions/download-artifact", ["9000827ccba6bdab643e8b6fd33ac0654aef8333", "v8"]],
+  ["denoland/setup-deno", ["22d081ff2d3a40755e97629de92e3bcbfa7cf2ed", "v2"]],
+  ["softprops/action-gh-release", ["b8fc24e13ab96efed5a0dd7ec0e96411a26065e3", "v3"]],
+  ["subosito/flutter-action", ["65e5822761c45b7f5db6a348c78e39e77e3ff2dc", "v2"]],
+  ["supabase/setup-cli", ["689adcfb80d947100a1eab127289b97d1fb07b13", "v3"]],
 ]);
 
-export function validateAndroidTestActionPins(source) {
+export function validateActionPins(name, source) {
   const errors = [];
-  const seen = new Set();
-  for (const [, action, ref] of source.matchAll(/^[ \t]*(?:-[ \t]+)?uses:[ \t]*["']?([^\s"'@#]+)@([^\s"'#]+)/gm)) {
-    seen.add(action);
-    const expected = ANDROID_TEST_ACTION_PINS.get(action);
-    expect(errors, expected !== undefined, `android.yml: unreviewed action ${action}`);
-    if (expected !== undefined) {
-      expect(errors, ref === expected, `android.yml: ${action} must use its reviewed immutable pin, found ${ref}`);
+  for (const [line] of source.matchAll(/^[ \t]*(?:-[ \t]+)?["']?uses["']?[ \t]*:.*$/gm)) {
+    const value = line.replace(/^.*?uses["']?[ \t]*:[ \t]*/, "").trim();
+    if (/^["']?\.\//.test(value)) continue; // дія чи процес цього репозиторію
+    const match = /^([^\s"'@#]+)@([0-9a-f]{40}) # (v\d+)$/.exec(value);
+    const reviewed = REVIEWED_ACTIONS.get(match?.[1] ?? value.replace(/^["']/, "").split("@")[0]);
+    expect(errors, reviewed !== undefined, `${name}: unreviewed action ${value}`);
+    if (reviewed !== undefined) {
+      expect(errors, match?.[2] === reviewed[0] && match?.[3] === reviewed[1], `${name}: ${value} must use its reviewed immutable pin`);
     }
-  }
-  for (const action of ANDROID_TEST_ACTION_PINS.keys()) {
-    expect(errors, seen.has(action), `android.yml: missing reviewed action ${action}`);
   }
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
-// Store signing and the test APK separately require immutable pins.
+/** `дія@SHA # v7` → `дія@v7`: решта правил нижче читають основну версію (SHA вже перевірено). */
+export function pinsAsMajors(source) {
+  return source.replace(/(uses:[ \t]*[^\s"'@#]+)@[0-9a-f]{40} # (v\d+)(?=[ \t]*$)/gm, "$1@$2");
+}
+
+/** `pip install` лише з точними версіями або зі списку `-r`; `--index-url` — адреса сховища, не пакет. */
+export function validatePythonPins(name, source) {
+  const errors = [];
+  const text = source.replace(/\\\r?\n/g, " ");
+  for (const [, args] of text.matchAll(/pip3? install([^\n&|;']*)/g)) {
+    const words = args.trim().split(/\s+/).map((word) => word.replace(/^["']|["']$/g, ""));
+    for (let index = 0; index < words.length; index += 1) {
+      if (["--index-url", "-r"].includes(words[index])) index += 1;
+      else if (!words[index].startsWith("-")) {
+        expect(errors, /^[\w.-]+==[\w.]+$/.test(words[index]), `${name}: Python package ${words[index]} must have an exact version`);
+      }
+    }
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
+const REMOTE_IMPORT = /(?:from|import)\s*\(?\s*["']((?:npm:|jsr:|https?:)[^"']+)["']/g;
+
+/** Серверний код: лише `npm:` / `jsr:` з точною версією — саме її отримає production. */
+export function validateRemoteImports(name, source) {
+  const errors = [];
+  for (const [, specifier] of source.matchAll(REMOTE_IMPORT)) {
+    expect(
+      errors,
+      /^(?:npm|jsr):(?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+(?:-[\w.]+)?(?:\/[\w./-]+)?$/.test(specifier),
+      `${name}: ${specifier} must be an exact npm: or jsr: version`,
+    );
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
+// Store signing separately requires immutable pins.
 function matchesActionMajor(name, match, requiredMajor) {
   if (match[1] === requiredMajor) return true;
-  if (!["android-store.yml", "android.yml"].includes(name) || !/^[0-9a-f]{40}$/.test(match[1])) return false;
+  if (name !== "android-store.yml" || !/^[0-9a-f]{40}$/.test(match[1])) return false;
   const suffix = match.input.slice(match.index + match[0].length).split(/\r?\n/, 1)[0];
   return suffix.trim() === `# ${requiredMajor}`;
 }
@@ -674,12 +715,14 @@ export function checkRepository(root) {
     .sort();
   const writeScoped = [];
   for (const file of files) {
-    const source = readFileSync(resolve(workflowsRoot, file), "utf8");
+    const raw = readFileSync(resolve(workflowsRoot, file), "utf8");
+    validateActionPins(file, raw);
+    validatePythonPins(file, raw);
+    const source = pinsAsMajors(raw);
     const result = validateWorkflowPermissions(basename(file), source);
     if (result.writes.length) writeScoped.push(file);
     if (file === "smoke-test.yml") validateSmokeSecretMasking(source);
     if (file === "security.yml") validateSecurityScanCheckout(source);
-    if (file === "android.yml") validateAndroidTestActionPins(source);
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
     if (file === "codex-autonomy.yml") validateAutonomyCredentialIsolation(source);
     if (file === "ai-model.yml") validateAiModelPublisherIsolation(source);
@@ -708,6 +751,15 @@ export function checkRepository(root) {
       validateProductionSecretScope(file, source);
     }
     if (DATA_WORKFLOWS.has(file)) validateDataWorkflowSafety(file, source);
+  }
+  const actionsRoot = resolve(root, ".github/actions");
+  for (const file of readdirSync(actionsRoot, { recursive: true }).map(String).filter((path) => /\.ya?ml$/.test(path))) {
+    validateActionPins(`actions/${file}`, readFileSync(resolve(actionsRoot, file), "utf8"));
+  }
+  for (const directory of ["supabase", "scripts"]) {
+    for (const file of readdirSync(resolve(root, directory), { recursive: true }).map(String).filter((path) => path.endsWith(".ts"))) {
+      validateRemoteImports(`${directory}/${file}`, readFileSync(resolve(root, directory, file), "utf8"));
+    }
   }
   return { workflows: files.length, writeScoped };
 }

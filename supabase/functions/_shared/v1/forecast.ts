@@ -14,7 +14,7 @@
 // готовими підписами й кольорами. RegionGuard — завжди, за Home Region з профілю.
 // ============================================================================
 
-import { z } from "npm:zod@3";
+import { z } from "npm:zod@3.25.76";
 import type { ScoredSpecies, WeatherData } from "../forecast/types.ts";
 import { fruitingWhenLabel, levelReasonLabel, limitLabels, waveBlock, whenLabel, whyLabels } from "./forecast-labels.ts";
 import { HttpError } from "../http.ts";

@@ -1,5 +1,5 @@
 // B3.4: PATCH / DELETE v1-picks/{id} — зміна й видалення своєї точки.
-import { assertEquals } from "jsr:@std/assert";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { handlePicks, type PicksStorage, validateUpdateBody } from "../../functions/_shared/v1/picks.ts";
 import { fuzzPoint, fuzzSeed } from "../../functions/_shared/picks/fuzz.ts";

@@ -12,17 +12,19 @@ permissions:
   contents: read
 
 env:
-  # Кореневий package.json вмикає для Deno режим node_modules — для Edge Functions він не потрібен.
-  DENO_FLAGS: --node-modules-dir=none
+  # Кореневий package.json (скрипти Node) для Edge Functions не потрібен; версії — точні в коді й у deno.lock.
+  # Нова або змінена залежність без оновленого deno.lock — збій (scripts/ci/README.md).
+  DENO_NO_PACKAGE_JSON: '1'
+  DENO_FLAGS: --node-modules-dir=none --lock=deno.lock --frozen
 
 jobs:
   dependency-security:
     name: Production dependency security
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm
@@ -51,7 +53,7 @@ jobs:
       # CI-003: execute the Node 24 artifact majors before upgrading every workflow.
       - name: Upload smoke artifact
         id: smoke-upload
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ci-artifact-roundtrip
           path: artifact-source/
@@ -61,7 +63,7 @@ jobs:
       - name: Download smoke artifact
         id: smoke-download
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ steps.smoke-upload.outputs.artifact-id }}
           path: artifact-download/
@@ -72,7 +74,7 @@ jobs:
 
       - name: Retry smoke artifact download
         if: steps.smoke-download.outcome == 'failure'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ steps.smoke-upload.outputs.artifact-id }}
           path: artifact-download/
@@ -88,7 +90,7 @@ jobs:
       # CI-004b: exercise the Node 24 cache major before upgrading data workflows.
       - name: Restore unique smoke cache and schedule its save
         id: smoke-cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: cache-smoke
           key: ci-cache-v5-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -111,7 +113,7 @@ jobs:
       - name: Restore smoke cache
         id: smoke-restore
         continue-on-error: true
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: cache-smoke
           key: ci-cache-v5-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -123,7 +125,7 @@ jobs:
 
       - name: Retry smoke cache restore
         if: steps.smoke-restore.outcome == 'failure'
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: cache-smoke
           key: ci-cache-v5-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -136,7 +138,7 @@ jobs:
     name: Unit tests (Deno)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # Два PR можуть узяти той самий номер міграції (так сталося з #204 і #206 3.12) — supabase db push тоді падає.
       - name: Migration versions are unique
@@ -170,7 +172,7 @@ jobs:
           node --test scripts/ci/run-wave-alerts.test.mjs
 
       # Обрізання офлайн карти по межі області (workflow «Basemap»).
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Basemap clip to the region border
@@ -178,9 +180,9 @@ jobs:
           pip install --quiet -r scripts/basemap/requirements.txt
           python3 -m unittest discover -s scripts/basemap -p 'test_*.py' -v
 
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
-          deno-version: v2.x
+          deno-version: 2.9.10
 
       # Блокує: строга перевірка типів для нового коду (v1-* та спільний HTTP-шар).
       - name: Type check (strict, new code)
@@ -216,7 +218,7 @@ jobs:
       # Блокує (QA-002): строга перевірка типів УСІХ функцій, що деплояться, тестів і спільного коду.
       # Застарілий код із помилками типів прибрано (SEC-005).
       - name: Type check (all deployed functions, tests, shared)
-        run: deno check $DENO_FLAGS supabase/functions/*/index.ts supabase/tests/ supabase/functions/_shared/
+        run: deno check $DENO_FLAGS supabase/functions/*/index.ts supabase/tests/ supabase/functions/_shared/ scripts/ci/integration/
 
   flutter:
     name: Flutter client (analyze + test)
@@ -225,9 +227,9 @@ jobs:
       run:
         working-directory: flutter_client
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: 3.47.9
           channel: stable
@@ -265,9 +267,9 @@ jobs:
     runs-on: ubuntu-latest
     # Блокує: усі міграції мають застосовуватись на чистій БД, а RLS SQL-тести — проходити.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: supabase/setup-cli@v3
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 2.1.4
 

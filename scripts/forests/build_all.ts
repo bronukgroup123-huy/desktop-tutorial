@@ -11,8 +11,8 @@
 // й маска на карті). Дані: © OpenStreetMap contributors (ODbL).
 // ============================================================================
 
-import { parseArgs } from "jsr:@std/cli@1/parse-args";
-import { TextLineStream } from "jsr:@std/streams@1/text-line-stream";
+import { parseArgs } from "jsr:@std/cli@1.0.32/parse-args";
+import { TextLineStream } from "jsr:@std/streams@1.2.0/text-line-stream";
 import { ForestCollector, type RegionInput, type SatelliteTypes } from "./lib.ts";
 import { writeRegionFiles } from "./output.ts";
 

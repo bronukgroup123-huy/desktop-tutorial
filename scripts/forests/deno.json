@@ -3,5 +3,6 @@
     "lib": ["deno.ns", "deno.window", "esnext"],
     "strict": true
   },
-  "nodeModulesDir": "none"
+  "nodeModulesDir": "none",
+  "lock": { "path": "deno.lock", "frozen": true }
 }

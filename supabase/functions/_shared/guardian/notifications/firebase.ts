@@ -1,5 +1,5 @@
-import { initializeApp, cert, getApps } from "npm:firebase-admin@12/app";
-import { getMessaging } from "npm:firebase-admin@12/messaging";
+import { initializeApp, cert, getApps } from "npm:firebase-admin@12.7.0/app";
+import { getMessaging } from "npm:firebase-admin@12.7.0/messaging";
 import type { PushPayload, SendResult } from "./types.ts";
 
 interface ServiceAccount {
