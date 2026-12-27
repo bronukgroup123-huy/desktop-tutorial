@@ -33,6 +33,11 @@ jobs:
         with:
           deno-version: 2.9.10
 
+      # Порти Supabase (5432x) лежать у діапазоні, з якого Linux бере порти для вихідних з'єднань: без цього
+      # завантаження образів інколи займає 54322, і база не стартує («address already in use»).
+      - name: Reserve the Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - name: Start Supabase (DB with all migrations, Auth, REST, Storage, Edge Runtime)
         run: supabase start -x studio,imgproxy,realtime
 

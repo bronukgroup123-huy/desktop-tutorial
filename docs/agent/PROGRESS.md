@@ -2028,3 +2028,7 @@ a different host name on the server side, 79/79.
 Then `pick_drafts_test.dart` failed in one of two CI runs of the same commit: the form writes the draft by itself and the
 test waited a fixed 40 steps. It now waits for the draft itself (up to 20 s). With 1.5 s added before every draft write the
 old test fails 3 of 7, the new one passes 7 of 7; full suite 1037/1037. Test only, the app is unchanged.
+
+Next run: `supabase db start` failed with «bind host port 0.0.0.0:54322: address already in use» before any migration ran.
+54322 is inside the Linux ephemeral range, so an outgoing connection can hold it. Both workflows now reserve 54320-54329
+first; reproduced in a separate network namespace (bind fails without the reservation, works with it).

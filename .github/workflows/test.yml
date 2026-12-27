@@ -273,6 +273,11 @@ jobs:
         with:
           version: 2.1.4
 
+      # Порти Supabase (5432x) лежать у діапазоні, з якого Linux бере порти для вихідних з'єднань: без цього
+      # завантаження образів інколи займає 54322, і база не стартує («address already in use»).
+      - name: Reserve the Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - name: Start local Postgres and apply all migrations
         run: supabase db start
 
