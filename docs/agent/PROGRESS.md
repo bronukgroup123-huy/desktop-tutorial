@@ -1975,3 +1975,12 @@ do (3 of a species within 10 km in 7 days → one level up); private and unconfi
 
 Tests: `trip_feedback.sql`, `rls_area_finds.sql` (both fail without the migration), `crowd_counts.sql`; clean `db reset`
 (108 migrations), SQL 49/49, Deno 680/680.
+
+## 2026-12-27 — The forecast counts people, not picks; honest text about answers
+
+Owner decision. Migration `20261227130000_crowd_counts_authors`: a species level goes one step up only when confirmed
+finds nearby belong to at least three different authors in 7 days; several picks of one author count once. The
+«Знайшли?» text and one quiz explanation no longer promise that answers tune the forecast (calibration is off).
+
+Tests: `crowd_counts.sql` (fails without the migration), `crowd.test.ts`, `trip-feedback.test.ts`; clean `db reset` (109
+migrations), SQL 49/49, Deno 680/680.
