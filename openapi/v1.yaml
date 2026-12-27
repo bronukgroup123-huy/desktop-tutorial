@@ -391,10 +391,13 @@ paths:
         * Ліміти (ADR-019 §19.10; Pro — пізніше): приватні — до 5 одночасно
           (`429 private_limit_reached`) і до 10 нових за 7 днів; публічні — з рівня «Лісовик»
           (`403 level_required`): Лісовик 7, Хранитель лісу 15 за 7 днів (`429 weekly_limit_reached`).
-          Приватна точка з фото, знятим на місці (EXIF), дає +1 бал рейтингу, до 5 за 7 днів.
+          Приватна точка з фото, знятим на місці (EXIF), дає +1 бал рейтингу, до 5 за 7 днів. Фото, на якому ШІ не
+          бачить гриба (`ai_check.subject = not_mushroom`), балів не дає й у трофеї не рахується.
           Текст для користувача — у `message`.
         * `ai_check` — підказка локального ШІ з телефону, а не доказ: рівні словами, без
           відсотків. Сервер ШІ не запускає (ADR-006).
+        * Публічна точка — лише з фото, яке перевірив ШІ на телефоні: «не гриб» — `422 photo_not_mushroom`; фото не
+          перевірено — точка створюється приватною (`notice_label`), а для `reply_to` — `422 photo_check_required`.
         * Статус нової публічної точки завжди «Перевіряється»: підтверджують люди.
         * Сервер вирізає з фото EXIF та інші метадані. Іншим користувачам публічна точка
           показується зі стабільним зсувом 300–500 м; точні координати бачить лише автор.
@@ -436,7 +439,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422':
-          description: '`validation_error`, `species_required`, `unknown_species`, `photo_not_uploaded`'
+          description: '`validation_error`, `species_required`, `unknown_species`, `photo_not_uploaded`, `photo_not_mushroom`, `photo_check_required`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -629,6 +632,50 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1-picks/{id}/photo-report:
+    post:
+      operationId: reportPickPhoto
+      summary: Поскаржитися на фото чужої публічної точки
+      description: |
+        Лише про фото: точку, її статус і бали автора скарга не змінює. Причина — з `photo_report_reasons` картки.
+        Три скарги різних зареєстрованих людей приховують фото від усіх, крім автора. Одна людина — одна скарга на
+        фото (повтор — `200`), до 10 за добу (`429 report_limit_reached`). Гість — `403 registration_required`, своя
+        точка — `422 own_pick`, недоступна — `404 pick_not_found`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [not_mushroom, not_own, person, offensive] }
+      responses:
+        '200':
+          description: Прийнято
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [photo_hidden, label]
+                    properties:
+                      photo_hidden: { type: boolean }
+                      label: { type: string, example: Дякуємо! Скаргу на фото враховано }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1-picks/{id}:
     get:
       operationId: getPickCard
@@ -665,7 +712,8 @@ paths:
         (не «Не знаю»), рівень «Лісовик»+ і тижневий ліміт публічних (рахується за датою
         публікації); зсунуте місце рахує сервер. `public → private`: до 5 приватних одночасно.
         `description: null` прибирає опис; контакти в описі вирізаються. Гість не публікує.
-        Чужа, видалена чи неіснуюча точка — `404 pick_not_found`.
+        Чужа, видалена чи неіснуюча точка — `404 pick_not_found`. Фото ще не перевіряв ШІ на телефоні — потрібен
+        `ai_check` (`422 photo_check_required`); на фото не гриб — `422 photo_not_mushroom`.
       parameters:
         - name: id
           in: path
@@ -682,6 +730,9 @@ paths:
               properties:
                 visibility: { type: string, enum: [private, public] }
                 description: { type: [string, 'null'], maxLength: 500 }
+                ai_check:
+                  $ref: '#/components/schemas/PickAiCheck'
+                  description: Лише разом із `visibility = public`
       responses:
         '200':
           description: Змінена точка
@@ -1000,7 +1051,7 @@ paths:
   /v1-quiz/questions/{id}/report:
     post:
       operationId: reportQuizQuestion
-      summary: «Помилка в питанні» — 3 скарги від різних людей ховають питання до перевірки
+      summary: «Помилка в питанні» — 3 скарги від різних зареєстрованих людей ховають питання до перевірки
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -1013,6 +1064,11 @@ paths:
       responses:
         '200': { description: Прийнято }
         '404': { $ref: '#/components/responses/Error' }
+        '429':
+          description: '`report_limit_reached` (понад 10 питань за добу) або `rate_limited`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /v1-analysis/feedback:
     get:
@@ -1809,7 +1865,8 @@ components:
         Тук-тук (v1-picks): validation_error, photo_too_large, invalid_photo_format,
         photo_not_uploaded, forbidden, species_required, unknown_species, level_required,
         private_limit_reached, weekly_limit_reached, storage_error, invalid_mine, pick_not_found,
-        not_private, not_friend, share_limit (поширення, B9.4).
+        not_private, not_friend, share_limit (поширення, B9.4), photo_check_required, photo_not_mushroom,
+        own_pick, report_limit_reached (скарга на фото).
         Аналіз (v1-analysis): pro_required, analysis_limit_reached (+ Retry-After), area_limit_reached,
         forest_edit_limit_reached (+ Retry-After).
         Друзі (v1-friends): profile_required, invalid_action, invalid_user_id, invalid_reason,
@@ -2021,6 +2078,12 @@ components:
       required: [model_version, top, match, twin_alert]
       properties:
         model_version: { type: string, minLength: 1, maxLength: 64 }
+        subject:
+          type: [string, 'null']
+          enum: [mushroom, unclear, not_mushroom, null]
+          description: >-
+            Що ШІ побачив на фото. `top` — лише для `mushroom`. Без поля (старі застосунки): є `top` — гриб,
+            порожній `top` — фото не перевірено
         top:
           type: array
           maxItems: 5
@@ -2085,6 +2148,9 @@ components:
           properties:
             counted: { type: boolean }
             label: { type: string, example: 'Дякуємо! Ви підтвердили точку своєю знахідкою' }
+        notice_label:
+          type: string
+          description: Просили `public`, але фото не перевірено ШІ — точку збережено приватною; пояснення для людини
 
     PickCreatedResponse:
       type: object
@@ -2164,6 +2230,26 @@ components:
             twin_warning_label:
               type: [string, 'null']
               description: Публічна точка з twin_alert — попередження лишається й після підтвердження
+            photo_hidden_label:
+              type: [string, 'null']
+              description: Фото приховано після скарг; `photo_url` тоді має лише автор
+            photo_reported_label: { type: [string, 'null'], example: Вашу скаргу на фото враховано }
+            photo_report_reasons:
+              type: array
+              description: Причини для `POST /v1-picks/{id}/photo-report`; порожньо — скаржитися не можна
+              items:
+                type: object
+                required: [id, label]
+                properties:
+                  id: { type: string, enum: [not_mushroom, not_own, person, offensive] }
+                  label: { type: string, example: На фото не гриб }
+            species_check_label:
+              type: [string, 'null']
+              description: ШІ не впевнений у виді, а люди точку ще не підтвердили
+              example: 'Вид не підтверджено: ШІ не впевнений, що це саме цей гриб'
+            photo_check_needed:
+              type: boolean
+              description: Своя приватна точка — перед `make_public` застосунок перевіряє фото й надсилає `ai_check`
             disclaimer_label:
               type: [string, 'null']
               example: Фото користувача — не порада їсти гриб
@@ -2175,8 +2261,8 @@ components:
                 `make_private` (публічна), `edit_description`, `delete`, `share` (поділитися приватною з друзями, B9.4).
                 Чужа публічна — `reply_found` («Я теж знайшов тут», B3.8b), лише якщо сервер дозволяє: акаунт, публічні
                 дозволені (рівень, ліміт), ще не підтверджено, є спроби. Поширена вам точка друга — лише `open_in_maps`
-                (переслати далі не можна).
-              items: { type: string, enum: [reply_found, open_in_maps, share, make_public, make_private, edit_description, delete] }
+                (переслати далі не можна). `report_photo` — поскаржитися на чуже публічне фото (не гість, один раз).
+              items: { type: string, enum: [reply_found, open_in_maps, share, make_public, make_private, edit_description, delete, report_photo] }
             shared_with:
               type: array
               description: Лише у власній приватній точці — з ким ви нею поділилися (B9.4)

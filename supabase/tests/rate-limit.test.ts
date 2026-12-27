@@ -4,7 +4,7 @@ import {
   RateLimitUnavailableError,
   rateLimitUnavailableResponse,
 } from "../functions/_shared/rate-limit.ts";
-import { enforceRateLimit, HttpError, V1_RATE_LIMITS } from "../functions/_shared/http.ts";
+import { enforceRateLimit, HttpError, requireLimitedUser, SHARED_IP_FACTOR, V1_RATE_LIMITS } from "../functions/_shared/http.ts";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   if (!Object.is(actual, expected)) {
@@ -153,4 +153,37 @@ Deno.test("назва кожного ендпоінта з лімітом про
   for (const endpoint of [...Object.keys(V1_RATE_LIMITS), ...Object.keys(IP_RATE_LIMITS)]) {
     if (!allowed.test(endpoint)) throw new Error(`ендпоінт «${endpoint}» не пройде CHECK ip_rate_limit`);
   }
+});
+
+Deno.test("ліміт зі входом: людина не платить за сусідів по IP; адреса має свою стелю", async () => {
+  const counts = new Map<string, number>();
+  const db = {
+    rpc: (_fn: string, p: Record<string, unknown>) => {
+      const count = (counts.get(p.p_ip as string) ?? 0) + 1;
+      counts.set(p.p_ip as string, count);
+      return Promise.resolve({ data: [{ count }], error: null });
+    },
+  };
+  let verified = 0;
+  const call = (who: string) =>
+    requireLimitedUser(
+      asRateLimitDb(db as unknown as ReturnType<typeof rateLimitDb>),
+      new Request("http://x/v1", { headers: { Authorization: `Bearer ${who}`, "x-forwarded-for": "192.0.2.7" } }),
+      (jwt) => {
+        verified++;
+        return Promise.resolve(jwt === "bad" ? null : { id: jwt, isAnonymous: true });
+      },
+      "v1-quiz",
+    );
+  const limit = V1_RATE_LIMITS["v1-quiz"];
+  for (let i = 0; i < limit; i++) assertEquals((await call("a")).id, "a");
+  const mine = await assertRejects(() => call("a"), HttpError) as HttpError;
+  assertEquals([mine.status, mine.code, mine.headers["Retry-After"]].join(), "429,rate_limited,60");
+  assertEquals((await call("b")).id, "b"); // та сама адреса, інша людина
+
+  // недійсні токени вичерпують стелю адреси; далі до перевірки токена не доходить
+  while ((counts.get("192.0.2.7") ?? 0) < limit * SHARED_IP_FACTOR) await assertRejects(() => call("bad"), HttpError);
+  const before = verified;
+  assertEquals((await assertRejects(() => call("c"), HttpError) as HttpError).status, 429);
+  assertEquals(verified, before);
 });

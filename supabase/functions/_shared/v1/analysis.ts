@@ -37,13 +37,12 @@ import type { ForecastResult, ScoredSpecies } from "../forecast/types.ts";
 import {
   assertMethod,
   type AuthUser,
-  enforceRateLimit,
   HttpError,
   loadHomeRegionId,
   ok,
   readJson,
   requireHomeRegion,
-  requireUser,
+  requireLimitedUser,
   type TokenVerifier,
 } from "../http.ts";
 import { forestTypeStyle } from "./forest-styles.ts";
@@ -1641,8 +1640,7 @@ function areaIdFromPath(url: URL): string | null {
 export async function handleAnalysis(req: Request, deps: AnalysisDeps): Promise<Response> {
   assertMethod(req, ["GET", "POST", "PUT", "DELETE"]);
   // deno-lint-ignore no-explicit-any
-  await enforceRateLimit(deps.db as any, req, "v1-analysis");
-  const user = await requireUser(req, deps.verify);
+  const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-analysis");
   const now = deps.now ? deps.now() : new Date();
 
   // «Знайшли?» після походу (B3.11) — GET / POST v1-analysis/feedback

@@ -1,5 +1,5 @@
 -- ============================================================================
--- RLS: сесії Наглядача — користувач бачить і змінює тільки свої
+-- RLS: сесії Наглядача v0 (застарілі) — користувач бачить тільки свої, змінити напряму не може жодної
 -- Самодостатній тест: створює дані в транзакції і відкочує їх (ROLLBACK).
 -- Запуск: psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_guardian_sessions.sql
 -- ============================================================================
@@ -38,18 +38,21 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; -- 42501: RLS заблокувала
   END;
 
-  -- 3. A не може змінити сесію B (RLS приховує рядок → 0 оновлень)
-  UPDATE public.guardian_sessions SET status = 'active'
-  WHERE user_id = 'bbbbbbbb-0000-4000-8000-00000000000b';
-  GET DIAGNOSTICS n = ROW_COUNT;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 3 failed: A updated % sessions of B', n; END IF;
+  -- 3. A не може змінити сесію B
+  BEGIN
+    UPDATE public.guardian_sessions SET status = 'active'
+    WHERE user_id = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    RAISE EXCEPTION 'Test 3 failed: A can update sessions directly';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 
-  -- 4. A може створити власну сесію і бачить тільки її
-  INSERT INTO public.guardian_sessions (user_id, expected_return, original_return)
-  VALUES ('aaaaaaaa-0000-4000-8000-00000000000a', now() + interval '1 hour', now() + interval '1 hour');
-  SELECT count(*) INTO n FROM public.guardian_sessions
-  WHERE user_id <> 'aaaaaaaa-0000-4000-8000-00000000000a';
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 4 failed: A sees % foreign sessions', n; END IF;
+  -- 4. Навіть власну сесію напряму створити не можна (20261226110000: пише лише сервер)
+  BEGIN
+    INSERT INTO public.guardian_sessions (user_id, expected_return, original_return)
+    VALUES ('aaaaaaaa-0000-4000-8000-00000000000a', now() + interval '1 hour', now() + interval '1 hour');
+    RAISE EXCEPTION 'Test 4 failed: A can insert sessions directly';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 
   -- 5–7. Пов'язані таблиці B недоступні
   SELECT count(*) INTO n FROM public.guardians g

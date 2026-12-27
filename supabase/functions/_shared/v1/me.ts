@@ -23,11 +23,10 @@
 
 import {
   assertMethod,
-  enforceRateLimit,
   HttpError,
   ok,
   readJson,
-  requireUser,
+  requireLimitedUser,
   type AuthUser,
   type TokenVerifier,
 } from "../http.ts";
@@ -719,8 +718,7 @@ export async function handleMe(
 ): Promise<Response> {
   assertMethod(req, ["GET", "POST", "PATCH", "DELETE"]);
   // deno-lint-ignore no-explicit-any
-  await enforceRateLimit(deps.db as any, req, "v1-me");
-  const user = await requireUser(req, deps.verify);
+  const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-me");
   const ctx: MeContext = {
     db: deps.db,
     user,

@@ -67,7 +67,8 @@ async function auth(path: string, body: unknown, key = ANON): Promise<Record<str
 }
 
 // ─── Користувачі: гість (анонімний вхід, ADR-001) і зареєстрований ───────────
-const guest = (await auth("signup", { data: {} })).access_token as string;
+const guestLogin = await auth("signup", { data: {} });
+const guest = guestLogin.access_token as string;
 const email = `ci-${crypto.randomUUID().slice(0, 8)}@example.test`;
 const password = `Ci-${crypto.randomUUID()}`;
 await auth("admin/users", { email, password, email_confirm: true }, SERVICE);
@@ -129,6 +130,35 @@ if (["127.0.0.1", "localhost", "[::1]"].includes(new URL(API).hostname)) {
   });
   await seed.body?.cancel();
   if (!seed.ok) throw new Error(`guardian fixture: ${seed.status}`);
+
+  // Скарга на фото й перевірка фото перед публікацією: справжні SQL-функції, точки — без файлів у Storage.
+  const pick = async (owner: string, visibility: string) => {
+    const pickId = crypto.randomUUID();
+    const res = await fetch(`${API}/rest/v1/mushroom_picks`, {
+      method: "POST",
+      headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: pickId, user_id: owner, geom: "SRID=4326;POINT(24.03 49.84)", photo_url: `picks/${pickId}.jpg`,
+        display_geom: visibility === "public" ? "SRID=4326;POINT(24.03 49.84)" : null,
+        mushroom_type: "boletus_edulis", species_id: "boletus_edulis", pick_type: visibility,
+      }),
+    });
+    if (!res.ok) throw new Error(`pick fixture: ${res.status} ${await res.text()}`);
+    await res.body?.cancel();
+    return pickId;
+  };
+  const foreignPick = await pick((guestLogin.user as { id: string }).id, "public");
+  const reportPath = `v1-picks/${foreignPick}/photo-report`;
+  await call("photo report: guest", "POST", reportPath, { token: guest, body: { reason: "person" }, expect: [403] });
+  await call("photo report: unknown reason", "POST", reportPath, { token: user, body: { reason: "x" }, expect: [422] });
+  await call("photo report", "POST", reportPath, { token: user, body: { reason: "not_mushroom" } });
+  const reported = await call("card after a photo report", "GET", `v1-picks/${foreignPick}`, { token: user });
+  if (!reported.photo_reported_label || (reported.actions as string[]).includes("report_photo")) {
+    failures.push(`photo report: ${JSON.stringify(reported).slice(0, 300)}`);
+  }
+  const ownPick = await pick((login.user as { id: string }).id, "private");
+  await call("publish an unchecked photo", "PATCH", `v1-picks/${ownPick}`, { token: user, body: { visibility: "public" }, expect: [422] });
+
   const action = (label: string, action: string, expect = [200]) =>
     call(label, "POST", "v1-guardian", { token: user, body: { action, hike_id: id, sos_revision: 0 }, expect });
   const results = await Promise.all([action("SOS A", "sos"), action("SOS B", "sos")]);

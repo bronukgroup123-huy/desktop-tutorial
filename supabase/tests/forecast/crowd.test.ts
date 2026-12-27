@@ -90,7 +90,7 @@ Deno.test('applyCrowdAdjust: matched пояснює знахідки поруч'
   s.matched = ['wave "autumn" allowed'];
 
   const up = applyCrowdAdjust(s, makeCtx({ verifiedPicks7d: 3 }));
-  assert(up.matched.some(x => x.includes('Поруч за тиждень підтвердили знахідки цього виду: 3')));
+  assert(up.matched.some(x => x.includes('Підтверджені знахідки цього виду поруч за тиждень — у 3 людей')));
   assert(up.matched.includes('wave "autumn" allowed')); // існуючі причини збережені
 
   const down = applyCrowdAdjust(s, makeCtx({ verifiedPicks7d: 0, negativeReports7d: 1 }));

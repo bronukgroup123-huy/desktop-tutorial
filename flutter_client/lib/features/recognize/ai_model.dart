@@ -38,11 +38,13 @@ class AiModelManifest {
     required this.mean,
     required this.std,
     required this.species,
+    this.model = '',
     this.logitScale = 100,
   });
 
   factory AiModelManifest.fromJson(Map<String, dynamic> j) => AiModelManifest(
         version: j['version'] as String,
+        model: (j['model'] as String?) ?? '',
         files: [
           for (final e in (j['files'] as Map<String, dynamic>).entries)
             AiModelFile(
@@ -59,6 +61,9 @@ class AiModelManifest {
       );
 
   final String version;
+
+  /// Назва кодувальника зображень («BioCLIP 2 …»).
+  final String model;
   final List<AiModelFile> files;
   final int imageSize;
   final List<double> mean, std;

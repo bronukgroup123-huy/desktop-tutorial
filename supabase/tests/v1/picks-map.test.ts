@@ -227,7 +227,17 @@ Deno.test("card: чужа публічна — фото, назва, опис, �
     captured_at: null,
     photo_url: `https://proj.supabase.co/signed/picks/${PICK}.jpg?token=t`,
     disclaimer_label: "Фото користувача — не порада їсти гриб",
-    actions: [],
+    photo_hidden_label: null,
+    photo_reported_label: null,
+    photo_report_reasons: [
+      { id: "not_mushroom", label: "На фото не гриб" },
+      { id: "not_own", label: "Чуже фото або знімок екрана" },
+      { id: "person", label: "На фото людина або особисті дані" },
+      { id: "offensive", label: "Образливе або непристойне" },
+    ],
+    species_check_label: null,
+    photo_check_needed: false,
+    actions: ["report_photo"],
   });
   assertEquals(signed, [[`picks/${PICK}.jpg`, 600]]);
   assertEquals(find(d, "rpc.get_pick_card")!.args[0], { p_user_id: USER, p_region_id: 10, p_pick_id: PICK });
@@ -387,4 +397,33 @@ Deno.test("card: reply_found перевіряється з видом точки
   const mine = db({ "rpc.get_pick_card": { data: { ...own(), description: null, photo_path: null, taken_at: null }, error: null } });
   await run(mine, req("GET", CARD));
   assertEquals(mine.calls.find((c) => c.key === "rpc.can_confirm_pick"), undefined);
+});
+
+Deno.test("card: скарга на фото — лише чуже публічне видиме фото, один раз, не гість", async () => {
+  const card = async (row: Record<string, unknown>, guest = false) =>
+    (await run(db({ "rpc.get_pick_card": { data: row, error: null } }), req("GET", CARD), storage(), guest)).json.data;
+  const photo = { photo_path: `picks/${PICK}.jpg` };
+  assertEquals((await card(foreign(photo))).actions, ["report_photo"]);
+  for (const [row, guest] of [[foreign(photo), true], [foreign(), false], [own(photo), false], [foreign({ ...photo, pick_type: "private", shared_from: "olena" }), false], [foreign({ ...photo, photo_reported_by_me: true }), false]] as const) {
+    const c = await card(row, guest);
+    assertEquals([c.photo_report_reasons, c.actions.includes("report_photo")], [[], false]);
+  }
+  assertEquals((await card(foreign({ ...photo, photo_reported_by_me: true }))).photo_reported_label, "Вашу скаргу на фото враховано");
+  const hidden = await card(foreign({ photo_hidden: true }));
+  assertEquals([hidden.photo_url, hidden.photo_hidden_label], [null, "Фото приховано після скарг"]);
+  const mine = await card(own({ ...photo, photo_hidden: true }));
+  assertEquals([mine.photo_url !== null, mine.photo_hidden_label], [true, "Це фото бачите лише ви: на нього поскаржилися кілька людей"]);
+});
+
+Deno.test("card: «Вид не підтверджено» і потреба перевірити фото перед публікацією", async () => {
+  const card = async (row: Record<string, unknown>) =>
+    (await run(db({ "rpc.get_pick_card": { data: row, error: null } }), req("GET", CARD))).json.data;
+  const label = async (o: Record<string, unknown>) => (await card(foreign(o))).species_check_label !== null;
+  assertEquals(await label({ photo_check: "unclear", species_match: false }), true);
+  assertEquals(await label({ photo_check: "mushroom", species_match: false }), true);
+  assertEquals(await label({ photo_check: "mushroom", species_match: true }), false);
+  assertEquals(await label({ photo_check: "mushroom", species_match: false, verification_status: "verified" }), false);
+  assertEquals(await label({}), false); // давня точка без перевірки
+  const need = async (o: Record<string, unknown>) => (await card(own({ pick_type: "private", ...o }))).photo_check_needed;
+  assertEquals([await need({}), await need({ photo_check: "not_mushroom" }), await need({ photo_check: "mushroom" }), await need({ photo_check: "unclear" })], [true, true, false, false]);
 });

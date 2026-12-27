@@ -53,6 +53,14 @@ BEGIN
   IF n <> 2 THEN RAISE EXCEPTION 'Test 2 failed: expected 2 own finds in the area, got %', n; END IF;
   IF m <> 1 THEN RAISE EXCEPTION 'Test 3 failed: expected 1 matched find, got %', m; END IF;
 
+  -- ШІ бачить «не гриб» — у звірку з прогнозом не йде; «не впевнений» — йде.
+  INSERT INTO public.mushroom_picks (user_id, geom, mushroom_type, species_id, pick_type, captured_at, ai_check)
+  SELECT owner, extensions.ST_SetSRID(extensions.ST_MakePoint(lo, la + 0.002), 4326)::extensions.geography,
+         'flammulina_velutipes', 'flammulina_velutipes', 'private', now(), jsonb_build_object('subject', v)
+  FROM unnest(ARRAY['not_mushroom', 'unclear']) v;
+  SELECT count(*), count(*) FILTER (WHERE matched) INTO n, m FROM public.area_finds(owner, area, today - 1, today);
+  IF n <> 3 OR m <> 2 THEN RAISE EXCEPTION 'Test 3b failed: finds %, matched %', n, m; END IF;
+
   -- Чужа ділянка — нічого.
   SELECT count(*) INTO n FROM public.area_finds(other, area, today - 1, today);
   IF n <> 0 THEN RAISE EXCEPTION 'Test 4 failed: other user sees finds of a foreign area'; END IF;

@@ -223,7 +223,8 @@ OSM-геозони лісів (migration `20260911000003`).
 | `mushroom_type` | TEXT NOT NULL | id каталогу; `unknown` для «Не знаю» (сумісність зі старим кодом прогнозу) |
 | `species_id` | TEXT NULL → `mushroom_catalog(id)` | вид із довідника; NULL = «Не знаю». CHECK: `public` ⇒ NOT NULL |
 | `description` | TEXT NULL, CHECK ≤ 500 символів | опис без контактів |
-| `ai_check` | JSONB NULL | підказка ШІ з телефону + `exif` (серверна перевірка EXIF) |
+| `ai_check` | JSONB NULL | перевірка ШІ на телефоні (`subject`, види) + `exif` (серверна перевірка EXIF); підсумок — `pick_photo_check()` |
+| `photo_hidden_at` / `photo_cleared_at` | TIMESTAMPTZ NULL | фото приховано після скарг (бачить лише автор) / людина перевірила й повернула фото |
 | `twin_alert` | BOOLEAN NOT NULL DEFAULT false | ШІ побачив отруйного двійника — без автопідтвердження |
 | `captured_at` | TIMESTAMPTZ NULL | час зйомки на пристрої |
 | `deleted_at` | TIMESTAMPTZ NULL | м'яке видалення |
@@ -241,6 +242,14 @@ OSM-геозони лісів (migration `20260911000003`).
 **RLS:** `mushroom_picks_read` — **тільки власні точки**. Чужі публічні точки віддає лише
 Edge Function (service_role) і лише `display_geom`. Запис (INSERT / UPDATE / DELETE) для
 клієнтських ролей відкликано: точки створює `create_pick()` з Edge Function `v1-picks`.
+
+**Скарги на фото — `pick_photo_reports`** (`pick_id`, `reporter_id`, `reason`: `not_mushroom` / `not_own` / `person` /
+`offensive`, `created_at`; одна людина — одна скарга на фото; RLS без політик, лише сервер). `report_pick_photo()` після
+трьох скарг різних зареєстрованих людей ставить `photo_hidden_at`. Повернути фото після перевірки — запит на початку
+міграції `20261227100000`.
+
+**Нагороди за фото.** Бал, трофеї й «спори» за знахідки — лише якщо `pick_photo_counts(ai_check, status)`: фото зняте на
+місці й ШІ не бачить «не гриб» (підтверджену людьми точку ШІ не скасовує).
 
 **Функції (тільки service_role):** `can_create_pick(user_id, visibility)` → `(allowed, code,
 message)` — добові ліміти та рівень «Лісовик» для публічних; `create_pick(...)` — атомарна
@@ -732,6 +741,9 @@ RLS: увімкнено; політик немає — доступ лише ser
 ### Ліміти запитів
 
 #### `ip_rate_limit`
+
+Лічильники запитів за хвилину: `ip` — адреса або `user:<uuid>`. Рядки старші за добу щогодини видаляє cron
+`rate-limit-cleanup` (`20261226100000`).
 
 | Колонка | Тип | Обов'язкова | За замовчуванням |
 |---|---|---|---|

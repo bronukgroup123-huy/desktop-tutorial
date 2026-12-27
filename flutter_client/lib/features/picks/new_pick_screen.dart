@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_client/core/app_clock.dart';
@@ -16,8 +17,10 @@ import 'package:flutter_client/data/models/me.dart' show PickPermissions;
 import 'package:flutter_client/data/models/pick.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/picks/photo_validation.dart';
+import 'package:flutter_client/features/picks/pick_drafts.dart';
 import 'package:flutter_client/features/picks/species_picker.dart';
-import 'package:flutter_client/features/recognize/recognizer.dart' show Likelihood, recognizerProvider;
+import 'package:flutter_client/features/picks/pick_photo_check.dart';
+import 'package:flutter_client/features/recognize/ai_model.dart' show aiModelProvider;
 
 /// Знімок із камери застосунку. Галереї немає, кадр — один (ADR-018 §18.3).
 /// Фото стискається на телефоні, щоб уміститися в 5 МБ.
@@ -54,6 +57,10 @@ Future<PickFix> currentPickFix() async {
   }
 }
 
+/// Камера й GPS для «Перезняти» (тести підміняють).
+final pickPhotoTakerProvider = Provider<Future<XFile?> Function()>((ref) => takePickPhoto);
+final pickFixProvider = Provider<Future<PickFix> Function()>((ref) => currentPickFix);
+
 /// Чужа публічна точка, на яку відповідаємо своєю знахідкою (B3.8b, ADR-019 §19.5).
 typedef ReplyTarget = ({String pickId, PickSpecies species});
 
@@ -79,7 +86,8 @@ final replyFindStarterProvider = Provider<Future<bool> Function(BuildContext con
 
 /// Новий тук-тук: фото → вид зі списку → опис → видимість → збереження.
 ///
-/// Місце й час зафіксовано в момент зйомки ([point], [capturedAt]). Усі правила
+/// Місце й час зафіксовано в момент зйомки ([point], [capturedAt]). Знахідку одразу записано на телефон
+/// ([PickDraftStore]) і прибрано звідти, коли сервер її прийняв. Усі правила
 /// (область, ліміти, хто може публікувати) перевіряє сервер — тут лише показуємо
 /// його відповідь. Повертає `true`, якщо точку створено.
 class NewPickScreen extends ConsumerStatefulWidget {
@@ -91,8 +99,20 @@ class NewPickScreen extends ConsumerStatefulWidget {
     this.initialVisibility = PickVisibility.private,
     this.locationMocked,
     this.replyTo,
-  });
+  }) : draft = null;
 
+  /// Продовжити ненадіслану знахідку.
+  NewPickScreen.draft(PickDraft this.draft, {super.key})
+      : photo = draft.photo,
+        point = draft.point,
+        capturedAt = draft.capturedAt,
+        initialVisibility = draft.visibility,
+        locationMocked = draft.locationMocked,
+        replyTo = draft.replyToId != null && draft.species?.species != null
+            ? (pickId: draft.replyToId!, species: draft.species!.species!)
+            : null;
+
+  final PickDraft? draft;
   final XFile photo;
   final LatLng point;
   final DateTime capturedAt;
@@ -110,14 +130,21 @@ class NewPickScreen extends ConsumerStatefulWidget {
 
 class _NewPickScreenState extends ConsumerState<NewPickScreen> {
   /// Один id на весь тук-тук: повторне «Зберегти» після збою не створить дубль.
-  final String _clientId = uuidV4();
-  final TextEditingController _description = TextEditingController();
+  late final String _clientId = widget.draft?.clientId ?? uuidV4();
+  late final TextEditingController _description = TextEditingController(text: widget.draft?.description);
+
+  /// Чернетки того акаунта, який зробив знімок.
+  late final PickDraftStore _drafts = ref.read(pickDraftStoreProvider);
 
   late XFile _photo = widget.photo;
   late DateTime _capturedAt = widget.capturedAt;
+  late LatLng _point = widget.point;
+  late bool? _locationMocked = widget.locationMocked;
   late PickVisibility _visibility = widget.replyTo != null ? PickVisibility.public : widget.initialVisibility;
-  late SpeciesChoice? _species = widget.replyTo == null ? null : SpeciesChoice.known(widget.replyTo!.species);
+  late SpeciesChoice? _species = widget.replyTo == null ? widget.draft?.species : SpeciesChoice.known(widget.replyTo!.species);
   bool _saving = false;
+  bool _locating = false;
+  bool _checking = false;
 
   /// Помилка фото (розмір, формат, пошкоджений файл) — зберегти не можна, доки не перезняти.
   String? _photoError;
@@ -126,6 +153,52 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
   void initState() {
     super.initState();
     _checkPhoto(widget.photo);
+    if (widget.draft == null) _keepDraft();
+  }
+
+  Future<bool> _keepDraft() => _drafts.put(
+        PickDraft(
+          clientId: _clientId,
+          photo: _photo,
+          point: _point,
+          capturedAt: _capturedAt,
+          visibility: _visibility,
+          species: _species,
+          description: _description.text,
+          locationMocked: _locationMocked,
+          replyToId: widget.replyTo?.pickId,
+        ),
+      );
+
+  /// «Назад» із форми: лишити знахідку на телефоні чи видалити.
+  Future<void> _onBack() async {
+    final keep = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const ValueKey('draft-leave'),
+        title: const Text('Зберегти знахідку на телефоні?'),
+        content: const Text('Фото, місце й час не загубляться: надішлете пізніше з карти — «Не надіслано».'),
+        actions: [
+          TextButton(
+            key: const ValueKey('draft-discard'),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
+            onPressed: () => Navigator.of(c).pop(false),
+            child: const Text('Видалити'),
+          ),
+          FilledButton(key: const ValueKey('draft-keep'), onPressed: () => Navigator.of(c).pop(true), child: const Text('Зберегти')),
+        ],
+      ),
+    );
+    if (keep == null || !mounted) return;
+    if (keep) {
+      if (!await _keepDraft()) {
+        if (mounted) showToast(context, 'Не вдалося зберегти на телефоні — перевірте вільне місце', isError: true);
+        return;
+      }
+    } else {
+      await _drafts.remove(_clientId);
+    }
+    if (mounted) Navigator.of(context).pop(false);
   }
 
   /// Публічні сервер зараз не дозволяє — точка лише приватна, хоч би що було вибрано раніше.
@@ -147,20 +220,36 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
   }
 
   Future<void> _retake() async {
-    final photo = await takePickPhoto();
+    final photo = await ref.read(pickPhotoTakerProvider)();
     if (photo == null || !mounted) return;
+    // Нове фото — нове місце: людина могла відійти. Без місця лишаємо попередній знімок.
+    setState(() => _locating = true);
+    final capturedAt = clock.now();
+    final PickFix fix;
+    try {
+      fix = await ref.read(pickFixProvider)();
+    } on PickLocationException catch (e) {
+      if (mounted) showToast(context, '${e.message}. Лишили попереднє фото.', isError: true);
+      return;
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+    if (!mounted) return;
     setState(() {
       _photo = photo;
-      _capturedAt = clock.now();
+      _capturedAt = capturedAt;
+      _point = fix.point;
+      _locationMocked = fix.mocked;
       _photoError = null;
     });
-    await _checkPhoto(photo);
+    await Future.wait([_checkPhoto(photo), _keepDraft()]);
   }
 
   Future<void> _pickSpecies() async {
     final choice = await showSpeciesPicker(context);
     if (choice == null || !mounted) return;
     setState(() => _species = choice);
+    await _keepDraft();
   }
 
   Future<void> _save() async {
@@ -170,6 +259,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
       return;
     }
     setState(() => _saving = true);
+    final kept = _keepDraft();
     try {
       final repository = ref.read(picksRepositoryProvider);
       final requireSession = repository.captureSessionGuard();
@@ -183,20 +273,44 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
         if (mounted) showToast(context, check.error!, isError: true);
         return;
       }
-      final aiCheck = await _aiCheck(species.species?.id);
+      // ШІ на телефоні: чи є на фото гриб. Без перевірки або «не гриб» точка публічною не стане (ADR-018 §18.4).
+      var visibility = _effectiveVisibility(ref.read(meProvider).valueOrNull?.picks);
+      final speciesId = species.species?.id;
+      setState(() => _checking = true);
+      final photoCheck = speciesId == null ? null : await ref.read(pickPhotoCheckerProvider)(_photo.readAsBytes, speciesId);
       if (!mounted) return;
+      setState(() => _checking = false);
       requireSession();
+      String? notice;
+      if (visibility == PickVisibility.public && speciesId != null) {
+        if (photoCheck == null) {
+          if (widget.replyTo != null) {
+            showToast(context, 'Щоб підтвердити точку, фото має перевірити ШІ. Завантажте його у «Розпізнати» — знахідка чекатиме в «Не надіслано».', isError: true);
+            return;
+          }
+          visibility = PickVisibility.private;
+          notice = 'Фото не перевірено ШІ, тому точка приватна. Завантажте ШІ у «Розпізнати» й опублікуйте її з картки точки.';
+        } else if (photoCheck.notMushroom) {
+          final choice = await _askNotMushroom();
+          if (choice == null || !mounted) return;
+          requireSession();
+          visibility = choice;
+        }
+      }
+      if (photoCheck != null && photoCheck.notMushroom) {
+        notice = 'Точку збережено приватною. На фото не видно гриба, тому бал і трофеї за неї не нараховуються.';
+      }
       final created = await repository.createPick(
             NewPick(
               clientId: _clientId,
-              point: widget.point,
+              point: _point,
               capturedAt: _capturedAt,
-              visibility: _effectiveVisibility(ref.read(meProvider).valueOrNull?.picks),
-              speciesId: species.species?.id,
+              visibility: visibility,
+              speciesId: speciesId,
               description: _description.text,
-              aiCheck: aiCheck,
+              aiCheck: photoCheck?.aiCheck,
               replyTo: widget.replyTo?.pickId,
-              locationMocked: widget.locationMocked,
+              locationMocked: _locationMocked,
             ),
             PickPhoto(
               openRead: _photo.openRead,
@@ -204,6 +318,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
               contentType: check.contentType!,
             ),
           );
+      await _drafts.remove(_clientId); // сервер прийняв — навіть якщо форму вже закрили
       if (!mounted) return;
       // Щойно створену приватну точку одразу видно на карті.
       if (created.visibility == PickVisibility.private) {
@@ -215,43 +330,47 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
         context,
         widget.replyTo != null && created.confirmationLabel != null
             ? created.confirmationLabel!
-            : 'Тук-тук збережено: ${created.statusLabel}',
+            : created.noticeLabel ?? notice ?? 'Тук-тук збережено: ${created.statusLabel}',
       );
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
-      if (mounted) showToast(context, e.userMessage, isError: true);
+      final onPhone = e.isNetworkError && await kept;
+      if (!mounted) return;
+      if (onPhone) {
+        showToast(context, 'Немає інтернету. Знахідка на телефоні — надішліть її з карти: «Не надіслано».');
+        Navigator.of(context).pop(false);
+      } else {
+        showToast(context, e.userMessage, isError: true);
+      }
     } catch (_) {
       if (mounted) showToast(context, 'Не вдалося зберегти тук-тук. Спробуйте ще раз.', isError: true);
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _saving = _checking = false);
     }
   }
 
-  /// Підказка розпізнавання для цього фото — лише на телефоні (ADR: локальний ONNX, без
-  /// серверних запитів); на сервер іде тільки результат: до трьох видів рівнями, без відсотків.
-  /// Немає моделі чи «Не знаю, що це» — `null` (тук-тук зберігається як завжди).
-  Future<Map<String, dynamic>?> _aiCheck(String? speciesId) async {
-    if (speciesId == null) return null;
-    try {
-      final recognizer = await ref.read(recognizerProvider.future);
-      if (recognizer == null) return null;
-      final r = await recognizer.recognize([await _photo.readAsBytes()]);
-      if (r.notMushroom || r.candidates.isEmpty) return null;
-      String level(Likelihood l) => switch (l) {
-            Likelihood.likely => 'high',
-            Likelihood.possible => 'medium',
-            Likelihood.unlikely => 'low',
-          };
-      final v = recognizer.manifest.version;
-      return {
-        'model_version': v.length > 64 ? v.substring(0, 64) : v,
-        'top': [for (final c in r.candidates.take(3)) {'species_id': c.label.id, 'level': level(c.likelihood)}],
-        'match': r.candidates.first.label.id == speciesId,
-        'twin_alert': r.dangerous != null && r.dangerous!.id != speciesId,
-      };
-    } catch (_) {
-      return null;
-    }
+  /// На фото не видно гриба: перезняти, зберегти приватною (не для відповіді знахідкою) або повернутися у форму.
+  Future<PickVisibility?> _askNotMushroom() async {
+    final reply = widget.replyTo != null;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const ValueKey('photo-not-mushroom'),
+        title: const Text('На фото не видно гриба'),
+        content: Text(
+          'Публічно можна показати лише фото гриба. Підійдіть ближче, щоб гриб був у центрі кадру.'
+          '${reply ? '' : ' Або збережіть точку приватною — її бачитимете лише ви, без бала й трофеїв.'}',
+        ),
+        actions: [
+          if (!reply)
+            TextButton(key: const ValueKey('photo-save-private'), onPressed: () => Navigator.of(c).pop('private'), child: const Text('Зберегти приватною')),
+          FilledButton(key: const ValueKey('photo-retake'), onPressed: () => Navigator.of(c).pop('retake'), child: const Text('Перезняти')),
+        ],
+      ),
+    );
+    if (choice == 'private') return PickVisibility.private;
+    if (choice == 'retake' && mounted) unawaited(_retake());
+    return null;
   }
 
   @override
@@ -259,7 +378,13 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
     final muted = AppTheme.textMuted;
     final picks = ref.watch(meProvider.select((m) => m.valueOrNull?.picks));
     final visibility = _effectiveVisibility(picks);
-    return Scaffold(
+    final aiMissing = ref.watch(aiModelProvider.select((s) => s.checked && !s.ready));
+    return PopScope(
+      canPop: _saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(widget.replyTo != null ? 'Я теж знайшов тут' : 'Новий тук-тук'),
         backgroundColor: AppTheme.backgroundColor,
@@ -301,9 +426,10 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
-                onPressed: _saving ? null : _retake,
+                key: const ValueKey('pick-retake'),
+                onPressed: _saving || _locating ? null : _retake,
                 icon: const Icon(Icons.photo_camera_outlined),
-                label: const Text('Перезняти'),
+                label: Text(_locating ? 'Визначаємо місце…' : 'Перезняти'),
               ),
             ),
             const SizedBox(height: 4),
@@ -368,7 +494,12 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
                 ),
               ],
               selected: {visibility},
-              onSelectionChanged: _saving ? null : (s) => setState(() => _visibility = s.first),
+              onSelectionChanged: _saving
+                  ? null
+                  : (s) {
+                      setState(() => _visibility = s.first);
+                      _keepDraft();
+                    },
             ),
             const SizedBox(height: 8),
             Text(
@@ -378,6 +509,14 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
                   : 'Приватну точку з точним місцем бачите лише ви.',
               style: TextStyle(fontSize: 12, color: muted),
             ),
+            if (visibility == PickVisibility.public && aiMissing)
+              const _PermissionHint(
+                key: ValueKey('pick-ai-hint'),
+                icon: Icons.document_scanner_outlined,
+                text: 'Публічне фото спершу перевіряє ШІ на телефоні, а його ще не завантажено. Збережемо точку приватною — '
+                    'опублікуєте з її картки, коли завантажите ШІ у «Розпізнати».',
+                warning: true,
+              ),
             if (picks != null && !picks.publicAllowed && picks.publicHint != null)
               _PermissionHint(key: const ValueKey('pick-public-hint'), icon: Icons.public_off_rounded, text: picks.publicHint!),
             if (visibility == PickVisibility.private && picks != null && !picks.privateAllowed && picks.privateHint != null)
@@ -385,7 +524,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
             ],
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: _saving || _photoError != null ? null : _save,
+              onPressed: _saving || _locating || _photoError != null ? null : _save,
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.darkGreen,
                 minimumSize: const Size.fromHeight(52),
@@ -397,10 +536,11 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
                   : const Icon(Icons.check_rounded),
-              label: Text(_saving ? 'Зберігаємо…' : widget.replyTo != null ? 'Підтвердити знахідкою' : 'Зберегти тук-тук'),
+              label: Text(_checking ? 'Перевіряємо фото…' : _saving ? 'Зберігаємо…' : widget.replyTo != null ? 'Підтвердити знахідкою' : 'Зберегти тук-тук'),
             ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -24,11 +24,10 @@
 import {
   assertMethod,
   assertRegistered,
-  enforceRateLimit,
   HttpError,
   ok,
   readJson,
-  requireUser,
+  requireLimitedUser,
   type AuthUser,
   type TokenVerifier,
 } from "../http.ts";
@@ -959,8 +958,7 @@ async function telegramUnlink(deps: GuardianDeps, me: UserRow) {
 export async function handleGuardian(req: Request, deps: GuardianDeps): Promise<Response> {
   assertMethod(req, ["GET", "POST"]);
   // deno-lint-ignore no-explicit-any
-  await enforceRateLimit(deps.db as any, req, "v1-guardian");
-  const user = await requireUser(req, deps.verify);
+  const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-guardian");
   const me = await requireMe(deps.db, user);
   const now = deps.now ? deps.now() : new Date();
 

@@ -79,7 +79,7 @@ BEGIN
   VALUES (id1, a, spot, sp, sp, 'private', 'pending');
   r := public.share_pick(a, id1, ARRAY[b]);
   IF NOT public.pick_shared_with(id1, b) THEN RAISE EXCEPTION 'Test 8 failed: %', r; END IF;
-  r := public.update_pick(a, id1, 'public', false, NULL, la + 0.0036, lo);
+  r := public.update_pick(a, id1, 'public', false, NULL, la + 0.0036, lo, '{"subject":"mushroom"}');
   IF (r->>'ok')::boolean IS NOT TRUE OR public.pick_shared_with(id1, b) THEN RAISE EXCEPTION 'Test 9 failed: %', r; END IF;
   r := public.update_pick(a, id1, 'private');
   IF (r->>'ok')::boolean IS NOT TRUE OR public.pick_shared_with(id1, b) THEN RAISE EXCEPTION 'Test 10 failed: old share came back'; END IF;

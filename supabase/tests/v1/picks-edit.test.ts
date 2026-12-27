@@ -94,7 +94,54 @@ Deno.test("DELETE: своя — 200; чужа, видалена чи неісн�
   assertEquals([miss.res.status, miss.json.error], [404, "pick_not_found"]);
 });
 
-Deno.test("validateUpdateBody: лише visibility і description", () => {
-  assertEquals(validateUpdateBody({ visibility: "private" }), { visibility: "private", description: undefined });
+Deno.test("validateUpdateBody: visibility, description і перевірка фото разом із публікацією", () => {
+  assertEquals(validateUpdateBody({ visibility: "private" }), { visibility: "private", description: undefined, aiCheck: null });
   assertEquals(validateUpdateBody({ description: "  " }).description, null);
+});
+
+const AI = { model_version: "t", subject: "unclear", top: [], match: false, twin_alert: false };
+
+Deno.test("PATCH: перевірка фото з телефону передається лише разом із публікацією", async () => {
+  const d = db();
+  assertEquals((await run(d, req("PATCH", URL_, { visibility: "public", ai_check: AI }))).res.status, 200);
+  assertEquals(args(d, "rpc.update_pick").p_ai_check, AI);
+  for (const body of [{ visibility: "private", ai_check: AI }, { description: "x", ai_check: AI }, { visibility: "public", ai_check: { ...AI, subject: "mushroom" } }]) {
+    assertEquals((await run(db(), req("PATCH", URL_, body))).res.status, 422);
+  }
+});
+
+Deno.test("PATCH: фото не перевірено або «не гриб» — 422 словами сервера", async () => {
+  for (const code of ["photo_check_required", "photo_not_mushroom"]) {
+    const { res, json } = await run(db({ "rpc.update_pick": { data: { ok: false, code, message: "текст" }, error: null } }), req("PATCH", URL_, { visibility: "public" }));
+    assertEquals([res.status, json.error], [422, code]);
+  }
+});
+
+const REPORT = `${URL_}/photo-report`;
+
+Deno.test("POST photo-report: причина зі списку; відповідь словами", async () => {
+  for (const [hidden, label] of [[false, "Дякуємо! Скаргу на фото враховано"], [true, "Дякуємо! Фото приховано"]] as const) {
+    const d = db({ "rpc.report_pick_photo": { data: { ok: true, hidden }, error: null } });
+    const { res, json } = await run(d, req("POST", REPORT, { reason: "not_mushroom" }));
+    assertEquals([res.status, json.data], [200, { photo_hidden: hidden, label }]);
+    assertEquals(args(d, "rpc.report_pick_photo"), { p_user_id: USER, p_region_id: 10, p_pick_id: PICK, p_reason: "not_mushroom" });
+  }
+});
+
+Deno.test("POST photo-report: гість, інша причина, метод, відмови БД", async () => {
+  const reached = (d: ReturnType<typeof mockDb>) => d.calls.some((c) => c.key === "rpc.report_pick_photo");
+  const guest = db();
+  assertEquals((await run(guest, req("POST", REPORT, { reason: "person" }), true)).res.status, 403);
+  assertEquals(reached(guest), false);
+  for (const body of [{}, { reason: "wrong_species" }, { reason: 1 }]) {
+    const d = db();
+    assertEquals((await run(d, req("POST", REPORT, body))).res.status, 422);
+    assertEquals(reached(d), false);
+  }
+  assertEquals((await run(db(), req("GET", REPORT))).res.status, 405);
+  for (const [code, status] of [["pick_not_found", 404], ["own_pick", 422], ["report_limit_reached", 429]] as const) {
+    const d = db({ "rpc.report_pick_photo": { data: { ok: false, code, message: "текст" }, error: null } });
+    const { res, json } = await run(d, req("POST", REPORT, { reason: "offensive" }));
+    assertEquals([res.status, json.error], [status, code]);
+  }
 });

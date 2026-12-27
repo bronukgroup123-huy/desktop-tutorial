@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../api/api_client.dart';
@@ -41,11 +43,30 @@ class PicksRepository {
   /// Довідник видів для вибору назви.
   /// Змінити свою точку (B3.4): видимість і/або опис. [clearDescription] прибирає опис.
   /// Ліміти, правила видимості й зсув місця вирішує сервер; відмову повертає як [ApiException].
-  Future<void> updatePick(String id, {String? visibility, String? description, bool clearDescription = false}) async {
+  /// [aiCheck] — перевірка фото на телефоні, коли точку публікують ([PickCard.photoCheckNeeded]).
+  Future<void> updatePick(String id,
+      {String? visibility, String? description, bool clearDescription = false, Map<String, dynamic>? aiCheck}) async {
     await _api.patch('/v1-picks/$id', body: {
       if (visibility != null) 'visibility': visibility,
+      if (aiCheck != null) 'ai_check': aiCheck,
       if (clearDescription) 'description': null else if (description != null) 'description': description,
     });
+  }
+
+  /// Поскаржитися на фото чужої публічної точки. Повертає відповідь сервера словами.
+  Future<String?> reportPhoto(String id, String reason) async {
+    final data = await _api.post('/v1-picks/$id/photo-report', body: {'reason': reason}) as Map<String, dynamic>;
+    return data['label'] as String?;
+  }
+
+  /// Фото своєї точки за тимчасовим посиланням — щоб перевірити його на телефоні.
+  Future<Uint8List> fetchPhoto(String url) async {
+    try {
+      final res = await _uploads.get<List<int>>(url, options: Options(responseType: ResponseType.bytes));
+      return Uint8List.fromList(res.data!);
+    } on DioException catch (e) {
+      throw ApiException(code: ApiException.networkError, statusCode: e.response?.statusCode);
+    }
   }
 
   /// Видалити свою точку (B3.4, soft delete на сервері).
@@ -73,8 +94,9 @@ class PicksRepository {
         ];
       });
 
-  Future<SpeciesList> fetchSpecies() async =>
-      SpeciesList.fromJson(await _api.get('/v1-picks/species') as Map<String, dynamic>);
+  /// Без інтернету — останній список, щоб назвати знахідку в лісі.
+  Future<SpeciesList> fetchSpecies() =>
+      _get('pick_species', () => _api.get('/v1-picks/species'), (r) => SpeciesList.fromJson(r as Map<String, dynamic>));
 
   /// Межа розміру фото — як у bucket `mushroom-photos` на сервері.
   static const int maxPhotoBytes = 5 * 1024 * 1024;

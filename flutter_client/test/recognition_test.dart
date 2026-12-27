@@ -9,6 +9,7 @@ import 'package:flutter_client/features/catalog/catalog_photo.dart';
 import 'package:flutter_client/features/catalog/oblast_map.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/recognize/capture_screen.dart';
+import 'package:flutter_client/features/recognize/mushroom_gate.dart';
 import 'package:flutter_client/features/recognize/recognition_flow.dart';
 import 'package:flutter_client/features/recognize/recognition_history.dart';
 import 'package:flutter_client/features/recognize/recognize_screen.dart';
@@ -61,7 +62,8 @@ class FakeEmbedder implements ImageEmbedder {
   void dispose() {}
 }
 
-AiRecognizer recognizer(List<double> vector) => AiRecognizer(
+AiRecognizer recognizer(List<double> vector, {MushroomGate? gate}) => AiRecognizer(
+      gate: gate,
       manifest: const AiModelManifest(version: 't', files: [], imageSize: 16, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5], species: 3),
       labels: labels,
       text: text,
@@ -89,6 +91,38 @@ class FakeCamera implements CaptureCamera {
 }
 
 void main() {
+  group('Фото знахідки: чи є на ньому гриб', () {
+    // Ваги дивляться лише на останню вісь: 1 — гриб, −1 — ні.
+    final gate = MushroomGate(model: 'BioCLIP 2', weights: Float32List.fromList([0, 0, 0, -4]), bias: 2, notBelow: -0.5, sureFrom: 0.5);
+    Future<(PhotoSubject, Recognition)> check(List<double> v, {MushroomGate? g}) => recognizer(v, gate: g).checkFind(photo());
+
+    test('гриб — види; не гриб і «не впевнений» — без видів', () async {
+      final (yes, r) = await check([1, 0, 0, 0], g: gate);
+      expect([yes, r.candidates.first.label.id], [PhotoSubject.mushroom, 'boletus_edulis']);
+      final (no, n) = await check([0.1, 0, 0, 1], g: gate);
+      expect([no, n.notMushroom, n.candidates.isEmpty], [PhotoSubject.notMushroom, true, true]);
+      final (unsure, u) = await check([0.87, 0, 0, 0.5], g: gate);
+      expect([unsure, u.candidates.isEmpty], [PhotoSubject.unclear, true]);
+      expect((await check([double.nan, 0, 0, 0], g: gate)).$1, PhotoSubject.unclear);
+    });
+
+    test('без критерію — порівняння з «не гриб», як у «Розпізнати»', () async {
+      expect((await check([0, 0, 0, 1])).$1, PhotoSubject.notMushroom);
+      expect((await check([1, 0, 0, 0])).$1, PhotoSubject.mushroom);
+    });
+
+    test('ваги із застосунку відкриваються й підходять лише до своєї моделі', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final g = await MushroomGate.load();
+      AiModelManifest m(String model) => AiModelManifest(version: 't', model: model, files: const [], imageSize: 224, mean: const [], std: const [], species: 1);
+      expect(g.fits(m('BioCLIP 2 (imageomics/bioclip-2), MIT'), 768), isTrue);
+      expect(g.fits(m('BioCLIP 2'), 512), isFalse);
+      expect(g.fits(m('SigLIP'), 768), isFalse);
+      expect(g.notBelow, lessThan(g.sureFrom));
+      expect(g.weights.any((w) => w != 0), isTrue);
+    });
+  });
+
   late Directory dir;
   setUpAll(useBundledTestFonts);
   setUp(() async {

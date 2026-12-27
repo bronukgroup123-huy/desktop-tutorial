@@ -1903,3 +1903,84 @@ Android cloud backup and device transfer no longer include app files or the widg
 
 Tests: `account_data_test.dart`, `profile_test.dart`, `test_android_auth_backup.py`; Flutter 1017/1017 (two parallel
 halves), `flutter analyze` clean. Not checked on a real phone (backup and restore, home-screen widget). Not deployed.
+
+## 2026-12-26 — Request limits per person, knowledge-test reports and attempts
+
+Signed-in endpoints count requests per person; the limit per address is ten times higher (`requireLimitedUser`).
+Migration `20261226100000_quiz_and_limits_hardening`: only reports from registered people hide a question, at most
+10 reports a day per person, and a module always keeps enough questions for a full attempt; one open scored attempt
+per module; request counters are kept for a day (cron `rate-limit-cleanup`).
+
+Tests: `rate-limit.test.ts`, `knowledge_tests.sql`, `ip_rate_limit_endpoints.sql`; clean `db reset` (104 migrations),
+SQL 46/46, Deno 672/672, `deno check` of all v1 functions. Whether the hosting gateway sets the client address
+itself is not verified (needs staging).
+
+## 2026-12-26 — An unsent find stays on the phone
+
+The new-find form stores the photo, place, time and choices on the phone as soon as it opens
+(`features/picks/pick_drafts.dart`, one directory per account) and removes them when the server accepts the find.
+Without a connection the form closes with a clear message; the map shows «Не надіслано: N». Sending again uses the
+same `client_id`, so there is no duplicate. Retaking the photo also takes a new location. The species list is
+available offline after it was loaded once. Deleting the account deletes unsent finds.
+
+Tests: `pick_drafts_test.dart` (offline, restart, send once); Flutter 1024/1024, analyze clean. Not checked on a
+real phone. Finds are not sent automatically in the background.
+
+## 2026-12-26 — Tables are written only by the server; indexes for account deletion
+
+Migration `20261226110000_server_only_table_writes`: client roles lose write privileges on every table and sequence in
+`public`, including future ones; reading and RLS policies are unchanged. The app never writes tables directly.
+Thirteen indexes cover foreign keys used when an account, a pick, an area or a hike is deleted.
+
+Tests: `server_only_table_writes.sql` (fails without the migration), `rls_guardian_sessions.sql` adjusted: a direct write
+is now refused even for own rows. Clean `db reset` (105 migrations), SQL 47/47, Deno 672/672, `v1-smoke` 30/30, 40
+parallel requests by one person → 30 accepted, a second person on the same address is not affected.
+
+All open release work is now listed in `docs/agent/RELEASE_TODO.md`.
+
+## 2026-12-27 — The photo of a find is checked, and only the photo can be reported
+
+Owner decision (ADR-018 §18.4): a public find needs a photo checked by the on-device model. «Not a mushroom» cannot be
+published; an unsure result or another species is published with «Вид не підтверджено»; without the model the find is
+saved as private and can be published from its card later. The server requires the same, so older apps can only save
+private finds. A foreign public photo can be reported with one of four reasons; three registered people hide the photo
+from everyone but the author. The pick, its status and the rating do not change.
+
+The text comparison let most ordinary photos through (38 of 200 rejected), so a small linear gate on the same model's
+vector decides «mushroom or not» (`scripts/mushroom_gate`): on held-out photos 434 of 435 mushroom photos pass (the
+rejected one is a drawing), 339 of 380 other photos are rejected, 16 still pass as mushrooms.
+
+Migration `20261227100000_pick_photo_check_reports`; `POST /v1-picks/{id}/photo-report`. Tests:
+`pick_photo_check_reports.sql`, `picks*.test.ts`, `pick_photo_check_test.dart`, `recognition_test.dart`; clean
+`db reset` (106 migrations), SQL 48/48, Deno 680/680, Flutter 1036/1036, analyze clean, `v1-smoke` 35/35. Not checked on
+a real phone.
+
+## 2026-12-27 — A photo without a mushroom earns nothing
+
+Owner decision: when the on-device model says «not a mushroom», the private pick is saved, but gives no rating point and
+does not count for trophies or the spores for finds. An unsure or unchecked photo and earlier picks count as before; what
+was already earned stays. The app says so when the pick is saved. Migration `20261227110000_not_mushroom_no_rewards`
+(one rule, `pick_photo_counts`, in four places).
+
+Tests: `not_mushroom_no_rewards.sql` (fails without the migration), `pick_photo_check_test.dart`; clean `db reset` (107
+migrations), SQL 49/49, Deno 680/680, Flutter 1036/1036, analyze clean.
+
+## 2026-12-27 — A photo without a mushroom is not a find; how picks affect the forecast
+
+Migration `20261227120000_not_mushroom_not_a_find`: a pick where the model says «not a mushroom» no longer changes the
+trust in «Знайшли?» answers and is left out of «Ваші знахідки тут збіглися з прогнозом». Correction to the earlier note:
+such private picks never changed the forecast level itself. Checked on the real functions: only picks confirmed by people
+do (3 of a species within 10 km in 7 days → one level up); private and unconfirmed public picks do not. B3.9 in
+`BACKEND_PLAN.md` described another behaviour and is corrected; open questions are in `RELEASE_TODO.md`.
+
+Tests: `trip_feedback.sql`, `rls_area_finds.sql` (both fail without the migration), `crowd_counts.sql`; clean `db reset`
+(108 migrations), SQL 49/49, Deno 680/680.
+
+## 2026-12-27 — The forecast counts people, not picks; honest text about answers
+
+Owner decision. Migration `20261227130000_crowd_counts_authors`: a species level goes one step up only when confirmed
+finds nearby belong to at least three different authors in 7 days; several picks of one author count once. The
+«Знайшли?» text and one quiz explanation no longer promise that answers tune the forecast (calibration is off).
+
+Tests: `crowd_counts.sql` (fails without the migration), `crowd.test.ts`, `trip-feedback.test.ts`; clean `db reset` (109
+migrations), SQL 49/49, Deno 680/680.

@@ -21,7 +21,8 @@ DECLARE
   res jsonb;
   i int;
 BEGIN
-  PERFORM public.create_pick(p_known, owner, gen_random_uuid(), 50.4, 30.5, 'picks/k.jpg', 'private', 'boletus_edulis', 'старий опис');
+  PERFORM public.create_pick(p_known, owner, gen_random_uuid(), 50.4, 30.5, 'picks/k.jpg', 'private', 'boletus_edulis', 'старий опис',
+    '{"subject":"mushroom","top":[{"species_id":"boletus_edulis","level":"high"}],"match":true,"twin_alert":false}');
   PERFORM public.create_pick(p_unknown, owner, gen_random_uuid(), 50.4, 30.5, 'picks/u.jpg', 'private', NULL);
 
   -- чужий не змінює й не видаляє

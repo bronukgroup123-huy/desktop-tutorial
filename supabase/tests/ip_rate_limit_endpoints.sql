@@ -32,3 +32,20 @@ BEGIN
   RAISE NOTICE 'OK ліміт запитів працює для старих і v1-ендпоінтів';
 END;
 $$;
+
+-- лічильники не зберігаються безстроково (20261226100000)
+DO $$
+DECLARE cmd TEXT;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN RETURN; END IF;
+  SELECT command INTO cmd FROM cron.job WHERE jobname = 'rate-limit-cleanup' AND active;
+  IF cmd IS NULL THEN RAISE EXCEPTION 'rate-limit-cleanup is not scheduled'; END IF;
+  INSERT INTO public.ip_rate_limit (ip, endpoint, window_start) VALUES
+    ('203.0.113.8', 'v1-me', now() - INTERVAL '25 hours'), ('203.0.113.9', 'v1-me', now());
+  EXECUTE cmd;
+  IF EXISTS (SELECT 1 FROM public.ip_rate_limit WHERE ip = '203.0.113.8')
+     OR NOT EXISTS (SELECT 1 FROM public.ip_rate_limit WHERE ip = '203.0.113.9') THEN
+    RAISE EXCEPTION 'rate-limit-cleanup removed the wrong rows';
+  END IF;
+  DELETE FROM public.ip_rate_limit WHERE ip = '203.0.113.9';
+END $$;
