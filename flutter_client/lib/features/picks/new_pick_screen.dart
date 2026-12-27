@@ -297,6 +297,9 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
           visibility = choice;
         }
       }
+      if (photoCheck != null && photoCheck.notMushroom) {
+        notice = 'Точку збережено приватною. На фото не видно гриба, тому бал і трофеї за неї не нараховуються.';
+      }
       final created = await repository.createPick(
             NewPick(
               clientId: _clientId,
@@ -356,7 +359,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
         title: const Text('На фото не видно гриба'),
         content: Text(
           'Публічно можна показати лише фото гриба. Підійдіть ближче, щоб гриб був у центрі кадру.'
-          '${reply ? '' : ' Або збережіть точку приватною — її бачитимете лише ви.'}',
+          '${reply ? '' : ' Або збережіть точку приватною — її бачитимете лише ви, без бала й трофеїв.'}',
         ),
         actions: [
           if (!reply)

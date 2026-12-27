@@ -132,6 +132,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('photo-save-private')));
       await settle(tester);
       expect([repo.sent.single.visibility, repo.sent.single.aiCheck!['subject']], [PickVisibility.private, 'notMushroom']);
+      expect(find.textContaining('бал і трофеї за неї не нараховуються'), findsOneWidget);
     });
 
     testWidgets('відповідь знахідкою без перевірки чи без гриба не надсилається', (tester) async {

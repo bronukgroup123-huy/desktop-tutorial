@@ -1954,3 +1954,13 @@ Migration `20261227100000_pick_photo_check_reports`; `POST /v1-picks/{id}/photo-
 `pick_photo_check_reports.sql`, `picks*.test.ts`, `pick_photo_check_test.dart`, `recognition_test.dart`; clean
 `db reset` (106 migrations), SQL 48/48, Deno 680/680, Flutter 1036/1036, analyze clean, `v1-smoke` 35/35. Not checked on
 a real phone.
+
+## 2026-12-27 — A photo without a mushroom earns nothing
+
+Owner decision: when the on-device model says «not a mushroom», the private pick is saved, but gives no rating point and
+does not count for trophies or the spores for finds. An unsure or unchecked photo and earlier picks count as before; what
+was already earned stays. The app says so when the pick is saved. Migration `20261227110000_not_mushroom_no_rewards`
+(one rule, `pick_photo_counts`, in four places).
+
+Tests: `not_mushroom_no_rewards.sql` (fails without the migration), `pick_photo_check_test.dart`; clean `db reset` (107
+migrations), SQL 49/49, Deno 680/680, Flutter 1036/1036, analyze clean.
