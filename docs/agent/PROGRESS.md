@@ -1990,3 +1990,7 @@ migrations), SQL 49/49, Deno 680/680.
 The owner turned off the production auto-deploy of the Supabase GitHub integration. After the merge the six migrations
 were still pending when `deploy.yml` reached them, and it applied them after the tests passed (17:29 UTC). All 17 Edge
 Functions were deployed, the test APK was rebuilt. Nothing was checked on a real phone yet.
+
+All checks that need a real phone are written down step by step in `docs/agent/PHONE_CHECKS.md` (24 items, 19 before the
+release). The old `mushroom-radar.apk` is still in the release: this session may not edit releases (HTTP 403), the owner
+removes it.
