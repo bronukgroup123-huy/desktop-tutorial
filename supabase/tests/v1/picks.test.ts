@@ -104,6 +104,15 @@ function db(extra: Results = {}) {
   });
 }
 
+/** Телефон перевірив фото: на ньому гриб, вид той самий. */
+const AI_OK = {
+  model_version: "test",
+  subject: "mushroom",
+  top: [{ species_id: "boletus_edulis", level: "high" }],
+  match: true,
+  twin_alert: false,
+};
+
 function body(overrides: Record<string, unknown> = {}) {
   return {
     client_id: CLIENT,
@@ -113,6 +122,7 @@ function body(overrides: Record<string, unknown> = {}) {
     captured_at: "2026-11-10T09:30:00Z",
     visibility: "private",
     species_id: null,
+    ...(overrides.visibility === "public" ? { ai_check: AI_OK } : {}),
     ...overrides,
   };
 }
@@ -746,6 +756,7 @@ Deno.test("create: підказка ШІ зберігається лише з в
   assertEquals(p.p_twin_alert, true);
   assertEquals(p.p_ai_check, {
     model_version: "bioclip2-int8-1",
+    subject: "mushroom", // старий застосунок поля не має: список видів є
     top: [{ species_id: "boletus_edulis", level: "high" }, { species_id: "tylopilus_felleus", level: "low" }],
     match: true,
     twin_alert: true,
@@ -940,4 +951,36 @@ Deno.test("v1-picks POST reply_to: підмінене місце — точку 
   assertEquals(res.status, 201);
   assertEquals(json.data.confirmation.counted, false);
   assert(String(json.data.confirmation.label).includes("підмінене"));
+});
+
+// ─── Перевірка фото на телефоні перед публікацією (ADR-018 §18.4) ──────────
+
+Deno.test("create public: фото не перевірено — точка приватна з поясненням; «не гриб» — 422", async () => {
+  for (const ai of [null, { ...AI_OK, subject: undefined, top: [] }]) {
+    const d = db();
+    const { res, json } = await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", ai_check: ai })));
+    assertEquals([res.status, json.data.visibility], [201, "private"]);
+    assert(String(json.data.notice_label).includes("приватною"));
+    const p = createArgs(d);
+    assertEquals([p.p_visibility, p.p_display_lat], ["private", null]);
+    assertEquals((d.calls.find((c) => c.key === "rpc.can_create_pick")!.args[0] as Record<string, unknown>).p_visibility, "private");
+  }
+  const no = { ...AI_OK, subject: "not_mushroom", top: [], match: false };
+  const d = db();
+  const { res, json, calls } = await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", ai_check: no })));
+  assertEquals([res.status, json.error, calls.length], [422, "photo_not_mushroom", 0]);
+  // приватно зберегти можна, результат перевірки записано
+  const mine = db();
+  assertEquals((await run(mine, req("POST", CREATE, body({ species_id: "boletus_edulis", ai_check: no })))).res.status, 201);
+  assertEquals((createArgs(mine).p_ai_check as Record<string, unknown>).subject, "not_mushroom");
+});
+
+Deno.test("create public: ШІ не впевнений — публікується; відповідь знахідкою без перевірки — 422", async () => {
+  const unclear = { ...AI_OK, subject: "unclear", top: [], match: false };
+  const { res, json } = await run(db(), req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", ai_check: unclear })));
+  assertEquals([res.status, json.data.visibility, json.data.notice_label], [201, "public", undefined]);
+  const d = db({ "rpc.can_confirm_pick": { data: { allowed: true }, error: null } });
+  const reply = await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", ai_check: null, reply_to: OTHER })));
+  assertEquals([reply.res.status, reply.json.error], [422, "photo_check_required"]);
+  assertEquals(d.calls.some((c) => c.key === "rpc.create_pick"), false);
 });

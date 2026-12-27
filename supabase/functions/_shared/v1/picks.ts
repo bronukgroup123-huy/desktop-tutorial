@@ -49,7 +49,7 @@ import {
 } from "../picks/image.ts";
 import { type PickPresentation, pickPresentation } from "../picks/presentation.ts";
 import { cleanDescription, DESCRIPTION_MAX_LENGTH } from "../picks/text.ts";
-import { handlePickCard, handlePickSpecies, handlePicksMap } from "./picks-map.ts";
+import { handlePickCard, handlePickSpecies, handlePicksMap, PHOTO_REPORT_REASONS } from "./picks-map.ts";
 import { listSharedWithMe, revokeShare, sharePick } from "./pick-shares.ts";
 
 export { type PickPresentation, pickPresentation };
@@ -224,8 +224,13 @@ async function createUploadUrl(
 
 // ─── B3.1: POST v1-picks ───────────────────────────────────────────────────
 
+/** Що ШІ на телефоні побачив на фото (ADR-018 §18.4): гриб, не впевнений, не гриб. */
+const PHOTO_SUBJECTS = ["mushroom", "unclear", "not_mushroom"] as const;
+
 export interface AiCheck {
   model_version: string;
+  /** null — старий застосунок прислав порожній список: фото вважаємо неперевіреним. */
+  subject: (typeof PHOTO_SUBJECTS)[number] | null;
   top: Array<{ species_id: string; level: (typeof AI_LEVELS)[number] }>;
   match: boolean;
   twin_alert: boolean;
@@ -274,7 +279,18 @@ export function validateAiCheck(value: unknown): AiCheck | null {
   if (typeof obj.match !== "boolean" || typeof obj.twin_alert !== "boolean") {
     throw validationError("ai_check.match і ai_check.twin_alert — true або false");
   }
-  return { model_version: obj.model_version, top, match: obj.match, twin_alert: obj.twin_alert };
+  // Старі застосунки поля не мають: список видів є — отже, на фото був гриб.
+  let subject: AiCheck["subject"] = top.length > 0 ? "mushroom" : null;
+  if (obj.subject !== undefined && obj.subject !== null) {
+    if (!(PHOTO_SUBJECTS as readonly unknown[]).includes(obj.subject)) {
+      throw validationError("ai_check.subject — mushroom, unclear або not_mushroom");
+    }
+    if ((obj.subject === "mushroom") !== (top.length > 0)) {
+      throw validationError("ai_check.top — види лише для subject = mushroom");
+    }
+    subject = obj.subject as AiCheck["subject"];
+  }
+  return { model_version: obj.model_version, subject, top, match: obj.match, twin_alert: obj.twin_alert };
 }
 
 export function validateCreateBody(body: unknown, now: Date): CreatePickInput {
@@ -410,6 +426,11 @@ const LIMIT_STATUS: Record<string, number> = {
   daily_limit_reached: 429, // старі БД до міграції 20261125100000
   validation_error: 422,
   species_required: 422,
+  photo_check_required: 422,
+  photo_not_mushroom: 422,
+  own_pick: 422,
+  registration_required: 403,
+  report_limit_reached: 429,
   pick_not_found: 404,
 };
 
@@ -517,6 +538,9 @@ async function createPick(
   //     її сервер перевіряє вже після, щоб не підказувати справжнє місце).
   if (input.replyTo) await assertCanConfirm(deps.db, user.id, input.replyTo, input.speciesId);
 
+  // 6в. Публічна точка — лише з фото, яке перевірив ШІ на телефоні (ADR-018 §18.4).
+  const noticeLabel = applyPhotoCheck(input);
+
   // 7. Опис уже очищено від контактів під час валідації (`_shared/picks/text.ts`).
 
   // 8. Ліміти (ADR-010/011/013) — рання відмова, до роботи з файлом.
@@ -610,7 +634,37 @@ async function createPick(
   const confirmation = input.replyTo ? await confirmByReply(deps.db, user.id, input.replyTo, id) : undefined;
 
   // 13. Підписи й кольори — із сервера.
-  return ok({ ...pickResponse(result.pick), ...(confirmation ? { confirmation } : {}) }, req, 201);
+  return ok(
+    {
+      ...pickResponse(result.pick),
+      ...(confirmation ? { confirmation } : {}),
+      ...(noticeLabel ? { notice_label: noticeLabel } : {}),
+    },
+    req,
+    201,
+  );
+}
+
+/**
+ * «Не гриб» не публікуємо. Фото не перевірено (немає ШІ на телефоні або старий застосунок) — точка стає
+ * приватною, повертаємо пояснення для людини; відповідь знахідкою буває лише публічною, тож це відмова.
+ */
+function applyPhotoCheck(input: CreatePickInput): string | null {
+  if (input.visibility !== "public") return null;
+  const subject = input.aiCheck?.subject ?? null;
+  if (subject === "not_mushroom") {
+    throw new HttpError(422, "photo_not_mushroom", "На фото не видно гриба. Перезніміть або збережіть точку приватною.");
+  }
+  if (subject !== null) return null;
+  if (input.replyTo) {
+    throw new HttpError(
+      422,
+      "photo_check_required",
+      "Щоб підтвердити точку, ШІ на телефоні має перевірити фото. Завантажте ШІ у «Розпізнати» в останній версії застосунку.",
+    );
+  }
+  input.visibility = "private";
+  return "Фото не перевірено ШІ, тому точку збережено приватною. Завантажте ШІ у «Розпізнати» й опублікуйте її з картки точки.";
 }
 
 /**
@@ -696,6 +750,7 @@ export type PicksRoute =
   | { kind: "species" }
   | { kind: "card"; id: string }
   | { kind: "shares"; id: string; friendId: string | null }
+  | { kind: "photo-report"; id: string }
   | { kind: "shared" };
 
 // ─── Зміна й видалення своєї точки (B3.4) ──────────────────────────────────
@@ -704,12 +759,14 @@ interface UpdatePickInput {
   visibility: Visibility | null;
   /** undefined — опис не змінюється; null — прибрати. */
   description: string | null | undefined;
+  /** Перевірка фото на телефоні — для публікації точки, фото якої ще не перевірено. */
+  aiCheck: AiCheck | null;
 }
 
 export function validateUpdateBody(body: unknown): UpdatePickInput {
   if (body === null || typeof body !== "object" || Array.isArray(body)) throw validationError("Очікується JSON-об'єкт");
   const obj = body as Record<string, unknown>;
-  const unknownKeys = Object.keys(obj).filter((k) => k !== "visibility" && k !== "description");
+  const unknownKeys = Object.keys(obj).filter((k) => k !== "visibility" && k !== "description" && k !== "ai_check");
   if (unknownKeys.length) {
     throw validationError(`Змінити можна лише видимість і опис (фото й вид не змінюються): ${unknownKeys.join(", ")}`);
   }
@@ -727,7 +784,9 @@ export function validateUpdateBody(body: unknown): UpdatePickInput {
     description = d.text;
   }
   if (visibility === null && description === undefined) throw validationError("Нічого змінювати: передайте visibility або description");
-  return { visibility, description };
+  const aiCheck = validateAiCheck(obj.ai_check);
+  if (aiCheck && visibility !== "public") throw validationError("ai_check — лише разом із visibility = public");
+  return { visibility, description, aiCheck };
 }
 
 async function updatePick(req: Request, pickId: string, user: AuthUser, deps: PicksDeps): Promise<Response> {
@@ -756,6 +815,7 @@ async function updatePick(req: Request, pickId: string, user: AuthUser, deps: Pi
     p_description: input.description ?? null,
     p_display_lat: display?.lat ?? null,
     p_display_lng: display?.lng ?? null,
+    p_ai_check: input.aiCheck,
   });
   if (error) dbFail("update_pick", error);
   const res = data as { ok?: boolean; code?: string; message?: string; pick?: PickRow & { description?: string | null } } | null;
@@ -772,12 +832,38 @@ async function deletePick(req: Request, pickId: string, user: AuthUser, deps: Pi
   return ok({ deleted: true }, req);
 }
 
+/** Скарга на фото чужої публічної точки: лише причина зі списку, без тексту. Саму точку скарга не змінює. */
+async function reportPhoto(req: Request, pickId: string, user: AuthUser, deps: PicksDeps): Promise<Response> {
+  assertRegistered(user);
+  const body = asObject(await readJson(req));
+  const reason = PHOTO_REPORT_REASONS.find((r) => r.id === body.reason);
+  if (!reason) throw validationError(`reason — ${PHOTO_REPORT_REASONS.map((r) => r.id).join(", ")}`);
+  const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  const { data, error } = await deps.db.rpc("report_pick_photo", {
+    p_user_id: user.id,
+    p_region_id: regionId,
+    p_pick_id: pickId,
+    p_reason: reason.id,
+  });
+  if (error) dbFail("report_pick_photo", error);
+  const res = data as { ok?: boolean; hidden?: boolean; code?: string; message?: string } | null;
+  if (!res) dbFail("report_pick_photo", "empty result");
+  if (res.ok !== true) throw limitError(res.code, res.message);
+  return ok({
+    photo_hidden: res.hidden === true,
+    label: res.hidden === true ? "Дякуємо! Фото приховано" : "Дякуємо! Скаргу на фото враховано",
+  }, req);
+}
+
 export function parsePicksRoute(url: URL): PicksRoute {
   const m = url.pathname.match(/\/v1-picks((?:\/[^/]+){0,3})\/?$/);
   const parts = m ? m[1].split("/").filter(Boolean) : null;
   if (parts && parts.length >= 2 && UUID_RE.test(parts[0]) && parts[1] === "shares") {
     if (parts.length === 2) return { kind: "shares", id: parts[0].toLowerCase(), friendId: null };
     if (UUID_RE.test(parts[2])) return { kind: "shares", id: parts[0].toLowerCase(), friendId: parts[2].toLowerCase() };
+  }
+  if (parts?.length === 2 && UUID_RE.test(parts[0]) && parts[1] === "photo-report") {
+    return { kind: "photo-report", id: parts[0].toLowerCase() };
   }
   const tail = parts && parts.length <= 1 ? (parts[0] ?? "") : null;
   if (tail === "") return { kind: "create" };
@@ -823,6 +909,8 @@ export async function handlePicks(req: Request, deps: PicksDeps): Promise<Respon
     case "shares":
       if (req.method === "POST") return await sharePick(req, route.id, user, deps);
       return await revokeShare(req, route.id, route.friendId, user, deps);
+    case "photo-report":
+      return await reportPhoto(req, route.id, user, deps);
     case "shared":
       return await listSharedWithMe(req, user, deps);
   }

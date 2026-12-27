@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_client/core/app_clock.dart';
@@ -18,7 +19,8 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/picks/photo_validation.dart';
 import 'package:flutter_client/features/picks/pick_drafts.dart';
 import 'package:flutter_client/features/picks/species_picker.dart';
-import 'package:flutter_client/features/recognize/recognizer.dart' show Likelihood, recognizerProvider;
+import 'package:flutter_client/features/picks/pick_photo_check.dart';
+import 'package:flutter_client/features/recognize/ai_model.dart' show aiModelProvider;
 
 /// Знімок із камери застосунку. Галереї немає, кадр — один (ADR-018 §18.3).
 /// Фото стискається на телефоні, щоб уміститися в 5 МБ.
@@ -142,6 +144,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
   late SpeciesChoice? _species = widget.replyTo == null ? widget.draft?.species : SpeciesChoice.known(widget.replyTo!.species);
   bool _saving = false;
   bool _locating = false;
+  bool _checking = false;
 
   /// Помилка фото (розмір, формат, пошкоджений файл) — зберегти не можна, доки не перезняти.
   String? _photoError;
@@ -270,18 +273,39 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
         if (mounted) showToast(context, check.error!, isError: true);
         return;
       }
-      final aiCheck = await _aiCheck(species.species?.id);
+      // ШІ на телефоні: чи є на фото гриб. Без перевірки або «не гриб» точка публічною не стане (ADR-018 §18.4).
+      var visibility = _effectiveVisibility(ref.read(meProvider).valueOrNull?.picks);
+      final speciesId = species.species?.id;
+      setState(() => _checking = true);
+      final photoCheck = speciesId == null ? null : await ref.read(pickPhotoCheckerProvider)(_photo.readAsBytes, speciesId);
       if (!mounted) return;
+      setState(() => _checking = false);
       requireSession();
+      String? notice;
+      if (visibility == PickVisibility.public && speciesId != null) {
+        if (photoCheck == null) {
+          if (widget.replyTo != null) {
+            showToast(context, 'Щоб підтвердити точку, фото має перевірити ШІ. Завантажте його у «Розпізнати» — знахідка чекатиме в «Не надіслано».', isError: true);
+            return;
+          }
+          visibility = PickVisibility.private;
+          notice = 'Фото не перевірено ШІ, тому точка приватна. Завантажте ШІ у «Розпізнати» й опублікуйте її з картки точки.';
+        } else if (photoCheck.notMushroom) {
+          final choice = await _askNotMushroom();
+          if (choice == null || !mounted) return;
+          requireSession();
+          visibility = choice;
+        }
+      }
       final created = await repository.createPick(
             NewPick(
               clientId: _clientId,
               point: _point,
               capturedAt: _capturedAt,
-              visibility: _effectiveVisibility(ref.read(meProvider).valueOrNull?.picks),
-              speciesId: species.species?.id,
+              visibility: visibility,
+              speciesId: speciesId,
               description: _description.text,
-              aiCheck: aiCheck,
+              aiCheck: photoCheck?.aiCheck,
               replyTo: widget.replyTo?.pickId,
               locationMocked: _locationMocked,
             ),
@@ -303,7 +327,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
         context,
         widget.replyTo != null && created.confirmationLabel != null
             ? created.confirmationLabel!
-            : 'Тук-тук збережено: ${created.statusLabel}',
+            : created.noticeLabel ?? notice ?? 'Тук-тук збережено: ${created.statusLabel}',
       );
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
@@ -318,35 +342,32 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
     } catch (_) {
       if (mounted) showToast(context, 'Не вдалося зберегти тук-тук. Спробуйте ще раз.', isError: true);
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _saving = _checking = false);
     }
   }
 
-  /// Підказка розпізнавання для цього фото — лише на телефоні (ADR: локальний ONNX, без
-  /// серверних запитів); на сервер іде тільки результат: до трьох видів рівнями, без відсотків.
-  /// Немає моделі чи «Не знаю, що це» — `null` (тук-тук зберігається як завжди).
-  Future<Map<String, dynamic>?> _aiCheck(String? speciesId) async {
-    if (speciesId == null) return null;
-    try {
-      final recognizer = await ref.read(recognizerProvider.future);
-      if (recognizer == null) return null;
-      final r = await recognizer.recognize([await _photo.readAsBytes()]);
-      if (r.notMushroom || r.candidates.isEmpty) return null;
-      String level(Likelihood l) => switch (l) {
-            Likelihood.likely => 'high',
-            Likelihood.possible => 'medium',
-            Likelihood.unlikely => 'low',
-          };
-      final v = recognizer.manifest.version;
-      return {
-        'model_version': v.length > 64 ? v.substring(0, 64) : v,
-        'top': [for (final c in r.candidates.take(3)) {'species_id': c.label.id, 'level': level(c.likelihood)}],
-        'match': r.candidates.first.label.id == speciesId,
-        'twin_alert': r.dangerous != null && r.dangerous!.id != speciesId,
-      };
-    } catch (_) {
-      return null;
-    }
+  /// На фото не видно гриба: перезняти, зберегти приватною (не для відповіді знахідкою) або повернутися у форму.
+  Future<PickVisibility?> _askNotMushroom() async {
+    final reply = widget.replyTo != null;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const ValueKey('photo-not-mushroom'),
+        title: const Text('На фото не видно гриба'),
+        content: Text(
+          'Публічно можна показати лише фото гриба. Підійдіть ближче, щоб гриб був у центрі кадру.'
+          '${reply ? '' : ' Або збережіть точку приватною — її бачитимете лише ви.'}',
+        ),
+        actions: [
+          if (!reply)
+            TextButton(key: const ValueKey('photo-save-private'), onPressed: () => Navigator.of(c).pop('private'), child: const Text('Зберегти приватною')),
+          FilledButton(key: const ValueKey('photo-retake'), onPressed: () => Navigator.of(c).pop('retake'), child: const Text('Перезняти')),
+        ],
+      ),
+    );
+    if (choice == 'private') return PickVisibility.private;
+    if (choice == 'retake' && mounted) unawaited(_retake());
+    return null;
   }
 
   @override
@@ -354,6 +375,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
     final muted = AppTheme.textMuted;
     final picks = ref.watch(meProvider.select((m) => m.valueOrNull?.picks));
     final visibility = _effectiveVisibility(picks);
+    final aiMissing = ref.watch(aiModelProvider.select((s) => s.checked && !s.ready));
     return PopScope(
       canPop: _saving,
       onPopInvokedWithResult: (didPop, _) {
@@ -484,6 +506,14 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
                   : 'Приватну точку з точним місцем бачите лише ви.',
               style: TextStyle(fontSize: 12, color: muted),
             ),
+            if (visibility == PickVisibility.public && aiMissing)
+              const _PermissionHint(
+                key: ValueKey('pick-ai-hint'),
+                icon: Icons.document_scanner_outlined,
+                text: 'Публічне фото спершу перевіряє ШІ на телефоні, а його ще не завантажено. Збережемо точку приватною — '
+                    'опублікуєте з її картки, коли завантажите ШІ у «Розпізнати».',
+                warning: true,
+              ),
             if (picks != null && !picks.publicAllowed && picks.publicHint != null)
               _PermissionHint(key: const ValueKey('pick-public-hint'), icon: Icons.public_off_rounded, text: picks.publicHint!),
             if (visibility == PickVisibility.private && picks != null && !picks.privateAllowed && picks.privateHint != null)
@@ -503,7 +533,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
                   : const Icon(Icons.check_rounded),
-              label: Text(_saving ? 'Зберігаємо…' : widget.replyTo != null ? 'Підтвердити знахідкою' : 'Зберегти тук-тук'),
+              label: Text(_checking ? 'Перевіряємо фото…' : _saving ? 'Зберігаємо…' : widget.replyTo != null ? 'Підтвердити знахідкою' : 'Зберегти тук-тук'),
             ),
           ],
         ),

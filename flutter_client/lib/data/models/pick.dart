@@ -103,6 +103,11 @@ class PickCard {
     this.twinWarningLabel,
     this.sharedWith = const [],
     this.sharedWithLabel,
+    this.photoHiddenLabel,
+    this.photoReportedLabel,
+    this.photoReportReasons = const [],
+    this.speciesCheckLabel,
+    this.photoCheckNeeded = false,
   });
 
   factory PickCard.fromJson(Map<String, dynamic> json) => PickCard(
@@ -120,7 +125,30 @@ class PickCard {
             PickShareRecipient.fromJson(e),
         ],
         sharedWithLabel: opt<String>(json, 'shared_with_label'),
+        photoHiddenLabel: opt<String>(json, 'photo_hidden_label'),
+        photoReportedLabel: opt<String>(json, 'photo_reported_label'),
+        photoReportReasons: [
+          for (final e in (opt<List<dynamic>>(json, 'photo_report_reasons') ?? const []).cast<Map<String, dynamic>>())
+            (id: req<String>(e, 'id'), label: req<String>(e, 'label')),
+        ],
+        speciesCheckLabel: opt<String>(json, 'species_check_label'),
+        photoCheckNeeded: json['photo_check_needed'] == true,
       );
+
+  /// Фото приховано після скарг (автор своє фото бачить).
+  final String? photoHiddenLabel;
+
+  /// «Вашу скаргу на фото враховано».
+  final String? photoReportedLabel;
+
+  /// Причини скарги на фото — зі списку сервера; порожньо — скаржитися не можна.
+  final List<({String id, String label})> photoReportReasons;
+
+  /// «Вид не підтверджено» — ШІ не впевнений, що на фото саме цей гриб.
+  final String? speciesCheckLabel;
+
+  /// Перед публікацією фото має перевірити ШІ на телефоні.
+  final bool photoCheckNeeded;
 
   /// З ким ви поділилися своєю приватною точкою (B9.4) — лише у власній картці.
   final List<PickShareRecipient> sharedWith;
@@ -270,7 +298,7 @@ class NewPick {
   /// Телефон повідомив, що місце підмінене програмою (Android mock location); `null` — невідомо.
   final bool? locationMocked;
 
-  /// Підказка розпізнавання на телефоні (ADR-018, ai_check): до трьох видів рівнями, без
+  /// Перевірка фото на телефоні (ADR-018, ai_check): чи є на фото гриб і до трьох видів рівнями, без
   /// відсотків. Підтверджує вид для видових трофеїв (ADR-021 §21.10). Немає моделі — `null`.
   final Map<String, dynamic>? aiCheck;
 
@@ -294,6 +322,7 @@ class CreatedPick {
     required this.markerColor,
     this.confirmationLabel,
     this.confirmationCounted = false,
+    this.noticeLabel,
   });
 
   factory CreatedPick.fromJson(Map<String, dynamic> json) {
@@ -305,12 +334,16 @@ class CreatedPick {
       markerColor: parseHexColor(req<String>(json, 'marker_color')),
       confirmationLabel: c is Map<String, dynamic> ? c['label'] as String? : null,
       confirmationCounted: c is Map<String, dynamic> && c['counted'] == true,
+      noticeLabel: opt<String>(json, 'notice_label'),
     );
   }
 
   /// Відповідь знахідкою: що сталося з підтвердженням — словами з сервера (B3.8).
   final String? confirmationLabel;
   final bool confirmationCounted;
+
+  /// Чому публічну точку збережено приватною (фото не перевірено).
+  final String? noticeLabel;
 
   final String id;
   final PickVisibility visibility;

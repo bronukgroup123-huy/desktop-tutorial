@@ -10,7 +10,8 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/picks_repository.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart';
 import 'package:flutter_client/features/picks/pick_card_sheet.dart';
-import 'package:flutter_client/features/recognize/recognizer.dart' show recognizerProvider;
+import 'package:flutter_client/features/picks/pick_photo_check.dart';
+import 'package:flutter_client/features/recognize/recognizer.dart' show PhotoSubject, recognizerProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -151,6 +152,7 @@ void main() {
         overrides: [
           meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
           recognizerProvider.overrideWith((ref) async => null),
+          pickPhotoCheckerProvider.overrideWithValue((_, __) async => const PickPhotoCheck(subject: PhotoSubject.mushroom, aiCheck: {'subject': 'mushroom'})),
           picksRepositoryProvider.overrideWithValue(repo),
         ],
         child: MaterialApp(

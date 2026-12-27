@@ -69,6 +69,8 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
 ## BLK-014 — B3.12 reports on picks: who confirms a report? (owner) — RESOLVED 2026-12-02
 - Owner decision 2026-12-02: **no reports on picks for now** — there is no moderation. B3.12 is postponed until a
   moderator exists; nothing to build. (History below.)
+- Owner decision 2026-12-27: reports **on the photo only**, with a reason from a list; three registered people hide the
+  photo, the pick and the rating stay as they are. Done in `20261227100000_pick_photo_check_reports`.
 - Status was: blocked (2026-11-28). ADR-018 §18.4 layer 3 says «скарга → повторна перевірка; підтверджена скарга −50
   автору», but the reviewer group that would re-check was abolished by ADR-019 §19.5. Nobody can confirm a report,
   so the −50 cannot be applied fairly, and an automatic −50 would let a few people punish anyone.

@@ -1937,3 +1937,20 @@ is now refused even for own rows. Clean `db reset` (105 migrations), SQL 47/47, 
 parallel requests by one person → 30 accepted, a second person on the same address is not affected.
 
 All open release work is now listed in `docs/agent/RELEASE_TODO.md`.
+
+## 2026-12-27 — The photo of a find is checked, and only the photo can be reported
+
+Owner decision (ADR-018 §18.4): a public find needs a photo checked by the on-device model. «Not a mushroom» cannot be
+published; an unsure result or another species is published with «Вид не підтверджено»; without the model the find is
+saved as private and can be published from its card later. The server requires the same, so older apps can only save
+private finds. A foreign public photo can be reported with one of four reasons; three registered people hide the photo
+from everyone but the author. The pick, its status and the rating do not change.
+
+The text comparison let most ordinary photos through (38 of 200 rejected), so a small linear gate on the same model's
+vector decides «mushroom or not» (`scripts/mushroom_gate`): on held-out photos 434 of 435 mushroom photos pass (the
+rejected one is a drawing), 339 of 380 other photos are rejected, 16 still pass as mushrooms.
+
+Migration `20261227100000_pick_photo_check_reports`; `POST /v1-picks/{id}/photo-report`. Tests:
+`pick_photo_check_reports.sql`, `picks*.test.ts`, `pick_photo_check_test.dart`, `recognition_test.dart`; clean
+`db reset` (106 migrations), SQL 48/48, Deno 680/680, Flutter 1036/1036, analyze clean, `v1-smoke` 35/35. Not checked on
+a real phone.

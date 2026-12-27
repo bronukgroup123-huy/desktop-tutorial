@@ -18,7 +18,8 @@ import 'package:flutter_client/data/repositories/picks_repository.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart';
 import 'package:flutter_client/features/picks/pick_drafts.dart';
 import 'package:flutter_client/features/picks/species_picker.dart' show SpeciesChoice;
-import 'package:flutter_client/features/recognize/recognizer.dart' show recognizerProvider;
+import 'package:flutter_client/features/picks/pick_photo_check.dart';
+import 'package:flutter_client/features/recognize/recognizer.dart' show PhotoSubject, recognizerProvider;
 
 import 'data/fake_adapter.dart';
 import 'profile_test.dart' show FakeMe, registered;
@@ -132,6 +133,7 @@ void main() {
           accountOwnerProvider.overrideWith(TestOwner.new),
           meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
           recognizerProvider.overrideWith((ref) async => null),
+          pickPhotoCheckerProvider.overrideWithValue((_, __) async => const PickPhotoCheck(subject: PhotoSubject.mushroom, aiCheck: {'subject': 'mushroom'})),
           picksRepositoryProvider.overrideWithValue(repo),
           pickPhotoTakerProvider.overrideWithValue(() async => photo('retake.jpg', 5)),
           pickFixProvider.overrideWithValue(() async => nextFix ?? (throw const PickLocationException('Не вдалося визначити місцезнаходження'))),

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +14,7 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/forecast/forecast_view.dart';
 import 'package:flutter_client/features/map/map_focus.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart' show replyFindStarterProvider;
+import 'package:flutter_client/features/picks/pick_photo_check.dart';
 import 'package:flutter_client/features/safety/guardian/watched_hikes.dart' show mapFocusPointProvider;
 
 /// Картка тук-тука (тап по точці на карті): фото, назва, опис, дата, статус.
@@ -103,7 +106,15 @@ class _PickCardContent extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          if (card.photoReportReasons.isEmpty) const SizedBox(height: 16) else _ReportPhotoButton(card: card),
+        ],
+        if (card.photoHiddenLabel != null) ...[
+          ForecastInfoCard(key: const ValueKey('pick-photo-hidden'), icon: Icons.visibility_off_outlined, text: card.photoHiddenLabel!),
+          const SizedBox(height: 12),
+        ],
+        if (card.photoReportedLabel != null) ...[
+          Text(card.photoReportedLabel!, key: const ValueKey('pick-photo-reported'), style: TextStyle(fontSize: 13, color: muted)),
+          const SizedBox(height: 12),
         ],
         Row(
           children: [
@@ -141,6 +152,15 @@ class _PickCardContent extends StatelessWidget {
             key: const ValueKey('pick-confirmed'),
             icon: Icons.verified_rounded,
             text: card.confirmedByMe ? '${card.confirmedLabel!}. Серед них — ви' : card.confirmedLabel!,
+          ),
+        ],
+        if (card.speciesCheckLabel != null) ...[
+          const SizedBox(height: 8),
+          ForecastInfoCard(
+            key: const ValueKey('pick-species-unconfirmed'),
+            icon: Icons.help_outline_rounded,
+            text: card.speciesCheckLabel!,
+            color: AppTheme.accentOrange,
           ),
         ],
         if (card.twinWarningLabel != null) ...[
@@ -186,6 +206,96 @@ class _PickCardContent extends StatelessWidget {
       ],
     );
   }
+}
+
+/// «Поскаржитися на фото» під чужим публічним фото. Скарга — лише про фото, причина — зі списку сервера.
+class _ReportPhotoButton extends ConsumerStatefulWidget {
+  const _ReportPhotoButton({required this.card});
+
+  final PickCard card;
+
+  @override
+  ConsumerState<_ReportPhotoButton> createState() => _ReportPhotoButtonState();
+}
+
+class _ReportPhotoButtonState extends ConsumerState<_ReportPhotoButton> {
+  bool _busy = false;
+
+  Future<void> _report() async {
+    final reason = await showDialog<String>(context: context, builder: (_) => _ReportPhotoDialog(reasons: widget.card.photoReportReasons));
+    if (reason == null || !mounted) return;
+    final id = widget.card.pick.id;
+    setState(() => _busy = true);
+    try {
+      final label = await ref.read(picksRepositoryProvider).reportPhoto(id, reason);
+      ref.invalidate(pickCardProvider(id));
+      if (mounted) showToast(context, label ?? 'Дякуємо! Скаргу на фото враховано');
+    } on ApiException catch (e) {
+      if (mounted) showToast(context, e.userMessage, isError: true);
+    } catch (_) {
+      if (mounted) showToast(context, 'Не вдалося. Перевірте інтернет і спробуйте ще раз.', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          key: const ValueKey('pick-photo-report'),
+          onPressed: _busy ? null : _report,
+          style: TextButton.styleFrom(foregroundColor: AppTheme.textMuted),
+          icon: const Icon(Icons.flag_outlined, size: 18),
+          label: const Text('Поскаржитися на фото'),
+        ),
+      );
+}
+
+class _ReportPhotoDialog extends StatefulWidget {
+  const _ReportPhotoDialog({required this.reasons});
+
+  final List<({String id, String label})> reasons;
+
+  @override
+  State<_ReportPhotoDialog> createState() => _ReportPhotoDialogState();
+}
+
+class _ReportPhotoDialogState extends State<_ReportPhotoDialog> {
+  String? _reason;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        key: const ValueKey('photo-report-dialog'),
+        title: const Text('Що не так із фото?'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RadioGroup<String>(
+                groupValue: _reason,
+                onChanged: (v) => setState(() => _reason = v),
+                child: Column(
+                  children: [
+                    for (final r in widget.reasons)
+                      RadioListTile<String>(key: ValueKey('photo-report-${r.id}'), value: r.id, contentPadding: EdgeInsets.zero, title: Text(r.label)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text('Скарга стосується лише фото. Автор не дізнається, хто її надіслав.', style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Скасувати')),
+          FilledButton(
+            key: const ValueKey('photo-report-send'),
+            onPressed: _reason == null ? null : () => Navigator.of(context).pop(_reason),
+            child: const Text('Надіслати'),
+          ),
+        ],
+      );
 }
 
 /// Дії автора над своєю точкою (B3.4). Які кнопки показати — вирішує сервер (`actions`);
@@ -262,6 +372,42 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
         ),
       ) ==
       true;
+
+  /// Опублікувати: фото, яке ще не перевіряв ШІ, спершу перевіряємо на телефоні (ADR-018 §18.4).
+  Future<void> _makePublic() async {
+    final card = widget.card;
+    // Друзі, яким автор її показував, теж бачитимуть приблизне місце — і після повернення в приватні.
+    final shared = card.sharedWith.isEmpty ? '' : ' Друзі, з якими ви поділилися, більше не бачитимуть точного місця.';
+    if (!await _confirm('Точку побачать інші грибники. Місце покажемо приблизно — у межах пів кілометра.$shared', 'Опублікувати')) return;
+    if (!mounted) return;
+    final repo = ref.read(picksRepositoryProvider);
+    Map<String, dynamic>? aiCheck;
+    if (card.photoCheckNeeded && card.photoUrl != null && card.pick.speciesId != null) {
+      setState(() => _busy = true);
+      final Uint8List photo;
+      final PickPhotoCheck? check;
+      try {
+        photo = await repo.fetchPhoto(card.photoUrl!);
+        check = await ref.read(pickPhotoCheckerProvider)(() async => photo, card.pick.speciesId!);
+      } on ApiException catch (e) {
+        if (mounted) showToast(context, e.userMessage, isError: true);
+        return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      if (!mounted) return;
+      if (check == null) {
+        showToast(context, 'Спершу завантажте ШІ у «Розпізнати»: він перевірить фото на телефоні.', isError: true);
+        return;
+      }
+      if (check.notMushroom) {
+        showToast(context, 'На фото не видно гриба, тому точка лишається приватною.', isError: true);
+        return;
+      }
+      aiCheck = check.aiCheck;
+    }
+    await _run(() => repo.updatePick(_id, visibility: 'public', aiCheck: aiCheck), 'Точку опубліковано');
+  }
 
   Future<void> _editDescription() async {
     final controller = TextEditingController(text: widget.card.description ?? '');
@@ -382,15 +528,7 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
       if (actions.contains('make_public'))
         FilledButton.icon(
           key: const ValueKey('pick-make-public'),
-          onPressed: _busy
-              ? null
-              : () async {
-                  // Друзі, яким автор її показував, теж бачитимуть приблизне місце — і після повернення в приватні.
-                  final shared = widget.card.sharedWith.isEmpty ? '' : ' Друзі, з якими ви поділилися, більше не бачитимуть точного місця.';
-                  if (await _confirm('Точку побачать інші грибники. Місце покажемо приблизно — у межах пів кілометра.$shared', 'Опублікувати')) {
-                    await _run(() => repo.updatePick(_id, visibility: 'public'), 'Точку опубліковано');
-                  }
-                },
+          onPressed: _busy ? null : _makePublic,
           icon: const Icon(Icons.public_rounded),
           label: const Text('Зробити публічною'),
         ),

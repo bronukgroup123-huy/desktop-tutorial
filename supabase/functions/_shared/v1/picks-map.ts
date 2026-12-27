@@ -30,6 +30,14 @@ export const MAX_BBOX_LNG_SPAN = 8;
 export const MAX_BBOX_LAT_SPAN = 6;
 export const PHOTO_DISCLAIMER = "Фото користувача — не порада їсти гриб";
 
+/** Причини скарги — лише про фото (назва виду й місце — не сюди). Ті самі id — у CHECK таблиці pick_photo_reports. */
+export const PHOTO_REPORT_REASONS = [
+  { id: "not_mushroom", label: "На фото не гриб" },
+  { id: "not_own", label: "Чуже фото або знімок екрана" },
+  { id: "person", label: "На фото людина або особисті дані" },
+  { id: "offensive", label: "Образливе або непристойне" },
+] as const;
+
 const NUM = String.raw`-?\d+(?:\.\d+)?`;
 const BBOX_RE = new RegExp(`^${NUM},${NUM},${NUM},${NUM}$`);
 
@@ -189,6 +197,12 @@ interface CardRow extends MapRow {
   confirmations?: number | null;
   last_confirmed_at?: string | null;
   confirmed_by_me?: boolean | null;
+  /** Фото приховано після скарг (`photo_path` тоді має лише автор). */
+  photo_hidden?: boolean | null;
+  photo_reported_by_me?: boolean | null;
+  /** Що ШІ на телефоні побачив на фото; null — не перевіряли. */
+  photo_check?: string | null;
+  species_match?: boolean | null;
   shared_with?: { user_id: string; handle: string | null; avatar: unknown; active?: boolean }[] | null;
 }
 
@@ -256,6 +270,10 @@ export async function handlePickCard(
   if (!data) throw new HttpError(404, "pick_not_found", "Точку не знайдено");
   const row = data as CardRow;
   const mine = row.is_mine === true;
+  const foreignPublic = !mine && row.pick_type === "public";
+  const reported = foreignPublic && row.photo_reported_by_me === true;
+  const canReport = foreignPublic && !user.isAnonymous && !!row.photo_path && !reported;
+  const actions = mine ? ownPickActions(row) : await foreignPickActions(deps, user, row);
 
   let photoUrl: string | null = null;
   if (row.photo_path) {
@@ -280,10 +298,25 @@ export async function handlePickCard(
     // Точний час зйомки — лише автору.
     captured_at: mine ? row.taken_at : null,
     photo_url: photoUrl,
+    // Приховане після скарг фото (саму точку скарги не змінюють).
+    photo_hidden_label: row.photo_hidden !== true
+      ? null
+      : mine
+      ? "Це фото бачите лише ви: на нього поскаржилися кілька людей"
+      : "Фото приховано після скарг",
+    photo_reported_label: reported ? "Вашу скаргу на фото враховано" : null,
+    photo_report_reasons: canReport ? PHOTO_REPORT_REASONS : [],
+    // ШІ на телефоні не впевнений або назвав інший вид; підтверджену людьми точку не позначаємо.
+    species_check_label: row.pick_type === "public" && row.verification_status !== "verified" &&
+        (row.photo_check === "unclear" || (row.photo_check === "mushroom" && row.species_match === false))
+      ? "Вид не підтверджено: ШІ не впевнений, що це саме цей гриб"
+      : null,
+    // Перед публікацією застосунок має перевірити фото ШІ на телефоні й надіслати результат у PATCH.
+    photo_check_needed: mine && row.pick_type === "private" && row.photo_check !== "mushroom" && row.photo_check !== "unclear",
     disclaimer_label: row.pick_type === "public" ? PHOTO_DISCLAIMER : null,
     // Що можна зробити: автор — зі своєю точкою (B3.4); інший — «Я теж знайшов тут» (B3.8b), якщо сервер
-    // дозволяє (рівень, тижневий ліміт, спроби); «Поскаржитися» на чужу — B3.12.
-    actions: mine ? ownPickActions(row) : await foreignPickActions(deps, user, row),
+    // дозволяє (рівень, тижневий ліміт, спроби); `report_photo` — скарга лише на фото.
+    actions: canReport ? [...actions, "report_photo"] : actions,
     // З ким автор поділився своєю приватною точкою (B9.4) — лише автору.
     ...(mine && row.pick_type === "private"
       ? {

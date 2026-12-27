@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import 'package:onnxruntime/onnxruntime.dart';
 
 import 'package:flutter_client/features/recognize/ai_model.dart';
+import 'package:flutter_client/features/recognize/mushroom_gate.dart';
 
 /// Розпізнавання на телефоні (ADR-006): кодувальник зображень BioCLIP 2 (ONNX) перетворює фото на
 /// вектор, а схожість із заздалегідь порахованими відбитками видів дає кандидатів. Фото нікуди не
@@ -64,6 +65,9 @@ class Recognition {
   /// Серед схожих є отруйний — червона плашка зверху (ADR-006, «безпека першою»).
   RecognitionLabel? get dangerous => notMushroom ? null : candidates.where((c) => c.label.poisonous).map((c) => c.label).firstOrNull;
 }
+
+/// Що на фото знахідки: гриб, «не впевнений» або не гриб.
+enum PhotoSubject { mushroom, unclear, notMushroom }
 
 /// Відбитки видів: float16 (N×D) → Float32List.
 Float32List decodeF16(Uint8List bytes) {
@@ -211,12 +215,15 @@ class OrtEmbedder implements ImageEmbedder {
 
 /// Розпізнавач: модель і відбитки з теки ai_model на телефоні.
 class AiRecognizer {
-  AiRecognizer({required this.manifest, required this.labels, required this.text, required this.embedder});
+  AiRecognizer({required this.manifest, required this.labels, required this.text, required this.embedder, this.gate});
 
   final AiModelManifest manifest;
   final List<RecognitionLabel> labels;
   final Float32List text;
   final ImageEmbedder embedder;
+
+  /// Критерій «чи є на фото гриб»; `null` — не підходить до цієї моделі, лишається порівняння з «не гриб».
+  final MushroomGate? gate;
 
   @visibleForTesting
   static ImageEmbedder Function(File model) embedderFactory = OrtEmbedder.new;
@@ -231,7 +238,9 @@ class AiRecognizer {
     if (labels.isEmpty || labels.length != manifest.species || text.length % labels.length != 0) {
       throw StateError('AI model files do not match');
     }
+    final gate = await MushroomGate.load();
     return AiRecognizer(
+      gate: gate.fits(manifest, text.length ~/ labels.length) ? gate : null,
       manifest: manifest,
       labels: labels,
       text: text,
@@ -241,13 +250,33 @@ class AiRecognizer {
 
   /// Кілька кадрів одного гриба (шапка · ніжка · зріз) → кандидати.
   Future<Recognition> recognize(List<Uint8List> photos) async {
-    final m = manifest;
     final vectors = <Float32List>[];
     for (final p in photos) {
-      final input = await compute(_prep, (p, m.imageSize, m.mean, m.std));
-      vectors.add(await embedder.embed(input, m.imageSize));
+      vectors.add(await _embed(p));
     }
-    return rankSpecies(vectors, text, labels, logitScale: m.logitScale);
+    return rankSpecies(vectors, text, labels, logitScale: manifest.logitScale);
+  }
+
+  Future<Float32List> _embed(Uint8List photo) async {
+    final m = manifest;
+    return embedder.embed(await compute(_prep, (photo, m.imageSize, m.mean, m.std)), m.imageSize);
+  }
+
+  /// Одне фото знахідки: чи є на ньому гриб і на які види схоже. Види — лише коли гриб видно впевнено.
+  Future<(PhotoSubject, Recognition)> checkFind(Uint8List photo) async {
+    const none = Recognition(notMushroom: false, unclear: true, candidates: []);
+    final vector = await _embed(photo);
+    final r = rankSpecies([vector], text, labels, logitScale: manifest.logitScale);
+    final g = gate;
+    if (g == null) {
+      if (r.notMushroom) return (PhotoSubject.notMushroom, r);
+      return (r.unclear ? PhotoSubject.unclear : PhotoSubject.mushroom, r);
+    }
+    final score = g.score(vector);
+    if (score < g.notBelow) return (PhotoSubject.notMushroom, const Recognition(notMushroom: true, candidates: []));
+    // Заперечення, а не `<`: пошкоджений вектор (NaN) — теж не впевненість.
+    if (!(score >= g.sureFrom) || r.candidates.isEmpty) return (PhotoSubject.unclear, none);
+    return (PhotoSubject.mushroom, r);
   }
 
   void dispose() => embedder.dispose();
