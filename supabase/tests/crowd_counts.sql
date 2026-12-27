@@ -1,7 +1,7 @@
 -- ============================================================================
 -- crowd_counts (міграція 20261127090000): знахідки спільноти для прогнозу — лише поруч і за видом
 --   * підтверджені точки в радіусі — за видом; далеко, непідтверджені, видалені, старші за тиждень — ні;
---   * негативні звіти — лише поруч; клієнту — без доступу.
+--   * рядок із позначкою is_negative — не знахідка й прогнозу не змінює; клієнту — без доступу.
 -- ============================================================================
 BEGIN;
 
@@ -26,10 +26,10 @@ BEGIN
     (u, 'SRID=4326;POINT(28.61 50.40)', 'boletus_edulis', 'boletus_edulis', 'private', 'pending', NULL, now(), false),    -- не підтверджена — ні
     (u, 'SRID=4326;POINT(28.61 50.40)', 'boletus_edulis', 'boletus_edulis', 'private', 'verified', now(), now(), false),  -- видалена — ні
     (u, 'SRID=4326;POINT(28.61 50.40)', 'boletus_edulis', 'boletus_edulis', 'private', 'verified', NULL, now() - INTERVAL '10 days', false), -- стара — ні
-    (u, 'SRID=4326;POINT(28.61 50.40)', 'unknown', NULL, 'private', 'pending', NULL, now(), true);                     -- негативний звіт поруч
+    (u, 'SRID=4326;POINT(28.61 50.40)', 'imleria_badia', 'imleria_badia', 'private', 'verified', NULL, now(), true);       -- is_negative — ні
 
   j := public.crowd_counts(50.40, 28.60, 10000, now() - INTERVAL '7 days');
-  IF j->'verified' <> '{"boletus_edulis": 1, "cantharellus_cibarius": 1}'::jsonb OR (j->>'negatives')::int <> 1 THEN
+  IF j <> '{"verified": {"boletus_edulis": 1, "cantharellus_cibarius": 1}}'::jsonb THEN
     RAISE EXCEPTION 'Test 1 failed: %', j;
   END IF;
   -- рахуємо людей: дві точки одного автора — 1; ще два автори — 3
@@ -46,7 +46,7 @@ BEGIN
   IF public.crowd_counts(50.40, 28.60, 10000, now() - INTERVAL '7 days') <> j THEN RAISE EXCEPTION 'Test 1b failed'; END IF;
   -- далеко від усього — порожньо
   j := public.crowd_counts(48.0, 35.0, 10000, now() - INTERVAL '7 days');
-  IF j <> '{"verified": {}, "negatives": 0}'::jsonb THEN RAISE EXCEPTION 'Test 2 failed: %', j; END IF;
+  IF j <> '{"verified": {}}'::jsonb THEN RAISE EXCEPTION 'Test 2 failed: %', j; END IF;
 END $$;
 RESET ROLE;
 

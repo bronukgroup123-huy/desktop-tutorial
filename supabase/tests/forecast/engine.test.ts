@@ -90,17 +90,15 @@ interface MockOpts {
   region?: RegionRow | null;
   insideRegion?: boolean;
   picksCount?: number;
-  negativesCount?: number;
 }
 
 function makeDbMock(opts: MockOpts) {
   const rpcCalls: { fn: string; params: Record<string, unknown> }[] = [];
   const db = {
     from(table: string) {
-      const eqs: [string, unknown][] = [];
       const chain: Record<string, unknown> = {
         select() { return chain; },
-        eq(col: string, val: unknown) { eqs.push([col, val]); return chain; },
+        eq() { return chain; },
         gte() { return chain; },
         order() { return chain; },
         then(resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) {
@@ -108,9 +106,8 @@ function makeDbMock(opts: MockOpts) {
             return Promise.resolve({ data: opts.rules.map(ruleToRow), error: null }).then(resolve, reject);
           }
           if (table === 'mushroom_picks') {
-            const neg = eqs.some(([c, v]) => c === 'is_negative' && v === true);
             return Promise.resolve({
-              count: neg ? (opts.negativesCount ?? 0) : (opts.picksCount ?? 0),
+              count: opts.picksCount ?? 0,
               error: null,
             }).then(resolve, reject);
           }

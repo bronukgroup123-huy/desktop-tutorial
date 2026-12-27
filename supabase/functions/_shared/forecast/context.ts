@@ -65,7 +65,7 @@ async function findForestZone(
 export const CROWD_RADIUS_M = 10_000;
 
 /**
- * Знахідки спільноти поруч із точкою прогнозу за 7 днів: підтверджені — за видом, негативні звіти — разом
+ * Знахідки спільноти поруч із точкою прогнозу за 7 днів: скільки людей підтверджено знайшли кожен вид
  * (SQL crowd_counts). Збій — без поправок: прогноз рахується з погоди й лісу, як і без знахідок.
  */
 async function fetchCrowd(
@@ -73,7 +73,7 @@ async function fetchCrowd(
   input: ForecastInput
 ): Promise<CrowdData> {
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const empty: CrowdData = { verifiedPicks7d: 0, negativeReports7d: 0, indicatorSpecies: [], verifiedBySpecies: {} };
+  const empty: CrowdData = { verifiedPicks7d: 0, indicatorSpecies: [], verifiedBySpecies: {} };
   try {
     const { data, error } = await db.rpc("crowd_counts", {
       p_lat: input.lat,
@@ -82,7 +82,7 @@ async function fetchCrowd(
       p_since: since,
     });
     if (error || !data || typeof data !== "object") return empty;
-    const r = data as { verified?: Record<string, unknown>; negatives?: unknown };
+    const r = data as { verified?: Record<string, unknown> };
     const bySpecies: Record<string, number> = {};
     for (const [k, v] of Object.entries(r.verified ?? {})) {
       const n = Number(v);
@@ -90,7 +90,6 @@ async function fetchCrowd(
     }
     return {
       verifiedPicks7d: Object.values(bySpecies).reduce((a, b) => a + b, 0),
-      negativeReports7d: Number(r.negatives) || 0,
       indicatorSpecies: [],  // §12.5: Rule 5 anti-double-counting
       verifiedBySpecies: bySpecies,
     };

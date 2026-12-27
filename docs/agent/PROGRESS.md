@@ -2013,3 +2013,10 @@ removes it.
 `AiRecognizer.recognize` and `checkFind` share one rule. On the held-out photos the screen named a species for 236 of 380
 photos without mushrooms, now for 13; all 428 mushroom photos that got a name still get one. With several frames one clear
 frame is enough. `recognition_test.dart` fails on the old rule. Not measured: close-ups of stems and cuts, a real phone.
+
+## 2026-12-27 — Negative reports removed from the forecast
+
+Nothing creates them and «не знайшли» does not change the forecast (owner decision), so the branch that lowered a level is
+gone from `crowd.ts`, and `crowd_counts` no longer returns `negatives` (migration `20261227140000`). A row with
+`is_negative` still never counts as a find. Visible forecasts do not change. Local: clean reset 110 migrations, SQL 49/49,
+Deno 677/677 (three tests of the removed branch deleted), `deno check` clean, smoke 79/79, Flutter 1037/1037, analyze clean.

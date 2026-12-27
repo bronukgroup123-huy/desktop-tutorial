@@ -236,7 +236,7 @@ OSM-геозони лісів (migration `20260911000003`).
 | `verified_by` | UUID NULL → `auth.users(id)` | |
 | `weight` | NUMERIC(3,2) NOT NULL DEFAULT 1.0 | вага для краудсорсингу |
 | `is_indicator` | BOOLEAN NOT NULL DEFAULT FALSE | індикаторний вид |
-| `is_negative` | BOOLEAN NOT NULL DEFAULT FALSE | негативний звіт |
+| `is_negative` | BOOLEAN NOT NULL DEFAULT FALSE | не використовується: негативних звітів немає (рядок із `true` прогноз не враховує) |
 | `created_at` | TIMESTAMPTZ | |
 
 **RLS:** `mushroom_picks_read` — **тільки власні точки**. Чужі публічні точки віддає лише

@@ -15,7 +15,7 @@ function makeCtx(overrides: Partial<ForecastContext> = {}): ForecastContext {
       homeRegionId: null,
     } as ForecastContext['input'],
     weather: { daysAfterRain: 7 } as WeatherData,
-    crowd: { verifiedPicks7d: 0, negativeReports7d: 0, indicatorSpecies: [] },
+    crowd: { verifiedPicks7d: 0, indicatorSpecies: [] },
     wave: 'autumn',
     forestTypeUnknown: false,
     standAgeUnknown: false,
