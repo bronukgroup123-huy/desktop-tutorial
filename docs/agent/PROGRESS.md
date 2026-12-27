@@ -2020,3 +2020,7 @@ Nothing creates them and «не знайшли» does not change the forecast (o
 gone from `crowd.ts`, and `crowd_counts` no longer returns `negatives` (migration `20261227140000`). A row with
 `is_negative` still never counts as a find. Visible forecasts do not change. Local: clean reset 110 migrations, SQL 49/49,
 Deno 677/677 (three tests of the removed branch deleted), `deno check` clean, smoke 79/79, Flutter 1037/1037, analyze clean.
+
+CI on PR #365 first failed: `v1-smoke.ts` used the signed upload URL as is, and served functions know Supabase by an
+internal host (`kong:8000`). The test now keeps the path and token and uses its own API address; reproduced locally with
+a different host name on the server side, 79/79.

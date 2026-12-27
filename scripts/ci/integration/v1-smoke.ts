@@ -264,7 +264,9 @@ async function createPick(token: string, body: Record<string, unknown>, expect: 
     token,
     body: { client_id: clientId, content_type: "image/jpeg", size_bytes: jpeg.length },
   });
-  const put = await fetch(String(upload.upload_url), { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: jpeg });
+  // У CI функції знають Supabase за внутрішньою адресою (kong:8000), тест — за зовнішньою: шлях і підпис ті самі.
+  const signed = new URL(String(upload.upload_url));
+  const put = await fetch(`${API}${signed.pathname}${signed.search}`, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: jpeg });
   const text = await put.text();
   if (!put.ok) throw new Error(`photo upload: ${put.status} ${text.slice(0, 300)}`);
   const pickBody = { client_id: clientId, path: upload.path, lat: LAT, lng: LNG, captured_at: new Date().toISOString(), ...body };
