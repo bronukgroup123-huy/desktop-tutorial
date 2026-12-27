@@ -1984,3 +1984,9 @@ finds nearby belong to at least three different authors in 7 days; several picks
 
 Tests: `crowd_counts.sql` (fails without the migration), `crowd.test.ts`, `trip-feedback.test.ts`; clean `db reset` (109
 migrations), SQL 49/49, Deno 680/680.
+
+## 2026-12-27 — PR #364 deployed; migrations wait for the tests again
+
+The owner turned off the production auto-deploy of the Supabase GitHub integration. After the merge the six migrations
+were still pending when `deploy.yml` reached them, and it applied them after the tests passed (17:29 UTC). All 17 Edge
+Functions were deployed, the test APK was rebuilt. Nothing was checked on a real phone yet.
