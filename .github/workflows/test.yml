@@ -170,6 +170,7 @@ jobs:
           node --test scripts/ci/check-workflow-permissions.test.mjs
           node scripts/ci/check-workflow-permissions.mjs
           node --test scripts/ci/run-wave-alerts.test.mjs
+          node --test scripts/ci/deno-lock-packages.test.mjs
 
       # Обрізання офлайн карти по межі області (workflow «Basemap»).
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
