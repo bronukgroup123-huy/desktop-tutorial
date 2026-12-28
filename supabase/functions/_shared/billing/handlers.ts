@@ -160,6 +160,7 @@ async function userStatus(userId: string, d: BillingDeps) {
       { key: "badge_premium", label: "Золотий значок Pro у профілі" },
       { key: "compare_areas", label: "Порівняння ділянок" },
       { key: "weather_maps", label: "Розширена погода та карти ділянки" },
+      { key: "gpx_tracks", label: "GPX і архів походів на 30 днів" },
     ],
   };
 }

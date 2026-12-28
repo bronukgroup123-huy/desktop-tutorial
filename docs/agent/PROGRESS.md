@@ -2202,3 +2202,31 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Optional `OPEN_METEO_API_KEY` uses fixed commercial endpoint only; no client key, log or redirect leakage. Existing deploy workflow passes only nonempty secret; no production changes. Commercial provider budget remains BLK-009: [official pricing](https://open-meteo.com/en/pricing) distinguishes one HTTP request from billable volume determined by locations, variables and duration. New local tests use synthetic provider fixtures; real provider/staging commercial performance and cost remain unverified. No purchase.
 - Verification: local PGlite fixture (PostGIS geometry functions stubbed) validates SQL compilation, grid sizes, region separation, foreign/Free/refund/privileges; real PostGIS and HTTP integration still required in CI. Deno with exact checksum-verified dependencies (TZ=UTC) and targeted type checks; Flutter official SDK and locked app/tool package hashes verified. Run details in QUALITY_REPORT.
 - Exact local checks: `dart analyze` clean; `TZ=UTC flutter --no-version-check test --no-pub --reporter expanded` final **1066/1066** after fixing two initial regressions (test scroll and header layout). Focused 8/8. `TZ=UTC deno test` exact-version checksum-verified local import map **718/718**; targeted `deno check` v1-analysis, weather-grid, engine tests, smoke passed. OpenAPI 18/5. Normal GitHub CI keeps pinned dependencies/lock unchanged.
+
+### 2026-12-28 — Pro stage 5d: GPX and 30-day hike archive
+- PR #379 at cbf6427: all 5 CI green, including Season replay. Additive migration
+  `20261228213400_pro_hike_archive.sql`, feature `gpx_tracks`.
+- At hike close, existing live points move transactionally into a separate service-only archive,
+  preserving existing distance/trophy summaries, clearing last location, and never consulting billing
+  on the safety path. If the move fails, close still succeeds and points stay private for recovery.
+  Closed live data cannot be read through the old endpoint or client RLS; a late packet cannot
+  repopulate closed location. In-flight Guardian reads recheck the current hike/authorization.
+- Owner list is keyset-paginated, days since close by DB clock, GPX 1.1 generated server-side only
+  for own completed hike with current Pro. No public URL/storage, no names or account data in GPX;
+  inaccurate GPS omitted and gaps split. No silent truncation (20,000-point bound).
+- Exact logical access windows: Pro 720h, Free 24h; bounded cleanup every 5 min, user-lock recheck
+  before entitlement-dependent deletion. Legal own-account export includes only retained own points;
+  delete account cascades. Hike summaries and trophy stats remain. Open SOS/Guardian track untouched.
+- Flutter archive entry in Safety and session-bound screen; explicit GPS privacy warning, Android
+  ACTION_CREATE_DOCUMENT writes only to user-selected file (no broad storage permission or private
+  persistent GPX cache). Cancellation/failure and session change handled; native file-picker acceptance
+  on phone is still required. GPX schema validated against [official GPX 1.1 XSD](https://www.topografix.com/GPX/1/1/).
+- Parallel #368 applies older late-track migration; this stage keeps the same guards and route-fallback
+  feedback fixture (identical test file), additionally uses own recent archive points for feedback.
+  Does not change #368 branch. Full composite CI remains required.
+- Exact local tests: Flutter official SDK/dependency SHA verified, analyzer clean (removed redundant
+  import), full `TZ=UTC flutter --no-version-check test --no-pub --reporter expanded` **1069/1069**,
+  focused GPX 3/3; Deno full exact-version/JSR checksum fixture **724/724**, targeted type checks
+  guardian, archive tests, smoke passed. PGlite local SQL fixture actual move/recovery, access,
+  windows and SOS passed; full PostGIS/export/RLS/real HTTP integration and native APK are CI gates.
+  OpenAPI 18 models, 5/5. No production, billing changes, merge or real live SOS.

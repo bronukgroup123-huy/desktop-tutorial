@@ -17,6 +17,11 @@ class GuardianRepository {
     return HikeDetail.fromJson(data['hike'] as Map<String, dynamic>);
   }
 
+  Future<HikeArchivePage> archive({Map<String,dynamic>? cursor}) async =>
+      HikeArchivePage.fromJson(await _api.get('/v1-guardian/archive',query:cursor) as Map<String,dynamic>);
+  Future<HikeGpxFile> gpx(String hikeId) async =>
+      HikeGpxFile.fromJson(await _api.get('/v1-guardian/archive/$hikeId/gpx') as Map<String,dynamic>);
+
   Future<Map<String, dynamic>> _post(Map<String, dynamic> body) async => await _api.post('/v1-guardian', body: body) as Map<String, dynamic>;
 
   /// invite | accept_invite | decline_invite | remove | resign → текст для підказки.

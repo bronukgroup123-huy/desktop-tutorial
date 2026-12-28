@@ -12,6 +12,10 @@ import 'package:flutter_client/features/safety/safety_guides.dart';
 import 'package:flutter_client/features/safety/safety_style.dart';
 import 'package:flutter_client/features/safety/sos_screen.dart';
 import 'package:flutter_client/core/ui.dart';
+import '../../data/providers.dart';
+import '../../data/api/session_identity.dart';
+import '../pro/pro_screen.dart';
+import 'hike/hike_archive_screen.dart';
 
 /// Вкладка «Безпека» (ADR-022 §22.3): повітряна тривога й банер ДСНС, SOS (утримати 3 с),
 /// небезпечна погода, похід (маршрут → трек → повернення), компас, мої координати, світловий
@@ -87,6 +91,21 @@ class SafetyScreen extends ConsumerWidget {
               const HikeMapLink(),
               const SizedBox(height: 12),
               const GuardianCard(),
+              const SizedBox(height: 12),
+              AppTile(
+                key: const ValueKey('open-hike-archive'),
+                icon: Icons.history,
+                title: 'Архів походів · Pro',
+                subtitle: '30 днів і збереження GPX',
+                onTap: () {
+                  final me=ref.read(meProvider).valueOrNull;
+                  if(me?.features.contains('gpx_tracks')!=true){
+                    openPro(context,'Архів походів і GPX');return;
+                  }
+                  final session=sessionKey(ref.read(authRepositoryProvider).accessToken);
+                  open(HikeArchiveScreen(session:session));
+                },
+              ),
               const SizedBox(height: 12),
               IntrinsicHeight(
                 child: Row(

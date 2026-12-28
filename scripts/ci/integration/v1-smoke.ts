@@ -175,7 +175,7 @@ const expiredAt = new Date(Date.now() - 60 * 60_000).toISOString();
 await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
 const proMe = await call("me: active Pro server fixture", "GET", "v1-me", { token: user });
 check("me: Pro only exposes implemented server features", proMe.is_pro === true &&
-  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") && proMe.features.includes("compare_areas") && proMe.features.includes("weather_maps") &&
+  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") && proMe.features.includes("compare_areas") && proMe.features.includes("weather_maps") && proMe.features.includes("gpx_tracks") &&
   !proMe.features.includes("group_trips"), proMe);
 const billSupport = await call("billing: confirmed independent source", "GET", "v1-billing", {token:user});
 check("billing: support grant not dependent on payment provider", billSupport.is_pro === true && billSupport.source === "support" && billSupport.sales_enabled === false, billSupport);
@@ -446,6 +446,10 @@ await call("pick: deleted → 404", "GET", `v1-picks/${minePick}`, { token: user
   const ownPick = await pick(userId, "private");
   await call("publish an unchecked photo", "PATCH", `v1-picks/${ownPick}`, { token: user, body: { visibility: "public" }, expect: [422] });
 
+  // Real live upload/close; no external recipients. Track archive is independent of payment.
+  const trackAt = new Date().toISOString();
+  await call("guardian live track Free", "POST", "v1-guardian",{token:user,body:{action:"track",hike_id:id,
+    points:[{lat:50.4,lng:28.6,t:trackAt,acc:8},{lat:50.41,lng:28.61,t:new Date(Date.parse(trackAt)+1000).toISOString(),acc:300}],battery:90}});
   const action = (label: string, action: string, expect = [200]) =>
     call(label, "POST", "v1-guardian", { token: user, body: { action, hike_id: id, sos_revision: 0 }, expect });
   const results = await Promise.all([action("SOS A", "sos"), action("SOS B", "sos")]);
@@ -461,6 +465,23 @@ await call("pick: deleted → 404", "GET", `v1-picks/${minePick}`, { token: user
   const stale = await action("stale SOS", "sos", [409]);
   if (stale.error !== "sos_changed") failures.push("guardian: expected sos_changed");
   await action("finish test hike", "finish");
+  const gpxPath=`v1-guardian/archive/${id}/gpx`;
+  await call("archive Free denied","GET","v1-guardian/archive",{token:user,expect:[403]});
+  await call("GPX Free denied","GET",gpxPath,{token:user,expect:[403]});
+  await call("archive guest denied","GET","v1-guardian/archive",{token:guest,expect:[403]});
+  await seed("POST","entitlements",{user_id:userId,source:"support",state:"active",valid_until:validUntil,environment:"production"});
+  const archive=await call("archive active Pro own","GET","v1-guardian/archive",{token:user});
+  check("archive lists only closed owner summary",Array.isArray(archive.items)&&archive.items.some((a:Record<string,unknown>)=>a.id===id&&a.has_track===true),archive);
+  const gpx=await call("GPX active Pro own","GET",gpxPath,{token:user});
+  check("GPX 1.1 actual good fix only",gpx.point_count===1&&gpx.omitted_points===1&&typeof gpx.gpx==="string"&&gpx.gpx.includes('version="1.1"')&&!gpx.gpx.includes('50.410000'),{point_count:gpx.point_count,omitted_points:gpx.omitted_points});
+  const closedDetail=await call("legacy closed detail has no live track","GET",`v1-guardian?hike=${id}`,{token:user});
+  check("legacy closed route never returns archived GPS",((closedDetail.hike as {track:unknown[]}).track??[]).length===0);
+  await seed("POST","entitlements",{user_id:compareUserId,source:"support",state:"active",valid_until:validUntil,environment:"production"});
+  await call("GPX foreign Pro denied","GET",gpxPath,{token:compareUser,expect:[404]});
+  await seed("POST","entitlements",{user_id:compareUserId,source:"support",state:"active",valid_until:expiredAt,environment:"production"});
+  await seed("POST","entitlements",{user_id:userId,source:"support",state:"refunded",valid_until:validUntil,environment:"production"});
+  await call("GPX refunded denied","GET",gpxPath,{token:user,expect:[403]});
+
 }
 
 // ─── Гість: дозволене працює, заборонене — 403, а не 5xx ─────────────────────

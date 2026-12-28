@@ -963,3 +963,15 @@ No purchase flow, live credentials, production changes or real handset verificat
 | OpenAPI model contract / script tests | 18 models / 5/5 |
 | GitHub CI: actual PostGIS, role/RLS, real HTTP handlers and APK | pending |
 | Commercial Open-Meteo, real device, provider load | not verified |
+
+### Pro stage 5d candidate
+| Check | Result |
+|---|---|
+| Dart analyzer, complete Flutter | clean / 1069/1069 |
+| GPX client focused widgets | 3/3 |
+| Full Deno and targeted type checks | 724/724 / passed |
+| GPX 1.1 official XSD | synthetic GPX valid |
+| PGlite SQL fixture (minimal schema) | archive move/recovery, access, 24h/720h, downgrade, SOS passed |
+| OpenAPI contract and checks | 18 models, 5/5 |
+| Real Supabase SQL/RLS/HTTP and Android native APK | pending CI |
+| Physical Android document picker and cron staging | not verified |

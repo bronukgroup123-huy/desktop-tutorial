@@ -1801,6 +1801,83 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1-guardian/archive:
+    get:
+      operationId: listHikeArchives
+      summary: 30-денний архів власних завершених походів (Pro)
+      description: Доступ за чинним серверним Pro; курсор від попередньої сторінки. Без координат.
+      parameters:
+        - in: query
+          name: before
+          schema: { type: string, format: date-time }
+        - in: query
+          name: before_id
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Сторінка архіву, до 50 походів
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [items, next_cursor]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, started_at, closed_at, walked_m, has_track]
+                          properties:
+                            id: { type: string, format: uuid }
+                            started_at: { type: string, format: date-time }
+                            closed_at: { type: string, format: date-time }
+                            walked_m: { type: [integer, 'null'] }
+                            has_track: { type: boolean }
+                      next_cursor: { type: [object, 'null'] }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /v1-guardian/archive/{id}/gpx:
+    get:
+      operationId: exportHikeGpx
+      summary: GPX 1.1 власного завершеного походу (Pro)
+      description: Приватний серверний GPX, до 20 000 збережених точок; неточні GPS-точки пропускаються. Без публічного посилання.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: GPX файл із безпечною назвою
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [filename, gpx, point_count, omitted_points]
+                    properties:
+                      filename: { type: string }
+                      gpx: { type: string }
+                      point_count: { type: integer }
+                      omitted_points: { type: integer }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
   /v1-guardian:
     get:
       operationId: getGuardian
