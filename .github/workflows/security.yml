@@ -26,3 +26,32 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46 \
             git /repo --no-banner --redact --verbose
+
+  # Відомі вразливості в зафіксованих версіях (npm, Dart, Deno).
+  osv:
+    name: OSV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Scan lock files for known vulnerabilities
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 \
+            scan source --recursive /repo
+
+  # Небезпечні місця в нашому коді. Правила — публічні набори Semgrep; код нікуди не надсилається.
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Scan the code
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 \
+            semgrep scan --metrics=off --disable-version-check --error \
+            --config p/typescript --config p/javascript --config p/python --config p/github-actions --config p/secrets --config p/owasp-top-ten
