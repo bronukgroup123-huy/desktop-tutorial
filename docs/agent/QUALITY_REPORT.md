@@ -975,3 +975,14 @@ No purchase flow, live credentials, production changes or real handset verificat
 | OpenAPI contract and checks | 18 models, 5/5 |
 | Real Supabase SQL/RLS/HTTP and Android native APK | pending CI |
 | Physical Android document picker and cron staging | not verified |
+
+### Pro stage 5e candidate
+| Check | Result |
+|---|---|
+| Dart analyzer | clean |
+| Full Flutter / focused Ukraine widgets | 1072/1072 / 3/3 |
+| Full Deno suite and full type check | 726/726 / passed |
+| PGlite SQL fixture (stub geometry) | 27 boundaries, cache, invalidation, role grants, denied Free/guest/refund, Master passed |
+| OpenAPI and auth matrix | 18 models, 5/5 script tests; 20 Edge endpoints |
+| Actual PostGIS size, SQL, HTTP and Android APK | pending GitHub CI |
+| Physical Android and staging | not verified |

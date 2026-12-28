@@ -175,8 +175,17 @@ const expiredAt = new Date(Date.now() - 60 * 60_000).toISOString();
 await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
 const proMe = await call("me: active Pro server fixture", "GET", "v1-me", { token: user });
 check("me: Pro only exposes implemented server features", proMe.is_pro === true &&
-  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") && proMe.features.includes("compare_areas") && proMe.features.includes("weather_maps") && proMe.features.includes("gpx_tracks") &&
+  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") && proMe.features.includes("compare_areas") && proMe.features.includes("weather_maps") && proMe.features.includes("gpx_tracks") && proMe.features.includes("map_all_ukraine") &&
   !proMe.features.includes("group_trips"), proMe);
+const countryPath="v1-regions/geometry?all=true&level=low";
+const country=await call("Ukraine overview active Pro","GET",countryPath,{token:user});
+check("Ukraine overview only bounded administrative geometry",Array.isArray(country.regions)&&country.regions.length===27&&
+  country.regions.every((r:Record<string,unknown>)=>Object.keys(r).every(k=>["id","slug","name","geometry"].includes(k)))&&
+  new TextEncoder().encode(JSON.stringify({data:country})).length<=300000,
+  {regions:(country.regions as unknown[])?.length});
+await call("Ukraine overview Free denied","GET",countryPath,{token:friend,expect:[403]});
+await call("Ukraine overview guest denied","GET",countryPath,{token:guest,expect:[403]});
+await call("Ukraine overview missing JWT denied","GET",countryPath,{expect:[401]});
 const billSupport = await call("billing: confirmed independent source", "GET", "v1-billing", {token:user});
 check("billing: support grant not dependent on payment provider", billSupport.is_pro === true && billSupport.source === "support" && billSupport.sales_enabled === false, billSupport);
 
@@ -190,6 +199,7 @@ check("analysis: Pro 10 km available", (proOverview.sizes as Array<Record<string
 await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: expiredAt, environment: "production" });
 const expiredMe = await call("me: expired Pro", "GET", "v1-me", { token: user });
 check("me: DB time expires grant", expiredMe.is_pro === false, expiredMe);
+await call("Ukraine overview expiry denied despite cached geometry","GET",countryPath,{token:user,expect:[403]});
 const freeOverview = await call("analysis: expired Pro sizes", "GET", "v1-analysis", { token: user });
 check("analysis: Free 10 km unavailable", (freeOverview.sizes as Array<Record<string,unknown>>).some((s) => s.size_km === 10 && s.available === false), freeOverview);
 // The two-step private cap cannot be exceeded by concurrent writes at 4/14.
@@ -241,6 +251,9 @@ const secondId=(second.extra_region as {id:number})?.id;
 await call("extra region: own map","GET",`v1-picks/map?region_id=${secondId}`,{token:user});
 await call("extra region: forest tiles","GET",`v1-forest-zones?region_id=${secondId}&limit=1`,{token:user});
 await call("extra region: another selection refused","PATCH","v1-me",{token:user,body:{extra_region_slug:"odeska"},expect:[403]});
+await call("Ukraine view does not authorize arbitrary region picks","GET","v1-picks/map?region_id=999999",{token:user,expect:[403]});
+await call("Ukraine view does not authorize arbitrary region forest","GET","v1-forest-zones?region_id=999999&limit=1",{token:user,expect:[403]});
+await call("Ukraine view does not authorize analysis outside selected regions","POST","v1-analysis",{token:user,body:{lat:46.48,lng:30.72,size_km:5},expect:[403]});
 await seed("POST","entitlements",{user_id:userId,source:"support",state:"refunded",valid_until:validUntil,environment:"production"});
 const retained=await call("extra region: expiry preserves choice","GET","v1-me",{token:user});
 check("extra region: retained without entitlement",retained.extra_region_active===false && (retained.extra_region as {id:number})?.id===secondId,retained);

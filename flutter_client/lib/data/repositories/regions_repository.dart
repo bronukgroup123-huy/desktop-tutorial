@@ -27,6 +27,10 @@ class RegionsRepository {
         .toList(growable: false);
   }
 
+  /// Кеш залишається на сервері: кожне відкриття перевіряє чинний Pro.
+  Future<UkraineOverview> fetchUkraineOverview() async => UkraineOverview.fromJson(
+    await _api.get('/v1-regions/geometry',query:{'all':'true','level':'low'}) as Map<String,dynamic>);
+
   /// Кордон області (`GET /v1-regions/{slug}/geometry`): пам'ять → телефон → мережа.
   /// Без інтернету — збережена копія.
   Future<RegionGeometry> fetchGeometry(

@@ -1,4 +1,6 @@
 import '../pro/pro_screen.dart';
+import 'ukraine_overview_screen.dart';
+import '../../data/api/session_identity.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show Point, cos;
@@ -43,6 +45,9 @@ import 'package:flutter_client/features/safety/guardian/watched_hikes.dart';
 import 'package:flutter_client/features/map/map_focus.dart';
 import 'package:flutter_client/data/models/guardian.dart';
 
+/// Country mode replaces (not overlays) the region map, so its layer providers are not watched.
+final ukraineOverviewModeProvider=StateProvider.autoDispose.family<Object?,String>((ref,userId)=>null);
+
 /// Карта Home Region (план v8.2 §3.2, ADR-015 §15.2).
 ///
 /// Усе, що стосується області, приходить із сервера:
@@ -58,6 +63,11 @@ class MapScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider).valueOrNull;
     if (me == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    final countrySession=ref.watch(ukraineOverviewModeProvider(me.id));
+    if(countrySession!=null) {
+      return UkraineOverviewScreen(key:ValueKey((me.id,countrySession)),session:countrySession,
+        onExit:()=>ref.read(ukraineOverviewModeProvider(me.id).notifier).state=null);
+    }
     final region = ref.watch(mapRegionProvider);
     if (region == null) {
       // Область обирається тут, перед завантаженням офлайн карти (ADR-016 §16.4, PO 2026-12-06).
@@ -83,7 +93,7 @@ class MapScreen extends ConsumerWidget {
       data: (g) => _OfflineMapGate(key: ValueKey('${me.id}:${g.slug}'), geometry: g),
     );
     // The map always displays a single authorised region at a time; both offline files are retained.
-    if (!me.features.contains("second_region") && me.extraRegion == null && me.isPro) return content;
+    if (!me.features.contains("second_region") && !me.features.contains("map_all_ukraine") && me.extraRegion == null && me.isPro) return content;
     return Scaffold(
       appBar: AppBar(
         title: DropdownButton<String>(
@@ -97,6 +107,19 @@ class MapScreen extends ConsumerWidget {
           onChanged: (value) => ref.read(selectedMapRegionProvider(me.id).notifier).state = value,
         ),
         actions: [
+          IconButton(
+            key: const ValueKey('open-ukraine-overview'),
+            tooltip:'Вся Україна',
+            icon:const Icon(Icons.public),
+            onPressed:(){
+              if(!me.features.contains('map_all_ukraine')){
+                openPro(context,'Вся Україна');return;
+              }
+              final session=sessionKey(ref.read(authRepositoryProvider).accessToken);
+              if(session==null){showToast(context,'Увійдіть, щоб переглянути карту.');return;}
+              ref.read(ukraineOverviewModeProvider(me.id).notifier).state=session;
+            },
+          ),
           if (me.extraRegion == null)
             IconButton(
               tooltip: 'Обрати додаткову область',

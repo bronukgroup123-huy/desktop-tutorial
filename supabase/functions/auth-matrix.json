@@ -15,7 +15,7 @@
     "v1-photo-cleanup": "server_secret",
     "v1-picks": "user_jwt",
     "v1-quiz": "user_jwt",
-    "v1-regions": "public",
+    "v1-regions": "mixed_handler_auth",
     "v1-revenuecat-webhook": "webhook_secret",
     "v1-shop": "user_jwt",
     "v1-telegram-webhook": "webhook_secret",

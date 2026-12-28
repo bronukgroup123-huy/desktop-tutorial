@@ -161,6 +161,7 @@ async function userStatus(userId: string, d: BillingDeps) {
       { key: "compare_areas", label: "Порівняння ділянок" },
       { key: "weather_maps", label: "Розширена погода та карти ділянки" },
       { key: "gpx_tracks", label: "GPX і архів походів на 30 днів" },
+      { key: "map_all_ukraine", label: "Вся Україна: огляд меж областей" },
     ],
   };
 }

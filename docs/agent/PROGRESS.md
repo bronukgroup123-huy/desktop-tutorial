@@ -2230,3 +2230,24 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   guardian, archive tests, smoke passed. PGlite local SQL fixture actual move/recovery, access,
   windows and SOS passed; full PostGIS/export/RLS/real HTTP integration and native APK are CI gates.
   OpenAPI 18 models, 5/5. No production, billing changes, merge or real live SOS.
+
+### 2026-12-28 — Pro stage 5e: boundary-only Ukraine overview
+
+- Added `20261228223400_pro_ukraine_overview.sql` (append-only) and the server feature
+  `map_all_ukraine`. Mixed-auth `v1-regions` retains public single-region geometry;
+  national GET requires a registered JWT and current database rights before data is returned.
+- PostGIS topology-preserving simplification of all 27 units at bounded server-selected
+  tolerances; cache ceiling 290 KB in DB, wire ceiling 300 KB, no dropped units.
+  Cache is service-only, invalidated on source changes. The aggregate contains only
+  bbox, IDs, slugs, names, geometry and attribution; no forests, finds, forecasts, signed
+  URLs or user data. It does not expand accessible-region permissions.
+- Flutter replaces the region screen (does not mount hidden working map layers), uses an
+  in-memory, session-bound overview, pan/zoom, accessible list and return to chosen
+  region. Server-based fresh rights hide the view after downgrade; no offline copy.
+- Checks: `dart analyze`; `flutter test --no-pub --reporter expanded`; focused overview
+  3/3; full Flutter 1072/1072; Deno full 726/726, full type check; OpenAPI contract 18 models and script 5/5;
+  Edge auth matrix 20 endpoints. PGlite fixture used stub geometry for cache, grant and
+  invalidation behavior; actual PostGIS/seed size, RLS, HTTP and APK await GitHub CI.
+- Added actual-local-Supabase SQL and integration tests covering grant, guest/Free/refund,
+  cached denial, 27 boundaries and size, and no access widening to other areas. Physical
+  Android accessibility and real device view only after isolated staging. Sales stay off.

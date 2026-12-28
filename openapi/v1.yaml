@@ -226,6 +226,55 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
 
+  /v1-regions/geometry:
+    get:
+      operationId: getUkraineOverview
+      summary: Вся Україна — спрощені адміністративні межі (Pro)
+      description: Чинний Pro перевіряється на кожному запиті, включно зі свіжим серверним кешем. Лише межі й назви, до 300 КБ. Не відкриває доступ до лісів, точок, прогнозів чи записів поза дозволеними областями.
+      parameters:
+        - name: all
+          in: query
+          required: true
+          schema: { type: string, enum: ['true'] }
+        - name: level
+          in: query
+          required: true
+          schema: { type: string, enum: [low] }
+      responses:
+        '200':
+          description: Спрощена геометрія адміністративних одиниць
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [bbox, regions, source_label]
+                    properties:
+                      bbox:
+                        type: array
+                        minItems: 4
+                        maxItems: 4
+                        items: { type: number }
+                      source_label: { type: string }
+                      regions:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, slug, name, geometry]
+                          properties:
+                            id: { type: integer }
+                            slug: { type: string }
+                            name: { type: string }
+                            geometry: { type: object }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
   /v1-regions/{slug}/geometry:
     get:
       operationId: getRegionGeometry

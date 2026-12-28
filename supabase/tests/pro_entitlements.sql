@@ -32,7 +32,7 @@ BEGIN
     (a,'revenuecat','active',clock_timestamp()+interval '1 day','production'),
     (b,'revenuecat','active',clock_timestamp()+interval '1 day','sandbox'),
     (guest,'support','active',clock_timestamp()+interval '1 day','production');
-  IF cardinality(public.get_pro_features(a)) <> 12 OR NOT ('badge_premium'=ANY(public.get_pro_features(a))) THEN RAISE EXCEPTION 'FAIL current Pro benefits'; END IF;
+  IF cardinality(public.get_pro_features(a)) <> 13 OR NOT ('badge_premium'=ANY(public.get_pro_features(a))) THEN RAISE EXCEPTION 'FAIL current Pro benefits'; END IF;
   IF cardinality(public.get_pro_features(b)) <> 0 OR cardinality(public.get_pro_features(guest)) <> 0
    THEN RAISE EXCEPTION 'FAIL sandbox or guest granted Pro'; END IF;
   FOREACH st IN ARRAY ARRAY['pending','account_hold','paused','expired','refunded','revoked'] LOOP
@@ -45,12 +45,12 @@ BEGIN
   IF cardinality(public.get_pro_features(a)) <> 0 THEN RAISE EXCEPTION 'FAIL expired date'; END IF;
   INSERT INTO public.entitlements(user_id,source,state,valid_until,environment)
     VALUES (a,'support','active',clock_timestamp()+interval '1 day','production');
-  IF cardinality(public.get_pro_features(a)) <> 12 THEN RAISE EXCEPTION 'FAIL independent support'; END IF;
+  IF cardinality(public.get_pro_features(a)) <> 13 THEN RAISE EXCEPTION 'FAIL independent support'; END IF;
   UPDATE public.entitlements SET state='refunded' WHERE user_id=a AND source='revenuecat';
   IF NOT ('analysis_pro' = ANY(public.get_pro_features(a))) THEN RAISE EXCEPTION 'FAIL independent source lost'; END IF;
   INSERT INTO public.entitlements(user_id,source,state,valid_until,environment)
     VALUES (master,'revenuecat','refunded',clock_timestamp()+interval '1 day','production');
-  IF cardinality(public.get_pro_features(master)) <> 12 OR NOT ('badge_premium'=ANY(public.get_pro_features(master))) THEN RAISE EXCEPTION 'FAIL master lost'; END IF;
+  IF cardinality(public.get_pro_features(master)) <> 13 OR NOT ('badge_premium'=ANY(public.get_pro_features(master))) THEN RAISE EXCEPTION 'FAIL master lost'; END IF;
   -- Existing guards, quotas and owner identity.
   SELECT min(id),max(id) INTO r,r2 FROM public.regions;
   UPDATE public.users SET home_region_id=r WHERE id=a;
