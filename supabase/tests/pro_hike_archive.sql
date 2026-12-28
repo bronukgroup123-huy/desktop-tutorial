@@ -88,8 +88,8 @@ BEGIN
  page2:=public.list_hike_archives(master_user,(r->'next_cursor'->>'before')::timestamptz,(r->'next_cursor'->>'before_id')::uuid);
  IF jsonb_array_length(page2->'items')<>2 OR page2->'next_cursor'<>'null'::jsonb THEN RAISE EXCEPTION 'FAIL page 2'; END IF;
  INSERT INTO public.hike_archive_points(hike_id,recorded_at,lat,lng,accuracy,low_accuracy)
- SELECT h,'2026-01-01 00:00+00'::timestamptz+make_interval(secs=>i),50.4,28.6,8,false
- FROM generate_series(1,20001) i;
+ SELECT h,'2026-01-01 00:00+00'::timestamptz+make_interval(secs=>g.point_no),50.4,28.6,8,false
+ FROM generate_series(1,20001) AS g(point_no);
  BEGIN PERFORM public.get_hike_gpx_track(master_user,h); RAISE EXCEPTION 'FAIL bounded export';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'archive_too_large' THEN RAISE; END IF; END;
 END $$;
