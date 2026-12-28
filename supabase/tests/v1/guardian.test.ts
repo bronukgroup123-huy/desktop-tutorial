@@ -412,6 +412,47 @@ Deno.test("v1-guardian-tick: лише service_role; «Все добре?» гр�
   assertEquals(sent[2].msg.title, "Тривога активна");
 });
 
+Deno.test("v1-guardian-tick: збій чи зависання в одному поході не забирає «Все добре?» в інших", async () => {
+  const sent: Sent = [];
+  const d = db({
+    "users.select": { data: null, error: { message: "db down" } },
+    "hikes.select": { data: null, error: { message: "db down" } },
+    "rpc.hike_tick": {
+      data: [
+        { hike_id: HIKE, kind: "autoclose", owner_id: OLENA },
+        { hike_id: HIKE, kind: "check", owner_id: PETRO },
+        { hike_id: HIKE, kind: "check", owner_id: IRA },
+      ],
+      error: null,
+    },
+  });
+  let free = () => {};
+  const res = await handle((x) =>
+    handleGuardianTick(x, {
+      db: d, serviceKey: "svc", now: () => NOW,
+      // Перший телефон «висить», доки не надіслано другому.
+      send: async (token, msg, urgent) => {
+        if (sent.length === 0 && token === "tok-2222") await new Promise<void>((r) => free = r);
+        sent.push({ token, msg, urgent });
+        free();
+        return { ok: true };
+      },
+    })
+  )(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+  assertEquals(res.status, 200);
+  assertEquals(sent.map((s) => [s.token, s.msg.data.type]), [["tok-3333", "hike_check"], ["tok-2222", "hike_check"]]);
+});
+
+Deno.test("v1-guardian track: похід завершили, поки йшов запит, — 409, місце не дописано", async () => {
+  let reads = 0;
+  const d = db({
+    "hikes.select": () => ({ data: hike({ status: reads++ === 0 ? "active" : "closed" }), error: null }),
+    "hikes.update": { data: null, error: null },
+  });
+  const res = await run(d, req("POST", URL, { action: "track", hike_id: HIKE, points: [{ lat: 50.42, lng: 28.62, t: "2026-11-20T09:58:00Z", acc: 9 }] }));
+  assertEquals([res.status, (await res.json()).error], [409, "hike_closed"]);
+});
+
 Deno.test("v1-guardian telegram_link → посилання на бота з кодом; webhook прив'язує чат лише з секретом", async () => {
   const d = db();
   const { data } = await (await run(d, req("POST", URL, { action: "telegram_link" }))).json();
@@ -601,45 +642,4 @@ Deno.test("v1-guardian огляд: сповіщення вимкнені на с
   const { data } = await (await bare(req("GET", URL))).json();
   assertEquals(data.guardians[0].alerts_label, "Тривога не дійде: сервіс сповіщень зараз не працює");
   assertEquals((await bare(req("POST", URL, { action: "test_alert" }))).status, 503);
-});
-
-Deno.test("v1-guardian-tick: збій чи зависання в одному поході не забирає «Все добре?» в інших", async () => {
-  const sent: Sent = [];
-  const d = db({
-    "users.select": { data: null, error: { message: "db down" } },
-    "hikes.select": { data: null, error: { message: "db down" } },
-    "rpc.hike_tick": {
-      data: [
-        { hike_id: HIKE, kind: "autoclose", owner_id: OLENA },
-        { hike_id: HIKE, kind: "check", owner_id: PETRO },
-        { hike_id: HIKE, kind: "check", owner_id: IRA },
-      ],
-      error: null,
-    },
-  });
-  let free = () => {};
-  const res = await handle((x) =>
-    handleGuardianTick(x, {
-      db: d, serviceKey: "svc", now: () => NOW,
-      // Перший телефон «висить», доки не надіслано другому.
-      send: async (token, msg, urgent) => {
-        if (sent.length === 0 && token === "tok-2222") await new Promise<void>((r) => free = r);
-        sent.push({ token, msg, urgent });
-        free();
-        return { ok: true };
-      },
-    })
-  )(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
-  assertEquals(res.status, 200);
-  assertEquals(sent.map((s) => [s.token, s.msg.data.type]), [["tok-3333", "hike_check"], ["tok-2222", "hike_check"]]);
-});
-
-Deno.test("v1-guardian track: похід завершили, поки йшов запит, — 409, місце не дописано", async () => {
-  let reads = 0;
-  const d = db({
-    "hikes.select": () => ({ data: hike({ status: reads++ === 0 ? "active" : "closed" }), error: null }),
-    "hikes.update": { data: null, error: null },
-  });
-  const res = await run(d, req("POST", URL, { action: "track", hike_id: HIKE, points: [{ lat: 50.42, lng: 28.62, t: "2026-11-20T09:58:00Z", acc: 9 }] }));
-  assertEquals([res.status, (await res.json()).error], [409, "hike_closed"]);
 });
