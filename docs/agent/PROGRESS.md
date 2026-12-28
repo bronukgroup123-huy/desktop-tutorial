@@ -2251,3 +2251,17 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Added actual-local-Supabase SQL and integration tests covering grant, guest/Free/refund,
   cached denial, 27 boundaries and size, and no access widening to other areas. Physical
   Android accessibility and real device view only after isolated staging. Sales stay off.
+
+### 2026-12-29 — Pro stage 6: group trips plan only
+
+- Stage 5e exact head e7331c9: Tests, Security, real v1 Integration, Android APK all green.
+- Reviewed ADR-017 §17.1–17.7, later ADR-021/022, B8.1–B8.6, actual regional PMTiles,
+  friends, private-point and Guardian code. Added `docs/PRO_GROUP_TRIPS_PLAN.md`:
+  six incremental PRs, server auth, member invitations without URLs, offline/conflict,
+  private shares, retention/expiry, independent safety, acceptance and 29–47
+  person-day working estimate. Updated B8.2 to newer in-app friends decision.
+- Stage 6 intentionally documentation only: no `group_trips` entitlement, tables,
+  API, sales or production change. Owner decisions remain prior to implementation.
+  Next: isolated staged billing acceptance path and exact combined CI with current
+  Claude changes. Do not merge any PR or deploy.
+- Commands: `git diff --check`; verify relative plan link and feature not added.
