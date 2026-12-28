@@ -240,7 +240,7 @@ export function assertRegistered(user: AuthUser): void {
     throw new HttpError(
       403,
       "registration_required",
-      "Ця дія доступна після реєстрації. Увійдіть через Google, Apple або телефон.",
+      "Ця дія доступна після реєстрації. Увійдіть через Google.",
     );
   }
 }

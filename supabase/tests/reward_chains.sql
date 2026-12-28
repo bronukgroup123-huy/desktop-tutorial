@@ -242,6 +242,7 @@ DO $$
 DECLARE
   a CONSTANT UUID := 'c9000001-0000-4000-8000-0000000096a1';
   hh CONSTANT UUID := 'c900000b-0000-4000-8000-0000000096ab';
+  debt CONSTANT UUID := 'c900000c-0000-4000-8000-0000000096ac';
   t0 CONSTANT TIMESTAMPTZ := pg_temp.t0();
   c public.reward_claims;
   n_ledger INT;
@@ -255,6 +256,26 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM public.spores_ledger WHERE user_id = a AND reason = 'revoke' AND delta = -15) THEN
     RAISE EXCEPTION 'Test 8b failed: balance %', pg_temp.spores(a);
   END IF;
+
+  -- 8c. витратив — скасування забирає лише залишок; баланс дорівнює журналу, боргу немає
+  INSERT INTO auth.users (id, email) VALUES (debt, 'debt@test.local');
+  INSERT INTO public.reward_claims (user_id, kind, ref, event_at, status, amount)
+  VALUES (debt, 'safe_hike', 'spent', now(), 'awarded', 15), (debt, 'trophy', 'spent', now(), 'awarded', 5);
+  INSERT INTO public.spores_ledger (user_id, delta, reason, ref) VALUES (debt, 15, 'safe_hike', 'spent'), (debt, 5, 'trophy', 'spent'), (debt, -12, 'shop', 'x');
+  IF NOT public.revoke_reward_claim((pg_temp.claim(debt, 'safe_hike', 'spent')).id)
+     OR NOT public.revoke_reward_claim((pg_temp.claim(debt, 'trophy', 'spent')).id) THEN
+    RAISE EXCEPTION 'Test 8c failed: revoke refused';
+  END IF;
+  IF pg_temp.spores(debt) <> 0 OR (SELECT sum(delta) FROM public.spores_ledger WHERE user_id = debt) <> 0
+     OR (SELECT count(*) FROM public.spores_ledger WHERE user_id = debt AND reason = 'revoke') <> 1 THEN
+    RAISE EXCEPTION 'Test 8c2 failed: balance %', pg_temp.spores(debt);
+  END IF;
+  -- 8d. списання понад журнал — помилка, а не прихований борг
+  BEGIN
+    INSERT INTO public.spores_ledger (user_id, delta, reason, ref) VALUES (debt, -1, 'shop', 'y');
+    RAISE EXCEPTION 'Test 8d failed: ledger went below zero';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
 
   -- 9. повторний запуск нічого не дублює
   n_ledger := (SELECT count(*) FROM public.spores_ledger);

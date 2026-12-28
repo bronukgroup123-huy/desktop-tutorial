@@ -15,7 +15,7 @@
 // GET ?cat=1 → подарунок від кота на сьогодні; POST /v1-me/cat-gift → забрати (раз на добу, PO 2026-12-16)
 // DELETE → { data: { deleted: true } } — видалити акаунт (вимога Google Play)
 //
-// Ім'я, нік і аватар — лише після входу через Google / Apple (ADR-021 §21.2.1): гостю 403.
+// Ім'я, нік і аватар — лише після входу через Google (ADR-021 §21.2.1): гостю 403.
 //
 // Клієнт не вирішує, який екран онбордингу показати і чи можна змінити область:
 // сервер віддає onboarding.next_step і region_change.allowed (Thin Client).
@@ -456,7 +456,7 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
   ]);
 
   const regionDone = homeRegion !== null;
-  // Ім'я й нік — лише в акаунті (Google / Apple); гість їх не має (ADR-021 §21.2.1).
+  // Ім'я й нік — лише в акаунті (Google); гість їх не має (ADR-021 §21.2.1).
   const profileDone = ctx.user.isAnonymous || (row.handle !== null && isValidName(row.name));
   // Область — не крок онбордингу (ADR-016 §16.4): без неї застосунок відкривається, а «Карта» просить її вибрати.
   const nextStep: NextStep = !termsDone
@@ -529,7 +529,7 @@ async function pickPermissions(ctx: MeContext): Promise<PickPermissions | null> 
     const [priv, pub] = await Promise.all([
       canCreatePick(ctx, "private"),
       ctx.user.isAnonymous
-        ? Promise.resolve({ allowed: false, message: "Публічні точки — після входу через Google або Apple" })
+        ? Promise.resolve({ allowed: false, message: "Публічні точки — після входу через Google" })
         : canCreatePick(ctx, "public"),
     ]);
     return {
@@ -565,7 +565,7 @@ export async function updateProfile(ctx: MeContext, input: UpdateMeInput): Promi
   const patch: Record<string, unknown> = {};
   const personal = input.name !== undefined || input.handle !== undefined || input.avatar !== undefined;
   if (personal && ctx.user.isAnonymous) {
-    throw new HttpError(403, "registration_required", "Ім'я, нік і аватар — після входу через Google або Apple");
+    throw new HttpError(403, "registration_required", "Ім'я, нік і аватар — після входу через Google");
   }
   if (input.name !== undefined) patch.name = input.name;
   if (input.avatar !== undefined) {
@@ -660,7 +660,7 @@ export async function redeemReferral(ctx: MeContext, code: string): Promise<{ ap
   return {
     applied: true,
     label: ctx.user.isAnonymous
-      ? `Запрошення від ${who} прийнято. Увійдіть через Google або Apple — і ви одразу станете друзями`
+      ? `Запрошення від ${who} прийнято. Увійдіть через Google — і ви одразу станете друзями`
       : `Запрошення від ${who} прийнято: ви друзі, а після вашого першого походу обидва отримаєте +10 балів`,
   };
 }
@@ -687,7 +687,7 @@ export async function recordDownload(
     return {
       awarded: false,
       amount: null,
-      label: `Увійдіть через Google або Apple — і отримаєте спори за ${DOWNLOAD_LABEL[item]}`,
+      label: `Увійдіть через Google — і отримаєте спори за ${DOWNLOAD_LABEL[item]}`,
     };
   }
   return { awarded: false, amount: null, label: null };
@@ -758,7 +758,7 @@ export async function handleMe(
   if (req.method === "GET" && params.has("trophies")) {
     // Трофеї — лише в акаунті (ADR-001: у гостя немає трофеїв). Перерахунок і запис нових — тут.
     if (user.isAnonymous) {
-      throw new HttpError(403, "registration_required", "Трофеї — після входу через Google або Apple");
+      throw new HttpError(403, "registration_required", "Трофеї — після входу через Google");
     }
     try {
       const r = await refreshTrophies(ctx.db, user.id, ctx.now);

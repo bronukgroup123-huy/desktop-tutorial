@@ -476,7 +476,7 @@ Deno.test("v1-me GET ?avatars: групи за рівнями із замкам�
   assertEquals(data.groups[5].lock_label, "Відкриється на рівні «Грибний Майстер»");
   assertEquals(data.groups[0].avatars[1], { id: "traveler_02", title: "Лисичка", role: "Збирачка", open: true });
   const guest = await (await run(db({ "users.select": { data: { ...userRow(10), rating: 0 }, error: null } }), req("GET", `${URL}?avatars=1`), true)).json();
-  assertEquals([guest.data.can_change, guest.data.reason_label], [false, "Змінити аватар можна після входу через Google або Apple"]);
+  assertEquals([guest.data.can_change, guest.data.reason_label], [false, "Змінити аватар можна після входу через Google"]);
 });
 
 // ─── PROD-001b: дозволи на точки й сертифікат знань у профілі ──────────────
@@ -529,7 +529,7 @@ Deno.test("v1-me GET picks: гість — публічні лише після 
     "rpc.can_create_pick": canCreate({ private: { allowed: true }, public: { allowed: true } }),
   });
   const { data } = await (await run(d, req("GET", URL), true)).json();
-  assertEquals([data.picks.public_allowed, data.picks.public_hint_label], [false, "Публічні точки — після входу через Google або Apple"]);
+  assertEquals([data.picks.public_allowed, data.picks.public_hint_label], [false, "Публічні точки — після входу через Google"]);
   assertEquals(data.picks.private_allowed, true);
   assertEquals(d.calls.filter((c: Call) => c.key === "rpc.can_create_pick").map((c: Call) => (c.args[0] as { p_visibility: string }).p_visibility), ["private"]);
 });
@@ -577,7 +577,7 @@ Deno.test("v1-me PATCH downloaded: гість — подія записана, �
   const d = db({ "rpc.record_download": { data: { recorded: true, guest: true, awarded: false, amount: null, balance: 0 }, error: null } });
   const { data } = await (await run(d, req("PATCH", URL, { downloaded: "catalog_photos" }), true)).json();
   assertEquals(data.download_bonus.awarded, false);
-  assertEquals(data.download_bonus.label, "Увійдіть через Google або Apple — і отримаєте спори за фото довідника");
+  assertEquals(data.download_bonus.label, "Увійдіть через Google — і отримаєте спори за фото довідника");
 });
 
 Deno.test("v1-me PATCH downloaded: невідоме завантаження → 400, RPC не викликається", async () => {

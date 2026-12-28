@@ -8,6 +8,7 @@ import {
   validateAiModelPublisherIsolation,
   pinsAsMajors,
   validateActionPins,
+  validateContainerPins,
   validatePythonPins,
   validateRemoteImports,
   validateAutonomyCredentialIsolation,
@@ -529,6 +530,15 @@ test("Supabase CLI actions use the reviewed action major and fixed CLI", () => {
   assert.doesNotThrow(() => validateSupabaseSetupCliAction("valid.yml", source));
 });
 
+test("tests use the CLI that knows the production Postgres, the deploy keeps its own", () => {
+  const step = (version) => `      - uses: supabase/setup-cli@v3\n        with:\n          version: ${version}`;
+  for (const name of ["test.yml", "integration.yml"]) {
+    assert.doesNotThrow(() => validateSupabaseSetupCliAction(name, step("2.122.1")));
+    assert.throws(() => validateSupabaseSetupCliAction(name, step("2.1.4")), /CLI 2\.122\.1 pin/);
+  }
+  assert.throws(() => validateSupabaseSetupCliAction("deploy.yml", step("2.122.1")), /CLI 2\.1\.4 pin/);
+});
+
 test("Supabase CLI actions accept an equivalent quoted fixed CLI pin", () => {
   for (const version of ['"2.1.4"', "'2.1.4'"]) {
     const source = [
@@ -679,6 +689,16 @@ test("Python packages in workflows have exact versions", () => {
   );
   for (const command of ["pip install pillow", "pip install -q rasterio==1.5.2 numpy", 'pip install "numpy<2"', "pip install a==1.0 \\\n  b", "pip3 install a>=1.0"]) {
     assert.throws(() => validatePythonPins("x.yml", command + "\n"), /must have an exact version/, command);
+  }
+});
+
+test("container images in workflows are pinned by content digest", () => {
+  const digest = `@sha256:${"a".repeat(64)}`;
+  assert.doesNotThrow(() =>
+    validateContainerPins("x.yml", `docker run --rm -v "$PWD:/repo" ghcr.io/a/b:v1${digest} \\\n  detect\n      image: postgres:15.8${digest}\n`)
+  );
+  for (const line of ["docker run --rm alpine:3 true", 'docker run --rm -v "$PWD:/w" \\\n  ghcr.io/a/b:v1 detect', "docker pull python", "      image: postgres:15", "    container: node:22", `docker run a${digest.slice(0, -1)}`]) {
+    assert.throws(() => validateContainerPins("x.yml", `${line}\n`), /pinned by sha256 digest/, line);
   }
 });
 

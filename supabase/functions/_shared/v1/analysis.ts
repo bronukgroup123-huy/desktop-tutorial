@@ -32,7 +32,7 @@
 // Що доступно користувачу, каже сервер (`GET` → `sizes[].available`, `can_create`).
 // ============================================================================
 
-import { parseEwkbPoint } from "../forecast/picks-list.ts";
+import { parseEwkbPoint } from "../ewkb.ts";
 import type { ForecastResult, ScoredSpecies } from "../forecast/types.ts";
 import {
   assertMethod,

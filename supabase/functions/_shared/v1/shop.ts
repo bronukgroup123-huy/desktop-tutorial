@@ -46,7 +46,7 @@ const MONTHS = ["січень", "лютий", "березень", "квітен�
 
 const ITEM_RE = /^[a-z0-9_]{2,40}$/;
 
-export const GUEST_LABEL = "Купувати й вибирати — після входу через Google або Apple. Спори заробляються в акаунті";
+export const GUEST_LABEL = "Купувати й вибирати — після входу через Google. Спори заробляються в акаунті";
 const NOTE = "Куплене — назавжди. Спори не купуються за гроші й не дають переваг — лише вигляд";
 
 const STATUS: Record<string, number> = {
@@ -60,7 +60,7 @@ const STATUS: Record<string, number> = {
 };
 
 const MESSAGES: Record<string, string> = {
-  registration_required: "Магазин — після входу через Google або Apple",
+  registration_required: "Магазин — після входу через Google",
   item_not_found: "Цього товару вже немає в магазині",
   already_owned: "Уже куплено — його можна вибрати",
   out_of_season: "Цей товар продається лише в сезон",

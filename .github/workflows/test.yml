@@ -271,7 +271,13 @@ jobs:
 
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
-          version: 2.1.4
+          version: 2.122.1
+
+      # Та сама основна версія Postgres, що й у production (scripts/ci/README.md, «Postgres у тестах»).
+      - name: Use the production Postgres major
+        run: |
+          sed -i 's/^major_version = 15$/major_version = 17/' supabase/config.toml
+          grep -qx 'major_version = 17' supabase/config.toml
 
       # Порти Supabase (5432x) лежать у діапазоні, з якого Linux бере порти для вихідних з'єднань: без цього
       # завантаження образів інколи займає 54322, і база не стартує («address already in use»).
