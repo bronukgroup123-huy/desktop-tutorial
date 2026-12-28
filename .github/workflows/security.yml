@@ -27,7 +27,7 @@ jobs:
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46 \
             git /repo --no-banner --redact --verbose
 
-  # Відомі вразливості в зафіксованих версіях (npm, Dart, Deno).
+  # Відомі вразливості в зафіксованих версіях. deno.lock сканер не читає, тож його список передаємо окремо.
   osv:
     name: OSV
     runs-on: ubuntu-latest
@@ -38,10 +38,13 @@ jobs:
 
       - name: Scan lock files for known vulnerabilities
         run: |
-          docker run --rm -v "$PWD:/repo:ro" ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 \
-            scan source --recursive /repo
+          node scripts/ci/deno-lock-packages.mjs > "$RUNNER_TEMP/deno-packages.json"
+          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/deno-packages.json:/deno-packages.json:ro" \
+            ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 \
+            scan source --recursive /repo --lockfile osv-scanner:/deno-packages.json
 
   # Небезпечні місця в нашому коді. Правила — публічні набори Semgrep; код нікуди не надсилається.
+  # Виняток add-mask: правило лише нагадує, що маскування можна вимкнути; маскувати ключі в журналі треба.
   semgrep:
     name: Semgrep
     runs-on: ubuntu-latest
@@ -54,4 +57,5 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src:ro" -w /src semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 \
             semgrep scan --metrics=off --disable-version-check --error \
+            --exclude-rule yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command \
             --config p/typescript --config p/javascript --config p/python --config p/github-actions --config p/secrets --config p/owasp-top-ten

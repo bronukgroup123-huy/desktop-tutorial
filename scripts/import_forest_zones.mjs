@@ -10,6 +10,8 @@ const DB_HOST = process.env.DB_HOST;
 const DB_USER = process.env.DB_USER;
 const DB_PASS = process.env.DB_PASS;
 const DB_NAME = process.env.DB_NAME || 'postgres';
+// Сертифікат бази (Supabase → Database Settings → SSL): без перевірки пароль може перехопити посередник.
+const DB_CA_CERT = process.env.DB_CA_CERT;
 
 const CHUNK_SIZE = 500;
 const GEOJSON_PATH = path.resolve(process.cwd(), 'kyiv_forests.geojson');
@@ -17,8 +19,8 @@ const GEOJSON_PATH = path.resolve(process.cwd(), 'kyiv_forests.geojson');
 if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
   throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set');
 }
-if (!DB_HOST || !DB_USER || !DB_PASS) {
-  throw new Error('DB_HOST, DB_USER and DB_PASS must be set for PostGIS inserts');
+if (!DB_HOST || !DB_USER || !DB_PASS || !DB_CA_CERT) {
+  throw new Error('DB_HOST, DB_USER, DB_PASS and DB_CA_CERT must be set for PostGIS inserts');
 }
 
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
@@ -55,7 +57,7 @@ async function main() {
     user: DB_USER,
     password: DB_PASS,
     database: DB_NAME,
-    ssl: { rejectUnauthorized: false },
+    ssl: { ca: fs.readFileSync(DB_CA_CERT, 'utf8') },
   });
 
   let processed = 0;

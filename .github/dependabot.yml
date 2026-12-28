@@ -1,19 +1,26 @@
 # Етап 1 Security Roadmap: контроль вразливих залежностей (SCA).
+# cooldown: нову версію пропонуємо через тиждень — зламані й підмінені випуски зазвичай відкликають раніше.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
 
   - package-ecosystem: pub
     directory: /flutter_client
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

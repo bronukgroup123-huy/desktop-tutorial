@@ -305,7 +305,7 @@ def load_labels(path, transform, width, height):
             if geom_area_m2(geom) > MAX_LABEL_HA * 10_000:
                 skipped_big += 1
                 continue
-            split = int(hashlib.md5(str(f.get("id")).encode()).hexdigest(), 16) % 2  # стабільний поділ
+            split = int(hashlib.md5(str(f.get("id")).encode(), usedforsecurity=False).hexdigest(), 16) % 2  # стабільний поділ
             (shapes_test if split else shapes_train).append((geom, lab))
             n[lab] += 1
     log(f"labels ≤ {MAX_LABEL_HA} ha: {dict(n)} (1 conifer, 2 broadleaf, 3 mixed); train {len(shapes_train)}, "
