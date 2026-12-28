@@ -158,6 +158,7 @@ async function userStatus(userId: string, d: BillingDeps) {
       { key: "picks_pro_limit", label: "До 15 приватних точок" },
       { key: "second_region", label: "Дві області й дві офлайн карти" },
       { key: "badge_premium", label: "Золотий значок Pro у профілі" },
+      { key: "compare_areas", label: "Порівняння ділянок" },
     ],
   };
 }

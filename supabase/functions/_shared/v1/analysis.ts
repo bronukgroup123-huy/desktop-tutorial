@@ -287,6 +287,7 @@ export interface AnalysisDeps {
   terrain?: (lat: number, lng: number, sizeKm: number) => Promise<Terrain>;
   /** Чи є в користувача Pro-аналіз (entitlements, B6.3). До запуску Pro — немає ні в кого. */
   hasAnalysisPro?: (userId: string) => Promise<boolean>;
+  hasCompareAreas?: (userId: string) => Promise<boolean>;
   now?: () => Date;
 }
 
@@ -781,6 +782,7 @@ async function getOverview(req: Request, user: AuthUser, deps: AnalysisDeps): Pr
     usage: shaped[0]?.usage ?? usageBlock(0, limit),
     hint_label: "Торкніться карти, щоб обрати центр ділянки",
     forest_edit_options: forestEditOptions(),
+    compare_dates: pro ? horizonDates(kyivToday(deps.now?.() ?? new Date()), PRO_HORIZON_DAYS) : [],
   }, req);
 }
 
@@ -1072,6 +1074,7 @@ async function analyzeArea(
   forestRaw: unknown,
   override: ForestOverride | null,
   usage: Record<string, unknown>,
+  onSelected?: (day: AnalyzedDay) => void,
 ): Promise<Record<string, unknown>> {
   const forestHint = validateForestHint(forestRaw, area.sizeKm);
   const forestRes = await deps.db.rpc("analyze_area_forest", {
@@ -1124,6 +1127,7 @@ async function analyzeArea(
     return analyzeDay(date, today, dayRuns, hasForest, ranges[date]);
   });
   const selected = days[Math.max(0, dates.indexOf(when.date))];
+  onSelected?.(selected);
 
   const data: Record<string, unknown> = {
     area: {
@@ -1642,11 +1646,126 @@ function areaIdFromPath(url: URL): string | null {
   return m ? decodeURIComponent(m[1]).toLowerCase() : null;
 }
 
+/** Only rank using server-computed forecast levels and scores; the score never crosses the API. */
+export function compareRanking(rows: Array<{ area_id: string; title: string; level: ProbabilityLevel; score: number | null; species_label: string | null }>) {
+  const levels: Record<ProbabilityLevel, number> = { peak: 4, high: 3, medium: 2, low: 1, no_data: 0 };
+  const sorted = [...rows].sort((a,b) => levels[b.level]-levels[a.level] || (b.score ?? -1)-(a.score ?? -1) || a.area_id.localeCompare(b.area_id));
+  const best = sorted[0];
+  const ambiguous = sorted.length > 1 && best.level === sorted[1].level && Math.abs((best.score ?? -1)-(sorted[1].score ?? -1)) <= 0.05;
+  const summary = levels[best.level] < 2
+    ? "Немає достатньо сприятливого прогнозу для рекомендації."
+    : ambiguous ? "Найкращі ділянки мають схожий прогноз."
+    : `${best.title} має найсприятливіший прогноз на обрану дату: ${LEVEL_LABEL[best.level]}.`;
+  return { summary_label: summary, ranking: sorted.map(({score: _score, ...entry}, i) => ({
+    ...entry, rank: i+1, level_label: LEVEL_LABEL[entry.level],
+  })) };
+}
+
+function compareError(error: unknown, now: Date): never {
+  switch ((error as {message?:string})?.message) {
+    case "pro_required": throw new HttpError(403,"pro_required","Порівняння ділянок доступне в Pro.");
+    case "not_found": throw new HttpError(404,"not_found","Ділянку не знайдено або вона недоступна.");
+    case "validation_error": throw validationError("Невірні ділянки, дата або повтор запиту.");
+    case "compare_in_progress": throw new HttpError(409,"compare_in_progress","Порівняння ще триває. Спробуйте повторити.", {"Retry-After":"5"});
+    case "analysis_limit_reached": throw new HttpError(429,"analysis_limit_reached","Вичерпано ліміт однієї з ділянок. Жоден аналіз не списано.", {"Retry-After":String(secondsToKyivMidnight(now))});
+    default: dbFail("area compare",error);
+  }
+}
+
+async function readCompareBody(req: Request): Promise<unknown> {
+  const max=16*1024;
+  const reader=req.body?.getReader();
+  if (!reader) throw validationError("Очікується JSON-об'єкт");
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  let total=0,raw="";
+  try {
+    while (true) {
+      const {done,value}=await reader.read();
+      if (done) break;
+      total+=value.byteLength;
+      if (total>max) { await reader.cancel(); throw validationError("Завеликий запит порівняння"); }
+      raw+=decoder.decode(value,{stream:true});
+    }
+    return JSON.parse(raw+decoder.decode());
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(400,"invalid_json","Тіло запиту має бути JSON");
+  } finally { reader.releaseLock(); }
+}
+
+async function compareAreas(req: Request, user: AuthUser, deps: AnalysisDeps, now: Date): Promise<Response> {
+  assertMethod(req, ["POST"]);
+  if (user.isAnonymous || !deps.hasCompareAreas || !await deps.hasCompareAreas(user.id))
+    throw new HttpError(403,"pro_required","Порівняння ділянок доступне в Pro.");
+  const raw = await readCompareBody(req);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw validationError("Очікується JSON-об'єкт");
+  const body = raw as Record<string,unknown>;
+  if (!Array.isArray(body.area_ids) || body.area_ids.length < 2 || body.area_ids.length > 3 ||
+    !body.area_ids.every((x: unknown) => typeof x === "string" && UUID_RE.test(x))) throw validationError("Оберіть 2 або 3 ділянки");
+  const ids = (body.area_ids as string[]).map(x => x.toLowerCase());
+  if (new Set(ids).size !== ids.length) throw validationError("Ділянки мають бути різними");
+  if (typeof body.date !== "string") throw validationError("Оберіть дату прогнозу");
+  const {date} = validateAnalysisBody({ area_id: ids[0], date: body.date },now);
+  if (new Date(date+"T00:00:00Z").toISOString().slice(0,10) !== date) throw validationError("Невірна дата");
+  assertInHorizon(date,kyivToday(now),true);
+  const hints = body.forests ?? {};
+  if (typeof hints !== "object" || hints === null || Array.isArray(hints) ||
+    Object.keys(hints).some(id=>!ids.includes(id))) throw validationError("Невірні підказки лісу");
+  const requestId = body.request_id ?? crypto.randomUUID();
+  if (typeof requestId !== "string" || !UUID_RE.test(requestId)) throw validationError("Невірний request_id");
+  const args = {p_user_id:user.id,p_request_id:requestId};
+  const reserved = await deps.db.rpc("reserve_area_compare",{...args,p_area_ids:ids,p_date:date});
+  if (reserved.error) compareError(reserved.error,now);
+  const reservation = reserved.data as {lease?:string; result?:Record<string,unknown>} | null;
+  if (reservation?.result) return ok(reservation.result,req);
+  if (!reservation?.lease) dbFail("reserve_area_compare","missing lease");
+  const lease = {...args,p_lease:reservation.lease};
+  try {
+    const areas = await loadAreas(deps.db,user.id);
+    const rows: Parameters<typeof compareRanking>[0] = [];
+    const selectedAreas = [];
+    for (const id of ids) {
+      const row = areas.find(a=>a.id===id);
+      const point = row ? areaCenter(row) : null;
+      if (!row || !point) throw new HttpError(404,"not_found","Ділянку не знайдено.");
+      const regionId = await pointRegion(deps.db,user.id,point.lat,point.lng);
+      validateForestHint((hints as Record<string,unknown>)[id],row.size_km);
+      selectedAreas.push({id,row,point,regionId});
+    }
+    for (const {id,row,point,regionId} of selectedAreas) {
+      const selectedDays: AnalyzedDay[] = [];
+      // Reuse the same forecast calculation, not the cached client ranking. No mutation
+      // of individual last results, forest edits or history during the comparison.
+      await analyzeArea(deps,{id:row.id,slot:row.slot,lat:point.lat,lng:point.lng,sizeKm:row.size_km,terrain:row.terrain},
+        regionId,{date,now,pro:true},(hints as Record<string,unknown>)[id],parseStoredOverride(row.forest_override),{},d=>{selectedDays.push(d);});
+      const selected = selectedDays[0];
+      if (!selected) throw new Error("missing comparison result");
+      rows.push({area_id:id,title:areaTitle(row.slot,row.label),level:selected.level,score:selected.bestScore,
+        species_label:selected.topSpecies?.name_ua ?? null});
+    }
+    const result = {date,...compareRanking(rows)};
+    const finished = await deps.db.rpc("finish_area_compare",{...lease,p_result:result});
+    if (finished.error) compareError(finished.error,now);
+    if (!finished.data) dbFail("finish_area_compare","missing result");
+    return ok(finished.data,req);
+  } catch (err) {
+    // An ambiguous commit is safe: abort only removes a still-pending matching lease.
+    try {
+      const cancelled=await deps.db.rpc("abort_area_compare",lease);
+      if (cancelled.error) console.warn("[v1-analysis] comparison refund pending");
+    } catch { console.warn("[v1-analysis] comparison refund pending"); }
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(500,"internal_error","Не вдалося порівняти ділянки. Спробуйте ще раз.");
+  }
+}
+
 export async function handleAnalysis(req: Request, deps: AnalysisDeps): Promise<Response> {
   assertMethod(req, ["GET", "POST", "PUT", "DELETE"]);
   // deno-lint-ignore no-explicit-any
   const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-analysis");
   const now = deps.now ? deps.now() : new Date();
+
+  if (/\/v1-analysis\/compare\/?$/.test(new URL(req.url).pathname)) return await compareAreas(req,user,deps,now);
 
   // «Знайшли?» після походу (B3.11) — GET / POST v1-analysis/feedback
   if (isFeedbackPath(new URL(req.url))) return await handleTripFeedback(req, user, deps.db, now);

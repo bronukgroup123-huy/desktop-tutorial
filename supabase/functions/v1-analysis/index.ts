@@ -26,6 +26,7 @@ Deno.serve(handle((req) => {
     db,
     verify: supabaseTokenVerifier,
     hasAnalysisPro: proFeature(db, "analysis_pro"),
+    hasCompareAreas: proFeature(db, "compare_areas"),
     terrain: (lat, lng, sizeKm) => fetchTerrain(lat, lng, sizeKm),
     ensemble: (lat, lng) => fetchEnsembleRanges(lat, lng),
     forecast: async (input) => {

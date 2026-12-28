@@ -60,6 +60,15 @@ class AnalysisRepository {
         if (forest != null) 'forest': forest,
       }) as Map<String, dynamic>);
 
+  Future<AreaComparison> compareAreas(List<String> ids, String date, String requestId,
+      {Map<String, dynamic>? forests}) async =>
+      AreaComparison.fromJson(await _api.post('/v1-analysis/compare', body: {
+        'area_ids': ids,
+        'date': date,
+        'request_id': requestId,
+        if (forests != null) 'forests': forests,
+      }) as Map<String, dynamic>);
+
   /// Щоденне оновлення збереженої ділянки — без списання аналізу (раз на добу або коли
   /// результат старої версії). `null` — уже оновлено сьогодні (`409 already_fresh`).
   Future<AnalysisResult?> dailyRefresh(String areaId, {Map<String, dynamic>? forest}) async {

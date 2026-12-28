@@ -175,7 +175,7 @@ const expiredAt = new Date(Date.now() - 60 * 60_000).toISOString();
 await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
 const proMe = await call("me: active Pro server fixture", "GET", "v1-me", { token: user });
 check("me: Pro only exposes implemented server features", proMe.is_pro === true &&
-  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") &&
+  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") && proMe.features.includes("compare_areas") &&
   !proMe.features.includes("group_trips"), proMe);
 const billSupport = await call("billing: confirmed independent source", "GET", "v1-billing", {token:user});
 check("billing: support grant not dependent on payment provider", billSupport.is_pro === true && billSupport.source === "support" && billSupport.sales_enabled === false, billSupport);
@@ -335,6 +335,39 @@ await call("forecast for a point of the area", "POST", "v1-forecast", { token: u
 await call("trip feedback", "POST", "v1-analysis/feedback", { token: user, body: { lat: LAT, lng: LNG, answer: "found" } });
 await call("trip feedback twice", "POST", "v1-analysis/feedback", { token: user, body: { lat: LAT, lng: LNG, answer: "found" }, expect: [409] });
 await call("wave push", "PUT", "v1-analysis/push", { token: user, body: { token: device, platform: "android", wave_alerts: true } });
+// Comparison: one debit per selected slot, replay-safe and transactionally capped.
+const {id:compareUserId,token:compareUser}=await register();
+await call("compare account home region","PATCH","v1-me",{token:compareUser,body:{home_region_slug:"lvivska",...(terms ? {accept_terms_version:terms}:{})}});
+await call("compare: Free denied", "POST", "v1-analysis/compare", {token:compareUser,body:{area_ids:[areaId,crypto.randomUUID()],date:kyivDay(0)},expect:[403]});
+await seed("POST","entitlements",{user_id:compareUserId,source:"support",state:"active",valid_until:validUntil,environment:"production"});
+const compareFirst = await call("analysis: Pro first compare area","POST","v1-analysis",{token:compareUser,body:{lat:LAT,lng:LNG,size_km:5}});
+const firstId=(compareFirst.area as {id:string}).id;
+const compareSecond = await call("analysis: Pro second area","POST","v1-analysis",{token:compareUser,body:{lat:LAT,lng:LNG,size_km:5}});
+const compareSecondId = (compareSecond.area as {id:string}).id;
+const compareBody={area_ids:[firstId,compareSecondId],date:kyivDay(0),request_id:crypto.randomUUID()};
+const beforeCompare=await call("compare: quota before","GET","v1-analysis",{token:compareUser});
+const comparison=await call("compare: rank two areas","POST","v1-analysis/compare",{token:compareUser,body:compareBody});
+const replay=await call("compare: same request no double debit","POST","v1-analysis/compare",{token:compareUser,body:compareBody});
+check("compare: no numeric score and same replay",Array.isArray(comparison.ranking) &&
+  comparison.ranking.length===2 && comparison.ranking.every((r:Record<string,unknown>)=>!("score" in r)) &&
+  JSON.stringify(comparison)===JSON.stringify(replay),comparison);
+const afterCompare=await call("compare: quota after","GET","v1-analysis",{token:compareUser});
+type CompareArea={id:string; usage:{used:number}};
+const oldAreas=beforeCompare.areas as CompareArea[];
+check("compare: each area exactly one debit",(afterCompare.areas as CompareArea[]).every(a=>a.usage.used===oldAreas.find(b=>b.id===a.id)!.usage.used+1),afterCompare);
+await call("compare: foreign or missing area","POST","v1-analysis/compare",{token:compareUser,body:{area_ids:[firstId,crypto.randomUUID()],date:kyivDay(0)},expect:[404]});
+for (const slot of [1,2]) await seed("PATCH",`analysis_usage?user_id=eq.${compareUserId}&slot=eq.${slot}&day=eq.${kyivDay(0)}`,{count:9});
+const compareRpc=async(name:string,body:Record<string,unknown>)=> {
+  const r=await fetch(`${API}/rest/v1/rpc/${name}`,{method:"POST",headers:{apikey:SERVICE,Authorization:`Bearer ${SERVICE}`,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return {status:r.status,data:await json(r)};
+};
+const concurrent=await Promise.all([crypto.randomUUID(),crypto.randomUUID()].map(async id=>({id,...await compareRpc("reserve_area_compare",{p_user_id:compareUserId,p_request_id:id,p_area_ids:compareBody.area_ids,p_date:compareBody.date})})));
+check("compare: concurrent last quota exactly once",concurrent.filter(a=>a.status===200).length===1 && concurrent.filter(a=>a.data.message==="analysis_limit_reached").length===1,concurrent.map(a=>a.status));
+for (const a of concurrent.filter(a=>a.status===200)) await compareRpc("abort_area_compare",{p_user_id:compareUserId,p_request_id:a.id,p_lease:a.data.lease});
+await call("analysis: delete Pro first compare area","DELETE",`v1-analysis/areas/${firstId}`,{token:compareUser});
+await call("analysis: delete Pro second area","DELETE",`v1-analysis/areas/${compareSecondId}`,{token:compareUser});
+await seed("POST","entitlements",{user_id:compareUserId,source:"support",state:"active",valid_until:expiredAt,environment:"production"});
+await call("compare: expired cannot replay","POST","v1-analysis/compare",{token:compareUser,body:compareBody,expect:[403]});
 await call("analysis: delete a foreign area", "DELETE", `v1-analysis/areas/${areaId}`, { token: friend, expect: [404] });
 await call("analysis: delete area", "DELETE", `v1-analysis/areas/${areaId}`, { token: user });
 

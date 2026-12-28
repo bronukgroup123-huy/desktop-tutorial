@@ -2169,3 +2169,26 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   targeted `deno check` passed. PGlite isolated schema fixture verifies migration, Free/active/guest/
   Master/refund/expiry and RPC privileges. Real Supabase/PostGIS and Android APK are CI gates.
   Flutter/OpenAPI 18 models and script 5/5. No real purchase, production change or merge.
+
+### 2026-12-28 — Pro stage 5b: compare analysis areas
+- Stage 5a PR #372 at 369c583: all 4 GitHub checks green, after retry of Android Maven 429.
+- Additive migration `20261228203600_pro_area_compare.sql`: feature `compare_areas`;
+  service-only short-lived comparison reservation, per-user lock, first/last rights and area ownership
+  checks, all selected slot debits in one transaction, idempotent replay and lease-bound refund.
+  Existing slot quotas shared across regions. Deleted accounts cascade; completed comparison result
+  included in own data export; old records cleaned up. No sales configuration modified.
+- POST /v1-analysis/compare: bounded body, 2–3 distinct saved areas, server-side horizon and ranking
+  with existing forecast engine, no internal numeric score in result; no result claimed if rights
+  or calculation fail. Optional forest hints follow existing analysis contract.
+- Flutter: one compare screen, server dates, selection of 2–3 areas, honest debit notice, server order,
+  same request ID on retry, account/session switch isolation, usage refresh; Free opens Pro.
+- Verification: locked Flutter SDK and pub archive hashes verified, dart analyze clean,
+  focused Flutter widget/repository **19/19** (including two new widgets); full Flutter suite **1062/1062** before addition of those widget tests, then both passed in focused run.
+  TZ=UTC exact-version Deno test suite with temporary checksum-verified local import map **709/709**,
+  type checks of v1-analysis and integration smoke passed. PGlite isolated migration fixture:
+  free/guest/foreign denial, atomic cap, replay, revoked-before-commit, exactly-once refund, grants passed.
+  OpenAPI contract 18 models and 5/5. Actual full role/RLS/PostGIS and concurrent HTTP tests in CI,
+  including simultaneous final quota, direct API reject, retry and expiry. Device tests pending.
+- Owner handoff before final integration: separate billing-capable staging artifact and staging-only
+  tester purchase gate (no production sales/keys); official Google license-test and signed track evidence
+  separate. #368 at 0a00bea contains seven migrations all before the stage 1 migration.

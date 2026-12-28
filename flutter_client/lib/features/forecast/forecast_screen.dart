@@ -1,4 +1,6 @@
 import '../pro/pro_screen.dart';
+import 'area_compare_screen.dart';
+import '../../data/api/session_identity.dart';
 import 'dart:async';
 import 'dart:math' show max;
 
@@ -501,6 +503,25 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                   if (a != null) _delete(a);
                 },
         ),
+        if (!offline)
+          TextButton.icon(
+            key: const ValueKey('forecast-compare'),
+            icon: const Icon(Icons.compare_arrows),
+            label: const Text('Порівняти ділянки'),
+            onPressed: _busy ? null : () {
+              final me = ref.read(meProvider).valueOrNull;
+              if (me?.features.contains('compare_areas') != true) {
+                openPro(context, 'Порівняння ділянок'); return;
+              }
+              final areas = o.areas.where((a) => a.regionId == null || a.regionId == me?.homeRegion?.id ||
+                (a.regionId == me?.extraRegion?.id && me?.extraRegionActive == true)).toList();
+              if (areas.length < 2) {
+                showToast(context, 'Для порівняння створіть дві або три ділянки.'); return;
+              }
+              final session = sessionKey(ref.read(authRepositoryProvider).accessToken);
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AreaCompareScreen(areas: areas, dates: o.compareDates, session: session)));
+            },
+          ),
         // Дії — там, де ними користуються (PO 2026-12-25, «ергономіка»): «Оновити» — у записці дня,
         // «По днях» і «На карті» — на мінікарті. Тут лишаються, лише поки аналізу ще немає.
         if (result == null)

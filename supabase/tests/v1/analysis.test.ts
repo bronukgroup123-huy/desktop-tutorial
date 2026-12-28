@@ -3,6 +3,7 @@ import type { ForecastResult, ScoredSpecies } from "../../functions/_shared/fore
 import { handle } from "../../functions/_shared/http.ts";
 import {
   type AreaForecastInput,
+  compareRanking,
   daysAhead,
   handleAnalysis,
   km2Label,
@@ -1009,4 +1010,76 @@ Deno.test("analysis: «інші гриби» — пояснення з лісу,
   ]);
   assertEquals(seasonReason(["03-20 outside season [04-15..06-30]"], "2026-03-20"), "Сезон з 15.04 — ще не почався");
   assertEquals(seasonReason(["temp 3 < min 10"], "2026-11-15"), null);
+});
+
+const AREA2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const COMPARE = URL_+"/compare";
+const compareBody={area_ids:[AREA,AREA2],date:"2026-11-11",request_id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc"};
+const compareOptions={deps:{hasCompareAreas:()=>Promise.resolve(true)}};
+const compareDb=(extra:Results={})=>db({
+  "analysis_areas.select":{data:[{id:AREA,slot:1,size_km:5,center:EWKB},{id:AREA2,slot:2,size_km:5,center:EWKB}],error:null},
+  "rpc.reserve_area_compare":{data:{lease:"lease"},error:null},
+  "rpc.finish_area_compare":c=>({data:(c.args[0] as {p_result:unknown}).p_result,error:null}),
+  ...extra,
+});
+Deno.test("comparison rejects free and guest without reserving quota",async()=>{
+  const d=compareDb();
+  assertEquals((await run(d,req("POST",COMPARE,compareBody))).res.status,403);
+  assertEquals((await run(d,req("POST",COMPARE,compareBody),{...compareOptions,isAnonymous:true})).res.status,403);
+  assertEquals(find(d,"rpc.reserve_area_compare"),undefined);
+});
+Deno.test("comparison rejects duplicate/invalid date and quota atomically before forecast",async()=>{
+  const d=compareDb();
+  assertEquals((await run(d,req("POST",COMPARE,{...compareBody,area_ids:[AREA,AREA]}),compareOptions)).res.status,422);
+  assertEquals((await run(d,req("POST",COMPARE,{...compareBody,date:"2026-11-30"}),compareOptions)).res.status,422);
+  assertEquals(find(d,"rpc.reserve_area_compare"),undefined);
+  const exhausted=compareDb({"rpc.reserve_area_compare":{data:null,error:{message:"analysis_limit_reached"}}});
+  const r=await run(exhausted,req("POST",COMPARE,compareBody),compareOptions);
+  assertEquals(r.res.status,429);
+  assertEquals(r.inputs.length,0);
+});
+Deno.test("comparison ranks only server results, commits once and does not disclose score",async()=>{
+  const d=compareDb();
+  const r=await run(d,req("POST",COMPARE,compareBody),compareOptions);
+  assertEquals(r.res.status,200);
+  assertEquals(r.json.data.ranking.length,2);
+  assertEquals(r.json.data.ranking[0].rank,1);
+  assert(!("score" in r.json.data.ranking[0]));
+  assertEquals(d.calls.filter(c=>c.key==="rpc.reserve_area_compare").length,1);
+  assertEquals(d.calls.filter(c=>c.key==="rpc.finish_area_compare").length,1);
+  assertEquals(find(d,"rpc.consume_analysis"),undefined);
+  assertEquals(find(d,"rpc.abort_area_compare"),undefined);
+});
+Deno.test("comparison refunds all on failed forecast or expired access at completion",async()=>{
+  const d=compareDb();
+  const r=await run(d,req("POST",COMPARE,compareBody),{...compareOptions,forecast:async()=>{throw new Error("fixture");}});
+  assertEquals(r.res.status,500);
+  assert(find(d,"rpc.abort_area_compare"));
+  const expired=compareDb({"rpc.finish_area_compare":{data:null,error:{message:"pro_required"}}});
+  assertEquals((await run(expired,req("POST",COMPARE,compareBody),compareOptions)).res.status,403);
+  assert(find(expired,"rpc.abort_area_compare"));
+});
+Deno.test("comparison successful replay uses stored result without forecast",async()=>{
+  const replay={date:"2026-11-11",ranking:[],summary_label:"fixture"};
+  const d=compareDb({"rpc.reserve_area_compare":{data:{result:replay},error:null}});
+  const r=await run(d,req("POST",COMPARE,compareBody),compareOptions);
+  assertEquals(r.json.data,replay);
+  assertEquals(r.inputs.length,0);
+});
+Deno.test("comparison rejects oversized bodies before quota",async()=>{
+  const d=compareDb();
+  const r=await run(d,req("POST",COMPARE,{...compareBody,padding:"x".repeat(17000)}),compareOptions);
+  assertEquals(r.res.status,422);
+  assertEquals(find(d,"rpc.reserve_area_compare"),undefined);
+});
+
+Deno.test("server ranks levels then internal confidence; no false recommendation without data",()=>{
+  const a={area_id:AREA,title:"Ділянка 1",level:"medium" as const,score:0.6,species_label:"Білий гриб"};
+  const b={...a,area_id:AREA2,title:"Ділянка 2",level:"high" as const,score:0.8};
+  const ranked=compareRanking([a,b]);
+  assertEquals(ranked.ranking.map(r=>r.area_id),[AREA2,AREA]);
+  assert(ranked.summary_label.includes(b.title));
+  assert(!("score" in ranked.ranking[0]));
+  assertEquals(compareRanking([{...a,level:"no_data",score:null},{...b,level:"no_data",score:null}]).summary_label,
+    "Немає достатньо сприятливого прогнозу для рекомендації.");
 });

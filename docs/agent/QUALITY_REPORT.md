@@ -939,3 +939,15 @@ No purchase flow, live credentials, production changes or real handset verificat
 | PGlite migration fixture | active, Free, guest, Master, refund, expiry, RPC grants passed |
 | OpenAPI model contract / script tests | 18 models / 5/5 |
 | GitHub full CI and device/store QA | pending |
+
+### Pro stage 5b candidate
+| Check | Result |
+|---|---|
+| Dart analyzer | clean |
+| Flutter full suite (before two added widget tests) | 1062/1062 |
+| Focused comparison Flutter widgets/repository | 19/19 |
+| Deno full suite / targeted type checks | 709/709 / passed |
+| PGlite minimal migration fixture | atomic quota, guest/free/foreign, replay, refund, privileges passed |
+| OpenAPI model contract and tests | 18 models, 5/5 |
+| Full Supabase/PostGIS and real HTTP concurrent test, APK | pending GitHub CI |
+| Actual store, device and staging | not verified |

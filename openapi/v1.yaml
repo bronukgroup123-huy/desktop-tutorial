@@ -899,6 +899,68 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1-analysis/compare:
+    post:
+      operationId: compareAnalysisAreas
+      summary: Порівняння 2–3 власних ділянок Pro
+      description: Сервер ранжує прогноз за обрану дату. По одному аналізу на кожну ділянку в одній транзакції. Повтор того самого request_id повертає завершений результат без списання.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [area_ids, date]
+              properties:
+                area_ids:
+                  type: array
+                  minItems: 2
+                  maxItems: 3
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                date: { type: string, format: date }
+                request_id: { type: string, format: uuid }
+                forests:
+                  type: object
+                  description: Необов’язкові підказки лісів із карти, ключі — обрані area_ids.
+                  additionalProperties: { type: object }
+      responses:
+        '200':
+          description: Серверний порядок ділянок без числових ймовірностей
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [date, summary_label, ranking]
+                    properties:
+                      date: { type: string, format: date }
+                      summary_label: { type: string }
+                      ranking:
+                        type: array
+                        items:
+                          type: object
+                          required: [area_id, title, rank, level, level_label, species_label]
+                          properties:
+                            area_id: { type: string, format: uuid }
+                            title: { type: string }
+                            rank: { type: integer }
+                            level: { type: string }
+                            level_label: { type: string }
+                            species_label: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
   /v1-quiz:
     get:
       operationId: getQuizOverview
@@ -2504,6 +2566,9 @@ components:
               subtitle: { type: [string, 'null'], example: 5×5 км }
               locked_label: { type: string, example: Ще 2 ділянки — у Pro }
         label_max: { type: integer, example: 24, description: Найдовша назва ділянки, символів }
+        compare_dates:
+          type: array
+          items: { type: string, format: date }
         forest_edit_options:
           type: object
           description: Список для «Уточнити ліс» (лише вибір зі списку)

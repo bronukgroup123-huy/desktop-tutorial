@@ -181,6 +181,7 @@ class AnalysisOverview {
     this.forestEditOptions,
     List<AnalysisSlot>? slots,
     this.labelMax = 24,
+    this.compareDates = const [],
   }) : _slots = slots;
 
   factory AnalysisOverview.fromJson(Map<String, dynamic> json, {DateTime? offlineSince}) => AnalysisOverview(
@@ -189,6 +190,7 @@ class AnalysisOverview {
           null => null,
         },
         labelMax: opt<num>(json, 'label_max')?.toInt() ?? 24,
+        compareDates: (opt<List<dynamic>>(json, 'compare_dates') ?? const []).cast<String>(),
         sizes: (opt<List<dynamic>>(json, 'sizes') ?? const [])
             .map((s) => AnalysisSizeOption.fromJson(s as Map<String, dynamic>))
             .toList(growable: false),
@@ -225,6 +227,7 @@ class AnalysisOverview {
 
   /// Найдовша назва ділянки (символів) — каже сервер.
   final int labelMax;
+  final List<String> compareDates;
 
   final List<AnalysisSlot>? _slots;
 
@@ -1003,4 +1006,40 @@ class AnalysisResult {
 
   /// Погоді понад 3 години — оновити (гриби лишаються).
   bool weatherStale(DateTime now) => weatherFreshUntil != null && !now.isBefore(weatherFreshUntil!);
+}
+
+
+/// Порядок і підписи приходять з сервера; клієнт не обчислює рейтинг.
+class AreaComparison {
+  const AreaComparison({required this.date, required this.summaryLabel, required this.ranking});
+
+  factory AreaComparison.fromJson(Map<String, dynamic> json) => AreaComparison(
+    date: req<String>(json, 'date'),
+    summaryLabel: req<String>(json, 'summary_label'),
+    ranking: req<List<dynamic>>(json, 'ranking').map((e) =>
+      AreaComparisonEntry.fromJson(e as Map<String, dynamic>)).toList(growable: false),
+  );
+
+  final String date;
+  final String summaryLabel;
+  final List<AreaComparisonEntry> ranking;
+}
+
+class AreaComparisonEntry {
+  const AreaComparisonEntry({required this.areaId, required this.title, required this.rank,
+    required this.levelLabel, this.speciesLabel});
+
+  factory AreaComparisonEntry.fromJson(Map<String, dynamic> json) => AreaComparisonEntry(
+    areaId: req<String>(json, 'area_id'),
+    title: req<String>(json, 'title'),
+    rank: req<num>(json, 'rank').toInt(),
+    levelLabel: req<String>(json, 'level_label'),
+    speciesLabel: opt<String>(json, 'species_label'),
+  );
+
+  final String areaId;
+  final String title;
+  final int rank;
+  final String levelLabel;
+  final String? speciesLabel;
 }
