@@ -56,7 +56,7 @@ class MeRepository {
     try {
       final data = await _readOwned(cacheKey, scope);
       if (!scope.isCurrent() || data?['me'] is! Map) return null;
-      return Me.fromJson(Map<String, dynamic>.from(data!['me'] as Map));
+      return Me.fromJson(Map<String, dynamic>.from(data!['me'] as Map), fromCache: true);
     } catch (_) {
       return null;
     }

@@ -929,3 +929,13 @@ No purchase flow, live credentials, production changes or real handset verificat
 | Local Supabase/PostGIS, integration smoke, Android APK | pending GitHub CI |
 | Real handset, isolated store/staging | pending; no production changes |
 - Follow-up settings change: analyzer clean, profile/gallery stress 194/194; focused retention regression 1/1.
+
+### Pro stage 5a candidate
+| Check | Result |
+|---|---|
+| Flutter analyzer / full tests | clean / 1061/1061 |
+| Profile and cache focused tests | 14/14 |
+| Billing Deno fixtures / targeted type check | 14/14 / passed |
+| PGlite migration fixture | active, Free, guest, Master, refund, expiry, RPC grants passed |
+| OpenAPI model contract / script tests | 18 models / 5/5 |
+| GitHub full CI and device/store QA | pending |

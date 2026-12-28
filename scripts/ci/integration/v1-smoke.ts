@@ -175,7 +175,7 @@ const expiredAt = new Date(Date.now() - 60 * 60_000).toISOString();
 await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
 const proMe = await call("me: active Pro server fixture", "GET", "v1-me", { token: user });
 check("me: Pro only exposes implemented server features", proMe.is_pro === true &&
-  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") &&
+  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") &&
   !proMe.features.includes("group_trips"), proMe);
 const billSupport = await call("billing: confirmed independent source", "GET", "v1-billing", {token:user});
 check("billing: support grant not dependent on payment provider", billSupport.is_pro === true && billSupport.source === "support" && billSupport.sales_enabled === false, billSupport);

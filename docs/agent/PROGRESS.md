@@ -2152,3 +2152,20 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Follow-up before release: both maps and trail packs show storage usage and can be removed separately
   in Settings, including retained packs after expiry. Analyzer clean; profile/gallery stress **194/194**,
   focused expiry/retention widget regression **1/1**. Full CI reruns on the updated head.
+
+### 2026-12-28 — Pro stage 5a: profile badge
+- Stage 4 PR #371 at 176785d: all four GitHub checks passed.
+- Added `badge_premium` to existing server authority with new migration
+  `20261228193506_pro_profile_badge.sql`; same paid/support/Master/guest/expiry rules,
+  no new grant source or sales setting. Billing benefit is advertised only with implemented UI.
+- Golden PRO marker on profile avatar uses fresh profile `is_pro` and `features`.
+  Cached profile is tagged locally and never constitutes fresh badge confirmation. The badge
+  disappears on server-confirmed expiry/refund refresh; no device clock or SDK can issue rights.
+- Verification: official Flutter 3.47.9 and exact app/tools package SHA256s checked;
+  `dart pub get --offline`, `dart analyze` clean; `TZ=UTC flutter --no-version-check test --no-pub
+  --reporter expanded`: **1061/1061**; focused profile/cache 14/14. Small screen 320×640
+  with 2× text scaling, active→expired and cached UI covered.
+- `deno test` with exact-version local npm import map, billing fixtures **14/14**;
+  targeted `deno check` passed. PGlite isolated schema fixture verifies migration, Free/active/guest/
+  Master/refund/expiry and RPC privileges. Real Supabase/PostGIS and Android APK are CI gates.
+  Flutter/OpenAPI 18 models and script 5/5. No real purchase, production change or merge.

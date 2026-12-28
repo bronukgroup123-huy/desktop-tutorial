@@ -135,6 +135,7 @@ class Me {
     required this.createdAt,
     required this.isGuest,
     this.isPro = false,
+    this.fromCache = false,
     this.features = const [],
     required this.onboarding,
     required this.regionChange,
@@ -142,7 +143,7 @@ class Me {
     this.equipped = const {},
   });
 
-  factory Me.fromJson(Map<String, dynamic> json) {
+  factory Me.fromJson(Map<String, dynamic> json, {bool fromCache = false}) {
     final region = opt<Map<String, dynamic>>(json, 'home_region');
     final extra = opt<Map<String, dynamic>>(json, 'extra_region');
     final guest = req<bool>(json, 'is_guest');
@@ -164,6 +165,7 @@ class Me {
       createdAt: DateTime.parse(req<String>(json, 'created_at')),
       isGuest: guest,
       isPro: pro,
+      fromCache: fromCache,
       features: pro
           ? List<String>.unmodifiable((serverFeatures ?? const []).whereType<String>())
           : const [],
@@ -205,6 +207,10 @@ class Me {
 
   /// Server-provided display state; never authorizes a server operation.
   final bool isPro;
+
+  /// Local provenance, not a wire field. A saved profile is not fresh proof of Pro.
+  final bool fromCache;
+  bool get showProBadge => !isGuest && isPro && !fromCache && features.contains('badge_premium');
   final List<String> features;
   final Onboarding onboarding;
   final RegionChange regionChange;

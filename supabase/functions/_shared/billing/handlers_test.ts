@@ -272,3 +272,13 @@ Deno.test("webhook retry on DB failure, duplicate completed event avoids any pro
     503,
   );
 });
+
+Deno.test("profile badge is an implemented benefit, not a Free entitlement", async () => {
+  const f = fixture();
+  const response = await handleBilling(req(), f.deps);
+  equal(response.status, 200);
+  const data = (await response.json()).data;
+  equal(data.features, []);
+  equal(data.is_pro, false);
+  equal(data.benefits.filter((b: {key:string}) => b.key === "badge_premium").length, 1);
+});
