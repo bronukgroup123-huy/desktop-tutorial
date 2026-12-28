@@ -249,12 +249,23 @@ class AiRecognizer {
   }
 
   /// Кілька кадрів одного гриба (шапка · ніжка · зріз) → кандидати.
-  Future<Recognition> recognize(List<Uint8List> photos) async {
-    final vectors = <Float32List>[];
-    for (final p in photos) {
-      vectors.add(await _embed(p));
-    }
-    return _judge(vectors).$2;
+  Future<Recognition> recognize(List<Uint8List> photos) => _oneAtATime(() async {
+        final vectors = <Float32List>[];
+        for (final p in photos) {
+          vectors.add(await _embed(p));
+        }
+        return _judge(vectors).$2;
+      });
+
+  Future<void> _last = Future.value();
+  bool _disposed = false;
+
+  /// Розпізнавання — по одному: рушій віддає відповідь усім, хто чекає, тож друге фото отримало б вектор першого.
+  Future<T> _oneAtATime<T>(Future<T> Function() work) {
+    if (_disposed) return Future.error(StateError('AI model is closed'));
+    final done = _last.then((_) => work());
+    _last = done.then((_) {}, onError: (_) {});
+    return done;
   }
 
   Future<Float32List> _embed(Uint8List photo) async {
@@ -263,7 +274,8 @@ class AiRecognizer {
   }
 
   /// Одне фото знахідки: чи є на ньому гриб і на які види схоже.
-  Future<(PhotoSubject, Recognition)> checkFind(Uint8List photo) async => _judge([await _embed(photo)]);
+  Future<(PhotoSubject, Recognition)> checkFind(Uint8List photo) =>
+      _oneAtATime(() async => _judge([await _embed(photo)]));
 
   /// Види — лише коли гриб видно впевнено. Кадрів кілька — досить одного з грибом: зріз або ніжка впритул
   /// самі можуть на гриб не скидатися.
@@ -282,7 +294,12 @@ class AiRecognizer {
     return (PhotoSubject.mushroom, r);
   }
 
-  void dispose() => embedder.dispose();
+  /// Модель оновили чи видалили: пам'ять звільняємо, коли дораховано вже розпочаті фото, — інакше рушій упаде.
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _last.then((_) => embedder.dispose());
+  }
 }
 
 Float32List _prep((Uint8List, int, List<double>, List<double>) a) => preprocessImage(a.$1, a.$2, a.$3, a.$4);
@@ -293,7 +310,13 @@ final recognizerProvider = FutureProvider<AiRecognizer?>((ref) async {
   if (installed == null) return null;
   final dir = await AiModelIo.directory();
   if (dir == null) return null;
-  final r = await AiRecognizer.open(dir, installed);
-  ref.onDispose(r.dispose);
+  AiRecognizer? r;
+  var gone = false;
+  ref.onDispose(() {
+    gone = true;
+    r?.dispose();
+  });
+  r = await AiRecognizer.open(dir, installed);
+  if (gone) r.dispose(); // поки відкривали, модель змінилася
   return r;
 });

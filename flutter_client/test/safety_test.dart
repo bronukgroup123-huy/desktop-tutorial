@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ class FakeDevice implements SafetyDevice {
   final copied = <String>[];
   final sirens = <bool>[];
   final torches = <bool>[];
+  int torchOffs = 0;
   final awake = <bool>[];
   int locates = 0;
 
@@ -43,7 +45,21 @@ class FakeDevice implements SafetyDevice {
   }
 
   @override
+  Future<void> torchOff() async => torchOffs++;
+
+  @override
   Future<void> keepAwake(bool on) async => awake.add(on);
+}
+
+/// Камера, яка відкривається не одразу.
+class FakeTorch implements TorchLight {
+  final log = <String>[];
+
+  @override
+  Future<void> set(bool on) async => log.add(on ? 'on' : 'off');
+
+  @override
+  Future<void> close() async => log.add('close');
 }
 
 /// Кілька кадрів поспіль — перехід між екранами (без pumpAndSettle: сигнал блимає безкінечно).
@@ -211,8 +227,49 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('light-signal')));
     await frames(tester);
     expect(find.byKey(const ValueKey('light-signal')), findsNothing);
-    expect(d.torches.last, isFalse);
+    expect(d.torchOffs, 1);
     expect(d.awake.last, isFalse);
+  });
+
+  testWidgets('SOS → світловий сигнал → назад: екран і далі не гасне', (tester) async {
+    phone(tester);
+    final d = FakeDevice();
+    await tester.pumpWidget(app(d, const SosScreen(sirenOnStart: false)));
+    await tester.pump();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('sos-light')), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const ValueKey('sos-light')));
+    await frames(tester);
+    await tester.tap(find.byKey(const ValueKey('light-signal')));
+    await frames(tester);
+    expect(d.awake.last, isTrue);
+  });
+
+  test('Ліхтарик: вийшли, поки камера відкривалась, — погашено й звільнено; камера одна; повторний сигнал працює', () async {
+    var opened = 0;
+    var ready = Completer<void>();
+    final light = FakeTorch();
+    final d = PhoneSafetyDevice(openTorch: () async {
+      opened++;
+      await ready.future;
+      return light;
+    });
+    final first = d.torch(true);
+    d.torch(false);
+    d.torch(true); // друга крапка Морзе, камера ще відкривається
+    final off = d.torchOff();
+    ready.complete();
+    await first;
+    await off;
+    expect([opened, light.log.last, light.log.where((e) => e == 'close').length], [1, 'close', 1]);
+    expect(light.log.lastIndexOf('off'), greaterThan(light.log.lastIndexOf('on')));
+    ready = Completer<void>()..complete();
+    light.log.clear();
+    expect(await d.torch(true), isTrue);
+    expect(await d.torch(false), isTrue);
+    await d.torchOff();
+    expect([opened, light.log.first, light.log.last], [2, 'on', 'close']);
+    expect(await PhoneSafetyDevice(openTorch: () async => null).torch(true), isFalse);
+    expect(await PhoneSafetyDevice(openTorch: () async => throw StateError('camera')).torch(true), isFalse);
   });
 
   testWidgets('UI-046: зони по черзі — «Біда зараз» (SOS, одразу номери, координати), «У поході», «Знати заздалегідь»', (tester) async {

@@ -136,11 +136,16 @@ BEGIN
   END IF;
 
   -- похід із Наглядачем без прогнозу поруч: зв'язок — похід; бали вже були сьогодні → daily_limit
-  INSERT INTO public.hikes (id, owner_id, route, started_at, expected_return, status, closed_at, closed_reason)
-  VALUES ('f1000000-0000-4000-8000-0000000071b1', u1, '[{"lat":50.4,"lng":28.6,"label":"Старт"}]', now() - INTERVAL '5 hours', now(), 'closed',
-          now() - INTERVAL '1 hour', 'home');
+  -- «Я вдома» видаляє трек (тригер), тож похід упізнаємо за маршрутом
+  INSERT INTO public.hikes (id, owner_id, route, started_at, expected_return)
+  VALUES ('f1000000-0000-4000-8000-0000000071b1', u1, jsonb_build_array(jsonb_build_object('lat', la + 0.5, 'lng', lo, 'label', 'Старт')),
+          now() - INTERVAL '5 hours', now());
   INSERT INTO public.hike_points (hike_id, lat, lng, accuracy, recorded_at)
   VALUES ('f1000000-0000-4000-8000-0000000071b1', la + 0.5, lo, 8, now() - INTERVAL '3 hours');
+  UPDATE public.hikes SET status = 'closed', closed_at = now() - INTERVAL '1 hour', closed_reason = 'home'
+  WHERE id = 'f1000000-0000-4000-8000-0000000071b1';
+  r := public.submit_trip_feedback(u1, false, today, la + 0.7, lo, 'found');
+  IF r->>'code' <> 'no_trip_context' THEN RAISE EXCEPTION 'Test 8b2 failed: 22 km from route accepted: %', r; END IF;
   r := public.submit_trip_feedback(u1, false, today, la + 0.51, lo, 'found');
   IF (r->>'ok')::boolean IS NOT TRUE OR r->>'source' <> 'hike' OR r->>'points' <> 'none'
      OR r->>'points_reason' <> 'daily_limit' OR r ? 'predicted_level' AND r->>'predicted_level' IS NOT NULL THEN

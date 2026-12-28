@@ -259,13 +259,18 @@ const hhmm = (v: unknown): string | null => (typeof v === "string" && /T\d\d:\d\
 
 const num = (v: unknown, fallback = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 
+/** Скільки минулих днів без даних ще можна заповнити сусідніми; більше — погода недоступна. */
+const MAX_GAP_DAYS = 3;
+/** Вологості немає зовсім — звична для лісу, а не «0 %». */
+const HUMIDITY_UNKNOWN = 70;
+
 /**
  * Відповідь Open-Meteo → ряд по днях. Години групуються за датою (у дні переходу на
  * літній/зимовий час їх 23 або 25). [pastDays] — скільки днів ряду минулі.
  */
 export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt: Date): WeatherSeries | null {
-  const dates = data.daily?.time ?? [];
-  if (dates.length === 0) return null;
+  const allDates = data.daily?.time ?? [];
+  if (allDates.length === 0) return null;
   const byDay = new Map<string, number[]>();
   const hourly = data.hourly;
   (hourly?.time ?? []).forEach((t, i) => {
@@ -277,14 +282,39 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
   const pick = (arr: number[] | undefined, idx: number[]) =>
     idx.map((i) => arr?.[i]).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
 
+  // Порожнє значення — це «невідомо», а не 0 °C чи «без дощу»: добу рахуємо з годин, а коли немає й їх —
+  // минулий день беремо як сусідній, день прогнозу не показуємо.
+  const daily = (arr: number[] | undefined, k: number): number | null => {
+    const v = arr?.[k];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  const known = allDates.map((d, k) => {
+    const idx = byDay.get(d) ?? [];
+    const full = <T>(xs: T[]) => (idx.length > 0 && xs.length === idx.length ? xs : null);
+    const t = full(pick(hourly?.temperature_2m, idx));
+    const r = full(pick(hourly?.precipitation, idx));
+    const max = daily(data.daily.temperature_2m_max, k) ?? (t ? Math.max(...t) : null);
+    const min = daily(data.daily.temperature_2m_min, k) ?? (t ? Math.min(...t) : null);
+    const rain = daily(data.daily.precipitation_sum, k) ?? (r ? sumLast(r, r.length) : null);
+    return max === null || min === null || rain === null ? null : { max, min, rain };
+  });
+  const todayIdx = Math.min(Math.max(pastDays, 0), allDates.length - 1);
+  const gaps = known.slice(0, todayIdx).filter((x) => x === null).length;
+  if (known[todayIdx] === null || gaps > MAX_GAP_DAYS) return null;
+  const firstUnknown = known.findIndex((x, k) => k > todayIdx && x === null);
+  const dates = firstUnknown < 0 ? allDates : allDates.slice(0, firstUnknown);
+  const day: Array<{ max: number; min: number; rain: number }> = [];
+  dates.forEach((_, k) => day.push(known[k] ?? day[k - 1] ?? known.find((x) => x !== null)!));
+
   const tmean: number[] = [], humidity: number[] = [], soil: Array<number | null> = [], soilT: number[] = [];
   const soilTemp = hourly?.soil_temperature_6cm ?? hourly?.soil_temperature_0_to_7cm;
   const pressureStart: number[] = [], pressureEnd: number[] = [];
   dates.forEach((d, k) => {
     const idx = byDay.get(d) ?? [];
     const t = pick(hourly?.temperature_2m, idx);
-    tmean.push(t.length ? avg(t) : (num(data.daily.temperature_2m_max[k]) + num(data.daily.temperature_2m_min[k])) / 2);
-    humidity.push(avg(pick(hourly?.relative_humidity_2m, idx)));
+    tmean.push(t.length ? avg(t) : (day[k].max + day[k].min) / 2);
+    const hum = pick(hourly?.relative_humidity_2m, idx);
+    humidity.push(hum.length ? avg(hum) : humidity[k - 1] ?? HUMIDITY_UNKNOWN);
     const sm = pick(hourly?.soil_moisture_0_to_7cm, idx);
     soil.push(sm.length ? avg(sm) : null);
     const st = pick(soilTemp, idx);
@@ -294,10 +324,11 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     pressureEnd.push(p.length ? p[p.length - 1] : 1013);
   });
 
-  const todayIdx = Math.min(Math.max(pastDays, 0), dates.length - 1);
   const hours: Record<string, DayHours> = {};
   dates.slice(todayIdx).forEach((d) => {
-    const idx = byDay.get(d) ?? [];
+    const idx = (byDay.get(d) ?? []).filter((i) =>
+      typeof hourly?.temperature_2m?.[i] === "number" && typeof hourly?.precipitation?.[i] === "number"
+    );
     if (idx.length === 0) return;
     hours[d] = {
       h: idx.map((i) => Number(String(hourly!.time[i]).slice(11, 13))),
@@ -313,9 +344,9 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     version: 3,
     dates: [...dates],
     today: dates[todayIdx],
-    precip: dates.map((_, k) => num(data.daily.precipitation_sum?.[k])),
-    tmax: dates.map((_, k) => num(data.daily.temperature_2m_max?.[k])),
-    tmin: dates.map((_, k) => num(data.daily.temperature_2m_min?.[k])),
+    precip: day.map((d) => d.rain),
+    tmax: day.map((d) => d.max),
+    tmin: day.map((d) => d.min),
     wcode: dates.map((_, k) => {
       const c = data.daily.weather_code?.[k];
       return typeof c === "number" && Number.isFinite(c) ? c : null;

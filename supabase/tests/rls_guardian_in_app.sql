@@ -58,6 +58,14 @@ BEGIN
   IF n <> 0 THEN RAISE EXCEPTION 'Test 4b failed: track kept after close'; END IF;
   IF (SELECT last_lat FROM public.hikes WHERE id = h) IS NOT NULL THEN RAISE EXCEPTION 'Test 4c failed: last position kept'; END IF;
 
+  -- 4c2. Запізнілий пакет після «Я вдома»: ні точок шляху, ні останнього місця.
+  INSERT INTO public.hike_points (hike_id, lat, lng, accuracy, recorded_at) VALUES (h, 50.43, 28.63, 8, '2026-11-20 13:05+00');
+  UPDATE public.hikes SET last_lat = 50.43, last_lng = 28.63, last_accuracy = 8, last_signal_at = now() WHERE id = h;
+  IF EXISTS (SELECT 1 FROM public.hike_points WHERE hike_id = h)
+     OR (SELECT last_lat IS NOT NULL OR last_lng IS NOT NULL OR last_accuracy IS NOT NULL FROM public.hikes WHERE id = h) THEN
+    RAISE EXCEPTION 'Test 4c2 failed: late track kept after close';
+  END IF;
+
   -- 4d. SOS сам не закривається: через тиждень місце й трек на місці. Скасували — питаємо й тривожимо,
   --     закриваємо лише за 48 год від цього запитання.
   INSERT INTO public.hikes (id, owner_id, status, sos_at, route, started_at, expected_return, last_lat, last_lng, last_at)

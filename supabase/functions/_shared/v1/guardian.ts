@@ -833,8 +833,10 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
     patch.last_at = newest.recorded_at;
   }
   if (points.some((p) => p.low_accuracy)) patch.gps_issue_at = now.toISOString();
-  const { error } = await deps.db.from("hikes").update(patch).eq("id", h.id);
+  const { data: open, error } = await deps.db.from("hikes").update(patch).eq("id", h.id).neq("status", "closed").select("id").maybeSingle();
   if (error) dbFail("hikes update", error);
+  // Похід завершили, поки йшов цей запит (інший телефон, «Я вдома»), — та сама відповідь, що й для закритого.
+  if (!open) await myOpenHike(deps.db, me.id, h.id);
   const guards = await hikeGuardianIds(deps.db, h.id);
   return { hike: ownerView({ ...h, ...patch } as HikeRow, await loadUsers(deps.db, guards), guards, now), accepted: points.length };
 }
@@ -1029,30 +1031,31 @@ export async function handleGuardianTick(req: Request, deps: TickDeps): Promise<
   await dispatchOutbox(deps as unknown as GuardianDeps, now);
   if (error) dbFail("hike_tick", error);
   const events = (data ?? []) as Array<{ hike_id: string; kind: "check" | "alert" | "autoclose"; owner_id: string }>;
-  const owners = await loadUsers(deps.db, events.map((e) => e.owner_id));
   const fullDeps = deps as unknown as GuardianDeps;
-  for (const e of events) {
-    const owner = owners.get(e.owner_id);
-    if (e.kind === "check") {
-      await pushTo(fullDeps, e.owner_id, {
-        title: "Все добре?",
-        body: `Настав час повернення. Відповідайте — інакше за ${CHECK_ANSWER_MIN} хв спробуємо сповістити Наглядача`,
-        data: { type: "hike_check", hike_id: e.hike_id },
-      }, true);
-      continue;
+  // Розклад кожну подію віддає один раз: збій чи затримка в одному поході не мають забрати «Все добре?» в інших.
+  const owners = await loadUsers(deps.db, events.map((e) => e.owner_id)).catch(() => new Map<string, UserRow>());
+  await Promise.all(events.map(async (e) => {
+    try {
+      if (e.kind === "check") {
+        await inTime(pushTo(fullDeps, e.owner_id, {
+          title: "Все добре?",
+          body: `Настав час повернення. Відповідайте — інакше за ${CHECK_ANSWER_MIN} хв спробуємо сповістити Наглядача`,
+          data: { type: "hike_check", hike_id: e.hike_id },
+        }, true));
+      } else if (e.kind === "alert") {
+        await inTime(pushTo(fullDeps, e.owner_id, {
+          title: "Тривога активна",
+          body: "Ви не відповіли на «Все добре?». Якщо все гаразд — відкрийте застосунок і натисніть «Так, все добре»",
+          data: { type: "hike_alert_owner", hike_id: e.hike_id },
+        }, true));
+      } else {
+        const h = await loadHike(deps.db, e.hike_id);
+        if (h) await notifyGuardians(fullDeps, h, owners.get(e.owner_id), "autoclose");
+      }
+    } catch (err) {
+      console.error(`[v1-guardian-tick] ${e.kind} failed:`, err instanceof Error ? err.message : "error");
     }
-    const h = await loadHike(deps.db, e.hike_id);
-    if (!h) continue;
-    if (e.kind === "alert") {
-      await pushTo(fullDeps, e.owner_id, {
-        title: "Тривога активна",
-        body: "Ви не відповіли на «Все добре?». Якщо все гаразд — відкрийте застосунок і натисніть «Так, все добре»",
-        data: { type: "hike_alert_owner", hike_id: e.hike_id },
-      }, true);
-    } else {
-      await notifyGuardians(fullDeps, h, owner, "autoclose");
-    }
-  }
+  }));
   return ok({ events: events.length }, req);
 }
 

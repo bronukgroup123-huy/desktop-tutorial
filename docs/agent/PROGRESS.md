@@ -2077,3 +2077,23 @@ Review of the whole diff after the owner asked whether every task was checked. F
 - Revoking a reward with no ledger rows failed instead of taking nothing (`least()` ignores NULL).
 Both SQL checks fail on the previous functions. Local: 116 migrations on Postgres 17.11, SQL 50/50, Deno 657/657, Flutter full
 suite and analyze clean, API smoke 79/79. The lost-SOS path was replayed against the real handler and database.
+
+Second reading, this time of the merged batches #362–#365 (72 app and server files, 13 migrations, CI). Found and fixed here:
+- **The mushroom check was off on phones.** The manifest saved after the download had no model name, so the trained gate did
+  not fit and the app fell back to comparing with «не гриб» texts. The name is saved now, and phones that already have the
+  model are recognised by the encoder's SHA-256. The unit tests had built the manifest by hand and never saved it.
+- Recognition runs one photo at a time (the runtime hands one answer to every waiting call), and an updated or deleted model
+  is released only after the photos in progress.
+- «Знайшли?» was never asked because of a Guardian hike: the server looked for the track, which «Я вдома» deletes. It now
+  uses the route. The old SQL test added points to a closed hike, so it passed.
+- A track batch that arrived together with «Я вдома» stayed on the server. Points of a closed hike are now refused under a row
+  lock; leftovers of closed hikes are removed by the migration.
+- One failing or hanging event in `v1-guardian-tick` no longer loses «Все добре?» for other hikers.
+- An empty weather value is no longer read as 0 °C without rain.
+- A public pick that was hidden and published again keeps its shown place (`pick_shifts`, server only).
+- SOS light: leaving while the camera was opening left the torch on; the camera is released now, the screen stays awake in SOS.
+- Deleting the account also stops the push token listener.
+
+Migration `20261228142000`, still older than `20261228142340` from PR #367. Each SQL and app test fails on the old code. Local:
+clean reset with 117 migrations, SQL 50/50, Deno 660/660, smoke 79/79, Flutter 1048/1048, analyze clean, `scripts/ci` 132/132.
+Not verified: camera, torch and the real model on a phone (`PHONE_CHECKS.md`).

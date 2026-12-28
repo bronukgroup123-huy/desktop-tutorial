@@ -188,7 +188,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
                       onTap: () async {
                         if (_siren) await _setSiren(false);
                         if (!context.mounted) return;
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LightSignalScreen()));
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LightSignalScreen(fromSos: true)));
                       },
                     ),
                   ),
@@ -386,7 +386,10 @@ class _MyCoordinatesCardState extends ConsumerState<MyCoordinatesCard> {
 /// Світловий сигнал SOS (ADR-022 §22.3 п.17): екран і спалах блимають азбукою Морзе
 /// (··· — — — ···), екран не гасне. Дотик — вийти.
 class LightSignalScreen extends ConsumerStatefulWidget {
-  const LightSignalScreen({super.key});
+  const LightSignalScreen({super.key, this.fromSos = false});
+
+  /// Відкрито з екрана SOS: після виходу екран і далі не гасне.
+  final bool fromSos;
 
   @override
   ConsumerState<LightSignalScreen> createState() => _LightSignalScreenState();
@@ -426,8 +429,8 @@ class _LightSignalScreenState extends ConsumerState<LightSignalScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _device.torch(false);
-    _device.keepAwake(false);
+    _device.torchOff();
+    _device.keepAwake(widget.fromSos);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }

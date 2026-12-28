@@ -11,10 +11,11 @@ import 'package:flutter_client/features/recognize/ai_model.dart' show AiModelMan
 /// Порівняння з текстом («не гриб») пропускало більшість звичайних фото, тому ваги навчено на фото;
 /// як саме й з якою точністю — `scripts/mushroom_gate/README.md`.
 class MushroomGate {
-  const MushroomGate({required this.model, required this.weights, required this.bias, required this.notBelow, required this.sureFrom});
+  const MushroomGate({required this.model, this.encoderSha256 = '', required this.weights, required this.bias, required this.notBelow, required this.sureFrom});
 
   factory MushroomGate.fromJson(Map<String, dynamic> j) => MushroomGate(
         model: j['model'] as String,
+        encoderSha256: j['encoder_sha256'] as String,
         weights: base64Decode(j['weights_f32'] as String).buffer.asFloat32List(),
         bias: (j['bias'] as num).toDouble(),
         notBelow: (j['not_below'] as num).toDouble(),
@@ -26,13 +27,18 @@ class MushroomGate {
 
   /// Модель, на векторах якої навчено ваги: для іншої вони не мають сенсу.
   final String model;
+
+  /// Файл кодувальника, на якому навчали ваги.
+  final String encoderSha256;
   final Float32List weights;
   final double bias;
 
   /// Нижче — «не гриб»; від [sureFrom] — гриб; між ними — «не впевнений».
   final double notBelow, sureFrom;
 
-  bool fits(AiModelManifest manifest, int dim) => manifest.model.startsWith(model) && dim == weights.length;
+  /// Маніфест, збережений старим застосунком, назви моделі не має — тоді впізнаємо сам файл кодувальника.
+  bool fits(AiModelManifest manifest, int dim) =>
+      dim == weights.length && (manifest.model.startsWith(model) || manifest.files.any((f) => f.sha256 == encoderSha256));
 
   double score(Float32List vector) {
     var dot = 0.0, norm = 0.0;

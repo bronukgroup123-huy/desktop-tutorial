@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1.0.19";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import {
   buildSeries,
   computeGDD,
@@ -169,4 +169,37 @@ Deno.test("fetchWeatherSeries: перша спроба невдала, друг�
   const flaky = () => Promise.resolve(++calls === 1 ? new Response("x", { status: 502 }) : Response.json({ daily: { time: [] }, hourly: {} }));
   await fetchWeatherSeries(50, 30, flaky);
   assertEquals(calls, 2);
+});
+
+Deno.test("buildSeries: порожнє значення — не «0 °C без дощу»", () => {
+  const now = new Date("2026-08-31T09:00:00Z");
+  const blank = (o: OpenMeteoResponse, day: number, hoursToo = true) => {
+    const nul = null as unknown as number;
+    o.daily.temperature_2m_max[day] = o.daily.temperature_2m_min[day] = o.daily.precipitation_sum[day] = nul;
+    if (hoursToo) for (let h = day * 24; h < day * 24 + 24; h++) o.hourly.temperature_2m[h] = o.hourly.precipitation[h] = nul;
+  };
+  // Кінець прогнозу невідомий — цих днів немає, решта є.
+  const tail = openMeteo();
+  blank(tail, 35);
+  blank(tail, 36);
+  const s = buildSeries(tail, 30, now)!;
+  assertEquals(s.dates.length, 35);
+  assertEquals(weatherAsOf(s, tail.daily.time[36]).source, "unavailable");
+  assert(weatherAsOf(s, s.today).tempMin > 0);
+  // Доби немає, а години є — рахуємо з годин.
+  const fromHours = openMeteo();
+  blank(fromHours, 30, false);
+  fromHours.hourly.precipitation[30 * 24 + 5] = 12;
+  const h = buildSeries(fromHours, 30, now)!;
+  assertEquals([h.tmax[30], h.tmin[30], h.precip[30]], [20, 20, 12]);
+  // Один пропуск у минулому — як сусідній день; немає сьогодні або багатьох днів — погода недоступна.
+  const gap = openMeteo();
+  blank(gap, 10);
+  assertEquals(buildSeries(gap, 30, now)!.tmin[10], 10);
+  const today = openMeteo();
+  blank(today, 30);
+  assertEquals(buildSeries(today, 30, now), null);
+  const many = openMeteo();
+  for (const k of [3, 4, 5, 6]) blank(many, k);
+  assertEquals(buildSeries(many, 30, now), null);
 });

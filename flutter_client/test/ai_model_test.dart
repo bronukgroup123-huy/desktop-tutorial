@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/material.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
+import 'package:flutter_client/features/recognize/mushroom_gate.dart';
 import 'package:flutter_client/features/recognize/recognize_banner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,7 @@ class FakeRelease {
 
   Map<String, dynamic> manifest() => {
         'version': version,
+        'model': 'BioCLIP 2 (imageomics/bioclip-2), MIT',
         'image_size': 224,
         'mean': [0.48, 0.45, 0.4],
         'std': [0.26, 0.26, 0.27],
@@ -84,6 +86,22 @@ void main() {
     final c2 = container();
     await c2.read(aiModelProvider.notifier).refresh();
     expect(c2.read(aiModelProvider).ready, isTrue);
+  });
+
+  test('Перевірка «чи є на фото гриб» працює і після збереження моделі на телефон', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final gate = await MushroomGate.load();
+    FakeRelease().install();
+    final c = container();
+    await c.read(aiModelProvider.notifier).start();
+    expect(gate.fits(c.read(aiModelProvider).installed!, 768), isTrue);
+    // Старий застосунок назви не зберіг: кодувальник упізнаємо за відбитком файлу.
+    AiModelManifest saved(String sha) => AiModelManifest.fromJson({
+          'version': 'old',
+          'files': {'bioclip2_vision_int8.onnx': {'size': 1, 'sha256': sha}},
+        });
+    expect(gate.fits(saved(gate.encoderSha256), 768), isTrue);
+    expect(gate.fits(saved('0' * 64), 768), isFalse);
   });
 
   test('Обрив — «Продовжити» докачує з того ж місця (Range), не з нуля', () async {
