@@ -1,5 +1,5 @@
 // B9.6a: екран «Спори» — GET v1-me?spores=1 (ADR-021 §21.6.1); нарахування — ланцюжками в SQL.
-import { assert, assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { handleMe } from "../../functions/_shared/v1/me.ts";
 import { holdLabel, reasonLabel, sporesLabel, sporesView } from "../../functions/_shared/v1/spores.ts";

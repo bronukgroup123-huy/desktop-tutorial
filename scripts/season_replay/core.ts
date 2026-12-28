@@ -69,7 +69,7 @@ export function contextFor(
   return {
     input: { lat, lng, date: day, forestType, forestConfirmed: forestType !== null, homeRegionId: null },
     weather: weatherAsOf(series, date),
-    crowd: { verifiedPicks7d: 0, negativeReports7d: 0, indicatorSpecies: [] },
+    crowd: { verifiedPicks7d: 0, indicatorSpecies: [] },
     wave: detectWave(day, lat, 0),
     forestTypeUnknown: forestType === null,
     standAgeUnknown: true,

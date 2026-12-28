@@ -43,17 +43,17 @@ jobs:
       run:
         working-directory: scripts/trails
     steps:
-      - uses: actions/checkout@v7
-      - uses: denoland/setup-deno@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
-          deno-version: v2.x
+          deno-version: 2.9.10
       - run: deno test --config deno.json -A lib.test.ts
       - run: deno check --config deno.json build_region.ts regions_config.ts
       - name: Prepare artifact action smoke test
         run: |
           mkdir -p ci-artifact
           sha256sum build_region.ts regions_config.ts lib.ts > ci-artifact/sha256.txt
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: trails-generator-check
           path: scripts/trails/ci-artifact/
@@ -70,12 +70,12 @@ jobs:
     env:
       REGION: ${{ github.event.inputs.region || 'all' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
-          deno-version: v2.x
+          deno-version: 2.9.10
       - name: Supabase public config
         uses: ./.github/actions/supabase-public-config
         env:
@@ -96,7 +96,7 @@ jobs:
       - name: Cache key
         id: week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: osm/ukraine-latest.osm.pbf
           key: geofabrik-ukraine-${{ steps.week.outputs.week }}
@@ -152,7 +152,7 @@ jobs:
             jq -r '"| \(.slug) | \(.stats.nodes) | \(.stats.edges) | \(.stats.length_km) | \(.stats.wet_edges) | \(.stats.water_polys) | \(.stats.wetland_polys) | \(.stats.river_lines) | \((.bytes/1048576*10|round)/10) МБ |"' "$m" >> "$GITHUB_STEP_SUMMARY"
           done
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: trails-${{ env.REGION }}
           path: dist/
@@ -170,7 +170,7 @@ jobs:
       REGION: ${{ github.event.inputs.region || 'all' }}
     steps:
       - name: Download generated trails
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: trails-${{ env.REGION }}
           path: dist/

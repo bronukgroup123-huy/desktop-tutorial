@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertThrows } from "jsr:@std/assert@1.0.19";
 import { handle, HttpError } from "../../functions/_shared/http.ts";
 import { parseForecastBody, shapeSpecies } from "../../functions/_shared/v1/forecast.ts";
 import { areaContains } from "../../functions/_shared/v1/analysis.ts";

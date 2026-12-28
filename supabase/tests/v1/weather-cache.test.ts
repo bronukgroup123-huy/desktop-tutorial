@@ -1,4 +1,4 @@
-import { assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import type { WeatherSeries } from "../../functions/_shared/forecast/weather.ts";
 import {
   fetchWeatherCached,

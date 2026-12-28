@@ -8,7 +8,7 @@
 // ============================================================================
 
 import { buildCorsHeaders } from "./cors.ts";
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 
 /** Ліміти запитів на IP за хвилину за ендпоінтом */
 export const IP_RATE_LIMITS: Record<string, number> = {

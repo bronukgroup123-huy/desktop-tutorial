@@ -47,15 +47,16 @@ final text = Float32List.fromList([
 ]);
 
 class FakeEmbedder implements ImageEmbedder {
-  FakeEmbedder(this.vector);
+  FakeEmbedder(List<double> vector) : frames = [vector];
+  FakeEmbedder.frames(this.frames);
 
-  final List<double> vector;
+  /// Вектори кадрів по черзі; останній — для всіх наступних.
+  final List<List<double>> frames;
   int calls = 0;
 
   @override
   Future<Float32List> embed(Float32List input, int size) async {
-    calls++;
-    return Float32List.fromList(vector);
+    return Float32List.fromList(frames[calls++ < frames.length ? calls - 1 : frames.length - 1]);
   }
 
   @override
@@ -106,7 +107,30 @@ void main() {
       expect((await check([double.nan, 0, 0, 0], g: gate)).$1, PhotoSubject.unclear);
     });
 
-    test('без критерію — порівняння з «не гриб», як у «Розпізнати»', () async {
+    test('«Розпізнати» — той самий критерій, що й для знахідки', () async {
+      Future<Recognition> recognize(List<List<double>> frames) =>
+          AiRecognizer(
+            gate: gate,
+            manifest: const AiModelManifest(version: 't', files: [], imageSize: 16, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5], species: 3),
+            labels: labels,
+            text: text,
+            embedder: FakeEmbedder.frames(frames),
+          ).recognize([for (final _ in frames) photo()]);
+      // За назвами найближчий — білий гриб, але критерій гриба не бачить.
+      const notMushroom = [0.8, 0.0, 0.0, 0.7];
+      expect(rankSpecies([Float32List.fromList(notMushroom)], text, labels).candidates.first.label.id, 'boletus_edulis');
+      final no = await recognize([notMushroom]);
+      expect([no.notMushroom, no.candidates], [true, isEmpty]);
+      final unsure = await recognize([[0.87, 0, 0, 0.5]]);
+      expect([unsure.unclear, unsure.candidates], [true, isEmpty]);
+      expect((await recognize([[1, 0, 0, 0]])).candidates.first.label.id, 'boletus_edulis');
+      // Один кадр із грибом і один без — гриб є; усі без — немає.
+      expect((await recognize([notMushroom, [1, 0, 0, 0]])).candidates.first.label.id, 'boletus_edulis');
+      expect((await recognize([notMushroom, notMushroom])).notMushroom, isTrue);
+      expect((await recognize([[double.nan, 0, 0, 0]])).unclear, isTrue);
+    });
+
+    test('модель, до якої ваги не підходять, — порівняння з «не гриб»', () async {
       expect((await check([0, 0, 0, 1])).$1, PhotoSubject.notMushroom);
       expect((await check([1, 0, 0, 0])).$1, PhotoSubject.mushroom);
     });

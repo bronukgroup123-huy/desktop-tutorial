@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import {
   BARRIER_WATER, BARRIER_WETLAND, barrierOf, decode, encode, FLAG_BRIDGE, FLAG_WET, highwayKind, KIND_PATH, KIND_ROAD,
   KIND_TRACK, LINE_RIVER, simplify, TrailBuilder, type TrailGraph,

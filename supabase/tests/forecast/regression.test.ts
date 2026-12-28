@@ -16,7 +16,7 @@
 //   deno test supabase/tests/forecast/regression.test.ts --allow-net --allow-read
 // ============================================================================
 
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import { ForecastEngine } from '../../functions/_shared/forecast/engine.ts';
 import { loadFeatureFlags } from '../../functions/_shared/forecast/flags.ts';
 import { isInSeason } from '../../functions/_shared/forecast/constants.ts';

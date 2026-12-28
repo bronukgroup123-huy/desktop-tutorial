@@ -1,11 +1,11 @@
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import { applyCrowdAdjust } from '../../functions/_shared/forecast/crowd.ts';
 import type {
   ScoredSpecies, ProbabilityLevel, ForecastContext, CrowdData,
 } from '../../functions/_shared/forecast/types.ts';
 
 function makeCtx(crowd: Partial<CrowdData>): ForecastContext {
-  return { crowd: { verifiedPicks7d: 0, negativeReports7d: 0, indicatorSpecies: [], ...crowd } } as ForecastContext;
+  return { crowd: { verifiedPicks7d: 0, indicatorSpecies: [], ...crowd } } as ForecastContext;
 }
 
 function makeScored(level: ProbabilityLevel): ScoredSpecies {
@@ -23,12 +23,6 @@ function makeScored(level: ProbabilityLevel): ScoredSpecies {
 // ─── FIX 2.12: no_data НЕ підвищується ───────────────────────
 Deno.test('applyCrowdAdjust: no_data не змінюється навіть при 3+ picks', () => {
   const ctx = makeCtx({ verifiedPicks7d: 5 });
-  const r = applyCrowdAdjust(makeScored('no_data'), ctx);
-  assertEquals(r.probability, 'no_data');
-});
-
-Deno.test('applyCrowdAdjust: no_data не змінюється при negatives', () => {
-  const ctx = makeCtx({ verifiedPicks7d: 0, negativeReports7d: 2 });
   const r = applyCrowdAdjust(makeScored('no_data'), ctx);
   assertEquals(r.probability, 'no_data');
 });
@@ -56,17 +50,6 @@ Deno.test('applyCrowdAdjust: picks=3 → level підвищується', () => 
   assertEquals(applyCrowdAdjust(makeScored('medium'), ctx).probability, 'high');
 });
 
-// ─── negatives → пониження, домінує над picks ────────────────
-Deno.test('applyCrowdAdjust: negatives=1 → level понижується', () => {
-  const ctx = makeCtx({ verifiedPicks7d: 0, negativeReports7d: 1 });
-  assertEquals(applyCrowdAdjust(makeScored('medium'), ctx).probability, 'low');
-});
-
-Deno.test('applyCrowdAdjust: negatives домінують над picks≥3', () => {
-  const ctx = makeCtx({ verifiedPicks7d: 5, negativeReports7d: 2 });
-  assertEquals(applyCrowdAdjust(makeScored('high'), ctx).probability, 'medium');
-});
-
 // ─── picks 1–2 → без змін ────────────────────────────────────
 Deno.test('applyCrowdAdjust: picks=1 → без змін', () => {
   const ctx = makeCtx({ verifiedPicks7d: 1 });
@@ -92,7 +75,5 @@ Deno.test('applyCrowdAdjust: matched пояснює знахідки поруч'
   const up = applyCrowdAdjust(s, makeCtx({ verifiedPicks7d: 3 }));
   assert(up.matched.some(x => x.includes('Підтверджені знахідки цього виду поруч за тиждень — у 3 людей')));
   assert(up.matched.includes('wave "autumn" allowed')); // існуючі причини збережені
-
-  const down = applyCrowdAdjust(s, makeCtx({ verifiedPicks7d: 0, negativeReports7d: 1 }));
-  assert(down.matched.some(x => x.includes('негативних звітів')));
+  assertEquals(applyCrowdAdjust(s, makeCtx({ verifiedPicks7d: 2 })), s); // без знахідок — без змін і пояснень
 });

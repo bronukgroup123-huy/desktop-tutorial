@@ -1,4 +1,4 @@
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import { buildWhen, buildWarnings } from '../../functions/_shared/forecast/warnings.ts';
 import type {
   SpeciesRule, ScoredSpecies, ForecastContext, WeatherData,
@@ -15,7 +15,7 @@ function makeCtx(overrides: Partial<ForecastContext> = {}): ForecastContext {
       homeRegionId: null,
     } as ForecastContext['input'],
     weather: { daysAfterRain: 7 } as WeatherData,
-    crowd: { verifiedPicks7d: 0, negativeReports7d: 0, indicatorSpecies: [] },
+    crowd: { verifiedPicks7d: 0, indicatorSpecies: [] },
     wave: 'autumn',
     forestTypeUnknown: false,
     standAgeUnknown: false,

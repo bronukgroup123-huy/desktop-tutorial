@@ -40,9 +40,9 @@ Owner absence: 2026-11-22 → about 2026-12-22. The owner asked for controlled a
    before the fix. No mass rewrites, no cosmetic churn, no new dependencies without need.
 8. **Verify** what the change touches and record exact results:
    - Flutter: `cd flutter_client && flutter analyze && flutter test`
-   - Deno: `deno test --allow-all --import-map=scripts/agent/deno_import_map.json --node-modules-dir=none --no-check supabase/tests/`
-     and `deno check --import-map=scripts/agent/deno_import_map.json --node-modules-dir=none <changed entrypoints>`;
-     afterwards `git checkout deno.lock`
+   - Deno: `export DENO_NO_PACKAGE_JSON=1`, then `deno test --allow-all --node-modules-dir=none --lock=deno.lock --frozen
+     --no-check supabase/tests/` and `deno check --node-modules-dir=none --lock=deno.lock --frozen <changed entrypoints>`
+     (new or changed dependency: `scripts/ci/README.md`)
    - Database: `scripts/dev/local-db/run.sh` (all migrations + SQL tests on a fresh local DB)
    - UI changes: rendered screenshots from a widget test (fonts loaded) before/after
 9. **Commit, push, PR.** Commit trailer as in CLAUDE.md conventions; PR into `main`, never auto-merge.

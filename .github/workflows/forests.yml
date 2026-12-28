@@ -50,17 +50,17 @@ jobs:
       run:
         working-directory: scripts/forests
     steps:
-      - uses: actions/checkout@v7
-      - uses: denoland/setup-deno@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
-          deno-version: v2.x
+          deno-version: 2.9.10
       - run: deno test --config deno.json -A lib.test.ts
       - run: deno check --config deno.json build_all.ts build_region.ts
       - name: Prepare artifact action smoke test
         run: |
           mkdir -p ci-artifact
           sha256sum build_all.ts build_region.ts lib.ts > ci-artifact/sha256.txt
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: forests-generator-check
           path: scripts/forests/ci-artifact/
@@ -77,12 +77,12 @@ jobs:
     env:
       REGION: ${{ github.event.inputs.region || 'all' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
-          deno-version: v2.x
+          deno-version: 2.9.10
       - name: Supabase public config
         uses: ./.github/actions/supabase-public-config
         env:
@@ -105,7 +105,7 @@ jobs:
       - name: Cache key
         id: week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: osm/ukraine-latest.osm.pbf
           key: geofabrik-ukraine-${{ steps.week.outputs.week }}
@@ -133,7 +133,7 @@ jobs:
 
       # Тип лісу за супутником для полігонів без породи в OSM — з карт релізу
       # «forest-type-data» (workflow «Forest type (Sentinel-2)»). Немає карти — тип лишається з OSM.
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Satellite forest type
@@ -144,7 +144,7 @@ jobs:
           gh release download forest-type-data --repo "$GITHUB_REPOSITORY" --pattern 'forest-type-*.tif' --dir rasters --clobber || true
           if ls rasters/forest-type-*.tif >/dev/null 2>&1; then
             ls -lh rasters
-            pip install -q rasterio numpy
+            pip install -q rasterio==1.5.2 numpy==2.5.5
             python scripts/forest_type/zonal.py --input osm/forests.geojsonseq --rasters rasters --out osm/satellite.json
           else
             echo "Карт типу лісу немає — тип лише з OSM"
@@ -169,7 +169,7 @@ jobs:
             jq -r '"| \(.slug) | \(.features) | \(.stats.small) | \(.stats.typed) | \(.stats.satellite // 0) | \((.bytes/1048576*10|round)/10) МБ |"' "$m" >> "$GITHUB_STEP_SUMMARY"
           done
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: forests-${{ env.REGION }}
           path: dist/
@@ -185,7 +185,7 @@ jobs:
     env:
       REGION: ${{ github.event.inputs.region || 'all' }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: forests-${{ env.REGION }}
           path: dist/

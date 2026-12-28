@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertNotEquals, assertRejects } from "jsr:@std/assert";
+import { assert, assertEquals, assertNotEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import {
   destinationPoint,
   distanceM,

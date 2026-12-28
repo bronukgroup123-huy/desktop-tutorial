@@ -1,5 +1,5 @@
 // Сповіщення «Почалась хвиля» (ADR-015 §15.8 п.19).
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { handleWaveAlerts, waveStartAlert } from "../../functions/_shared/v1/wave-alerts.ts";
 import { mockDb, RL_OK } from "./mock-db.ts";

@@ -1984,3 +1984,51 @@ finds nearby belong to at least three different authors in 7 days; several picks
 
 Tests: `crowd_counts.sql` (fails without the migration), `crowd.test.ts`, `trip-feedback.test.ts`; clean `db reset` (109
 migrations), SQL 49/49, Deno 680/680.
+
+## 2026-12-27 — PR #364 deployed; migrations wait for the tests again
+
+The owner turned off the production auto-deploy of the Supabase GitHub integration. After the merge the six migrations
+were still pending when `deploy.yml` reached them, and it applied them after the tests passed (17:29 UTC). All 17 Edge
+Functions were deployed, the test APK was rebuilt. Nothing was checked on a real phone yet.
+
+All checks that need a real phone are written down step by step in `docs/agent/PHONE_CHECKS.md` (24 items, 19 before the
+release). The old `mushroom-radar.apk` is still in the release: this session may not edit releases (HTTP 403), the owner
+removes it.
+
+## 2026-12-27 — End-to-end API coverage and exact dependency versions
+
+- `v1-smoke.ts` now calls all 45 operations of `openapi/v1.yaml` against real handlers and a migrated database (79 checks,
+  was 35), including a real photo upload, area analysis on synthetic weather, friends, sharing and account deletion. It
+  fails when an operation is not called, never succeeds (one listed exception) or returns an undocumented status; seen
+  failing with an extra operation in the spec.
+- The spec was wrong twice: device registration is `/v1-friends/push`, and `GET /v1-me` can return 403.
+- GitHub Actions use commit SHAs, Python packages `==`, server imports exact `npm:`/`jsr:` versions; `deno.lock` is
+  regenerated and checked with `--frozen`. `check-workflow-permissions.mjs` enforces all of it.
+- Editing `ai-model.yml`, `catalog.yml` or `twin-photos.yml` no longer starts a build that publishes from `main`.
+- Local: smoke 79/79, Deno 680/680, `deno check` clean, forests 11, trails 5, `scripts/ci` tests pass. Not run: the AI model
+  build with the pinned Python versions.
+
+## 2026-12-27 — «Розпізнати» uses the mushroom gate
+
+`AiRecognizer.recognize` and `checkFind` share one rule. On the held-out photos the screen named a species for 236 of 380
+photos without mushrooms, now for 13; all 428 mushroom photos that got a name still get one. With several frames one clear
+frame is enough. `recognition_test.dart` fails on the old rule. Not measured: close-ups of stems and cuts, a real phone.
+
+## 2026-12-27 — Negative reports removed from the forecast
+
+Nothing creates them and «не знайшли» does not change the forecast (owner decision), so the branch that lowered a level is
+gone from `crowd.ts`, and `crowd_counts` no longer returns `negatives` (migration `20261227140000`). A row with
+`is_negative` still never counts as a find. Visible forecasts do not change. Local: clean reset 110 migrations, SQL 49/49,
+Deno 677/677 (three tests of the removed branch deleted), `deno check` clean, smoke 79/79, Flutter 1037/1037, analyze clean.
+
+CI on PR #365 first failed: `v1-smoke.ts` used the signed upload URL as is, and served functions know Supabase by an
+internal host (`kong:8000`). The test now keeps the path and token and uses its own API address; reproduced locally with
+a different host name on the server side, 79/79.
+
+Then `pick_drafts_test.dart` failed in one of two CI runs of the same commit: the form writes the draft by itself and the
+test waited a fixed 40 steps. It now waits for the draft itself (up to 20 s). With 1.5 s added before every draft write the
+old test fails 3 of 7, the new one passes 7 of 7; full suite 1037/1037. Test only, the app is unchanged.
+
+Next run: `supabase db start` failed with «bind host port 0.0.0.0:54322: address already in use» before any migration ran.
+54322 is inside the Linux ephemeral range, so an outgoing connection can hold it. Both workflows now reserve 54320-54329
+first; reproduced in a separate network namespace (bind fails without the reservation, works with it).

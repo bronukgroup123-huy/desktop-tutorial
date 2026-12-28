@@ -1,4 +1,4 @@
-import { assertEquals } from 'jsr:@std/assert';
+import { assertEquals } from 'jsr:@std/assert@1.0.19';
 import { handleRegionsRequest } from '../../functions/_shared/forecast/regions-endpoint.ts';
 import type { RegionsQueryClient } from '../../functions/_shared/forecast/regions-endpoint.ts';
 

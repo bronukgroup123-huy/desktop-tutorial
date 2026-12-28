@@ -1,4 +1,4 @@
-import { assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { handleKey, hasBlockedWord, isReserved, levelOf, points, skeleton } from "../../functions/_shared/v1/profile-rules.ts";
 
 Deno.test("Рівень за балами (ADR-013): межі, наступний рівень, бали українською", () => {

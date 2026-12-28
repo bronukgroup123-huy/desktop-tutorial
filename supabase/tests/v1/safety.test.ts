@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { handleAppConfig } from "../../functions/_shared/v1/app-config.ts";
 import { DEFAULT_SAFETY_CONTENT, mergeSafetyContent } from "../../functions/_shared/v1/safety-content.ts";

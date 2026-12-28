@@ -1,5 +1,5 @@
 // Рушій плодоношення: поштовх → дозрівання (тепло ґрунту) → хвиля → спад (ADR-015 §15.8).
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import {
   flushShape,
   flushStage,

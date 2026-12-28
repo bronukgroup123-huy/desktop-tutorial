@@ -17,8 +17,6 @@ supabase/.temp/
 jwt_secret*
 *.geojson
 
-# Local Deno lock from type checks of the forest builder
-scripts/forests/deno.lock
 __pycache__/
 
 # Firebase — із секрету CI

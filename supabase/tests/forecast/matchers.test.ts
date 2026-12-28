@@ -1,4 +1,4 @@
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import {
   matchGeo, matchWeather, matchSeason, matchSoil,
 } from '../../functions/_shared/forecast/matchers.ts';
@@ -79,7 +79,7 @@ function makeCtx(overrides: Partial<ForecastContext> = {}): ForecastContext {
       homeRegionId: null,
     } as ForecastContext['input'],
     weather: makeWeather(),
-    crowd: { verifiedPicks7d: 0, negativeReports7d: 0, indicatorSpecies: [] },
+    crowd: { verifiedPicks7d: 0, indicatorSpecies: [] },
     wave: 'autumn',
     forestTypeUnknown: false,
     standAgeUnknown: false,

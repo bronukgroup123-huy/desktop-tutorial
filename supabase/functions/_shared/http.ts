@@ -10,7 +10,7 @@
 // Логіка, що не залежить від мережі, тестується з мок-клієнтами.
 // ============================================================================
 
-import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import { buildCorsHeaders } from "./cors.ts";
 import {
   checkAndIncrementIpRateLimit,

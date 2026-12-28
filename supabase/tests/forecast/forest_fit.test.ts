@@ -1,5 +1,5 @@
 // Тип лісу ділянки ↔ список типів виду: зв'язки між типами (мішаний, хвойний, листяний).
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { forestFit, GROUP_FIT, MIXED_FIT } from "../../functions/_shared/forecast/matchers.ts";
 import { isLimitingReason } from "../../functions/_shared/forecast/scorer.ts";
 import { limitLabels } from "../../functions/_shared/v1/forecast-labels.ts";

@@ -1,4 +1,4 @@
-import { assertEquals } from 'jsr:@std/assert';
+import { assertEquals } from 'jsr:@std/assert@1.0.19';
 import { pointInRegion, findRegionBySlug } from '../../functions/_shared/forecast/regions.ts';
 import type { ForecastDbClient } from '../../functions/_shared/forecast/context.ts';
 

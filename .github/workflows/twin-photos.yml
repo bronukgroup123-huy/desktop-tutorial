@@ -8,7 +8,6 @@ on:
     branches: ['claude/**']
     paths:
       - 'scripts/catalog_sync/fetch_free_photos.py'
-      - '.github/workflows/twin-photos.yml'
   workflow_dispatch:
 
 permissions:
@@ -22,17 +21,17 @@ jobs:
       has_changes: ${{ steps.patch.outputs.has_changes }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Fetch free photos
         run: |
-          pip install pillow
+          pip install pillow==13.0.0
           python3 scripts/catalog_sync/fetch_free_photos.py
           python3 scripts/build_licenses.py
           python3 scripts/catalog_sync/build_app_catalog.py
@@ -52,7 +51,7 @@ jobs:
 
       - name: Upload isolated photo patch
         if: steps.patch.outputs.has_changes == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: twin-photos-patch-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/twin-photos.patch
@@ -68,14 +67,14 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.sha }}
 
       - name: Download isolated photo patch
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: twin-photos-patch-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/twin-photos

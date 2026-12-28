@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { handleMe } from "../../functions/_shared/v1/me.ts";
 import { countPlaces, earnedPublic, type FindRow, findMetrics, newlyEarned, speciesConfirmed, TROPHIES, trophyViews } from "../../functions/_shared/v1/trophy-catalog.ts";

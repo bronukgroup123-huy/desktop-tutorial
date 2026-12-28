@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import * as turf from "npm:@turf/turf@7.2.0";
 import {
   areaLabel,

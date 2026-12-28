@@ -1,4 +1,4 @@
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import { buildFallback, BASIC_FALLBACK_SPECIES } from '../../functions/_shared/forecast/fallback.ts';
 import { matchSeason } from '../../functions/_shared/forecast/matchers.ts';
 import type {
@@ -89,7 +89,7 @@ function makeCtx(overrides: Partial<ForecastContext> = {}): ForecastContext {
       homeRegionId: null,
     } as ForecastContext['input'],
     weather: makeWeather(),
-    crowd: { verifiedPicks7d: 0, negativeReports7d: 0, indicatorSpecies: [] },
+    crowd: { verifiedPicks7d: 0, indicatorSpecies: [] },
     wave: 'autumn',
     forestTypeUnknown: true,
     standAgeUnknown: false,

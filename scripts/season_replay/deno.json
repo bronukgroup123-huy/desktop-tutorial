@@ -1,3 +1,4 @@
 {
-  "lock": false
+  "nodeModulesDir": "none",
+  "lock": { "path": "deno.lock", "frozen": true }
 }

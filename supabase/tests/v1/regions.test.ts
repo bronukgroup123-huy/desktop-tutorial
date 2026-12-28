@@ -1,4 +1,4 @@
-import { assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { handleRegionGeometry, zoomForBbox } from "../../functions/_shared/v1/regions.ts";
 import { mockDb, RL_OK } from "./mock-db.ts";

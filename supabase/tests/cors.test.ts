@@ -1,6 +1,6 @@
 // WEB-001: вебклієнта немає — жоден сайт (зокрема колишній на Vercel) не отримує CORS-доступу;
 // мобільний застосунок Origin не надсилає і CORS не потребує.
-import { assertEquals } from "jsr:@std/assert";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { buildCorsHeaders } from "../functions/_shared/cors.ts";
 
 Deno.test("CORS: без Origin і з будь-якого сайту — без Access-Control-Allow-Origin", () => {

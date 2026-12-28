@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import type { WeatherData } from "../../functions/_shared/forecast/types.ts";
 import {
   days,

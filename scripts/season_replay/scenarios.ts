@@ -1,6 +1,6 @@
 // Штучні сценарії сезону → звіт (без мережі).
 //   deno run -A scripts/season_replay/scenarios.ts [--rules rules.json] [--out out/scenarios.html]
-import { parseArgs } from "jsr:@std/cli@1/parse-args";
+import { parseArgs } from "jsr:@std/cli@1.0.32/parse-args";
 import { compactRun, renderReport, textGrid } from "./report.ts";
 import { loadRules } from "./rules.ts";
 import { runScenario, SCENARIOS } from "./core.ts";

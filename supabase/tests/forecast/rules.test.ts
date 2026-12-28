@@ -1,4 +1,4 @@
-import { assertEquals, assert } from 'jsr:@std/assert';
+import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
 import {
   rule1_StandAge,
   rule2_DroughtThenRain,
@@ -85,7 +85,7 @@ function makeCtx(overrides: Partial<ForecastContext> = {}): ForecastContext {
       homeRegionId: null,
     } as ForecastContext['input'],
     weather: makeWeather(),
-    crowd: { verifiedPicks7d: 0, negativeReports7d: 0, indicatorSpecies: [] },
+    crowd: { verifiedPicks7d: 0, indicatorSpecies: [] },
     wave: 'autumn',
     forestTypeUnknown: false,
     standAgeUnknown: false,
@@ -219,7 +219,7 @@ Deno.test('rule4: spring, peakWaves=[] → +0.05', () => {
 Deno.test('rule5: білий + індикатор знайдено → +0.10', () => {
   const rule = makeRule({ indicatorSpecies: ['amanita_muscaria'] });
   const ctx = makeCtx({
-    crowd: { verifiedPicks7d: 3, negativeReports7d: 0, indicatorSpecies: ['amanita_muscaria'] },
+    crowd: { verifiedPicks7d: 3, indicatorSpecies: ['amanita_muscaria'] },
   });
   const r = rule5_Indicators(rule, ctx);
   assertEquals(r.skip, undefined);
@@ -236,7 +236,7 @@ Deno.test('rule5: білий, crowd порожній → 0', () => {
 Deno.test('rule5: лисичка → skip', () => {
   const rule = makeRule({ mushroomType: 'cantharellus_cibarius', indicatorSpecies: ['amanita_muscaria'] });
   const ctx = makeCtx({
-    crowd: { verifiedPicks7d: 3, negativeReports7d: 0, indicatorSpecies: ['amanita_muscaria'] },
+    crowd: { verifiedPicks7d: 3, indicatorSpecies: ['amanita_muscaria'] },
   });
   const r = rule5_Indicators(rule, ctx);
   assertEquals(r.skip, true);

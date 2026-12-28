@@ -1,5 +1,5 @@
 // B3.10a: v1-quiz (ADR-023). Правила (черга модулів, бали, критичні, сертифікат) — у SQL-тесті knowledge_tests.sql.
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { DISCLAIMER_LABEL, GUEST_LABEL, handleQuiz, validateAnswers } from "../../functions/_shared/v1/quiz.ts";
 import { type Call, mockDb, req, type Results, RL_OK, verifyAs } from "./mock-db.ts";

@@ -1,5 +1,5 @@
 // Рельєф і ґрунт ділянки: розбір відповідей API і поправки рушія (ADR-015 §15.8 п.15).
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import {
   fetchTerrain,
   parseElevation,

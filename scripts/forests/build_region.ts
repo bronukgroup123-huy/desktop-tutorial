@@ -8,7 +8,7 @@
 // що й маска на карті). Дані: © OpenStreetMap contributors (ODbL).
 // ============================================================================
 
-import { parseArgs } from "jsr:@std/cli@1/parse-args";
+import { parseArgs } from "jsr:@std/cli@1.0.32/parse-args";
 import { buildRegionForests, osmToPolygons, overpassQuery, splitBbox } from "./lib.ts";
 import { writeRegionFiles } from "./output.ts";
 

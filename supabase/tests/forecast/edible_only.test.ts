@@ -1,6 +1,6 @@
 // BACKEND_PLAN B2.4 «Отруйні — ніколи»: прогноз бере лише правила їстівних і умовно їстівних видів
 // за довідником. Вид без запису в довіднику чи з невідомою їстівністю теж не потрапляє в прогноз.
-import { assertEquals } from "jsr:@std/assert";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { findAllRules, findRulesByType, forecastableRows, ruleEdibility } from "../../functions/_shared/forecast/db.ts";
 import type { DbClient } from "../../functions/_shared/forecast/db.ts";
 

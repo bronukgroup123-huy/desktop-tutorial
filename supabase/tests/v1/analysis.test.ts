@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import type { ForecastResult, ScoredSpecies } from "../../functions/_shared/forecast/types.ts";
 import { handle } from "../../functions/_shared/http.ts";
 import {

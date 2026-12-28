@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import { handlePicks, type PicksStorage } from "../../functions/_shared/v1/picks.ts";
 import { parseFriendIds, sharedFromLabel, sharedWithLabel } from "../../functions/_shared/v1/pick-shares.ts";

@@ -8,8 +8,8 @@ Updated 2026-11-22 (second pass). Items marked «owner» need the owner; the age
   authorize merges, production changes or direct pushes to `main`.
 
 ## BLK-002 / BLK-003 / BLK-004 — Deno hosts, Flutter SDK, disposable database
-- Status: resolved in the Claude runtime. Deno runs with scripts/agent/deno_import_map.json (deno.land is
-  blocked, jsr/npm are not); Flutter 3.47.9 runs; all migrations and SQL tests run on local PostgreSQL 16 +
+- Status: resolved in the Claude runtime. Deno uses only jsr/npm packages from `deno.lock` (deno.land
+  is blocked and no longer needed); Flutter 3.47.9 runs; all migrations and SQL tests run on local PostgreSQL 16 +
   PostGIS + pg_cron (scripts/dev/local-db/run.sh). A new container restores tools with
   scripts/agent/bootstrap.sh. The restored Codex instance still has an incomplete Flutter cache because
   `storage.googleapis.com` is denied. Onboarding draft revision 5 adds that domain plus tested-version setup

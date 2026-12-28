@@ -1,5 +1,5 @@
 // Інструмент повтору сезону (scripts/season_replay, BACKEND_PLAN B2.15): механіка без мережі.
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { rowToRule } from "../../functions/_shared/forecast/db.ts";
 import {
   dateRange,
