@@ -132,6 +132,8 @@ class Me {
     required this.homeRegion,
     required this.createdAt,
     required this.isGuest,
+    this.isPro = false,
+    this.features = const [],
     required this.onboarding,
     required this.regionChange,
     this.picks,
@@ -140,6 +142,10 @@ class Me {
 
   factory Me.fromJson(Map<String, dynamic> json) {
     final region = opt<Map<String, dynamic>>(json, 'home_region');
+    final guest = req<bool>(json, 'is_guest');
+    // Older API responses/cache have neither field. They never imply a Pro grant.
+    final pro = !guest && (opt<bool>(json, 'is_pro') ?? false);
+    final serverFeatures = opt<List<dynamic>>(json, 'features');
     return Me(
       id: req<String>(json, 'id'),
       name: opt<String>(json, 'name'),
@@ -151,7 +157,11 @@ class Me {
       totalVerifiedPicks: req<num>(json, 'total_verified_picks').toInt(),
       homeRegion: region == null ? null : HomeRegion.fromJson(region),
       createdAt: DateTime.parse(req<String>(json, 'created_at')),
-      isGuest: req<bool>(json, 'is_guest'),
+      isGuest: guest,
+      isPro: pro,
+      features: pro
+          ? List<String>.unmodifiable((serverFeatures ?? const []).whereType<String>())
+          : const [],
       onboarding: Onboarding.fromJson(req<Map<String, dynamic>>(json, 'onboarding')),
       regionChange: RegionChange.fromJson(req<Map<String, dynamic>>(json, 'region_change')),
       picks: opt<Map<String, dynamic>>(json, 'picks') == null ? null : PickPermissions.fromJson(opt<Map<String, dynamic>>(json, 'picks')!),
@@ -179,6 +189,10 @@ class Me {
 
   /// Гість (ADR-001, Anonymous Sign-In).
   final bool isGuest;
+
+  /// Server-provided display state; never authorizes a server operation.
+  final bool isPro;
+  final List<String> features;
   final Onboarding onboarding;
   final RegionChange regionChange;
 

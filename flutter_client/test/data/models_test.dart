@@ -40,6 +40,32 @@ void main() {
       expect(me.onboarding.isComplete, isTrue);
     });
 
+    test('Me: old server/cache without Pro fields is compatible and grants nothing', () {
+      final me = Me.fromJson(meJson()..['is_guest'] = false);
+      expect(me.isPro, isFalse);
+      expect(me.features, isEmpty);
+    });
+
+    test('Me: reads server Pro fields without creating client-side rights', () {
+      final json = meJson()
+        ..['is_guest'] = false
+        ..['is_pro'] = true
+        ..['features'] = ['analysis_pro', 'picks_pro_limit'];
+      final me = Me.fromJson(json);
+      expect(me.isPro, isTrue);
+      expect(me.features, ['analysis_pro', 'picks_pro_limit']);
+      expect(() => me.features.add('guardians_3'), throwsUnsupportedError);
+      json['is_pro'] = false;
+      final free = Me.fromJson(json);
+      expect(free.isPro, isFalse);
+      expect(free.features, isEmpty);
+      json['is_guest'] = true;
+      json['is_pro'] = true;
+      final guest = Me.fromJson(json);
+      expect(guest.isPro, isFalse);
+      expect(guest.features, isEmpty);
+    });
+
     test('невідомий next_step → unknown (не пропускаємо онбординг)', () {
       final me = Me.fromJson(meJson(nextStep: 'verify_phone'));
       expect(me.onboarding.nextStep, OnboardingStep.unknown);

@@ -2057,3 +2057,12 @@ Evidence (local, synthetic, no production access):
 - `git diff --check`: passed. New real-handler smoke cases for own/foreign/guest/expired access, plus concurrent
   private-pick capacity at both limits, await GitHub Integration CI. No local Supabase HTTP stack or physical phone.
 - Next: review CI results, then stage 2 only after previous CI green. Sales stay disabled.
+
+### Stage 1 CI follow-up
+
+PR #367 first run: Security, real-handler Integration and fresh-database migrations passed. The Tests workflow
+stopped at the Flutter/OpenAPI model contract: the existing Me DTO did not parse the two new required fields.
+Added additive parsing with safe defaults for old API/cache responses (no local authorization) and Flutter model
+regressions. Reproduced exact failure locally before change; `node scripts/ci/check-flutter-openapi-models.mjs`
+now passes for all 18 models; `node --test scripts/ci/check-flutter-openapi-models.test.mjs` passes 5/5.
+Flutter regression execution awaits CI; no Flutter SDK is installed in the local scratch environment.
