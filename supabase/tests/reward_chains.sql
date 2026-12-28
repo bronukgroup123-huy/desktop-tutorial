@@ -277,6 +277,12 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 
+  -- 8e. нагорода без запису в журналі: скасування нічого не списує й не падає
+  INSERT INTO auth.users (id, email) VALUES ('8e000000-0000-4000-8000-000000000001', 'empty-ledger@test.local');
+  INSERT INTO public.reward_claims (user_id, kind, ref, event_at, status, amount)
+  VALUES ('8e000000-0000-4000-8000-000000000001', 'checklist', 'no-ledger', now(), 'awarded', 5);
+  IF NOT public.revoke_reward_claim((SELECT id FROM public.reward_claims WHERE ref = 'no-ledger')) THEN RAISE EXCEPTION 'Test 8e failed'; END IF;
+
   -- 9. повторний запуск нічого не дублює
   n_ledger := (SELECT count(*) FROM public.spores_ledger);
   PERFORM pg_temp.release();

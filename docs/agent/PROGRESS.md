@@ -2069,3 +2069,11 @@ The lock file is now part of the key; the first build with the new key downloads
 Next run: port 54322 was busy again although it is reserved. The reservation only stops new connections; one opened before
 that step keeps the port (reproduced in a separate network namespace). Both workflows now move the Supabase ports to 2432x,
 below the ephemeral range, and check that all five changed. The stack starts on them locally.
+
+Review of the whole diff after the owner asked whether every task was checked. Found and fixed before the merge:
+- SOS no longer closes by itself, so a phone that lost the hike (reinstall, new phone) could not start a new one and had no
+  button to close the old. The hike card now shows an open server hike this phone does not lead, with «Я вдома».
+- The name clean-up missed an old address after an email change; it now clears any name with «@».
+- Revoking a reward with no ledger rows failed instead of taking nothing (`least()` ignores NULL).
+Both SQL checks fail on the previous functions. Local: 116 migrations on Postgres 17.11, SQL 50/50, Deno 657/657, Flutter full
+suite and analyze clean, API smoke 79/79. The lost-SOS path was replayed against the real handler and database.

@@ -37,7 +37,7 @@ BEGIN
   IF NOT FOUND OR c.status IN ('rejected', 'revoked') THEN RETURN false; END IF;
   IF c.status = 'awarded' THEN
     PERFORM 1 FROM public.users u WHERE u.id = c.user_id FOR UPDATE;
-    SELECT least(c.amount, sum(e.delta)) INTO v_take FROM public.spores_ledger e WHERE e.user_id = c.user_id;
+    SELECT least(c.amount, coalesce(sum(e.delta), 0)) INTO v_take FROM public.spores_ledger e WHERE e.user_id = c.user_id;
     IF v_take > 0 THEN
       INSERT INTO public.spores_ledger (user_id, delta, reason, ref, claim_id)
       VALUES (c.user_id, -v_take, 'revoke', 'claim:' || c.id, c.id)

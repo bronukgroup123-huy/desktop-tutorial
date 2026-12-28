@@ -2,7 +2,7 @@
 BEGIN;
 INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
   ('e5000000-0000-4000-8000-000000000001', 'noname@test.local', '{}'),
-  ('e5000000-0000-4000-8000-000000000002', 'samename@test.local', '{"name":"samename@test.local"}'),
+  ('e5000000-0000-4000-8000-000000000002', 'samename@test.local', '{"name":"Old.Address@test.local"}'),
   ('e5000000-0000-4000-8000-000000000003', 'olena@test.local', '{"name":"Олена"}');
 DO $$
 BEGIN
