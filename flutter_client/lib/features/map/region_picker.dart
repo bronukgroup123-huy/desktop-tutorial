@@ -215,12 +215,6 @@ class RegionLimitCard extends StatelessWidget {
               text: 'Обирається лише одна область — карта, ліси, прогноз і точки працюють у її межах.',
             ),
             const SizedBox(height: 8),
-            const _LimitRow(
-              icon: Icons.looks_two_rounded,
-              color: AppTheme.accentOrange,
-              text: 'Дві області — у Pro-версії.',
-            ),
-            const SizedBox(height: 8),
             Text(
               'Помилились? Поки офлайн карту не завантажено, область можна змінити. '
               'Після завантаження — один раз протягом доби.',

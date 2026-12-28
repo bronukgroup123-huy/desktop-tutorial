@@ -1,3 +1,4 @@
+import '../pro/pro_screen.dart';
 import 'dart:async';
 import 'dart:math' show max;
 
@@ -238,9 +239,11 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
       await ref.read(localStoreProvider).write(_pushKey, true);
     } catch (_) {}
     if (!mounted) return;
-    _snack(res.allowed
-        ? 'Готово: повідомимо, коли на ділянці почнеться хвиля.'
-        : (res.lockedLabel ?? 'Сповіщення про хвилі — у Pro або з рівня «Слідопит»'));
+    if(res.allowed) {
+      _snack('Готово: повідомимо, коли на ділянці почнеться хвиля.');
+    } else {
+      openPro(context, res.lockedLabel ?? 'Сповіщення про хвилі — у Pro або з рівня «Слідопит»');
+    }
   }
 
   static String _today() {
@@ -318,7 +321,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
       case AnalysisSlotState.empty:
         context.go('/map');
       case AnalysisSlotState.locked:
-        _snack(slot.lockedLabel ?? 'Доступно в Pro');
+        openPro(context,slot.lockedLabel ?? 'Додаткові ділянки доступні у Pro');
     }
   }
 

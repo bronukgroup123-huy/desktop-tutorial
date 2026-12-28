@@ -1,0 +1,348 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../core/supabase_config.dart';
+import '../../core/auth_errors.dart';
+import '../../data/providers.dart';
+import 'billing.dart';
+import 'pro_providers.dart';
+
+void openPro(BuildContext context, String reason) {
+  final router = GoRouter.of(context);
+  if (router.routeInformationProvider.value.uri.path == '/pro') return;
+  context.push(
+    Uri(path: '/pro', queryParameters: {'reason': reason}).toString(),
+  );
+}
+
+final returnToProProvider = StateProvider<bool>((_) => false);
+
+class ProScreen extends ConsumerStatefulWidget {
+  const ProScreen({super.key, this.reason});
+  final String? reason;
+  @override
+  ConsumerState<ProScreen> createState() => _ProScreenState();
+}
+
+class _ProScreenState extends ConsumerState<ProScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !ref.read(authRepositoryProvider).isGuest) {
+        ref.read(returnToProProvider.notifier).state = false;
+      }
+    });
+  }
+
+  List<ProOffer> offers = [];
+  String? message;
+  bool loading = false;
+  String? offeredTo;
+  String? attemptedFor;
+  Future<void> _offers() async {
+    if (loading) return;
+    setState(() => loading = true);
+    final auth = ref.read(authRepositoryProvider);
+    final owner = auth.userId;
+    final guard = ref.read(apiClientProvider).captureSessionGuard();
+    try {
+      final result = await ref.read(billingCoordinatorProvider).loadOffers();
+      guard();
+      if (mounted && owner == auth.userId) {
+        setState(() {
+          offers = result;
+          offeredTo = owner;
+          message = result.isEmpty ? 'Тарифи наразі недоступні.' : null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => message = 'Не вдалося завантажити тарифи Google Play.');
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _act(Future<PurchaseOutcome> Function() action) async {
+    final auth = ref.read(authRepositoryProvider), owner = auth.userId;
+    final guard = ref.read(apiClientProvider).captureSessionGuard();
+    try {
+      final result = await action();
+      guard();
+      if (!mounted || owner != auth.userId) return;
+      setState(() {
+        if (result == PurchaseOutcome.unavailable) offers = [];
+        message = switch (result) {
+          PurchaseOutcome.completed => 'Pro підтверджено сервером.',
+          PurchaseOutcome.cancelled => 'Ви скасували покупку.',
+          PurchaseOutcome.notFound =>
+            'Підтвердженої покупки ще немає. Якщо вже сплатили, зверніться до підтримки.',
+          PurchaseOutcome.foreign =>
+            'Покупка належить іншому акаунту. Увійдіть у початковий профіль або зверніться до підтримки.',
+          PurchaseOutcome.unavailable =>
+            'Магазин недоступний або ціна змінилась. Оновіть тарифи.',
+          _ => 'Підтверджуємо покупку. Не сплачуйте повторно.',
+        };
+      });
+      ref.invalidate(billingStatusProvider);
+      ref.invalidate(billingPendingProvider);
+    } catch (_) {
+      if (mounted && owner == auth.userId) {
+        setState(
+          () => message =
+              'Не вдалося завершити перевірку. Спробуйте пізніше, не повторюйте оплату.',
+        );
+      }
+      if (mounted) ref.invalidate(billingPendingProvider);
+    }
+  }
+
+  Future<void> _link() async {
+    ref.read(returnToProProvider.notifier).state = true;
+    try {
+      await ref
+          .read(authRepositoryProvider)
+          .linkGoogle(redirectTo: SupabaseConfig.authRedirectUrl);
+    } catch (e) {
+      if (mounted) _authError(e);
+    }
+  }
+
+  Future<void> _authError(Object e) async {
+    if (!mounted) return;
+    if (!isIdentityTaken(e)) {
+      setState(
+        () => message = authErrorMessage(e, action: 'увійти через Google'),
+      );
+      return;
+    }
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Цей Google уже має профіль'),
+        content: const Text(
+          'Оплата буде прив’язана до того профілю. Гостьові точки й ділянки не перенесуться. Увійти в нього?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Скасувати'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Увійти'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true && mounted) {
+      try {
+        await ref
+            .read(authRepositoryProvider)
+            .signInWithGoogle(redirectTo: SupabaseConfig.authRedirectUrl);
+      } catch (e) {
+        if (mounted) {
+          setState(
+            () => message = authErrorMessage(e, action: 'увійти через Google'),
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = ref.watch(billingStatusProvider);
+    final pending = ref.watch(billingPendingProvider);
+    final coordinator = ref.watch(billingCoordinatorProvider);
+    final auth = ref.read(authRepositoryProvider);
+    ref.listen(authStateProvider, (_, next) {
+      if (next.error != null) unawaited(_authError(next.error!));
+      final id = next.valueOrNull?.session?.user.id;
+      if ((offeredTo != null && offeredTo != id) ||
+          (attemptedFor != null && attemptedFor != id)) {
+        setState(() {
+          offers = [];
+          message = null;
+          offeredTo = null;
+          attemptedFor = null;
+        });
+      }
+    });
+    final s = status.isLoading ? null : status.valueOrNull;
+    final isPending = pending.valueOrNull == true;
+    final busy = coordinator.busy || loading;
+    final owner = auth.userId;
+    if (s?.canBuy == true &&
+        coordinator.store.available &&
+        legalConfigured &&
+        pending.hasValue &&
+        !isPending &&
+        !busy &&
+        owner != null &&
+        attemptedFor != owner) {
+      attemptedFor = owner;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(authRepositoryProvider).userId == owner) {
+          unawaited(_offers());
+        }
+      });
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Грибний Радар Pro')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            if (widget.reason != null && widget.reason!.isNotEmpty)
+              Text(
+                widget.reason!,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            const SizedBox(height: 12),
+            if (status.isLoading && s == null)
+              const Center(child: CircularProgressIndicator()),
+            if (status.hasError) ...[
+              const Text('Не вдалося отримати стан з сервера.'),
+              TextButton(
+                onPressed: () => ref.invalidate(billingStatusProvider),
+                child: const Text('Повторити'),
+              ),
+            ],
+            if (s != null) ...[
+              Text(
+                s.isPro ? 'Ваш Pro активний' : 'Можливості Pro',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              for (final benefit in s.benefits)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.check_circle_outline),
+                  title: Text(benefit),
+                ),
+              if (s.isPro) ...[
+                Text(
+                  s.source == 'rating'
+                      ? 'Pro за рівнем «Грибний Майстер»'
+                      : s.source == 'support'
+                      ? 'Доступ від підтримки'
+                      : 'Підписка Google Play',
+                ),
+                if (s.validUntil != null)
+                  Text(
+                    'Діє до ${MaterialLocalizations.of(context).formatMediumDate(s.validUntil!.toLocal())}',
+                  ),
+                if (s.source == 'revenuecat')
+                  Text(
+                    s.willRenew
+                        ? 'Автопродовження увімкнено'
+                        : 'Автопродовження вимкнено',
+                  ),
+              ],
+              if (!s.registered) ...[
+                const Text(
+                  'Купити Pro можна тільки в зареєстрованому акаунті. Ваші гостьові дані залишаться при прив’язці входу.',
+                ),
+                FilledButton(
+                  onPressed: busy ? null : _link,
+                  child: const Text('Увійдіть, щоб купити'),
+                ),
+              ] else ...[
+                if (!coordinator.store.available)
+                  const Text('Купити можна у версії з Google Play.'),
+                if (!s.salesEnabled) const Text('Нові покупки зараз вимкнено.'),
+                if (!legalConfigured)
+                  const Text('Покупки ще не готові до запуску.'),
+                if (isPending || s.checking) ...[
+                  const Text('Підтверджуємо покупку. Не оплачуйте повторно.'),
+                  FilledButton(
+                    onPressed: busy ? null : () => _act(coordinator.resume),
+                    child: const Text('Перевірити покупку'),
+                  ),
+                ] else if (s.canBuy &&
+                    coordinator.store.available &&
+                    legalConfigured &&
+                    pending.hasValue) ...[
+                  if (offers.isEmpty)
+                    FilledButton(
+                      onPressed: busy ? null : _offers,
+                      child: const Text('Показати ціни Google Play'),
+                    ),
+                  if (offeredTo == auth.userId)
+                    for (final offer in offers)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                offer.label,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              Text(
+                                offer.price,
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineSmall,
+                              ),
+                              Text(
+                                'Строк: ${offer.period}. ${offer.renews ? 'Автоматично продовжується; скасуйте в Google Play до наступного списання.' : 'Без автоматичного продовження.'}',
+                              ),
+                              FilledButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => _act(() => coordinator.buy(offer)),
+                                child: Text('Купити за ${offer.price}'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                ],
+                if (coordinator.store.available)
+                  TextButton(
+                    onPressed: busy ? null : () => _act(coordinator.restore),
+                    child: const Text('Відновити покупку'),
+                  ),
+                TextButton(
+                  onPressed: () => launchUrl(
+                    Uri.parse(
+                      'https://play.google.com/store/account/subscriptions',
+                    ),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: const Text('Керувати підпискою'),
+                ),
+              ],
+              if (legalUrl(proTermsUrl) != null)
+                TextButton(
+                  onPressed: () => launchUrl(
+                    legalUrl(proTermsUrl)!,
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: const Text('Умови користування'),
+                ),
+              if (legalUrl(proPrivacyUrl) != null)
+                TextButton(
+                  onPressed: () => launchUrl(
+                    legalUrl(proPrivacyUrl)!,
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: const Text('Політика приватності'),
+                ),
+            ],
+            if (busy) const LinearProgressIndicator(),
+            if (message != null)
+              Semantics(liveRegion: true, child: Text(message!)),
+          ],
+        ),
+      ),
+    );
+  }
+}

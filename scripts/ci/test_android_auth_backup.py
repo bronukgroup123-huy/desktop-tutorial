@@ -50,6 +50,8 @@ class AndroidAuthBackupTest(unittest.TestCase):
         # Tracks, the rescue card, recognition history: app files never leave the phone.
         self.assertIn(("file", "."), {(n.get("domain"), n.get("path")) for n in rules.findall("exclude")})
         self.assertIn("HomeWidgetPreferences.xml", excluded)
+        self.assertIn("com_revenuecat_purchases_preferences.xml", excluded)
+        self.assertIn("com_revenuecat_purchases_preferences.xml.bak", excluded)
         self.assertFalse(rules.findall("include"))
 
     def test_legacy_android_backup(self):

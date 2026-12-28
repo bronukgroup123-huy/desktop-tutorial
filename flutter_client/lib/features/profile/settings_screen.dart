@@ -14,6 +14,7 @@ import 'package:flutter_client/features/profile/avatar_picker_screen.dart';
 import 'package:flutter_client/features/profile/profile_setup_screen.dart';
 import 'package:flutter_client/features/profile/settings_perf_lab.dart';
 import 'package:flutter_client/features/profile/settings_permissions.dart';
+import 'package:flutter_client/features/pro/pro_screen.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart' show trailGraphProvider;
 import 'package:flutter_client/core/ui.dart';
@@ -58,6 +59,8 @@ class ProfileSettingsScreen extends ConsumerWidget {
             children: [
               const _Section('Дані без інтернету'),
               const _OfflineGroup(),
+              const _Section('Pro'),
+              ListTile(leading:const Icon(Icons.workspace_premium_outlined),title:const Text('Підписка Pro'), onTap:()=>openPro(context,'Керування Pro')),
               const _Section('Область'),
               AppTile(
                 key: const ValueKey('profile-region'),
@@ -163,7 +166,7 @@ Future<bool> _confirmDelete(BuildContext context, WidgetRef ref) async {
       title: const Text('Видалити акаунт назавжди?'),
       content: const Text(
         'Буде видалено профіль, нік, приватні й публічні точки, ділянки, рейтинг і рівень. '
-        'Відновити це неможливо.',
+        'Відновити це неможливо. Якщо у вас є підписка Pro, скасуйте її окремо в Google Play. Видалення акаунта не скасовує підписку.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Скасувати')),

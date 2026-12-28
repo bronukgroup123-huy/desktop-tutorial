@@ -19,6 +19,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'data/analysis_test.dart' show resultJson;
 import 'data/fake_adapter.dart';
+import 'pro_route_fixture.dart';
 
 Map<String, dynamic> forecastJson({bool withWeather = true}) => {
       'regionName': 'Житомирська',
@@ -244,13 +245,16 @@ void main() {
         }),
         analysisRepositoryProvider.overrideWithValue(AnalysisRepository(api)),
       ],
-      child: const MaterialApp(home: ForecastScreen()),
+      child: withProRoute(const ForecastScreen()),
     ));
     await tester.pump();
 
     await tester.tap(find.byKey(const ValueKey('slot-2')));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-route')), findsOneWidget);
     expect(find.text('Ще 2 ділянки — у Pro'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('play-days')));
     await tester.pump();

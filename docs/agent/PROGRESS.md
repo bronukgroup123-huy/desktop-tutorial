@@ -2089,3 +2089,32 @@ and tests plus integration smoke typecheck passed. PGlite 0.3.14 minimal Postgre
 (not a full Supabase/PostGIS run). Added integration checks for disabled sales, guest refusal and independent support.
 Workflow permissions passed. No tests disabled. Full frozen GitHub CI and actual Supabase stack remain required;
 physical purchases and provider grace-period behavior require separate isolated store acceptance.
+
+## 2026-12-28 — B6.3 stage 3: Flutter purchase path
+
+Base #369 (ca1ca28), all 3 CI green. Stage 3 separate dependent draft; no merge or deployment. Verified
+purchases_flutter 12.6.1 official pub.dev archive SHA-256 and exact SDK source; Flutter 3.47.9/Dart 3.13.7.
+Maven official package metadata: hybrid common 22.2.1 → native SDK 11.10.1 → Billing Client 9.1.0;
+actual Android artifact verification remains required. Native source confirms close disconnects and
+clears shared singleton; Blockstore only stores/aliases anonymous user IDs. App uses registered UUID, no logout
+call, closes when unregistered after the operation settles, manual-only identifier collection, no attributes.
+Android minSdk 24 and singleTop already in place; RevenueCat prefs excluded in legacy/cloud/device transfer,
+AD_ID removed. Store build configuration requires public goog_ key + HTTPS terms/privacy; test APK is unconfigured
+and store disabled. Artifact scan checks key-shaped material and Billing metadata before upload.
+
+Paywall uses the server profile/benefits. Store base-plan price and period are drawn from the SDK;
+purchase locks to initiating logical session, persists a per-account pending marker before SDK call,
+does not apply SDK CustomerInfo as rights, confirms from v1-billing/sync only. Session changes, failures,
+duplicate presses, restore/no purchase, disabled sales, guest and prior paid access get explicit tests.
+Appwide Pro route handles locks and server 403 scoped to originating session; premature region promise removed.
+After server confirmation invalidate profile/analysis/forecast/points/Guardian; pending polling on resume and startup.
+
+Local commands/evidence: downloaded official Flutter release archive with verified hash, used official locked
+pub.dev archives verified SHA-256, flutter pub get --offline, flutter analyze --no-pub (clean);
+first full UTC Flutter run found four expected UI regressions from old toast/region-promise assumptions.
+Tests now assert the actual route and unadvertised future feature; full re-run 1052/1052 and latest
+focused billing/API/UI run 34/34. Python backup and billing-bundle fixtures plus workflow checks passed.
+Independent code/test audit of authority boundary: no client grant, no duplicate purchase while pending, wrong
+account cannot apply old result, expiry/revocation server-owned; no live payment or handset QA verified. Real
+Google Play sandbox, process kill, asynchronous pending cancellation, account switching while pending,
+restore across devices, grace/hold/refund/renewal, actual signed AAB and accessibility TalkBack remain release gates.

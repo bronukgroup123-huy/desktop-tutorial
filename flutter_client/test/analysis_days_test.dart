@@ -7,6 +7,7 @@ import 'package:flutter_client/features/analysis/analysis_result_view.dart';
 import 'package:flutter_client/features/analysis/weather_scene.dart';
 
 import 'data/analysis_test.dart' show resultJson;
+import 'pro_route_fixture.dart';
 
 Map<String, dynamic> _species(String name, String level, String label) => {
       'mushroom_type': name,
@@ -83,7 +84,7 @@ void main() {
   });
 
   testWidgets('Смужка днів: перемикання дня без запитів, найкращий день, 🔒 Pro', (tester) async {
-    await _pump(tester, AnalysisResult.fromJson(daysJson()));
+    await tester.pumpWidget(withProRoute(Scaffold(body: AnalysisResultView(result: AnalysisResult.fromJson(daysJson())))));
     // Заголовка «Прогноз ділянки» більше немає (рішення PO 2026-11-14): смужка днів — біля погоди.
     expect(find.text('Прогноз ділянки'), findsNothing);
     // PO 2026-12-25: вкладки днів — над запискою; обраний день видно на вкладці, а не в записці.
@@ -112,7 +113,8 @@ void main() {
     expect(find.text('Лисичка'), findsWidgets);
 
     await tester.tap(find.byKey(const ValueKey('locked-2026-11-14')));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-route')), findsOneWidget);
     expect(find.text('Ще 4 дні прогнозу — у Pro'), findsOneWidget);
   });
 

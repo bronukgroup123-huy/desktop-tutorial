@@ -1,3 +1,4 @@
+import '../pro/pro_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show Point, cos;
@@ -777,7 +778,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
   void _setAnalysisSize(AnalysisSizeOption option) {
     if (!option.available) {
       // Чи доступний розмір — вирішує сервер; показуємо його пояснення.
-      showToast(context, '${option.label}: ${option.lockLabel ?? 'недоступно'}');
+      openPro(context, '${option.label}: ${option.lockLabel ?? 'Недоступно'}');
       return;
     }
     setState(() => _analysisSizeKm = option.sizeKm);

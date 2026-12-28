@@ -160,6 +160,9 @@ jobs:
       - name: Android authentication backup policy
         run: python3 scripts/ci/test_android_auth_backup.py
 
+      - name: Android billing bundle security
+        run: python3 scripts/ci/test_billing_bundle.py
+
       - name: Flutter/OpenAPI model contract
         run: |
           node --test scripts/ci/check-flutter-openapi-models.test.mjs

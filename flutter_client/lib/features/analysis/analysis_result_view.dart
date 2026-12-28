@@ -1,3 +1,4 @@
+import '../pro/pro_screen.dart';
 import 'dart:async';
 
 import 'package:flutter_client/core/app_clock.dart';
@@ -192,6 +193,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
         ? kWeekAnimationStaleLabel
         : (!w.allowed ? (w.lockedLabel ?? 'Анімація тижня недоступна') : null);
     if (message != null) {
+      if(w!=null&&!w.allowed){openPro(context,message);return;}
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
@@ -222,9 +224,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
   void _showLocked() {
     final label = widget.result.lockedLabel;
     if (label == null) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(label)));
+    openPro(context,label);
   }
 
   @override
