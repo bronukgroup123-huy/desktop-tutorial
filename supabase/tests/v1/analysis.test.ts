@@ -1083,3 +1083,43 @@ Deno.test("server ranks levels then internal confidence; no false recommendation
   assertEquals(compareRanking([{...a,level:"no_data",score:null},{...b,level:"no_data",score:null}]).summary_label,
     "Немає достатньо сприятливого прогнозу для рекомендації.");
 });
+
+Deno.test("Pro grid reused by each forest run without second terrain/ensemble request",async()=>{
+  let grids=0,oldTerrain=0,ensemble=0;
+  const d=db();
+  const r=await run(d,req("POST",URL_,body()),{pro:true,deps:{
+    gridWeather:async()=>{grids++;return {grid:null,center:{series:null,cached:false},terrain:null,cached:false};},
+    terrain:async()=>{oldTerrain++;throw Error("must not call");},
+    ensemble:async()=>{ensemble++;return {};},
+  }});
+  assertEquals(r.res.status,200);
+  assertEquals(grids,1);
+  assertEquals(oldTerrain,0);
+  assertEquals(ensemble,0);
+  assert(r.inputs.length>=2);
+  assert(r.inputs.every(x=>x.providedWeather?.series===null));
+});
+Deno.test("extended weather route denies guest/Free before any grid work and rechecks expiry",async()=>{
+  const url=URL_+"/areas/"+AREA+"/extended-weather";
+  const d=db();
+  assertEquals((await run(d,req("GET",url))).res.status,403);
+  assertEquals((await run(d,req("GET",url),{isAnonymous:true,deps:{hasWeatherMaps:async()=>true}})).res.status,403);
+  assertEquals(find(d,"rpc.get_analysis_forest_grid"),undefined);
+  const missing=await run(d,req("GET",url),{deps:{hasWeatherMaps:async()=>true}});
+  assertEquals(missing.res.status,404);
+  const own=db({
+    "analysis_areas.select":{data:[{id:AREA,slot:1,center:EWKB,size_km:5}],error:null},
+    "rpc.get_analysis_forest_grid":{data:{bbox:FOREST.bbox,forest:[]},error:null},
+  });
+  let reads=0;
+  const cacheMissing=await run(own,req("GET",url),{deps:{hasWeatherMaps:async()=>true,
+    gridWeather:async(_lat:number,_lng:number,_size:number,_bbox:unknown,_now:unknown,allowFetch:boolean)=>{
+      assertEquals(allowFetch,false);reads++;return {grid:null};
+    }}});
+  assertEquals(cacheMissing.res.status,409);assertEquals(reads,1);
+  let checks=0;
+  const revoked=await run(own,req("GET",url),{deps:{hasWeatherMaps:async()=>++checks===1,
+    gridWeather:async()=>({grid:{}})}});
+  assertEquals(revoked.res.status,403);
+  assertEquals(checks,2);
+});

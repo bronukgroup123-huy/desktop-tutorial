@@ -60,6 +60,10 @@ class AnalysisRepository {
         if (forest != null) 'forest': forest,
       }) as Map<String, dynamic>);
 
+  /// Завжди свіжа серверна перевірка Pro; без локального кешу.
+  Future<ExtendedAreaWeather> extendedWeather(String areaId) async =>
+      ExtendedAreaWeather.fromJson(await _api.get('/v1-analysis/areas/$areaId/extended-weather') as Map<String,dynamic>);
+
   Future<AreaComparison> compareAreas(List<String> ids, String date, String requestId,
       {Map<String, dynamic>? forests}) async =>
       AreaComparison.fromJson(await _api.post('/v1-analysis/compare', body: {

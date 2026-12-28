@@ -1,3 +1,5 @@
+import {gridCells,shapeExtendedWeather,type Bbox,type GridResult,type ForestCell} from "../forecast/weather-grid.ts";
+import type {CachedSeries} from "../forecast/weather-cache.ts";
 import { pointRegion } from "./region-access.ts";
 // ============================================================================
 // v1-analysis — машинний прогноз: аналіз ділянки (BACKEND_PLAN B2.9, ADR-015)
@@ -274,6 +276,7 @@ export interface AreaForecastInput {
   homeRegionId: number;
   /** Рельєф і ґрунт ділянки — поправки рушія плодоношення. */
   terrain?: Terrain | null;
+  providedWeather?: CachedSeries;
 }
 
 export interface AnalysisDeps {
@@ -288,6 +291,9 @@ export interface AnalysisDeps {
   /** Чи є в користувача Pro-аналіз (entitlements, B6.3). До запуску Pro — немає ні в кого. */
   hasAnalysisPro?: (userId: string) => Promise<boolean>;
   hasCompareAreas?: (userId: string) => Promise<boolean>;
+  hasWeatherMaps?: (userId:string)=>Promise<boolean>;
+  soilTexture?: (lat:number,lng:number)=>Promise<Pick<Terrain,"sand"|"clay"|"soil">>;
+  gridWeather?: (lat:number,lng:number,size:number,bbox:Bbox,now:Date,allowFetch:boolean)=>Promise<GridResult>;
   now?: () => Date;
 }
 
@@ -1094,8 +1100,19 @@ async function analyzeArea(
 
   // Прогноз для переважних типів лісу (з уточненням — для обраних порід); лісів немає — лише погода.
   // Рельєф і ґрунт — один раз на ділянку (далі — збережені з нею).
-  let terrain = area.terrain ?? null;
-  if (!terrain && deps.terrain) {
+  const grid = when.pro && deps.gridWeather ? await deps.gridWeather(area.lat,area.lng,area.sizeKm,forest.bbox as Bbox,when.now,true) : undefined;
+  let terrain = area.terrain ?? grid?.terrain ?? null;
+  if (!area.terrain && grid && deps.soilTexture) {
+    try {
+      const soil=await deps.soilTexture(area.lat,area.lng);
+      terrain={elevation:null,relief:null,reliefRange:null,fetchedAt:when.now.toISOString(),...terrain,...soil};
+      if (when.userId&&(terrain.relief||terrain.soil)) {
+        const saved=await deps.db.rpc("save_area_terrain",{p_user_id:when.userId,p_area_id:area.id,p_terrain:terrain});
+        if (saved.error) console.warn("[v1-analysis] terrain cache unavailable");
+      }
+    } catch { /* use grid elevation when soil provider is unavailable */ }
+  }
+  if (!terrain && deps.terrain && !grid) {
     try {
       terrain = await deps.terrain(area.lat, area.lng, area.sizeKm);
       if (when.userId && (terrain.relief || terrain.soil)) {
@@ -1112,14 +1129,14 @@ async function analyzeArea(
   const runTypes: Array<string | null> = forestTypes.length > 0 ? forestTypes : [null];
   const runs: Array<{ forestType: string | null; results: ForecastResult[] }> = [];
   for (const forestType of runTypes) {
-    const results = await deps.forecast({ lat: area.lat, lng: area.lng, dates, forestType, homeRegionId: regionId, terrain });
+    const results = await deps.forecast({ lat: area.lat, lng: area.lng, dates, forestType, homeRegionId: regionId, terrain, ...(grid ? {providedWeather:grid.center}: {}) });
     assertWeather(results);
     if (results.length !== dates.length) throw new Error(`forecast returned ${results.length} days, expected ${dates.length}`);
     runs.push({ forestType, results });
   }
 
   // Дні 4–7 (Pro): діапазон погоди за ансамблем моделей — чесне «орієнтовно».
-  const ranges = deps.ensemble && dates.some((d) => daysAhead(d, today) >= APPROXIMATE_FROM_DAY)
+  const ranges = !grid && deps.ensemble && dates.some((d) => daysAhead(d, today) >= APPROXIMATE_FROM_DAY)
     ? await deps.ensemble(area.lat, area.lng).catch(() => ({} as Record<string, DayRange>))
     : {};
   const days = dates.map((date, i) => {
@@ -1759,12 +1776,42 @@ async function compareAreas(req: Request, user: AuthUser, deps: AnalysisDeps, no
   }
 }
 
+async function extendedWeather(req:Request,user:AuthUser,deps:AnalysisDeps,areaId:string,now:Date):Promise<Response> {
+  assertMethod(req,["GET"]);
+  if (user.isAnonymous||!deps.hasWeatherMaps||!await deps.hasWeatherMaps(user.id))
+    throw new HttpError(403,"pro_required","Розширена погода й карти доступні в Pro.");
+  if (!UUID_RE.test(areaId)) throw new HttpError(404,"not_found","Ділянку не знайдено.");
+  const row=(await loadAreas(deps.db,user.id)).find(a=>a.id===areaId);
+  const point=row?areaCenter(row):null;
+  if (!row||!point) throw new HttpError(404,"not_found","Ділянку не знайдено.");
+  await pointRegion(deps.db,user.id,point.lat,point.lng);
+  const forest=await deps.db.rpc("get_analysis_forest_grid",{p_user_id:user.id,p_area_id:areaId});
+  if (forest.error) {
+    if ((forest.error as {message?:string}).message==="pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна.");
+    dbFail("get_analysis_forest_grid",forest.error);
+  }
+  const f=forest.data as {bbox:Bbox;forest:ForestCell[]}|null;
+  if (!f||!deps.gridWeather) throw new HttpError(503,"weather_unavailable","Розширені дані зараз недоступні.");
+  const grid=await deps.gridWeather(point.lat,point.lng,row.size_km,f.bbox,now,false);
+  if (!grid.grid) throw new HttpError(409,"weather_grid_not_ready","Оновіть аналіз ділянки, щоб завантажити розширені дані.");
+  // Recheck access after cache/forest work, including an expiry or deleted area.
+  if (!await deps.hasWeatherMaps(user.id)) throw new HttpError(403,"pro_required","Розширена погода й карти доступні в Pro.");
+  const guard=await deps.db.rpc("assert_weather_map_access",{p_user_id:user.id,p_area_id:areaId});
+  if (guard.error) {
+    if ((guard.error as {message?:string}).message==="pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна.");
+    dbFail("assert_weather_map_access",guard.error);
+  }
+  return ok(shapeExtendedWeather(grid.grid,gridCells(f.bbox,row.size_km),f.forest),req,200,{"Cache-Control":"no-store"});
+}
+
 export async function handleAnalysis(req: Request, deps: AnalysisDeps): Promise<Response> {
   assertMethod(req, ["GET", "POST", "PUT", "DELETE"]);
   // deno-lint-ignore no-explicit-any
   const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-analysis");
   const now = deps.now ? deps.now() : new Date();
 
+  const weatherPath=new URL(req.url).pathname.match(/\/v1-analysis\/areas\/([^/]+)\/extended-weather\/?$/);
+  if (weatherPath) return await extendedWeather(req,user,deps,weatherPath[1].toLowerCase(),now);
   if (/\/v1-analysis\/compare\/?$/.test(new URL(req.url).pathname)) return await compareAreas(req,user,deps,now);
 
   // «Знайшли?» після походу (B3.11) — GET / POST v1-analysis/feedback

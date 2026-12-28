@@ -13,9 +13,10 @@ import { type FeatureFlags, loadFeatureFlags } from "../_shared/forecast/flags.t
 import type { ForecastInput } from "../_shared/forecast/types.ts";
 import { handle, serviceClient, supabaseTokenVerifier } from "../_shared/http.ts";
 import { handleAnalysis } from "../_shared/v1/analysis.ts";
-import { fetchTerrain } from "../_shared/forecast/terrain.ts";
+import { fetchTerrain, fetchSoilTexture } from "../_shared/forecast/terrain.ts";
 import { fetchEnsembleRanges } from "../_shared/forecast/weather.ts";
 
+import { loadGrid } from "../_shared/forecast/weather-grid.ts";
 import { proFeature } from "../_shared/v1/pro.ts";
 
 Deno.serve(handle((req) => {
@@ -27,6 +28,9 @@ Deno.serve(handle((req) => {
     verify: supabaseTokenVerifier,
     hasAnalysisPro: proFeature(db, "analysis_pro"),
     hasCompareAreas: proFeature(db, "compare_areas"),
+    hasWeatherMaps: proFeature(db,"weather_maps"),
+    gridWeather: (lat,lng,size,bbox,now,allowFetch)=>loadGrid(db,lat,lng,size,bbox,now,{allowFetch}),
+    soilTexture: (lat,lng)=>fetchSoilTexture(lat,lng),
     terrain: (lat, lng, sizeKm) => fetchTerrain(lat, lng, sizeKm),
     ensemble: (lat, lng) => fetchEnsembleRanges(lat, lng),
     forecast: async (input) => {
@@ -46,6 +50,7 @@ Deno.serve(handle((req) => {
         input.dates,
         db as unknown as Parameters<typeof ForecastEngine.forecastDays>[2],
         await flags,
+        input.providedWeather,
       );
     },
   });

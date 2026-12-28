@@ -899,6 +899,95 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1-analysis/areas/{id}/extended-weather:
+    get:
+      operationId: getExtendedAreaWeather
+      summary: Розширена погода і карти власної ділянки (Pro)
+      description: Зі свіжого кешу останнього аналізу. Не запускає новий прогноз і не списує ліміт. Лише чинний Pro і доступна власна ділянка.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Модельна погода, підписи, 30 днів та GeoJSON шари
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [source_label, forest_source_label, as_of, grid_size, metrics, history, layers]
+                    properties:
+                      source_label: { type: string }
+                      forest_source_label: { type: string }
+                      as_of: { type: string, format: date-time }
+                      grid_size: { type: integer, enum: [3, 5] }
+                      metrics:
+                        type: array
+                        items:
+                          type: object
+                          required: [title, label]
+                          properties:
+                            title: { type: string }
+                            label: { type: string }
+                      history:
+                        type: array
+                        items:
+                          type: object
+                          required: [date, temp_min, temp_max, rain]
+                          properties:
+                            date: { type: string, format: date }
+                            temp_min: { type: number }
+                            temp_max: { type: number }
+                            rain: { type: number }
+                      layers:
+                        type: array
+                        items:
+                          type: object
+                          required: [key, title, geojson]
+                          properties:
+                            key: { type: string, enum: [rain, soil, forest] }
+                            title: { type: string }
+                            legend:
+                              type: array
+                              items:
+                                type: object
+                                required: [label, color]
+                                properties:
+                                  label: { type: string }
+                                  color: { type: string }
+                            geojson:
+                              type: object
+                              required: [type, features]
+                              properties:
+                                type: { type: string, enum: [FeatureCollection] }
+                                features:
+                                  type: array
+                                  items:
+                                    type: object
+                                    required: [type, geometry, properties]
+                                    properties:
+                                      type: { type: string, enum: [Feature] }
+                                      geometry: { type: object }
+                                      properties:
+                                        type: object
+                                        required: [index, label, color]
+                                        properties:
+                                          index: { type: integer }
+                                          label: { type: string }
+                                          color: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
   /v1-analysis/compare:
     post:
       operationId: compareAnalysisAreas

@@ -175,7 +175,7 @@ const expiredAt = new Date(Date.now() - 60 * 60_000).toISOString();
 await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
 const proMe = await call("me: active Pro server fixture", "GET", "v1-me", { token: user });
 check("me: Pro only exposes implemented server features", proMe.is_pro === true &&
-  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") && proMe.features.includes("compare_areas") &&
+  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") && proMe.features.includes("compare_areas") && proMe.features.includes("weather_maps") &&
   !proMe.features.includes("group_trips"), proMe);
 const billSupport = await call("billing: confirmed independent source", "GET", "v1-billing", {token:user});
 check("billing: support grant not dependent on payment provider", billSupport.is_pro === true && billSupport.source === "support" && billSupport.sales_enabled === false, billSupport);
@@ -314,14 +314,16 @@ const LAT = 49.84, LNG = 24.03;
 const kyivDay = (offset: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(Date.now() + offset * 86_400_000);
 const dates = Array.from({ length: 37 }, (_, i) => kyivDay(i - 30));
 const each = <T>(v: T) => dates.map(() => v);
-await seed("POST", "weather_cache", {
-  cell_key: "49.85:24.05",
-  fetched_at: new Date().toISOString(),
-  payload: {
-    version: 3, dates, today: kyivDay(0), precip: each(4), tmax: each(18), tmin: each(9), tmean: each(13), humidity: each(85),
-    soil: each(0.3), soilT: each(12), pressureStart: each(1012), pressureEnd: each(1013), fetchedAt: new Date().toISOString(),
-  },
-});
+const pointWeather = {
+  version: 3, dates, today: kyivDay(0), precip: each(4), tmax: each(18), tmin: each(9), tmean: each(13), humidity: each(85),
+  soil: each(0.3), soilT: each(12), pressureStart: each(1012), pressureEnd: each(1013), fetchedAt: new Date().toISOString(),
+};
+await seed("POST", "weather_cache", {cell_key:"49.85:24.05",fetched_at:new Date().toISOString(),payload:pointWeather});
+// B2.11 fixture: identical model values in neighbouring cells are legitimate.
+await seed("POST","weather_cache", {cell_key:"grid:49.8400:24.0300:5",fetched_at:new Date().toISOString(),
+  payload:{version:1,today:kyivDay(0),fetchedAt:new Date().toISOString(),points:Array.from({length:9},()=>({
+    series:pointWeather,elevation:300,observedSoilT:each(true),observedPressure:each(true),
+  }))}});
 const area = await call("analysis: new area", "POST", "v1-analysis", { token: user, body: { lat: LAT, lng: LNG, size_km: 5 } });
 const areaId = (area.area as { id?: string } | undefined)?.id;
 check("analysis: ділянка й дні прогнозу", areaId && (area.days as unknown[] | undefined)?.length === 3, area);
@@ -344,6 +346,15 @@ const compareFirst = await call("analysis: Pro first compare area","POST","v1-an
 const firstId=(compareFirst.area as {id:string}).id;
 const compareSecond = await call("analysis: Pro second area","POST","v1-analysis",{token:compareUser,body:{lat:LAT,lng:LNG,size_km:5}});
 const compareSecondId = (compareSecond.area as {id:string}).id;
+const weatherPath=`v1-analysis/areas/${firstId}/extended-weather`;
+const weather=await call("weather maps: active Pro cached grid","GET",weatherPath,{token:compareUser});
+check("weather maps: 30-day history and 3x3 cells",weather.grid_size===3 &&
+  Array.isArray(weather.history)&&weather.history.length===30 &&
+  Array.isArray(weather.layers)&&weather.layers.length===3&&weather.layers.every((l:Record<string,unknown>)=>
+    ((l.geojson as {features:unknown[]}).features??[]).length===9),weather);
+await call("weather maps: unrelated Free denied","GET",weatherPath,{token:friend,expect:[403]});
+await call("weather maps: guest denied","GET",weatherPath,{token:guest,expect:[403]});
+await call("weather maps: missing area denied","GET",`v1-analysis/areas/${crypto.randomUUID()}/extended-weather`,{token:compareUser,expect:[404]});
 const compareBody={area_ids:[firstId,compareSecondId],date:kyivDay(0),request_id:crypto.randomUUID()};
 const beforeCompare=await call("compare: quota before","GET","v1-analysis",{token:compareUser});
 const comparison=await call("compare: rank two areas","POST","v1-analysis/compare",{token:compareUser,body:compareBody});
@@ -367,6 +378,7 @@ for (const a of concurrent.filter(a=>a.status===200)) await compareRpc("abort_ar
 await call("analysis: delete Pro first compare area","DELETE",`v1-analysis/areas/${firstId}`,{token:compareUser});
 await call("analysis: delete Pro second area","DELETE",`v1-analysis/areas/${compareSecondId}`,{token:compareUser});
 await seed("POST","entitlements",{user_id:compareUserId,source:"support",state:"active",valid_until:expiredAt,environment:"production"});
+await call("weather maps: expired access denied","GET",weatherPath,{token:compareUser,expect:[403]});
 await call("compare: expired cannot replay","POST","v1-analysis/compare",{token:compareUser,body:compareBody,expect:[403]});
 await call("analysis: delete a foreign area", "DELETE", `v1-analysis/areas/${areaId}`, { token: friend, expect: [404] });
 await call("analysis: delete area", "DELETE", `v1-analysis/areas/${areaId}`, { token: user });

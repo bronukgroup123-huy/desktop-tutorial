@@ -1043,3 +1043,58 @@ class AreaComparisonEntry {
   final String levelLabel;
   final String? speciesLabel;
 }
+
+/// Додаткові дані не зберігаються в загальному офлайн-результаті ділянки.
+class ExtendedAreaWeather {
+  const ExtendedAreaWeather({required this.sourceLabel, required this.forestSourceLabel, required this.asOf,
+    required this.gridSize, required this.metrics, required this.history, required this.layers});
+
+  factory ExtendedAreaWeather.fromJson(Map<String, dynamic> json) => ExtendedAreaWeather(
+    sourceLabel: req<String>(json,'source_label'),
+    forestSourceLabel: req<String>(json,'forest_source_label'),
+    asOf: req<String>(json,'as_of'),
+    gridSize: req<num>(json,'grid_size').toInt(),
+    metrics: [for(final m in req<List<dynamic>>(json,'metrics').cast<Map<String,dynamic>>())
+      (title:req<String>(m,'title'), label:req<String>(m,'label'))],
+    history: [for(final m in req<List<dynamic>>(json,'history').cast<Map<String,dynamic>>())
+      WeatherHistoryDay.fromJson(m)],
+    layers: [for(final m in req<List<dynamic>>(json,'layers').cast<Map<String,dynamic>>())
+      AnalysisWeatherLayer.fromJson(m)],
+  );
+
+  final String sourceLabel, forestSourceLabel, asOf;
+  final int gridSize;
+  final List<({String title,String label})> metrics;
+  final List<WeatherHistoryDay> history;
+  final List<AnalysisWeatherLayer> layers;
+}
+
+class WeatherHistoryDay {
+  const WeatherHistoryDay(this.date,this.tempMin,this.tempMax,this.rain);
+  factory WeatherHistoryDay.fromJson(Map<String,dynamic> json) => WeatherHistoryDay(
+    req<String>(json,'date'),req<num>(json,'temp_min').toDouble(),req<num>(json,'temp_max').toDouble(),req<num>(json,'rain').toDouble());
+  final String date;
+  final double tempMin,tempMax,rain;
+}
+class AnalysisWeatherLayer {
+  const AnalysisWeatherLayer(this.key,this.title,this.cells,{this.legend=const []});
+  factory AnalysisWeatherLayer.fromJson(Map<String,dynamic> json) {
+    final geo=req<Map<String,dynamic>>(json,'geojson');
+    return AnalysisWeatherLayer(req<String>(json,'key'),req<String>(json,'title'),[
+      for(final f in req<List<dynamic>>(geo,'features').cast<Map<String,dynamic>>())
+        AnalysisWeatherCell.fromJson(req<Map<String,dynamic>>(f,'properties')),
+    ],legend:[for(final item in (opt<List<dynamic>>(json,'legend')??const []).cast<Map<String,dynamic>>())
+      (label:req<String>(item,'label'),color:parseHexColor(req<String>(item,'color')))]);
+  }
+  final String key,title;
+  final List<AnalysisWeatherCell> cells;
+  final List<({String label,Color color})> legend;
+}
+class AnalysisWeatherCell {
+  const AnalysisWeatherCell(this.index,this.label,this.color);
+  factory AnalysisWeatherCell.fromJson(Map<String,dynamic> json)=>AnalysisWeatherCell(
+    req<num>(json,'index').toInt(),req<String>(json,'label'),parseHexColor(req<String>(json,'color')));
+  final int index;
+  final String label;
+  final Color color;
+}

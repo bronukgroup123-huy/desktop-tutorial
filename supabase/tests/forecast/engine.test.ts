@@ -1,4 +1,5 @@
 import { assertEquals, assert } from 'jsr:@std/assert@1.0.19';
+import {buildSeries} from '../../functions/_shared/forecast/weather.ts';
 import { ForecastEngine } from '../../functions/_shared/forecast/engine.ts';
 import type { ForecastDbClient } from '../../functions/_shared/forecast/context.ts';
 import type { DbClient, RegionRow } from '../../functions/_shared/forecast/db.ts';
@@ -347,4 +348,20 @@ Deno.test('engine: forestType confirmed → forest = тип + вік', async () 
     input: { forestType: 'pine', forestConfirmed: true },
   });
   assertEquals(result.forest, 'pine (підтверджено), 50 років');
+});
+
+Deno.test("engine uses provided batch center for every date, no additional fetch",async()=>{
+  const {db}=makeDbMock({rules:[BOILETUS]});
+  const date=INPUT.date.toISOString().slice(0,10);
+  const series=buildSeries(makeWeatherPayload(date),29,new Date())!;
+  let calls=0;
+  const original=globalThis.fetch;
+  globalThis.fetch=(()=>{calls++;throw new Error("unexpected provider access");}) as typeof fetch;
+  try {
+    const days=await ForecastEngine.forecastDays(INPUT,[date],db,makeFlags({}),{series,cached:true});
+    assertEquals(calls,0);
+    assertEquals(days[0].weather?.source,"cached");
+    await ForecastEngine.forecastDays(INPUT,[date],db,makeFlags({}),{series:null,cached:false});
+    assertEquals(calls,0);
+  } finally {globalThis.fetch=original;}
 });

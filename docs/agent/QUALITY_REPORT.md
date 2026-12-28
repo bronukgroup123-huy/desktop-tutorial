@@ -951,3 +951,15 @@ No purchase flow, live credentials, production changes or real handset verificat
 | OpenAPI model contract and tests | 18 models, 5/5 |
 | Full Supabase/PostGIS and real HTTP concurrent test, APK | pending GitHub CI |
 | Actual store, device and staging | not verified |
+
+### Pro stage 5c candidate
+| Check | Result |
+|---|---|
+| Dart analyzer / final complete Flutter suite | clean / 1066/1066 |
+| Forecast layout and weather maps focused after fix | 8/8 |
+| Deno complete suite / targeted type checks | 718/718 / passed |
+| Batched provider and cache fixtures | 9/25 points, one HTTP miss, zero hit, no fallback fanout, engine reuses injected weather |
+| PGlite minimal SQL fixture with stubbed geometry | grid sizes and region separation, access, role grants passed |
+| OpenAPI model contract / script tests | 18 models / 5/5 |
+| GitHub CI: actual PostGIS, role/RLS, real HTTP handlers and APK | pending |
+| Commercial Open-Meteo, real device, provider load | not verified |
