@@ -2074,3 +2074,18 @@ entitlement check neither masks malformed input nor mutates valid profile state.
 (`TZ=UTC deno test --no-lock --node-modules-dir=manual --import-map=<temporary exact-version map> --no-check -A
 supabase/tests/ supabase/functions/_shared/`) passed 683/683 locally. The first local run in EET had one
 unrelated existing EXIF timezone-sensitive test failure; matching CI's UTC resolves it. Re-run standard CI.
+
+## 2026-12-28 — B6.3 stage 2: RevenueCat server, stage-dependent PR
+
+Stage 1 PR #367: exact head c90335e, four workflows green. Owner requested no merging until all stages are complete.
+Stage 2 is prepared on a separate dependent branch; live sales remain off. RevenueCat v2 read-only subscription
+API is the authority, with explicit product/entitlement, original/current profile, store/environment and confirmed
+expiry checks. Webhook uses exact Authorization plus raw-body HMAC, durable event dispatch and per-profile lease.
+Server billing status/sync routes use JWT, rate limits, and no client purchase fields. Cron reconciliation uses
+server authentication, aggregate health metrics and the DB clock. No actual subscription or production configuration.
+
+Local evidence: 13/13 focused Deno tests using temporary exact-version import map; Deno check of new entrypoints
+and tests plus integration smoke typecheck passed. PGlite 0.3.14 minimal PostgreSQL schema migration + SQL test passed
+(not a full Supabase/PostGIS run). Added integration checks for disabled sales, guest refusal and independent support.
+Workflow permissions passed. No tests disabled. Full frozen GitHub CI and actual Supabase stack remain required;
+physical purchases and provider grace-period behavior require separate isolated store acceptance.

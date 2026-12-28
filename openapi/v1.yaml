@@ -1852,6 +1852,55 @@ paths:
         '403': { description: registration_required }
         '404': { description: item_not_found (немає або не продається) }
         '409': { description: already_owned · out_of_season · not_owned }
+  /v1-billing:
+    get:
+      operationId: getBilling
+      summary: Поточні серверні права Pro та доступність покупок
+      description: Гість може читати пропозицію, але не купувати. Ціна визначається Google Play, не цим API.
+      responses:
+        '200':
+          description: Підтверджений стан, без платіжних деталей
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BillingStatus' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1-billing/sync:
+    post:
+      operationId: syncBilling
+      summary: Серверна звірка після покупки або відновлення
+      description: >-
+        Визначає зареєстрований UUID виключно за перевіреним JWT; тіло запиту не визначає власника,
+        товар, строк чи право. Незавершена перевірка повертає 202 без надання нових прав.
+      responses:
+        '200':
+          description: Звірку підтверджено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BillingStatus' }
+        '202':
+          description: Перевіряємо оплату; старі підтверджені права не втрачаються
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BillingStatus' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     apikey:
@@ -1902,6 +1951,31 @@ components:
                   revoked: { type: integer, description: Скільки поширень відкликано }
 
   schemas:
+    BillingStatus:
+      type: object
+      required: [registered, is_pro, features, source, state, valid_until, will_renew, sales_enabled, can_buy, buy_reason, management_url, benefits]
+      properties:
+        registered: { type: boolean }
+        is_pro: { type: boolean }
+        features: { type: array, items: { type: string } }
+        source: { type: [string, 'null'], enum: [revenuecat, support, rating, null] }
+        state: { type: string, enum: [pending, active, grace_period, account_hold, paused, expired, refunded, revoked] }
+        valid_until: { type: [string, 'null'], format: date-time }
+        will_renew: { type: boolean }
+        sales_enabled: { type: boolean }
+        can_buy: { type: boolean }
+        buy_reason: { type: [string, 'null'] }
+        management_url: { type: string, format: uri }
+        benefits:
+          type: array
+          items:
+            type: object
+            required: [key, label]
+            properties:
+              key: { type: string }
+              label: { type: string }
+        sync_status: { type: string, enum: [checking, confirmed] }
+
     Error:
       type: object
       required: [error]

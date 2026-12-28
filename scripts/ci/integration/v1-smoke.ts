@@ -159,6 +159,17 @@ await call("app-config (public)", "GET", "v1-app-config");
 const me = await call("me", "GET", "v1-me", { token: user });
 // Synthetic entitlement fixtures; never contact a store or RevenueCat.
 check("me: new registered account is Free", me.is_pro === false && Array.isArray(me.features) && me.features.length === 0, me);
+const billFree = await call("billing: no provider keys, no sales", "GET", "v1-billing", { token: user });
+check("billing: defaults to Free", billFree.is_pro === false && billFree.sales_enabled === false && billFree.can_buy === false, billFree);
+const billChecking = await call("billing: registered sync without credentials", "POST", "v1-billing/sync", {
+  token: user, body: { user_id: friendId, is_pro: true, valid_until: "2090-01-01" }, expect: [202]
+});
+check("billing: cannot grant from client body", billChecking.is_pro === false && billChecking.sync_status === "checking", billChecking);
+const billGuest = await call("billing: guest may read offer", "GET", "v1-billing", { token: guest });
+check("billing: guest cannot buy", billGuest.registered === false && billGuest.can_buy === false, billGuest);
+await call("billing: guest sync denied", "POST", "v1-billing/sync", { token: guest, body: {}, expect: [403] });
+await call("billing: no token denied", "GET", "v1-billing", { expect: [401] });
+
 const validUntil = new Date(Date.now() + 60 * 60_000).toISOString();
 const expiredAt = new Date(Date.now() - 60 * 60_000).toISOString();
 await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
@@ -166,6 +177,9 @@ const proMe = await call("me: active Pro server fixture", "GET", "v1-me", { toke
 check("me: Pro only exposes implemented server features", proMe.is_pro === true &&
   Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") &&
   !proMe.features.includes("group_trips"), proMe);
+const billSupport = await call("billing: confirmed independent source", "GET", "v1-billing", {token:user});
+check("billing: support grant not dependent on payment provider", billSupport.is_pro === true && billSupport.source === "support" && billSupport.sales_enabled === false, billSupport);
+
 const otherMe = await call("me: second account has no inherited Pro", "GET", "v1-me", { token: friend });
 check("me: Pro isolated by JWT", otherMe.is_pro === false, otherMe);
 await seed("POST", "entitlements", { user_id: guestId, source: "support", state: "active", valid_until: validUntil, environment: "production" });

@@ -71,3 +71,9 @@ verify_jwt = false
 
 [functions.v1-wave-alerts]
 verify_jwt = false
+
+[functions.v1-billing-reconcile]
+verify_jwt = false
+
+[functions.v1-revenuecat-webhook]
+verify_jwt = false
