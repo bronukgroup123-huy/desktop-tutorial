@@ -58,13 +58,13 @@ class MapScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider).valueOrNull;
     if (me == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    final region = me.homeRegion;
+    final region = ref.watch(mapRegionProvider);
     if (region == null) {
       // Область обирається тут, перед завантаженням офлайн карти (ADR-016 §16.4, PO 2026-12-06).
       return const Scaffold(body: RegionPicker());
     }
     final geometry = ref.watch(regionGeometryProvider(region.slug));
-    return geometry.when(
+    final content = geometry.when(
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(
         body: Center(
@@ -80,9 +80,59 @@ class MapScreen extends ConsumerWidget {
           ),
         ),
       ),
-      data: (g) => _OfflineMapGate(key: ValueKey(g.slug), geometry: g),
+      data: (g) => _OfflineMapGate(key: ValueKey('${me.id}:${g.slug}'), geometry: g),
+    );
+    // The map always displays a single authorised region at a time; both offline files are retained.
+    if (!me.features.contains("second_region") && me.extraRegion == null && me.isPro) return content;
+    return Scaffold(
+      appBar: AppBar(
+        title: DropdownButton<String>(
+          isExpanded: true,
+          value: region.slug,
+          items: [
+            DropdownMenuItem(value: me.homeRegion!.slug, child: Text(me.homeRegion!.name, overflow: TextOverflow.ellipsis)),
+            if (me.extraRegionActive && me.extraRegion != null)
+              DropdownMenuItem(value: me.extraRegion!.slug, child: Text(me.extraRegion!.name, overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: (value) => ref.read(selectedMapRegionProvider(me.id).notifier).state = value,
+        ),
+        actions: [
+          if (me.extraRegion == null)
+            IconButton(
+              tooltip: 'Обрати додаткову область',
+              icon: const Icon(Icons.add_location_alt_outlined),
+              onPressed: () async {
+                if (!me.features.contains('second_region')) { openPro(context,'Друга область'); return; }
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(
+                  appBar: AppBar(),
+                  body: RegionPicker(currentSlug: me.homeRegion!.slug, extra: true, onDone: () {
+                    final fresh = ref.read(meProvider).valueOrNull;
+                    if (fresh?.id == me.id) ref.read(selectedMapRegionProvider(me.id).notifier).state = fresh?.extraRegion?.slug;
+                    Navigator.of(context).pop();
+                  }),
+                )));
+              },
+            ),
+          if (!me.extraRegionActive && me.extraRegion != null)
+            IconButton(tooltip:'Додаткова область потребує Pro',icon:const Icon(Icons.lock_outline),
+              onPressed:()=>openPro(context,'Додаткова область')),
+        ],
+      ),
+      body: content,
     );
   }
+}
+
+Future<Set<String>> _confirmedRetainedRegions(WidgetRef ref, String slug) async {
+  final me = ref.read(meProvider).valueOrNull;
+  if (me == null) throw const ApiException(code: 'registration_required');
+  if (slug == me.homeRegion?.slug) return me.retainedRegionSlugs;
+  final fresh = await ref.read(meRepositoryProvider).fetchMe();
+  if (fresh.id != me.id || !fresh.extraRegionActive || fresh.extraRegion?.slug != slug) {
+    throw const ApiException(code:'pro_required',statusCode:403,
+      serverMessage:'Додаткова область доступна лише з чинним Pro');
+  }
+  return fresh.retainedRegionSlugs;
 }
 
 /// Карта показується лише з офлайн карти області (ADR-020): серверних плиток немає.
@@ -151,13 +201,14 @@ class _OfflineMapPromptState extends ConsumerState<_OfflineMapPrompt> {
     });
     final repo = ref.read(basemapRepositoryProvider);
     try {
-      await for (final p in repo.download(_slug, files)) {
+      final retained = await _confirmedRetainedRegions(ref,_slug);
+      await for (final p in repo.download(_slug, files, retainSlugs: retained)) {
         if (mounted) setState(() => _progress = p);
       }
       ref.invalidate(localBasemapProvider(_slug));
     } catch (e) {
       if (mounted) {
-        setState(() => _error = e is FormatException
+        setState(() => _error = e is ApiException ? e.userMessage : e is FormatException
             ? e.message
             : 'Не вдалося завантажити. Перевірте інтернет і спробуйте ще раз.');
       }
@@ -254,7 +305,8 @@ class _ChosenRegion extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final change = ref.watch(meProvider.select((m) => m.valueOrNull?.regionChange));
+    final me = ref.watch(meProvider).valueOrNull;
+    final change = me?.homeRegion?.slug == slug ? me?.regionChange : null;
     return Container(
       key: const ValueKey('map-chosen-region'),
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
@@ -519,7 +571,9 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     if (files == null || _updateProgress != null) return;
     setState(() => _updateProgress = 0);
     try {
-      await for (final p in ref.read(basemapRepositoryProvider).download(_g.slug, files)) {
+      final retained = await _confirmedRetainedRegions(ref,_g.slug);
+      if (!mounted) return;
+      await for (final p in ref.read(basemapRepositoryProvider).download(_g.slug, files, retainSlugs: retained)) {
         if (mounted) setState(() => _updateProgress = p);
       }
       ref.invalidate(localBasemapProvider(_g.slug));
@@ -527,7 +581,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
       if (mounted) showToast(context, 'Офлайн карту оновлено');
     } catch (e) {
       if (mounted) {
-        showToast(context, e is FormatException ? e.message : 'Не вдалося оновити карту. Спробуйте пізніше.', isError: true);
+        showToast(context, e is ApiException ? e.userMessage : e is FormatException ? e.message : 'Не вдалося оновити карту. Спробуйте пізніше.', isError: true);
       }
     } finally {
       if (mounted) setState(() => _updateProgress = null);
@@ -1051,7 +1105,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
     final center = _analysisCenter;
     final square = _analysisMode && center != null ? squareAround(center, _analysisSizeKm) : null;
     final overview = ref.watch(analysisOverviewProvider);
-    final areas = overview.valueOrNull?.areas ?? const <AnalysisArea>[];
+    final areas = (overview.valueOrNull?.areas ?? const <AnalysisArea>[]).where((a) => a.regionId == null || a.regionId == _g.id).toList();
     final forestLabel = _forestLabel;
     final hike = ref.watch(hikeProvider);
     final drafts = ref.watch(pickDraftsProvider).valueOrNull?.length ?? 0;

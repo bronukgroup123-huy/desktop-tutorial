@@ -559,7 +559,7 @@ final trailsSyncProvider = FutureProvider.family<bool, String>((ref, slug) async
   try {
     final geo = await ref.read(regionGeometryProvider(slug).future);
     final before = await repo.localMeta(slug);
-    final ok = await repo.download(slug, trailsFilesFor(geo));
+    final ok = await repo.download(slug, trailsFilesFor(geo), retainSlugs: ref.read(meProvider).valueOrNull?.retainedRegionSlugs ?? const {});
     if (ok && (await repo.localMeta(slug))?.version != before?.version) ref.invalidate(trailGraphProvider(slug));
     return ok;
   } catch (_) {

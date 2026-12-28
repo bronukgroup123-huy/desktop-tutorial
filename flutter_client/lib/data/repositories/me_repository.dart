@@ -98,6 +98,7 @@ class MeRepository {
   /// Перший вибір або зміна області (ADR-016). Дозвіл — у `me.regionChange.allowed`;
   /// інакше сервер відповість `403 region_change_not_allowed`.
   Future<Me> changeRegion(String regionSlug) => _patch({'home_region_slug': regionSlug});
+  Future<Me> chooseExtraRegion(String slug) => _patch({'extra_region_slug': slug});
 
   Future<Me> updateName(String name) => _patch({'name': name});
 

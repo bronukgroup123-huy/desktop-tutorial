@@ -22,22 +22,22 @@ BEGIN
  IF public.finish_billing_sync(a,y,'active',now()+interval '1 day',true,'fixture','production') THEN RAISE EXCEPTION 'foreign lease'; END IF;
  IF public.finish_billing_sync(a,x,'active',now()+interval '1 day',true,'fixture','sandbox') THEN RAISE EXCEPTION 'sandbox granted'; END IF;
  IF NOT public.finish_billing_sync(a,x,'active',now()+interval '1 day',true,'fixture','production') THEN RAISE EXCEPTION 'finish'; END IF;
- IF cardinality(public.get_pro_features(a))<>7 OR (SELECT result FROM public.billing_events WHERE event_id=event)='processed' THEN RAISE EXCEPTION 'incomplete event'; END IF;
+ IF cardinality(public.get_pro_features(a))<>8 OR (SELECT result FROM public.billing_events WHERE event_id=event)='processed' THEN RAISE EXCEPTION 'incomplete event'; END IF;
  IF NOT public.finish_billing_sync(b,y,'expired',NULL,false,NULL,'production') THEN RAISE EXCEPTION 'finish two'; END IF;
  IF (SELECT result FROM public.billing_events WHERE event_id=event)<>'processed'
  OR EXISTS(SELECT 1 FROM public.billing_event_targets WHERE event_id=event)
  OR cardinality(public.enqueue_billing_event(event,'TRANSFER','production',now(),ARRAY[a,b]))<>0 THEN RAISE EXCEPTION 'event idempotency'; END IF;
  x:=(public.claim_billing_sync(a)->>'lease_id')::uuid;
- IF public.finish_billing_sync(a,x,'pending',now()+interval '30 days',true,'fixture','production') OR cardinality(public.get_pro_features(a))<>7 OR (SELECT valid_until FROM public.entitlements WHERE user_id=a AND source='revenuecat')>now()+interval '2 days' THEN RAISE EXCEPTION 'pending renewal changed paid access'; END IF;
+ IF public.finish_billing_sync(a,x,'pending',now()+interval '30 days',true,'fixture','production') OR cardinality(public.get_pro_features(a))<>8 OR (SELECT valid_until FROM public.entitlements WHERE user_id=a AND source='revenuecat')>now()+interval '2 days' THEN RAISE EXCEPTION 'pending renewal changed paid access'; END IF;
  x:=(public.claim_billing_sync(a)->>'lease_id')::uuid;
  PERFORM public.fail_billing_sync(a,x);
- IF cardinality(public.get_pro_features(a))<>7 THEN RAISE EXCEPTION 'failure removed paid access'; END IF;
+ IF cardinality(public.get_pro_features(a))<>8 THEN RAISE EXCEPTION 'failure removed paid access'; END IF;
  z:=(public.claim_billing_sync(a)->>'lease_id')::uuid;
  IF public.finish_billing_sync(a,x,'revoked',NULL,false,NULL,'production') THEN RAISE EXCEPTION 'old lease wrote'; END IF;
  IF NOT public.finish_billing_sync(a,z,'revoked',NULL,false,NULL,'production') OR cardinality(public.get_pro_features(a))<>0 THEN RAISE EXCEPTION 'confirmed revoke'; END IF;
  INSERT INTO public.billing_sandbox_testers VALUES(b);
  y:=(public.claim_billing_sync(b)->>'lease_id')::uuid;
- IF NOT public.finish_billing_sync(b,y,'active',now()+interval '1 day',false,'fixture','sandbox') OR cardinality(public.get_pro_features(b))<>7 THEN RAISE EXCEPTION 'allowed sandbox'; END IF;
+ IF NOT public.finish_billing_sync(b,y,'active',now()+interval '1 day',false,'fixture','sandbox') OR cardinality(public.get_pro_features(b))<>8 THEN RAISE EXCEPTION 'allowed sandbox'; END IF;
  DELETE FROM public.billing_sandbox_testers WHERE user_id=b;
  IF cardinality(public.get_pro_features(b))<>0 THEN RAISE EXCEPTION 'sandbox removal'; END IF;
  FOR r IN SELECT unnest(ARRAY['anon','authenticated']) LOOP

@@ -232,6 +232,21 @@ await call("me: choose home region + accept terms", "PATCH", "v1-me", {
   body: { home_region_slug: "lvivska", ...(terms ? { accept_terms_version: terms } : {}) },
 });
 
+// Stage 4: real local DB and Edge Functions, no store or external payment.
+await call("extra region: Free cannot select", "PATCH", "v1-me", {token:user,body:{extra_region_slug:"kyiv"},expect:[403]});
+await seed("POST","entitlements",{user_id:userId,source:"support",state:"active",valid_until:validUntil,environment:"production"});
+const second=await call("extra region: select once","PATCH","v1-me",{token:user,body:{extra_region_slug:"kyiv"}});
+check("extra region: profile exposes authorized selection",second.extra_region_active===true && (second.extra_region as {slug?:string})?.slug==="kyiv",second);
+const secondId=(second.extra_region as {id:number})?.id;
+await call("extra region: own map","GET",`v1-picks/map?region_id=${secondId}`,{token:user});
+await call("extra region: forest tiles","GET",`v1-forest-zones?region_id=${secondId}&limit=1`,{token:user});
+await call("extra region: another selection refused","PATCH","v1-me",{token:user,body:{extra_region_slug:"odeska"},expect:[403]});
+await seed("POST","entitlements",{user_id:userId,source:"support",state:"refunded",valid_until:validUntil,environment:"production"});
+const retained=await call("extra region: expiry preserves choice","GET","v1-me",{token:user});
+check("extra region: retained without entitlement",retained.extra_region_active===false && (retained.extra_region as {id:number})?.id===secondId,retained);
+await call("extra region: map closed","GET",`v1-picks/map?region_id=${secondId}`,{token:user,expect:[403]});
+await call("extra region: forest tiles closed","GET",`v1-forest-zones?region_id=${secondId}&limit=1`,{token:user,expect:[403]});
+
 // ─── Тук-туки, друзі, аналіз, тести знань ───────────────────────────────────
 await call("picks map", "GET", "v1-picks/map", { token: user });
 await call("picks species", "GET", "v1-picks/species", { token: user });

@@ -45,6 +45,7 @@ function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unk
       error: null,
     },
     "users.select": { data: { home_region_id: 10, rating: o.rating ?? 60 }, error: null },
+    "rpc.point_in_region": { data: true, error: null },
     "rpc.claim_wave_alert": { data: o.claim ?? true, error: null },
   });
   return {
@@ -138,7 +139,7 @@ Deno.test("v1-wave-alerts: expired Pro preserves areas but does not refresh or n
   const d = deps({ slot: 2, size: 10, rating: 60 });
   const r = await (await handle((x) => handleWaveAlerts(x, d.deps as never))(post())).json();
   assertEquals([r.data.sent, r.data.skipped], [0, 1]);
-  assertEquals(d.db.calls.some((c) => c.key === "rpc.save_analysis_result"), false);
+  assertEquals(d.db.calls.some((c) => c.key === "rpc.save_analysis_result_guarded"), false);
   const active = deps({ slot: 2, size: 10, pro: true, rating: 0 });
   const p = await (await handle((x) => handleWaveAlerts(x, active.deps as never))(post())).json();
   assertEquals(p.data.sent, 1);

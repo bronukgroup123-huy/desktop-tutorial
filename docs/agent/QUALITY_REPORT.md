@@ -917,3 +917,14 @@ Server-only Pro foundation with synthetic regression coverage. Local PostgreSQL 
 standalone mode. Normal CI remains the role/RLS and HTTP integration gate. New entitlement regression red before,
 green after; 140 targeted Deno tests passed with a temporary exact-version import map; targeted type checks passed.
 No purchase flow, live credentials, production changes or real handset verification.
+
+### Pro stage 4 candidate — 2026-12-28
+| Check | Result |
+|---|---|
+| Flutter analyzer | clean |
+| Flutter tests | 1057/1057 |
+| Deno tests (exact dependency imports, TZ=UTC) | 688/688 |
+| Targeted Deno type checks | passed |
+| Flutter/OpenAPI models and script tests | 18 models, 5/5 |
+| Local Supabase/PostGIS, integration smoke, Android APK | pending GitHub CI |
+| Real handset, isolated store/staging | pending; no production changes |

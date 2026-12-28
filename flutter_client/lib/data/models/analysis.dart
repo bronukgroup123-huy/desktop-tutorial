@@ -59,6 +59,7 @@ class AnalysisArea {
     required this.sizeKm,
     required this.sizeLabel,
     this.slot = 1,
+    this.regionId,
     this.bounds,
     this.usage,
     this.lastResult,
@@ -79,6 +80,7 @@ class AnalysisArea {
     return AnalysisArea(
       id: req<String>(json, 'id'),
       slot: opt<num>(json, 'slot')?.toInt() ?? 1,
+      regionId: opt<num>(json, 'region_id')?.toInt(),
       center: LatLng(toDouble(json['lat'], 'lat'), toDouble(json['lng'], 'lng')),
       sizeKm: req<num>(json, 'size_km').toInt(),
       sizeLabel: req<String>(json, 'size_label'),
@@ -95,6 +97,7 @@ class AnalysisArea {
 
   final String id;
   final int slot;
+  final int? regionId;
   final LatLng center;
   final int sizeKm;
   final String sizeLabel;

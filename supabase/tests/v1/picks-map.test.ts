@@ -31,8 +31,8 @@ function db(extra: Results = {}) {
   return mockDb({
     ...RL_OK,
     "users.select": { data: { home_region_id: 10 }, error: null },
-    "rpc.get_picks_map": { data: [], error: null },
-    "rpc.get_pick_card": { data: null, error: null },
+    "rpc.get_picks_map_guarded": { data: [], error: null },
+    "rpc.get_pick_card_guarded": { data: null, error: null },
     ...extra,
   });
 }
@@ -70,7 +70,7 @@ const find = (d: ReturnType<typeof mockDb>, key: string): Call | undefined => d.
 
 Deno.test("map: 200 — точки з готовими підписами й кольорами; уся область, без приватних", async () => {
   const d = db({
-    "rpc.get_picks_map": {
+    "rpc.get_picks_map_guarded": {
       data: [
         foreign(),
         foreign({ id: "22222222-2222-4222-8222-222222222222", verification_status: "verified" }),
@@ -99,7 +99,7 @@ Deno.test("map: 200 — точки з готовими підписами й к�
       marker_color: "#9e9e9e", shared_from_label: null, marker_item: null,
     },
   ]);
-  assertEquals(find(d, "rpc.get_picks_map")!.args[0], {
+  assertEquals(find(d, "rpc.get_picks_map_guarded")!.args[0], {
     p_user_id: USER, p_region_id: 10,
     p_min_lng: null, p_min_lat: null, p_max_lng: null, p_max_lat: null,
     p_include_private: false, p_limit: MAP_LIMIT,
@@ -107,19 +107,19 @@ Deno.test("map: 200 — точки з готовими підписами й к�
 });
 
 Deno.test("map: для чужих точок у відповіді немає полів, яких не дав сервер БД (жодного geom)", async () => {
-  const d = db({ "rpc.get_picks_map": { data: [foreign({ geom: "0101...", user_id: "author", exact_lat: EXACT.lat })], error: null } });
+  const d = db({ "rpc.get_picks_map_guarded": { data: [foreign({ geom: "0101...", user_id: "author", exact_lat: EXACT.lat })], error: null } });
   const { json } = await run(d, req("GET", MAP));
   const text = JSON.stringify(json);
   assertEquals(text.includes(String(EXACT.lat)), false);
   assertEquals(/geom|user_id|author/.test(text), false);
   // чужа точка ніколи не позначається як точна, навіть якщо БД помилково так скаже
-  const forged = db({ "rpc.get_picks_map": { data: [foreign({ is_exact: true })], error: null } });
+  const forged = db({ "rpc.get_picks_map_guarded": { data: [foreign({ is_exact: true })], error: null } });
   assertEquals((await run(forged, req("GET", MAP))).json.data.points[0].is_exact, false);
 });
 
 Deno.test("map: значок автора (B9.6) — лише на приватній точці, своїй або поширеній мені", async () => {
   const d = db({
-    "rpc.get_picks_map": {
+    "rpc.get_picks_map_guarded": {
       data: [
         own({ id: "a1", pick_type: "private", marker_item: "marker_red" }),
         // публічна своя — стандартна, навіть якщо БД помилково дала значок
@@ -143,13 +143,13 @@ Deno.test("map: значок автора (B9.6) — лише на приват�
 
 Deno.test("map: bbox і mine=true передаються в БД; приватна точка — «Приватна точка»", async () => {
   const d = db({
-    "rpc.get_picks_map": {
+    "rpc.get_picks_map_guarded": {
       data: [own({ pick_type: "private", species_id: null, name_ua: null })],
       error: null,
     },
   });
   const { json } = await run(d, req("GET", `${MAP}?bbox=30.2,50.2,30.9,50.7&mine=true`));
-  const p = find(d, "rpc.get_picks_map")!.args[0] as Record<string, unknown>;
+  const p = find(d, "rpc.get_picks_map_guarded")!.args[0] as Record<string, unknown>;
   assertEquals([p.p_min_lng, p.p_min_lat, p.p_max_lng, p.p_max_lat], [30.2, 50.2, 30.9, 50.7]);
   assertEquals(p.p_include_private, true);
   assertEquals(json.data.points[0].status_label, "Приватна точка");
@@ -159,7 +159,7 @@ Deno.test("map: bbox і mine=true передаються в БД; приватн
 
 Deno.test("map: більше точок, ніж ліміт → truncated", async () => {
   const many = Array.from({ length: MAP_LIMIT + 1 }, (_, i) => foreign({ id: `pick-${i}` }));
-  const { json } = await run(db({ "rpc.get_picks_map": { data: many, error: null } }), req("GET", MAP));
+  const { json } = await run(db({ "rpc.get_picks_map_guarded": { data: many, error: null } }), req("GET", MAP));
   assertEquals(json.data.points.length, MAP_LIMIT);
   assertEquals(json.data.truncated, true);
 });
@@ -179,7 +179,7 @@ Deno.test("map: некоректний / завеликий bbox і mine → 400
     const { res, json } = await run(d, req("GET", `${MAP}?${query}`));
     assertEquals(res.status, 400, query);
     assertEquals(json.error, code);
-    assertEquals(find(d, "rpc.get_picks_map"), undefined);
+    assertEquals(find(d, "rpc.get_picks_map_guarded"), undefined);
   }
   assertEquals(parsePicksMapQuery(new URL(`${MAP}?mine=0`)), { bbox: null, mine: false });
   assertEquals(parsePicksMapQuery(new URL(`${MAP}?mine=1`)).mine, true);
@@ -198,7 +198,7 @@ Deno.test("map: 401 без токена, 409 без області, 429, гіс�
 });
 
 Deno.test("map: помилка БД → 500 без деталей", async () => {
-  const { res, json } = await run(db({ "rpc.get_picks_map": { data: null, error: { message: "secret sql" } } }), req("GET", MAP));
+  const { res, json } = await run(db({ "rpc.get_picks_map_guarded": { data: null, error: { message: "secret sql" } } }), req("GET", MAP));
   assertEquals(res.status, 500);
   assertEquals(json.error, "db_error");
   assertEquals(JSON.stringify(json).includes("secret"), false);
@@ -208,7 +208,7 @@ Deno.test("map: помилка БД → 500 без деталей", async () => 
 
 Deno.test("card: чужа публічна — фото, назва, опис, дата, статус, застереження; без автора і точного часу", async () => {
   const d = db({
-    "rpc.get_pick_card": {
+    "rpc.get_pick_card_guarded": {
       data: { ...foreign(), description: "Під сосною", photo_path: `picks/${PICK}.jpg`, taken_at: "2026-11-10T09:30:00Z" },
       error: null,
     },
@@ -240,13 +240,13 @@ Deno.test("card: чужа публічна — фото, назва, опис, �
     actions: ["report_photo"],
   });
   assertEquals(signed, [[`picks/${PICK}.jpg`, 600]]);
-  assertEquals(find(d, "rpc.get_pick_card")!.args[0], { p_user_id: USER, p_region_id: 10, p_pick_id: PICK });
+  assertEquals(find(d, "rpc.get_pick_card_guarded")!.args[0], { p_user_id: USER, p_region_id: 10, p_pick_id: PICK });
   assertEquals(/photo_path|user_id|09:30/.test(JSON.stringify(json)), false);
 });
 
 Deno.test("card: своя приватна — точні координати й час зйомки, без застереження", async () => {
   const d = db({
-    "rpc.get_pick_card": {
+    "rpc.get_pick_card_guarded": {
       data: {
         ...own({ pick_type: "private", species_id: null, name_ua: null }),
         description: null, photo_path: `picks/${PICK}.jpg`, taken_at: "2026-11-10T22:30:00Z",
@@ -273,12 +273,12 @@ Deno.test("card: точки немає або її не можна бачити 
 
 Deno.test("card: фото без шляху або збій підпису → photo_url: null, картка все одно відкривається", async () => {
   const row = { ...foreign(), description: null, photo_path: null, taken_at: "2026-11-10T09:30:00Z" };
-  const noPhoto = await run(db({ "rpc.get_pick_card": { data: row, error: null } }), req("GET", CARD));
+  const noPhoto = await run(db({ "rpc.get_pick_card_guarded": { data: row, error: null } }), req("GET", CARD));
   assertEquals(noPhoto.json.data.photo_url, null);
   assertEquals(noPhoto.signed.length, 0);
 
   const failed = await run(
-    db({ "rpc.get_pick_card": { data: { ...row, photo_path: "picks/x.jpg" }, error: null } }),
+    db({ "rpc.get_pick_card_guarded": { data: { ...row, photo_path: "picks/x.jpg" }, error: null } }),
     req("GET", CARD),
     storage(true),
   );
@@ -340,7 +340,7 @@ Deno.test("confirmedLabel: відмінки й дата; без підтверд
 
 Deno.test("card: підтверджена відповідями — «Підтвердили N», двійник — попередження лишається", async () => {
   const d = db({
-    "rpc.get_pick_card": {
+    "rpc.get_pick_card_guarded": {
       data: { ...foreign(), description: null, photo_path: null, taken_at: null, twin_alert: true, confirmations: 2,
         last_confirmed_at: "2026-11-20T10:00:00Z", confirmed_by_me: true },
       error: null,
@@ -354,7 +354,7 @@ Deno.test("card: підтверджена відповідями — «Підт�
 
 Deno.test("card: дії автора (B3.4) — вирішує сервер; чужа точка без дій", async () => {
   const actionsOf = async (row: Record<string, unknown>) =>
-    (await run(db({ "rpc.get_pick_card": { data: { ...row, description: null, photo_path: null, taken_at: null }, error: null } }), req("GET", CARD)))
+    (await run(db({ "rpc.get_pick_card_guarded": { data: { ...row, description: null, photo_path: null, taken_at: null }, error: null } }), req("GET", CARD)))
       .json.data.actions;
   // приватна «Не знаю» — публікувати не можна
   assertEquals(await actionsOf(own({ pick_type: "private", species_id: null, name_ua: null })), ["open_in_maps", "share", "edit_description", "delete"]);
@@ -368,7 +368,7 @@ Deno.test("card: дії автора (B3.4) — вирішує сервер; ч�
 Deno.test("card: чужа публічна — reply_found лише коли сервер дозволяє підтвердити і створити публічну", async () => {
   const cardRow = { ...foreign(), description: null, photo_path: null, taken_at: null };
   const actionsWith = async (extra: Results, isAnonymous = false, row: Record<string, unknown> = cardRow) =>
-    (await run(db({ "rpc.get_pick_card": { data: row, error: null }, ...extra }), req("GET", CARD), storage(), isAnonymous))
+    (await run(db({ "rpc.get_pick_card_guarded": { data: row, error: null }, ...extra }), req("GET", CARD), storage(), isAnonymous))
       .json.data.actions;
   const ALLOW = {
     "rpc.can_confirm_pick": { data: { allowed: true }, error: null },
@@ -387,21 +387,21 @@ Deno.test("card: чужа публічна — reply_found лише коли с�
 
 Deno.test("card: reply_found перевіряється з видом точки й для публічних — без зайвих запитів для своїх", async () => {
   const d = db({
-    "rpc.get_pick_card": { data: { ...foreign(), description: null, photo_path: null, taken_at: null }, error: null },
+    "rpc.get_pick_card_guarded": { data: { ...foreign(), description: null, photo_path: null, taken_at: null }, error: null },
     "rpc.can_confirm_pick": { data: { allowed: true }, error: null },
     "rpc.can_create_pick": { data: [{ allowed: true }], error: null },
   });
   await run(d, req("GET", CARD));
   assertEquals(d.calls.find((c) => c.key === "rpc.can_confirm_pick")?.args[0], { p_user_id: USER, p_target_id: PICK, p_species_id: "boletus_edulis" });
   assertEquals(d.calls.find((c) => c.key === "rpc.can_create_pick")?.args[0], { p_user_id: USER, p_visibility: "public" });
-  const mine = db({ "rpc.get_pick_card": { data: { ...own(), description: null, photo_path: null, taken_at: null }, error: null } });
+  const mine = db({ "rpc.get_pick_card_guarded": { data: { ...own(), description: null, photo_path: null, taken_at: null }, error: null } });
   await run(mine, req("GET", CARD));
   assertEquals(mine.calls.find((c) => c.key === "rpc.can_confirm_pick"), undefined);
 });
 
 Deno.test("card: скарга на фото — лише чуже публічне видиме фото, один раз, не гість", async () => {
   const card = async (row: Record<string, unknown>, guest = false) =>
-    (await run(db({ "rpc.get_pick_card": { data: row, error: null } }), req("GET", CARD), storage(), guest)).json.data;
+    (await run(db({ "rpc.get_pick_card_guarded": { data: row, error: null } }), req("GET", CARD), storage(), guest)).json.data;
   const photo = { photo_path: `picks/${PICK}.jpg` };
   assertEquals((await card(foreign(photo))).actions, ["report_photo"]);
   for (const [row, guest] of [[foreign(photo), true], [foreign(), false], [own(photo), false], [foreign({ ...photo, pick_type: "private", shared_from: "olena" }), false], [foreign({ ...photo, photo_reported_by_me: true }), false]] as const) {
@@ -417,7 +417,7 @@ Deno.test("card: скарга на фото — лише чуже публічн
 
 Deno.test("card: «Вид не підтверджено» і потреба перевірити фото перед публікацією", async () => {
   const card = async (row: Record<string, unknown>) =>
-    (await run(db({ "rpc.get_pick_card": { data: row, error: null } }), req("GET", CARD))).json.data;
+    (await run(db({ "rpc.get_pick_card_guarded": { data: row, error: null } }), req("GET", CARD))).json.data;
   const label = async (o: Record<string, unknown>) => (await card(foreign(o))).species_check_label !== null;
   assertEquals(await label({ photo_check: "unclear", species_match: false }), true);
   assertEquals(await label({ photo_check: "mushroom", species_match: false }), true);

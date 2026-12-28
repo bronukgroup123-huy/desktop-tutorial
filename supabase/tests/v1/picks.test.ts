@@ -99,7 +99,7 @@ function db(extra: Results = {}) {
     "rpc.point_in_region": { data: true, error: null },
     "rpc.can_create_pick": { data: [{ allowed: true, code: null, message: null }], error: null },
     "rpc.take_pick_upload": { data: true, error: null },
-    "rpc.create_pick": (call: Call) => created(String((call.args[0] as Record<string, unknown>).p_visibility)),
+    "rpc.create_pick_guarded": (call: Call) => created(String((call.args[0] as Record<string, unknown>).p_visibility)),
     ...extra,
   });
 }
@@ -149,7 +149,7 @@ async function run(d: ReturnType<typeof mockDb>, r: Request, opts: RunOptions = 
 }
 
 const find = (d: ReturnType<typeof mockDb>, key: string): Call | undefined => d.calls.find((c) => c.key === key);
-const createArgs = (d: ReturnType<typeof mockDb>) => find(d, "rpc.create_pick")!.args[0] as Record<string, unknown>;
+const createArgs = (d: ReturnType<typeof mockDb>) => find(d, "rpc.create_pick_guarded")!.args[0] as Record<string, unknown>;
 
 // ─── Маршрути ───────────────────────────────────────────────────────────────
 
@@ -362,7 +362,7 @@ Deno.test("create: поруч уже є своя публічна точка —
   // не дізналися про сусідів — точку не публікуємо
   const down = db({ "rpc.pick_display_from_neighbour": { data: null, error: { message: "x" } } });
   assertEquals((await run(down, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis" })))).res.status, 500);
-  assertEquals(find(down, "rpc.create_pick"), undefined);
+  assertEquals(find(down, "rpc.create_pick_guarded"), undefined);
 });
 
 Deno.test("create: зсув публічної точки стабільний для того самого місця", async () => {
@@ -387,7 +387,7 @@ Deno.test("create: гість + public → 403 registration_required (до ре�
   assertEquals(res.status, 403);
   assertEquals(json.error, "registration_required");
   assert(json.message.length > 0);
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
   assertEquals(calls.length, 0);
 
   // навіть якщо решта тіла некоректна — гість спершу бачить «потрібна реєстрація»
@@ -406,7 +406,7 @@ Deno.test("create: «Не знаю» + public → 422 species_required", async (
     const { res, json, calls } = await run(d, req("POST", CREATE, body({ visibility: "public", species_id })));
     assertEquals(res.status, 422);
     assertEquals(json.error, "species_required");
-    assertEquals(find(d, "rpc.create_pick"), undefined);
+    assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
     assertEquals(calls.length, 0);
   }
 });
@@ -417,7 +417,7 @@ Deno.test("create: вид, якого немає в довіднику → 422 u
   assertEquals(res.status, 422);
   assertEquals(json.error, "unknown_species");
   assertEquals(find(d, "mushroom_catalog.select")!.filters, [["id", "amanita_fantastica"]]);
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
 });
 
 Deno.test("create: повтор client_id → 200 з тією самою точкою, без другої вставки", async () => {
@@ -437,7 +437,7 @@ Deno.test("create: повтор client_id → 200 з тією самою точ�
   });
   assertEquals(find(d, "mushroom_picks.select")!.filters, [["user_id", USER], ["client_id", CLIENT]]);
   // нічого не вставлялось і фото не чіпалось; ліміт на повтор не діє
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
   assertEquals(find(d, "rpc.can_create_pick"), undefined);
   assertEquals(calls.length, 0);
   assert(store.has(DRAFT));
@@ -445,7 +445,7 @@ Deno.test("create: повтор client_id → 200 з тією самою точ�
 
 Deno.test("create: паралельний повтор (БД каже created = false) → 200, зайве фото прибрано", async () => {
   const d = db({
-    "rpc.create_pick": {
+    "rpc.create_pick_guarded": {
       data: {
         allowed: true,
         created: false,
@@ -465,7 +465,7 @@ Deno.test("create: фото не завантажено → 422 photo_not_upload
   const { res, json } = await run(d, req("POST", CREATE, body()), { files: {} });
   assertEquals(res.status, 422);
   assertEquals(json.error, "photo_not_uploaded");
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
 });
 
 Deno.test("create: чернетки вже немає, бо точку створив паралельний запит → 200", async () => {
@@ -496,7 +496,7 @@ Deno.test("create: чужий path → 403 forbidden", async () => {
   assertEquals(res.status, 403);
   assertEquals(json.error, "forbidden");
   assertEquals(calls.length, 0); // чужий файл навіть не читається
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
 });
 
 Deno.test("create: path не з upload-url (інша назва, тека picks/, вихід із теки) → 422", async () => {
@@ -524,7 +524,7 @@ Deno.test("create: точка поза областю користувача →
   assertEquals(res.status, 403);
   assertEquals(json.error, "outside_home_region");
   assertEquals(find(d, "rpc.point_in_region")!.args[0], { lat: KYIV.lat, lng: KYIV.lng, region_id: 10 });
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
   assertEquals(calls.length, 0);
 });
 
@@ -544,7 +544,7 @@ Deno.test("create: добовий ліміт → 429 daily_limit_reached з те
   assertEquals(find(d, "rpc.can_create_pick")!.args[0], { p_user_id: USER, p_visibility: "private" });
   // відмова — до роботи з файлом
   assertEquals(calls.length, 0);
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
 });
 
 Deno.test("create: ліміти ADR-019 — 5 приватних одночасно й тижневі → 429 з текстом із БД", async () => {
@@ -567,7 +567,7 @@ Deno.test("create: public нижче рівня «Лісовик» → 403 level
 
 Deno.test("create: ліміт вичерпав паралельний запит (відмова під час вставки) → 429, фото прибрано", async () => {
   const d = db({
-    "rpc.create_pick": {
+    "rpc.create_pick_guarded": {
       data: { allowed: false, created: false, code: "daily_limit_reached", message: "Ліміт" },
       error: null,
     },
@@ -660,7 +660,7 @@ Deno.test("create: файл — не зображення → 400 invalid_photo_
   assertEquals(res.status, 400);
   assertEquals(json.error, "invalid_photo_format");
   assertEquals(store.size, 0);
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
 });
 
 Deno.test("create: файл більший за 5 МіБ → 400 photo_too_large", async () => {
@@ -670,7 +670,7 @@ Deno.test("create: файл більший за 5 МіБ → 400 photo_too_large
   assertEquals(res.status, 400);
   assertEquals(json.error, "photo_too_large");
   assertEquals(store.size, 0);
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
 });
 
 Deno.test("create: збій очищення Storage не записує object path або user id у лог", async () => {
@@ -696,7 +696,7 @@ Deno.test("create: збій очищення Storage не записує object 
 });
 
 Deno.test("create: помилка БД під час вставки → 500, записане фото прибрано", async () => {
-  const d = db({ "rpc.create_pick": { data: null, error: { message: "boom" } } });
+  const d = db({ "rpc.create_pick_guarded": { data: null, error: { message: "boom" } } });
   const { res, json, store } = await run(d, req("POST", CREATE, body()));
   assertEquals(res.status, 500);
   assertEquals(json.error, "db_error");
@@ -706,7 +706,7 @@ Deno.test("create: помилка БД під час вставки → 500, з�
 });
 
 Deno.test("create: виняток під час вставки (обрив зв'язку з БД) → 500, записане фото прибрано", async () => {
-  const d = db({ "rpc.create_pick": () => { throw new Error("connection reset"); } });
+  const d = db({ "rpc.create_pick_guarded": () => { throw new Error("connection reset"); } });
   const { res, json, store } = await run(d, req("POST", CREATE, body()));
   assertEquals(res.status, 500);
   assertEquals(json.error, "db_error");
@@ -727,7 +727,7 @@ Deno.test("create: не вдалося записати фото → 500 storage
   const { res, json } = await run(d, req("POST", CREATE, body()), { storage: s });
   assertEquals(res.status, 500);
   assertEquals(json.error, "storage_error");
-  assertEquals(find(d, "rpc.create_pick"), undefined);
+  assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
 });
 
 Deno.test("create: опис — контакти замінюються на «…»", async () => {
@@ -816,7 +816,7 @@ Deno.test("create: валідація тіла → 422 validation_error з те�
     assertEquals(res.status, 422, JSON.stringify(bad));
     assertEquals(json.error, "validation_error");
     assert(/[а-яіїє]/i.test(json.message), `message українською: ${json.message}`);
-    assertEquals(find(d, "rpc.create_pick"), undefined);
+    assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
     assertEquals(calls.length, 0);
   }
 });
@@ -852,7 +852,7 @@ Deno.test("create: порядок перевірок — область → ви
     "mushroom_catalog.select",
     "rpc.can_create_pick",
     "rpc.pick_display_from_neighbour",
-    "rpc.create_pick",
+    "rpc.create_pick_guarded",
   ]);
 });
 
@@ -883,8 +883,8 @@ Deno.test("v1-picks POST reply_to: перевірка до створення, �
   assertEquals(find(d, "rpc.can_confirm_pick")?.args[0], { p_user_id: USER, p_target_id: TARGET, p_species_id: "boletus_edulis" });
   assertEquals(find(d, "rpc.confirm_pick")?.args[0], { p_user_id: USER, p_target_id: TARGET, p_reply_pick_id: PICK_ID });
   const order = d.calls.map((c) => c.key);
-  assert(order.indexOf("rpc.can_confirm_pick") < order.indexOf("rpc.create_pick"));
-  assert(order.indexOf("rpc.create_pick") < order.indexOf("rpc.confirm_pick"));
+  assert(order.indexOf("rpc.can_confirm_pick") < order.indexOf("rpc.create_pick_guarded"));
+  assert(order.indexOf("rpc.create_pick_guarded") < order.indexOf("rpc.confirm_pick"));
 });
 
 Deno.test("v1-picks POST reply_to: не зараховано — точка створена, причина без відстаней і координат", async () => {
@@ -906,7 +906,7 @@ Deno.test("v1-picks POST reply_to: відмова до створення — с
     assertEquals(res.status, status, code);
     assertEquals(json.error, code);
     assertEquals(json.message, "текст сервера");
-    assertEquals(find(d, "rpc.create_pick"), undefined);
+    assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
     assertEquals(calls.filter((c) => c.op === "upload").length, 0);
   }
 });
@@ -982,5 +982,5 @@ Deno.test("create public: ШІ не впевнений — публікуєть�
   const d = db({ "rpc.can_confirm_pick": { data: { allowed: true }, error: null } });
   const reply = await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", ai_check: null, reply_to: OTHER })));
   assertEquals([reply.res.status, reply.json.error], [422, "photo_check_required"]);
-  assertEquals(d.calls.some((c) => c.key === "rpc.create_pick"), false);
+  assertEquals(d.calls.some((c) => c.key === "rpc.create_pick_guarded"), false);
 });

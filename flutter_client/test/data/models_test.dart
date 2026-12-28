@@ -46,6 +46,22 @@ void main() {
       expect(me.features, isEmpty);
     });
 
+    test('Me: preserve extra region after expiry without granting actions', () {
+      final json = meJson(region: {'id': 1, 'slug': 'kyivska', 'name': 'Київська'})
+        ..['is_guest'] = false
+        ..['is_pro'] = true
+        ..['features'] = ['second_region']
+        ..['extra_region'] = {'id': 2, 'slug': 'lvivska', 'name': 'Львівська'}
+        ..['extra_region_active'] = true;
+      final active = Me.fromJson(json);
+      expect(active.extraRegionActive, isTrue);
+      expect(active.retainedRegionSlugs, {'kyivska', 'lvivska'});
+      json['is_pro'] = false;
+      final expired = Me.fromJson(json);
+      expect(expired.extraRegionActive, isFalse);
+      expect(expired.extraRegion?.slug, 'lvivska');
+    });
+
     test('Me: reads server Pro fields without creating client-side rights', () {
       final json = meJson()
         ..['is_guest'] = false

@@ -637,3 +637,29 @@ Deno.test("v1-me: combined Pro region/profile edit cannot consume one-time regio
   assertEquals(find(d, "rpc.apply_pro_region_change"), undefined);
   assertEquals(find(d, "users.update"), undefined);
 });
+
+Deno.test("extra region selection is only the signed-in user's authorized one-time action",async()=>{
+  const free=db();
+  const deny=await run(free,req("PATCH",URL,{extra_region_slug:"lvivska"}));
+  assertEquals(deny.status,403);
+  assertEquals(find(free,"rpc.select_extra_region"),undefined);
+  const paid=db({
+    "rpc.get_pro_features":{data:["second_region"],error:null},
+    "rpc.select_extra_region":{data:"extra_region_change_not_allowed",error:null}
+  });
+  const blocked=await run(paid,req("PATCH",URL,{extra_region_slug:"lvivska"}));
+  assertEquals(blocked.status,403);
+  assertEquals(find(paid,"rpc.select_extra_region")?.args[0],{p_user_id:"u1",p_region_id:10});
+  assertEquals(find(paid,"users.update"),undefined);
+});
+Deno.test("extra region profile preserves the chosen region after expiry",async()=>{
+  const fixture:Results={
+    "users.select":{data:{...userRow(20),extra_region_id:10},error:null},
+    "regions.select":(c)=>({data:{id:c.filters[0][1],slug:"kyivska",name:"Київська"},error:null})
+  };
+  const {data}=await(await run(db(fixture),req("GET",URL))).json();
+  assertEquals(data.extra_region.id,10);
+  assertEquals(data.extra_region_active,false);
+  const active=await(await run(db({...fixture,"rpc.get_pro_features":{data:["second_region"],error:null}}),req("GET",URL))).json();
+  assertEquals(active.data.extra_region_active,true);
+});

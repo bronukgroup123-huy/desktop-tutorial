@@ -179,6 +179,7 @@ export interface UpdateMeInput {
   /** Готовий аватар `{ kind: "preset", id }` — перевіряється з рівнем під час збереження. */
   avatar?: Record<string, unknown>;
   home_region_slug?: string;
+  extra_region_slug?: string;
   accept_terms_version?: string;
   /** Код запрошення (Install Referrer) — великими літерами. */
   referral_code?: string;
@@ -217,6 +218,15 @@ export function validateUpdateMe(body: unknown): UpdateMeInput {
       throw new HttpError(400, "invalid_region_slug", "Некоректний slug області");
     }
     input.home_region_slug = obj.home_region_slug;
+  }
+  if (obj.extra_region_slug !== undefined) {
+    if (typeof obj.extra_region_slug !== "string" || !ME_SLUG_REGEX.test(obj.extra_region_slug)) {
+      throw new HttpError(400, "invalid_region_slug", "Некоректний slug області");
+    }
+    if (Object.keys(obj).some((key) => key !== "extra_region_slug" && key !== "map_on_device")) {
+      throw new HttpError(400, "invalid_region_change", "Обирайте додаткову область окремо від інших налаштувань.");
+    }
+    input.extra_region_slug = obj.extra_region_slug;
   }
   if (obj.accept_terms_version !== undefined) {
     if (typeof obj.accept_terms_version !== "string") {
@@ -382,6 +392,7 @@ interface UserRow {
   rating: number;
   total_verified_picks: number;
   home_region_id: number | null;
+  extra_region_id?: number | null;
   created_at: string;
   /** Сертифікат знань (B3.10): Грибознавець / Грибний Майстер (ADR-013). */
   knowledge_certified_at?: string | null;
@@ -390,7 +401,7 @@ interface UserRow {
 async function loadUser(db: MeDb, userId: string): Promise<UserRow> {
   const { data, error } = await db
     .from("users")
-    .select("id, name, handle, handle_changed_at, avatar, rating, total_verified_picks, home_region_id, created_at, knowledge_certified_at")
+    .select("id, name, handle, handle_changed_at, avatar, rating, total_verified_picks, home_region_id, extra_region_id, created_at, knowledge_certified_at")
     .eq("id", userId)
     .maybeSingle();
   if (error) dbFail("users select", error);
@@ -450,6 +461,13 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
     homeRegion = (data as typeof homeRegion) ?? null;
   }
 
+  let extraRegion: typeof homeRegion = null;
+  if (row.extra_region_id != null) {
+    const { data, error } = await ctx.db.from("regions").select("id, slug, name").eq("id", row.extra_region_id).maybeSingle();
+    if (error) dbFail("extra region select", error);
+    extraRegion = (data as typeof extraRegion) ?? null;
+  }
+
   const [termsDone, log, mapDownloaded] = await Promise.all([
     hasAcceptedTerms(ctx.db, ctx.user.id),
     loadRegionLog(ctx.db, ctx.user.id),
@@ -489,6 +507,8 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
     rating,
     total_verified_picks: finds,
     home_region: homeRegion,
+    extra_region: extraRegion,
+    extra_region_active: extraRegion !== null && ctx.proFeatures.includes("second_region"),
     created_at: row.created_at,
     is_guest: ctx.user.isAnonymous,
     is_pro: ctx.proFeatures.length > 0,
@@ -565,6 +585,19 @@ async function resolveRegionId(db: MeDb, slug: string): Promise<number> {
 }
 
 export async function updateProfile(ctx: MeContext, input: UpdateMeInput): Promise<void> {
+  if (input.extra_region_slug !== undefined) {
+    if (!ctx.proFeatures.includes("second_region")) throw new HttpError(403,"pro_required","Додаткова область доступна лише з Pro");
+    const id = await resolveRegionId(ctx.db, input.extra_region_slug);
+    const {data,error} = await ctx.db.rpc("select_extra_region",{p_user_id:ctx.user.id,p_region_id:id});
+    if (error) dbFail("select_extra_region",error);
+    if (data === "ok") return;
+    if (data === "pro_required") throw new HttpError(403,"pro_required","Додаткова область доступна лише з Pro");
+    if (data === "home_region_required") throw new HttpError(409,"home_region_required","Спочатку оберіть свою область");
+    if (data === "invalid_extra_region") throw new HttpError(400,"invalid_extra_region","Це ваша основна область");
+    if (data === "extra_region_change_not_allowed") throw new HttpError(403,"extra_region_change_not_allowed","Змінити додаткову область можна лише через підтримку");
+    if (data === "region_not_found") throw new HttpError(404,"region_not_found","Область не знайдено");
+    dbFail("select_extra_region", "unexpected result");
+  }
   const patch: Record<string, unknown> = {};
   const personal = input.name !== undefined || input.handle !== undefined || input.avatar !== undefined;
   if (personal && ctx.user.isAnonymous) {
@@ -593,6 +626,7 @@ export async function updateProfile(ctx: MeContext, input: UpdateMeInput): Promi
     const current = await loadUser(ctx.db, ctx.user.id);
     const newId = await resolveRegionId(ctx.db, input.home_region_slug);
 
+    if (current.extra_region_id === newId) throw new HttpError(409,"invalid_extra_region","Це ваша додаткова область. Зверніться до підтримки для зміни.");
     if (current.home_region_id !== newId) {
       let source: RegionChangeSource;
       if (current.home_region_id === null) {

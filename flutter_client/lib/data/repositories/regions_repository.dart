@@ -32,6 +32,7 @@ class RegionsRepository {
   Future<RegionGeometry> fetchGeometry(
     String slug, {
     GeometryDetail detail = GeometryDetail.medium,
+    Set<String> retainSlugs = const {},
   }) async {
     final key = 'geometry_${slug}_${detail.name}';
     final inMemory = _memory[key];
@@ -41,21 +42,21 @@ class RegionsRepository {
     if (cached != null) {
       // Кордон області майже не змінюється: збережена копія показується одразу, а
       // застаріла (> доби) оновлюється у фоні — карта не чекає на слабкий інтернет.
-      if (_now().difference(cached.savedAt) >= refreshAfter) unawaited(_refreshGeometry(slug, detail, key));
+      if (_now().difference(cached.savedAt) >= refreshAfter) unawaited(_refreshGeometry(slug, detail, key, retainSlugs));
       return _memory[key] = RegionGeometry.fromJson(cached.data as Map<String, dynamic>);
     }
-    return _downloadGeometry(slug, detail, key);
+    return _downloadGeometry(slug, detail, key, retainSlugs);
   }
 
-  Future<void> _refreshGeometry(String slug, GeometryDetail detail, String key) async {
+  Future<void> _refreshGeometry(String slug, GeometryDetail detail, String key, Set<String> retainSlugs) async {
     try {
-      await _downloadGeometry(slug, detail, key);
+      await _downloadGeometry(slug, detail, key, retainSlugs);
     } catch (_) {
       // немає мережі — лишається збережена копія, спробуємо наступного разу
     }
   }
 
-  Future<RegionGeometry> _downloadGeometry(String slug, GeometryDetail detail, String key) async {
+  Future<RegionGeometry> _downloadGeometry(String slug, GeometryDetail detail, String key, Set<String> retainSlugs) async {
     final cached = await _store.read(key);
     try {
       final data = await _api.get(
@@ -64,7 +65,7 @@ class RegionsRepository {
       );
       // дата копії — з того самого годинника, що й перевірка «застаріла» (інакше тести й зсув часу ламаються)
       await _store.write(key, data, savedAt: _now());
-      await _store.deleteByPrefix('geometry_', except: key);
+      await _store.deleteByPrefixRetaining('geometry_', except: key, keepPrefixes: retainSlugs.map((s) => 'geometry_${s}_').toSet());
       return _memory[key] = RegionGeometry.fromJson(data as Map<String, dynamic>);
     } on ApiException catch (e) {
       if (e.isNetworkError && cached != null) {

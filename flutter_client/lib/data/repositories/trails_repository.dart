@@ -56,7 +56,7 @@ class TrailsRepository {
   }
 
   /// Завантажити (або оновити) мережу області. `false` — для області ще немає файлу.
-  Future<bool> download(String slug, RegionForestFiles files) async {
+  Future<bool> download(String slug, RegionForestFiles files, {Set<String> retainSlugs = const {}}) async {
     final BasemapMeta meta;
     try {
       final res = await _files.get<String>(files.metaUrl, options: Options(responseType: ResponseType.plain));
@@ -80,9 +80,9 @@ class TrailsRepository {
     await part.rename(file.path);
     await _store.write(metaKey(slug), meta.toJson());
     await for (final e in file.parent.list()) {
-      if (e is File && e.path != file.path && e.path.endsWith('.bin.gz')) await e.delete();
+      if (e is File && e.path != file.path && e.path.endsWith('.bin.gz') && !retainSlugs.any((s) => e.uri.pathSegments.last == 'trails-$s.bin.gz')) await e.delete();
     }
-    await _store.deleteByPrefix('trails_', except: metaKey(slug));
+    await _store.deleteByPrefixRetaining('trails_', except: metaKey(slug), keepKeys: retainSlugs.map(metaKey).toSet());
     debugPrint('[trails] $slug: saved ${meta.version} (${bytes.length} bytes)');
     return true;
   }

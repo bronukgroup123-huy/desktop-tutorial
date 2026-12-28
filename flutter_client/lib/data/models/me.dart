@@ -130,6 +130,8 @@ class Me {
     required this.rating,
     required this.totalVerifiedPicks,
     required this.homeRegion,
+    this.extraRegion,
+    this.extraRegionActive = false,
     required this.createdAt,
     required this.isGuest,
     this.isPro = false,
@@ -142,6 +144,7 @@ class Me {
 
   factory Me.fromJson(Map<String, dynamic> json) {
     final region = opt<Map<String, dynamic>>(json, 'home_region');
+    final extra = opt<Map<String, dynamic>>(json, 'extra_region');
     final guest = req<bool>(json, 'is_guest');
     // Older API responses/cache have neither field. They never imply a Pro grant.
     final pro = !guest && (opt<bool>(json, 'is_pro') ?? false);
@@ -156,6 +159,8 @@ class Me {
       rating: req<num>(json, 'rating').toInt(),
       totalVerifiedPicks: req<num>(json, 'total_verified_picks').toInt(),
       homeRegion: region == null ? null : HomeRegion.fromJson(region),
+      extraRegion: extra == null ? null : HomeRegion.fromJson(extra),
+      extraRegionActive: pro && (opt<bool>(json, 'extra_region_active') ?? false),
       createdAt: DateTime.parse(req<String>(json, 'created_at')),
       isGuest: guest,
       isPro: pro,
@@ -185,6 +190,14 @@ class Me {
   final int rating;
   final int totalVerifiedPicks;
   final HomeRegion? homeRegion;
+  final HomeRegion? extraRegion;
+  final bool extraRegionActive;
+
+  String? slugForRegion(int? id) {
+    if (id == null || homeRegion?.id == id) return homeRegion?.slug;
+    return extraRegion?.id == id ? extraRegion?.slug : null;
+  }
+  Set<String> get retainedRegionSlugs => {if (homeRegion != null) homeRegion!.slug, if (extraRegion != null) extraRegion!.slug};
   final DateTime createdAt;
 
   /// Гість (ADR-001, Anonymous Sign-In).

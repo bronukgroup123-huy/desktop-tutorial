@@ -106,7 +106,7 @@ class BasemapRepository {
 
   /// Завантажити карту області. Потік — частка завантаженого (0…1); останнє значення —
   /// 1.0, коли файл перевірено й збережено. Помилка — виняток у потоці.
-  Stream<double> download(String slug, RegionForestFiles files) async* {
+  Stream<double> download(String slug, RegionForestFiles files, {Set<String> retainSlugs = const {}}) async* {
     final meta = await remote(files);
     if (meta == null || meta.slug != slug) throw const FormatException('Для цієї області карти ще немає');
     final file = await _fileFor(slug);
@@ -147,9 +147,9 @@ class BasemapRepository {
     await _store.write(metaKey(slug), meta.toJson());
     // Карта іншої області більше не потрібна (ADR-016: одна Home Region).
     await for (final e in file.parent.list()) {
-      if (e is File && e.path != file.path && e.path.endsWith('.pmtiles')) await e.delete();
+      if (e is File && e.path != file.path && e.path.endsWith('.pmtiles') && !retainSlugs.any((r) => e.uri.pathSegments.last == 'basemap-$r.pmtiles')) await e.delete();
     }
-    await _store.deleteByPrefix('basemap_', except: metaKey(slug));
+    await _store.deleteByPrefixRetaining('basemap_', except: metaKey(slug), keepKeys: retainSlugs.map(metaKey).toSet());
     debugPrint('[basemap] $slug: saved ${meta.version} ($length bytes)');
     yield 1.0;
   }

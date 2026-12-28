@@ -78,6 +78,7 @@ class AreaMiniMap extends ConsumerStatefulWidget {
   const AreaMiniMap({
     super.key,
     required this.areaId,
+    this.regionId,
     required this.bounds,
     required this.species,
     this.analyzedAt,
@@ -85,6 +86,7 @@ class AreaMiniMap extends ConsumerStatefulWidget {
   });
 
   final String areaId;
+  final int? regionId;
   final GeoBounds bounds;
   final List<StickerSpecies> species;
 
@@ -168,7 +170,7 @@ class _AreaMiniMapState extends ConsumerState<AreaMiniMap> {
 
   @override
   Widget build(BuildContext context) {
-    final slug = ref.watch(meProvider).valueOrNull?.homeRegion?.slug;
+    final slug = ref.watch(meProvider).valueOrNull?.slugForRegion(widget.regionId);
     final basemap = slug == null ? null : ref.watch(localBasemapProvider(slug)).valueOrNull;
     final glyphs = ref.watch(offlineGlyphsProvider).valueOrNull;
 

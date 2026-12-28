@@ -17,8 +17,8 @@ function db(extra: Results = {}) {
   return mockDb({
     ...RL_OK,
     "users.select": { data: { home_region_id: 10 }, error: null },
-    "rpc.get_pick_card": { data: { is_mine: true, lat: EXACT.lat, lng: EXACT.lng }, error: null },
-    "rpc.update_pick": {
+    "rpc.get_pick_card_guarded": { data: { is_mine: true, lat: EXACT.lat, lng: EXACT.lng }, error: null },
+    "rpc.update_pick_guarded": {
       data: { ok: true, pick: { id: PICK, pick_type: "public", verification_status: "pending", description: "біля струмка" } },
       error: null,
     },
@@ -39,7 +39,7 @@ Deno.test("PATCH: публікація — зсунуте місце рахує 
   assertEquals(res.status, 200);
   assertEquals(json.data.visibility, "public");
   assertEquals(json.data.description, "біля струмка");
-  const a = args(d, "rpc.update_pick");
+  const a = args(d, "rpc.update_pick_guarded");
   const fuzzed = await fuzzPoint(fuzzSeed(USER, EXACT.lat, EXACT.lng), EXACT.lat, EXACT.lng, "s");
   assertEquals([a.p_display_lat, a.p_display_lng], [fuzzed.lat, fuzzed.lng]);
   assertEquals(a.p_visibility, "public");
@@ -48,26 +48,26 @@ Deno.test("PATCH: публікація — зсунуте місце рахує 
 });
 
 Deno.test("PATCH: лише опис — без зсуву й без запиту картки; null прибирає опис", async () => {
-  const d = db({ "rpc.update_pick": { data: { ok: true, pick: { id: PICK, pick_type: "private", verification_status: "pending", description: null } }, error: null } });
+  const d = db({ "rpc.update_pick_guarded": { data: { ok: true, pick: { id: PICK, pick_type: "private", verification_status: "pending", description: null } }, error: null } });
   const { res, json } = await run(d, req("PATCH", URL_, { description: null }));
   assertEquals(res.status, 200);
   assertEquals(json.data.description, null);
-  assertEquals(d.calls.some((c) => c.key === "rpc.get_pick_card"), false);
-  const a = args(d, "rpc.update_pick");
+  assertEquals(d.calls.some((c) => c.key === "rpc.get_pick_card_guarded"), false);
+  const a = args(d, "rpc.update_pick_guarded");
   assertEquals([a.p_visibility, a.p_set_description, a.p_description, a.p_display_lat], [null, true, null, null]);
 });
 
 Deno.test("PATCH: чужа точка (картка не моя) — 404 без зміни", async () => {
-  const d = db({ "rpc.get_pick_card": { data: { is_mine: false, lat: 1, lng: 2 }, error: null } });
+  const d = db({ "rpc.get_pick_card_guarded": { data: { is_mine: false, lat: 1, lng: 2 }, error: null } });
   const { res, json } = await run(d, req("PATCH", URL_, { visibility: "public" }));
   assertEquals(res.status, 404);
   assertEquals(json.error, "pick_not_found");
-  assertEquals(d.calls.some((c) => c.key === "rpc.update_pick"), false);
+  assertEquals(d.calls.some((c) => c.key === "rpc.update_pick_guarded"), false);
 });
 
 Deno.test("PATCH: відмови БД — коди й статуси (вид, рівень, ліміти, не знайдено)", async () => {
   for (const [code, status] of [["species_required", 422], ["level_required", 403], ["weekly_limit_reached", 429], ["private_limit_reached", 429], ["pick_not_found", 404]] as const) {
-    const d = db({ "rpc.update_pick": { data: { ok: false, code, message: "текст сервера" }, error: null } });
+    const d = db({ "rpc.update_pick_guarded": { data: { ok: false, code, message: "текст сервера" }, error: null } });
     const { res, json } = await run(d, req("PATCH", URL_, { visibility: "private" }));
     assertEquals([res.status, json.error], [status, code], code);
   }
@@ -79,7 +79,7 @@ Deno.test("PATCH: гість не публікує; фото й вид не зм
     const d = db();
     const { res } = await run(d, req("PATCH", URL_, body));
     assertEquals(res.status, 422, JSON.stringify(body));
-    assertEquals(d.calls.some((c) => c.key === "rpc.update_pick"), false);
+    assertEquals(d.calls.some((c) => c.key === "rpc.update_pick_guarded"), false);
   }
   // гість може змінити опис своєї приватної точки
   assertEquals((await run(db(), req("PATCH", URL_, { description: "ок" }), true)).res.status, 200);
@@ -104,7 +104,7 @@ const AI = { model_version: "t", subject: "unclear", top: [], match: false, twin
 Deno.test("PATCH: перевірка фото з телефону передається лише разом із публікацією", async () => {
   const d = db();
   assertEquals((await run(d, req("PATCH", URL_, { visibility: "public", ai_check: AI }))).res.status, 200);
-  assertEquals(args(d, "rpc.update_pick").p_ai_check, AI);
+  assertEquals(args(d, "rpc.update_pick_guarded").p_ai_check, AI);
   for (const body of [{ visibility: "private", ai_check: AI }, { description: "x", ai_check: AI }, { visibility: "public", ai_check: { ...AI, subject: "mushroom" } }]) {
     assertEquals((await run(db(), req("PATCH", URL_, body))).res.status, 422);
   }
@@ -112,7 +112,7 @@ Deno.test("PATCH: перевірка фото з телефону передає
 
 Deno.test("PATCH: фото не перевірено або «не гриб» — 422 словами сервера", async () => {
   for (const code of ["photo_check_required", "photo_not_mushroom"]) {
-    const { res, json } = await run(db({ "rpc.update_pick": { data: { ok: false, code, message: "текст" }, error: null } }), req("PATCH", URL_, { visibility: "public" }));
+    const { res, json } = await run(db({ "rpc.update_pick_guarded": { data: { ok: false, code, message: "текст" }, error: null } }), req("PATCH", URL_, { visibility: "public" }));
     assertEquals([res.status, json.error], [422, code]);
   }
 });
@@ -121,15 +121,15 @@ const REPORT = `${URL_}/photo-report`;
 
 Deno.test("POST photo-report: причина зі списку; відповідь словами", async () => {
   for (const [hidden, label] of [[false, "Дякуємо! Скаргу на фото враховано"], [true, "Дякуємо! Фото приховано"]] as const) {
-    const d = db({ "rpc.report_pick_photo": { data: { ok: true, hidden }, error: null } });
+    const d = db({ "rpc.report_pick_photo_guarded": { data: { ok: true, hidden }, error: null } });
     const { res, json } = await run(d, req("POST", REPORT, { reason: "not_mushroom" }));
     assertEquals([res.status, json.data], [200, { photo_hidden: hidden, label }]);
-    assertEquals(args(d, "rpc.report_pick_photo"), { p_user_id: USER, p_region_id: 10, p_pick_id: PICK, p_reason: "not_mushroom" });
+    assertEquals(args(d, "rpc.report_pick_photo_guarded"), { p_user_id: USER, p_region_id: 10, p_pick_id: PICK, p_reason: "not_mushroom" });
   }
 });
 
 Deno.test("POST photo-report: гість, інша причина, метод, відмови БД", async () => {
-  const reached = (d: ReturnType<typeof mockDb>) => d.calls.some((c) => c.key === "rpc.report_pick_photo");
+  const reached = (d: ReturnType<typeof mockDb>) => d.calls.some((c) => c.key === "rpc.report_pick_photo_guarded");
   const guest = db();
   assertEquals((await run(guest, req("POST", REPORT, { reason: "person" }), true)).res.status, 403);
   assertEquals(reached(guest), false);
@@ -140,7 +140,7 @@ Deno.test("POST photo-report: гість, інша причина, метод, �
   }
   assertEquals((await run(db(), req("GET", REPORT))).res.status, 405);
   for (const [code, status] of [["pick_not_found", 404], ["own_pick", 422], ["report_limit_reached", 429]] as const) {
-    const d = db({ "rpc.report_pick_photo": { data: { ok: false, code, message: "текст" }, error: null } });
+    const d = db({ "rpc.report_pick_photo_guarded": { data: { ok: false, code, message: "текст" }, error: null } });
     const { res, json } = await run(d, req("POST", REPORT, { reason: "offensive" }));
     assertEquals([res.status, json.error], [status, code]);
   }

@@ -1,3 +1,4 @@
+import { requestedRegion } from "./region-access.ts";
 // ============================================================================
 // v1-picks: карта тук-туків і картка точки (BACKEND_PLAN B3.3; ADR-018 §18.2, §18.5)
 //
@@ -16,7 +17,7 @@
 // точки немає ні імені, ні id автора, ні точного часу зйомки — лише дата.
 // ============================================================================
 
-import { type AuthUser, HttpError, loadHomeRegionId, ok, requireHomeRegion } from "../http.ts";
+import { type AuthUser, HttpError, ok } from "../http.ts";
 import { pickPresentation, speciesLabel, UNKNOWN_SPECIES_LABEL } from "../picks/presentation.ts";
 import type { PicksDeps } from "./picks.ts";
 import { sharedFromLabel, sharedWithLabel } from "./pick-shares.ts";
@@ -131,10 +132,10 @@ export async function handlePicksMap(
   user: AuthUser,
   deps: PicksDeps,
 ): Promise<Response> {
-  const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  const regionId = await requestedRegion(deps.db, user.id, new URL(req.url));
   const q = parsePicksMapQuery(url);
 
-  const { data, error } = await deps.db.rpc("get_picks_map", {
+  const { data, error } = await deps.db.rpc("get_picks_map_guarded", {
     p_user_id: user.id,
     p_region_id: regionId,
     p_min_lng: q.bbox?.[0] ?? null,
@@ -144,7 +145,7 @@ export async function handlePicksMap(
     p_include_private: q.mine,
     p_limit: MAP_LIMIT,
   });
-  if (error) dbFail("get_picks_map", error);
+  if (error) { if ((error as {message?:string}).message==="outside_home_region") throw new HttpError(403,"outside_home_region","Область більше не доступна"); dbFail("get_picks_map_guarded",error); }
 
   const rows = Array.isArray(data) ? (data as MapRow[]) : [];
   return ok({
@@ -258,14 +259,14 @@ export async function handlePickCard(
   user: AuthUser,
   deps: PicksDeps,
 ): Promise<Response> {
-  const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  const regionId = await requestedRegion(deps.db, user.id, new URL(req.url));
 
-  const { data, error } = await deps.db.rpc("get_pick_card", {
+  const { data, error } = await deps.db.rpc("get_pick_card_guarded", {
     p_user_id: user.id,
     p_region_id: regionId,
     p_pick_id: pickId,
   });
-  if (error) dbFail("get_pick_card", error);
+  if (error) { if ((error as {message?:string}).message==="outside_home_region") throw new HttpError(403,"outside_home_region","Область більше не доступна"); dbFail("get_pick_card_guarded",error); }
   // Чужа приватна, відхилена чи видалена точка відповідає так само, як неіснуюча.
   if (!data) throw new HttpError(404, "pick_not_found", "Точку не знайдено");
   const row = data as CardRow;

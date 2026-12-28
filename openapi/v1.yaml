@@ -266,6 +266,10 @@ paths:
       operationId: getForestZones
       summary: Полігони лісів — тільки в межах Home Region користувача
       parameters:
+        - name: region_id
+          in: query
+          description: Основна область за замовчуванням; додаткова — лише за чинними правами Pro
+          schema: { type: integer, minimum: 1 }
         - name: bbox
           in: query
           description: 'minLng,minLat,maxLng,maxLat — видима частина карти; без bbox — уся область'
@@ -289,6 +293,7 @@ paths:
                   data: { $ref: '#/components/schemas/ForestFeatureCollection' }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
@@ -465,6 +470,10 @@ paths:
         (300–500 м від справжнього, зсув стабільний), `is_exact: false`. Точні координати —
         лише автору. Фільтр `bbox` для чужих точок теж працює за зсунутим місцем.
       parameters:
+        - name: region_id
+          in: query
+          description: Основна область за замовчуванням; додаткова — лише за чинними правами Pro
+          schema: { type: integer, minimum: 1 }
         - name: bbox
           in: query
           description: 'minLng,minLat,maxLng,maxLat — видима частина карти; без bbox — уся область'
@@ -492,6 +501,7 @@ paths:
                       truncated: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
@@ -645,6 +655,10 @@ paths:
         фото (повтор — `200`), до 10 за добу (`429 report_limit_reached`). Гість — `403 registration_required`, своя
         точка — `422 own_pick`, недоступна — `404 pick_not_found`.
       parameters:
+        - name: region_id
+          in: query
+          description: Основна область за замовчуванням; додаткова — лише за чинними правами Pro
+          schema: { type: integer, minimum: 1 }
         - name: id
           in: path
           required: true
@@ -689,6 +703,10 @@ paths:
         для неіснуючої — існування чужих приватних точок не підтверджується).
         У картці чужої точки немає автора й точного часу зйомки; місце — приблизне.
       parameters:
+        - name: region_id
+          in: query
+          description: Основна область за замовчуванням; додаткова — лише за чинними правами Pro
+          schema: { type: integer, minimum: 1 }
         - name: id
           in: path
           required: true
@@ -703,7 +721,9 @@ paths:
                 required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/PickCard' }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
@@ -2060,6 +2080,11 @@ components:
           oneOf:
             - $ref: '#/components/schemas/HomeRegion'
             - type: 'null'
+        extra_region:
+          oneOf:
+            - $ref: '#/components/schemas/HomeRegion'
+            - type: 'null'
+        extra_region_active: { type: boolean, description: Доступ до обраної додаткової області зараз }
         created_at: { type: string, format: date-time }
         is_guest: { type: boolean, description: Анонімний вхід (ADR-001) }
         is_pro: { type: boolean, description: Чинний доступ Pro за серверними правами }
@@ -2112,6 +2137,7 @@ components:
             kind: { type: string, enum: [preset] }
             id: { type: string }
         home_region_slug: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,31}$' }
+        extra_region_slug: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,31}$', description: Одноразовий вибір додаткової області з Pro }
         accept_terms_version: { type: string }
         referral_code:
           type: string
@@ -2371,6 +2397,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         slot: { type: integer, minimum: 1, maximum: 3 }
+        region_id: { type: [integer, 'null'], description: Область збереженої ділянки }
         lat: { type: number }
         lng: { type: number }
         size_km: { type: integer, enum: [5, 10] }

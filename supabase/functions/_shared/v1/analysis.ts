@@ -1,3 +1,4 @@
+import { pointRegion } from "./region-access.ts";
 // ============================================================================
 // v1-analysis — машинний прогноз: аналіз ділянки (BACKEND_PLAN B2.9, ADR-015)
 //
@@ -561,6 +562,7 @@ export interface AreaRow {
   id: string;
   slot: number;
   size_km: number;
+  region_id?: number;
   center: unknown;
   last_result?: unknown;
   last_analyzed_at?: string | null;
@@ -572,7 +574,7 @@ export interface AreaRow {
 async function loadAreas(db: AnalysisDb, userId: string): Promise<AreaRow[]> {
   const { data, error } = await db
     .from("analysis_areas")
-    .select("id, slot, size_km, center, last_result, last_analyzed_at, forest_override, label, terrain")
+    .select("id, slot, size_km, region_id, center, last_result, last_analyzed_at, forest_override, label, terrain")
     .eq("user_id", userId);
   if (error) dbFail("analysis_areas select", error);
   return ((data ?? []) as AreaRow[]).sort((a, b) => a.slot - b.slot);
@@ -670,8 +672,10 @@ export async function alertAnalysis(
   now: Date,
 ): Promise<{ data: Record<string, unknown>; allowed: boolean } | null> {
   const point = areaCenter(row);
-  const regionId = await loadHomeRegionId(deps.db, userId);
-  if (!point || regionId === null) return null;
+  if (!point) return null;
+  let regionId: number;
+  try { regionId = await pointRegion(deps.db, userId, point.lat, point.lng); }
+  catch (e) { if (e instanceof HttpError && [403,404,409].includes(e.status)) return null; throw e; }
   const user: AuthUser = { id: userId, isAnonymous: false };
   const pro = await hasPro(deps, user);
   if (!pro && (row.slot > FREE_MAX_AREAS || row.size_km === PRO_SIZE_KM)) return null;
@@ -687,8 +691,8 @@ export async function alertAnalysis(
     deps, area, regionId, { date: kyivToday(now), now, pro, rating, userId }, undefined,
     parseStoredOverride(row.forest_override), usageBlock(used, limit),
   );
-  const saved = await deps.db.rpc("save_analysis_result", { p_user_id: userId, p_area_id: row.id, p_result: data });
-  if (saved.error) console.warn("[v1-wave-alerts] save_analysis_result failed:", saved.error);
+  const saved = await deps.db.rpc("save_analysis_result_guarded", { p_user_id: userId, p_area_id: row.id, p_result: data });
+  if (saved.error) { if ((saved.error as {message?: string}).message === "pro_required") return null; dbFail("save_analysis_result_guarded",saved.error); }
   return { data, allowed };
 }
 
@@ -752,6 +756,7 @@ async function getOverview(req: Request, user: AuthUser, deps: AnalysisDeps): Pr
       lat: point.lat,
       lng: point.lng,
       size_km: a.size_km,
+      region_id: a.region_id ?? null,
       size_label: sizeLabel(a.size_km),
       label: a.label ?? null,
       title: areaTitle(a.slot, a.label),
@@ -833,17 +838,7 @@ function assertInHorizon(date: string, today: string, pro: boolean): void {
   }
 }
 
-async function assertInRegion(deps: AnalysisDeps, lat: number, lng: number, regionId: number): Promise<void> {
-  const inRegion = await deps.db.rpc("point_in_region", { lat, lng, region_id: regionId });
-  if (inRegion.error) dbFail("point_in_region", inRegion.error);
-  if (inRegion.data !== true) {
-    throw new HttpError(
-      403,
-      "outside_home_region",
-      "Ділянка поза вашою областю. Аналіз доступний лише у своїй області.",
-    );
-  }
-}
+
 
 /**
  * Версія результату аналізу: змінюється, коли у відповіді з'являються нові дані (сцена погоди,
@@ -922,7 +917,8 @@ async function runAnalysis(
   const input = validateAnalysisBody(await readJson(req), now);
 
   // Тільки у своїй області (ADR-015 §15.2) — і в Pro також.
-  const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  let regionId: number;
   const pro = await hasPro(deps, user);
   assertInHorizon(input.date, kyivToday(now), pro);
   const limit = pro ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT;
@@ -943,7 +939,7 @@ async function runAnalysis(
     if (!pro && (row.size_km === PRO_SIZE_KM || row.slot > FREE_MAX_AREAS)) {
       throw new HttpError(403, "pro_required", "Ця ділянка доступна в Pro. Безкоштовно — одна ділянка 5×5 км.");
     }
-    await assertInRegion(deps, point.lat, point.lng, regionId);
+    regionId = await pointRegion(deps.db, user.id, point.lat, point.lng);
     const stored = row.last_result && typeof row.last_result === "object"
       ? row.last_result as Record<string, unknown>
       : null;
@@ -966,8 +962,11 @@ async function runAnalysis(
         console.error("[v1-analysis] weather refresh failed:", err);
         throw new HttpError(500, "internal_error", "Не вдалося оновити погоду. Спробуйте пізніше.");
       }
-      const saved = await deps.db.rpc("save_analysis_result", { p_user_id: user.id, p_area_id: row.id, p_result: data });
-      if (saved.error) console.warn("[v1-analysis] save_analysis_result failed:", saved.error);
+      const saved = await deps.db.rpc("save_analysis_result_guarded", { p_user_id: user.id, p_area_id: row.id, p_result: data });
+      if (saved.error) {
+        if ((saved.error as {message?: string}).message === "pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна для аналізу");
+        dbFail("save_analysis_result_guarded",saved.error);
+      }
       return ok(data, req);
     }
     if (input.target.daily || input.target.weather) {
@@ -984,7 +983,7 @@ async function runAnalysis(
     override = parseStoredOverride(row.forest_override);
   } else {
     const t = input.target;
-    await assertInRegion(deps, t.lat, t.lng, regionId);
+    regionId = await pointRegion(deps.db, user.id, t.lat, t.lng);
     if (t.sizeKm === PRO_SIZE_KM && !pro) {
       throw new HttpError(403, "pro_required", "Ділянка 10×10 км доступна в Pro. Безкоштовно — ділянка 5×5 км.");
     }
@@ -997,7 +996,7 @@ async function runAnalysis(
     while (taken.has(slot)) slot++;
     used = await consume(deps, user.id, slot, limit, now);
 
-    const created = await deps.db.rpc("create_analysis_area", {
+    const created = await deps.db.rpc("create_analysis_area_guarded", {
       p_user_id: user.id,
       p_max_slots: maxAreas(pro),
       p_lat: t.lat,
@@ -1007,7 +1006,8 @@ async function runAnalysis(
     });
     if (created.error) {
       await refund(deps, user.id, slot);
-      dbFail("create_analysis_area", created.error);
+      if ((created.error as {message?: string}).message === "outside_home_region") throw new HttpError(403,"outside_home_region","Ділянка поза доступними областями");
+      dbFail("create_analysis_area_guarded", created.error);
     }
     const row = (Array.isArray(created.data) ? created.data[0] : created.data) as
       | { id: string; slot: number }
@@ -1026,8 +1026,11 @@ async function runAnalysis(
     const rating = await loadRating(deps.db, user.id);
     const data = await analyzeArea(deps, area, regionId, { date: input.date, now, pro, rating, userId: user.id }, input.forestRaw, override, usageBlock(used, limit));
     // Останній результат — разом із ділянкою (вкладка «Прогноз», інші пристрої).
-    const saved = await deps.db.rpc("save_analysis_result", { p_user_id: user.id, p_area_id: area.id, p_result: data });
-    if (saved.error) console.warn("[v1-analysis] save_analysis_result failed:", saved.error);
+    const saved = await deps.db.rpc("save_analysis_result_guarded", { p_user_id: user.id, p_area_id: area.id, p_result: data });
+    if (saved.error) {
+        if ((saved.error as {message?: string}).message === "pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна для аналізу");
+        dbFail("save_analysis_result_guarded",saved.error);
+      }
     return ok(data, req);
   } catch (err) {
     // Розрахунок не вдався — списаний аналіз повертаємо.
@@ -1129,6 +1132,7 @@ async function analyzeArea(
       lat: area.lat,
       lng: area.lng,
       size_km: area.sizeKm,
+      region_id: regionId,
       size_label: sizeLabel(area.sizeKm),
       bbox: forest.bbox,
     },
@@ -1487,7 +1491,7 @@ async function editForest(
   const override = validateForestOverride(obj.override);
   const { date } = validateAnalysisBody({ area_id: areaId, date: obj.date }, now);
 
-  const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
   const pro = await hasPro(deps, user);
   assertInHorizon(date, kyivToday(now), pro);
   const areas = await loadAreas(deps.db, user.id);
@@ -1497,7 +1501,7 @@ async function editForest(
   if (!pro && (row.size_km === PRO_SIZE_KM || row.slot > FREE_MAX_AREAS)) {
     throw new HttpError(403, "pro_required", "Ця ділянка доступна в Pro. Безкоштовно — одна ділянка 5×5 км.");
   }
-  await assertInRegion(deps, point.lat, point.lng, regionId);
+  const regionId = await pointRegion(deps.db, user.id, point.lat, point.lng);
   const area: AreaRef = { id: row.id, slot: row.slot, lat: point.lat, lng: point.lng, sizeKm: row.size_km };
   validateForestHint(obj.forest, area.sizeKm); // до списання уточнення
 
@@ -1522,13 +1526,13 @@ async function editForest(
     const usage = usageBlock(await usedToday(deps.db, user.id, area.slot), limit);
     const rating = await loadRating(deps.db, user.id);
     const data = await analyzeArea(deps, area, regionId, { date, now, pro, rating, userId: user.id }, obj.forest, override, usage);
-    const saved = await deps.db.rpc("save_forest_override", {
+    const saved = await deps.db.rpc("save_forest_override_guarded", {
       p_user_id: user.id,
       p_area_id: area.id,
       p_override: override ? overrideToJson(override) : null,
       p_result: data,
     });
-    if (saved.error) dbFail("save_forest_override", saved.error);
+    if (saved.error) { if ((saved.error as {message?: string}).message === "pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна для аналізу"); dbFail("save_forest_override_guarded",saved.error); }
     if (saved.data !== true) throw new HttpError(404, "not_found", "Ділянку не знайдено. Можливо, її видалено.");
     return ok({ ...data, forest_edit: forestEditBlock(edits.data) }, req);
   } catch (err) {
@@ -1566,13 +1570,13 @@ export async function takePointForecast(
   const d = deps as AnalysisDeps;
   const today = kyivToday(now);
   if (point.date < today) throw validationError("Дата прогнозу не може бути в минулому");
-  const regionId = requireHomeRegion(await loadHomeRegionId(d.db, user.id));
+  requireHomeRegion(await loadHomeRegionId(d.db, user.id));
   const pro = await hasPro(d, user);
   assertInHorizon(point.date, today, pro);
-  await assertInRegion(d, point.lat, point.lng, regionId);
+  const regionId = await pointRegion(d.db, user.id, point.lat, point.lng);
   const mine = (await loadAreas(d.db, user.id)).filter((a) => {
     const c = areaCenter(a);
-    return c !== null && areaContains(c, a.size_km, point.lat, point.lng);
+    return c !== null && (a.region_id === undefined || a.region_id === regionId) && areaContains(c, a.size_km, point.lat, point.lng);
   });
   if (mine.length === 0) {
     throw new HttpError(409, "area_required", "Прогноз доступний у межах вашої ділянки. Оберіть її на вкладці «Прогноз».");

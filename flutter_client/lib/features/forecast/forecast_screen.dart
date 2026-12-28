@@ -254,7 +254,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   /// Аналіз не на сьогодні або до оновлення застосунку — оновити безкоштовно (раз на добу);
   /// погоді понад 3 години — оновити лише погоду (теж безкоштовно, гриби лишаються).
   void _maybeAutoRefresh(AnalysisResult? result, bool offline) {
-    if (result == null || offline || _busy || _autoRefreshing) return;
+    if (result == null || offline || _busy || _autoRefreshing || !_regionAllowsNewActions) return;
     if (result.isStale(_today())) {
       if (!_autoTried.add(_area.id)) return;
       WidgetsBinding.instance.addPostFrameCallback((_) => _autoRefresh());
@@ -326,10 +326,15 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   }
 
   AnalysisArea get _area => widget.area;
+  bool get _regionAllowsNewActions {
+    final me = ref.read(meProvider).valueOrNull;
+    return me == null || _area.regionId == null || _area.regionId == me.homeRegion?.id ||
+      (_area.regionId == me.extraRegion?.id && me.extraRegionActive);
+  }
 
   /// Ліс у квадраті — з полігонів, які видно на карті (сервер має не всі області).
   Map<String, dynamic>? _forestHint() {
-    final slug = ref.read(meProvider).valueOrNull?.homeRegion?.slug;
+    final slug = ref.read(meProvider).valueOrNull?.slugForRegion(_area.regionId);
     if (slug == null) return null;
     final zones = ref.read(regionForestsProvider(slug)).valueOrNull?.zones;
     if (zones == null || zones.isEmpty) return null;
@@ -450,6 +455,13 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   }
 
   void _showOnMap() {
+    if (!_regionAllowsNewActions) { openPro(context, 'Додаткова область'); return; }
+    final me = ref.read(meProvider).valueOrNull;
+    if (me != null && _area.regionId == me.extraRegion?.id && me.extraRegionActive) {
+      ref.read(selectedMapRegionProvider(me.id).notifier).state = me.extraRegion?.slug;
+    } else if (me != null) {
+      ref.read(selectedMapRegionProvider(me.id).notifier).state = me.homeRegion?.slug;
+    }
     ref.read(mapFocusAreaProvider.notifier).state = _area;
     context.go('/map');
   }
@@ -459,6 +471,8 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
     final o = widget.overview;
     final offline = o.offlineSince != null;
     final result = _area.lastResult;
+    ref.watch(meProvider);
+    final lockedRegion = !_regionAllowsNewActions;
     _maybeAutoRefresh(result, offline);
     // Віджет на головному екрані — свіжі підписи ділянки.
     if (result != null) {
@@ -501,6 +515,9 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
           )
         else
           const SizedBox(height: 6),
+        if (lockedRegion)
+          const ForecastInfoCard(icon: Icons.lock_outline, color: AppTheme.accentOrange,
+            text: 'Збережені дані цієї області доступні. Новий аналіз — лише з чинним Pro.'),
         if (result != null && PushService.available && !_pushHidden)
           _WaveAlertsCard(
             onEnable: _enablePush,
@@ -581,7 +598,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                     ? 'Старий аналіз'
                     : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}')
                 : null,
-        onRefresh: offline ? null : _confirmReanalyze,
+        onRefresh: offline || lockedRegion ? null : _confirmReanalyze,
         refreshing: _busy,
         onShowOnMap: _showOnMap,
         top: const ForecastTitleRow(),
@@ -589,6 +606,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
         miniMapBuilder: result.area.bounds == null
             ? null
             : (species) => AreaMiniMap(
+              regionId: _area.regionId,
                   areaId: result.area.id,
                   bounds: result.area.bounds!,
                   species: species,
@@ -601,7 +619,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                 result.forestTypes.isNotEmpty &&
                 (_area.forestEdit?.canEdit ?? false) &&
                 !_busy &&
-                !offline
+                !offline && !lockedRegion
             ? () => _refineForest(result, o.forestEditOptions!)
             : null,
       ),

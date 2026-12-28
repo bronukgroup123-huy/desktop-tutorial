@@ -57,6 +57,7 @@
 | `rating` | INT NOT NULL DEFAULT 0 | репутація |
 | `total_verified_picks` | INT NOT NULL DEFAULT 0 | верифіковані знахідки |
 | `home_region_id` | INT → `regions(id)` `ON DELETE SET NULL` | домашня область |
+| `extra_region_id` | INT → `regions(id)`, nullable | обрана додаткова область; доступ обчислює `get_accessible_region_ids` за чинними правами |
 | `created_at` / `updated_at` | TIMESTAMPTZ | |
 | `handle` | TEXT | нікнейм (кирилиця, 3–20 символів, CHECK `users_handle_format`) |
 | `handle_key` | TEXT | нормалізований нікнейм для унікальності; заданий тоді й лише тоді, коли є `handle` |

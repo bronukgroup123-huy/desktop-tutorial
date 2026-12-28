@@ -2128,3 +2128,22 @@ release engine: all three ABIs contain the public SkSL builtin shader declaratio
 new scanner admits only that exact declaration in libflutter.so and still rejects every other
 candidate, including a second candidate in the same library. Red/green regression fixtures and the
 three actual engine archives passed locally, rerunning full Android CI. No APK was published.
+
+### 2026-12-28 — Pro stage 4: two regions
+- Base: stage 3 PR #370, 4/4 CI green. No merges, no production, sales remain off.
+- Additive migration: `20261228183319_pro_second_region.sql`. One extra selection, service-only
+  RPCs, fresh database-clock access, same quota across regions, no deletion on expiry; existing
+  location/privacy and quota RPCs remain the underlying implementation.
+- Edge APIs accept an optional authorized region for maps/forests/cards/reports; coordinate-based
+  actions resolve the region on the server. DB guarded entry points recheck before writes.
+- Flutter: account-scoped map selection, separate region-scoped caches, retained offline files for
+  both choices, expiry fallback to main region, retained analysis history. No payment configuration.
+- Tests: official Flutter 3.47.9/Dart 3.13.7 archive and locked dependency hashes verified;
+  `dart pub get --offline`, `dart analyze` (clean), `TZ=UTC flutter --no-version-check test --no-pub --reporter expanded`
+  **1057/1057**. `TZ=UTC deno test` with exact pinned npm and checksum-verified JSR source via temporary
+  import map: **688/688**, targeted `deno check` passed. The ordinary JSR resolver was unavailable
+  locally; CI still uses the unchanged frozen lock. Flutter/OpenAPI check: 18 models, 5/5 regression tests.
+- New SQL and real Edge smoke cases cover selection, guest/Free, expiry, retention, maps and shared
+  area slots. Real PostGIS/Supabase SQL and Android APK are pending GitHub CI; physical phone/offline
+  map sizes, purchases, refund/renewal and staging remain separate release gates.
+- Claude #368 remains unmerged; final combined CI must run on the integration candidate before merge.

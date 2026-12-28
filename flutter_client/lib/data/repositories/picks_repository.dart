@@ -31,14 +31,14 @@ class PicksRepository {
   final Dio _uploads;
 
   /// Точки своєї області: публічні інших людей + власні. [mine] додає власні приватні.
-  Future<PicksMap> fetchMap({bool mine = false}) => _get(
-        'picks_map_${mine ? 'mine' : 'public'}',
-        () => _api.get('/v1-picks/map', query: {'mine': mine ? 'true' : 'false'}),
+  Future<PicksMap> fetchMap({bool mine = false, int? regionId, int? cacheRegionId}) => _get(
+        'picks_map_${mine ? 'mine' : 'public'}${cacheRegionId == null ? '' : '_$cacheRegionId'}',
+        () => _api.get('/v1-picks/map', query: {'mine': mine ? 'true' : 'false', if (regionId != null) 'region_id': regionId}),
         (r) => PicksMap.fromJson(r as Map<String, dynamic>),
       );
 
-  Future<PickCard> fetchCard(String id) =>
-      _get('pick_$id', () => _api.get('/v1-picks/$id'), (r) => PickCard.fromJson(r as Map<String, dynamic>));
+  Future<PickCard> fetchCard(String id, {int? regionId}) =>
+      _get('pick_$id${regionId == null ? '' : '_$regionId'}', () => _api.get('/v1-picks/$id', query: regionId == null ? null : {'region_id':regionId}), (r) => PickCard.fromJson(r as Map<String, dynamic>));
 
   /// Довідник видів для вибору назви.
   /// Змінити свою точку (B3.4): видимість і/або опис. [clearDescription] прибирає опис.
@@ -54,8 +54,8 @@ class PicksRepository {
   }
 
   /// Поскаржитися на фото чужої публічної точки. Повертає відповідь сервера словами.
-  Future<String?> reportPhoto(String id, String reason) async {
-    final data = await _api.post('/v1-picks/$id/photo-report', body: {'reason': reason}) as Map<String, dynamic>;
+  Future<String?> reportPhoto(String id, String reason, {int? regionId}) async {
+    final data = await _api.post('/v1-picks/$id/photo-report${regionId == null ? '' : '?region_id=$regionId'}', body: {'reason': reason}) as Map<String, dynamic>;
     return data['label'] as String?;
   }
 

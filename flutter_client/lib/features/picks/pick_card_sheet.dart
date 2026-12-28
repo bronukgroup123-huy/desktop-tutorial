@@ -227,7 +227,9 @@ class _ReportPhotoButtonState extends ConsumerState<_ReportPhotoButton> {
     final id = widget.card.pick.id;
     setState(() => _busy = true);
     try {
-      final label = await ref.read(picksRepositoryProvider).reportPhoto(id, reason);
+      final region = ref.read(mapRegionProvider);
+      final home = ref.read(meProvider).valueOrNull?.homeRegion;
+      final label = await ref.read(picksRepositoryProvider).reportPhoto(id, reason, regionId: region?.id == home?.id ? null : region?.id);
       ref.invalidate(pickCardProvider(id));
       if (mounted) showToast(context, label ?? 'Дякуємо! Скаргу на фото враховано');
     } on ApiException catch (e) {

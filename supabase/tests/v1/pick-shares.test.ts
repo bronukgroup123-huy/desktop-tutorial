@@ -15,11 +15,11 @@ function db(extra: Results = {}) {
   return mockDb({
     ...RL_OK,
     "users.select": { data: { home_region_id: 10 }, error: null },
-    "rpc.share_pick": { data: { ok: true, shared: 1, recipients: 2 }, error: null },
+    "rpc.share_pick_guarded": { data: { ok: true, shared: 1, recipients: 2 }, error: null },
     "rpc.revoke_pick_share": { data: { ok: true, revoked: 1 }, error: null },
     "rpc.picks_shared_with_me": { data: [], error: null },
-    "rpc.get_picks_map": { data: [], error: null },
-    "rpc.get_pick_card": { data: null, error: null },
+    "rpc.get_picks_map_guarded": { data: [], error: null },
+    "rpc.get_pick_card_guarded": { data: null, error: null },
     ...extra,
   });
 }
@@ -44,7 +44,7 @@ Deno.test("shares: поділитися — id друзів без повтор�
   const { res, json } = await run(d, req("POST", `${BASE}/${PICK}/shares`, { friend_ids: [FRIEND, FRIEND.toUpperCase()] }));
   assertEquals(res.status, 200);
   assertEquals(json.data, { shared: 1, recipients: 2, label: "Бачать 2 друзі" });
-  assertEquals(find(d, "rpc.share_pick")!.args[0], { p_user_id: USER, p_pick_id: PICK, p_recipient_ids: [FRIEND] });
+  assertEquals(find(d, "rpc.share_pick_guarded")!.args[0], { p_user_id: USER, p_pick_id: PICK, p_recipient_ids: [FRIEND] });
 });
 
 Deno.test("shares: відмови SQL — у HTTP-статуси з текстом сервера", async () => {
@@ -52,7 +52,7 @@ Deno.test("shares: відмови SQL — у HTTP-статуси з тексто
     ["not_friend", 403], ["not_private", 409], ["share_limit", 409], ["pick_not_found", 404],
   ];
   for (const [code, status] of cases) {
-    const d = db({ "rpc.share_pick": { data: { ok: false, code, message: "Текст" }, error: null } });
+    const d = db({ "rpc.share_pick_guarded": { data: { ok: false, code, message: "Текст" }, error: null } });
     const { res, json } = await run(d, req("POST", `${BASE}/${PICK}/shares`, { friend_ids: [FRIEND] }));
     assertEquals(res.status, status, code);
     assertEquals(json.error, code);
@@ -64,12 +64,12 @@ Deno.test("shares: гість не ділиться; кривий список �
   let d = db();
   let r = await run(d, req("POST", `${BASE}/${PICK}/shares`, { friend_ids: [FRIEND] }), true);
   assertEquals(r.res.status, 403);
-  assertEquals(find(d, "rpc.share_pick"), undefined);
+  assertEquals(find(d, "rpc.share_pick_guarded"), undefined);
   for (const body of [{}, { friend_ids: [] }, { friend_ids: ["x"] }, { friend_ids: Array(21).fill(FRIEND) }, []]) {
     d = db();
     r = await run(d, req("POST", `${BASE}/${PICK}/shares`, body));
     assertEquals(r.res.status, 400, JSON.stringify(body));
-    assertEquals(find(d, "rpc.share_pick"), undefined);
+    assertEquals(find(d, "rpc.share_pick_guarded"), undefined);
   }
 });
 
@@ -104,7 +104,7 @@ Deno.test("shared: список точок, якими поділились зі
 
 Deno.test("card: поширена мені — точне місце, «Від @нік», лише «Відкрити в картах», без «з ким поділились»", async () => {
   const d = db({
-    "rpc.get_pick_card": {
+    "rpc.get_pick_card_guarded": {
       data: {
         id: PICK, ...EXACT, is_exact: true, is_mine: false, pick_type: "private", verification_status: "pending",
         species_id: "boletus_edulis", name_ua: "Білий гриб", description: "біля берези", photo_path: null,
@@ -126,7 +126,7 @@ Deno.test("card: поширена мені — точне місце, «Від @
 
 Deno.test("card: своя приватна — з ким поділився і «Бачать 1 друг»; без поля автора в чужій", async () => {
   const d = db({
-    "rpc.get_pick_card": {
+    "rpc.get_pick_card_guarded": {
       data: {
         id: PICK, ...EXACT, is_exact: true, is_mine: true, pick_type: "private", verification_status: "pending",
         species_id: "boletus_edulis", name_ua: "Білий гриб", description: null, photo_path: null, taken_at: null,
@@ -144,7 +144,7 @@ Deno.test("card: своя приватна — з ким поділився і �
 
 Deno.test("map: поширена мені точка — точне місце й «Від @нік»", async () => {
   const d = db({
-    "rpc.get_picks_map": {
+    "rpc.get_picks_map_guarded": {
       data: [{
         id: PICK, ...EXACT, is_exact: true, is_mine: false, pick_type: "private", verification_status: "pending",
         species_id: "boletus_edulis", name_ua: "Білий гриб", shared_from: "Олена",
