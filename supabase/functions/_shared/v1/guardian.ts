@@ -97,6 +97,14 @@ export function kyivTime(iso: string | Date): string {
     .format(new Date(iso));
 }
 
+/** «14:00», а якщо це не сьогодні за Києвом — «20.11 14:00»: SOS може тривати кілька днів. */
+export function kyivWhen(iso: string | Date, now: Date): string {
+  const day = (d: Date) =>
+    new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit" }).format(d);
+  const at = new Date(iso);
+  return day(at) === day(now) ? kyivTime(at) : `${day(at)} ${kyivTime(at)}`;
+}
+
 /** «5 хв тому» / «2 год 10 хв тому». */
 export function agoLabel(iso: string | null, now: Date): string | null {
   if (!iso) return null;
@@ -414,7 +422,7 @@ export function ownerActions(status: HikeStatus): ActionButton[] {
 }
 
 function ownerView(h: HikeRow, guardians: Map<string, UserRow>, guardianIds: string[], now: Date, dispatch?: SosDispatch) {
-  const back = kyivTime(h.expected_return);
+  const back = kyivWhen(h.expected_return, now);
   return {
     id: h.id,
     status: h.status,
@@ -451,7 +459,7 @@ function coordsLabel(lat: number, lng: number): string {
 function watchedSummary(h: HikeRow, owner: UserRow | undefined, now: Date) {
   const silentMin = h.last_signal_at ? (now.getTime() - new Date(h.last_signal_at).getTime()) / 60000 : null;
   const gpsIssue = h.gps_issue_at !== null && now.getTime() - new Date(h.gps_issue_at).getTime() < 30 * 60000;
-  const back = kyivTime(h.expected_return);
+  const back = kyivWhen(h.expected_return, now);
   return {
     hike_id: h.id,
     owner: person(owner, h.owner_id),
@@ -630,10 +638,10 @@ async function hikeDetail(deps: GuardianDeps, me: UserRow, hikeId: string, since
       // без посилань.
       rescue: last === null ? null : {
         coords_label: coordsLabel(last.lat, last.lng),
-        at_label: last.at ? `Останнє місце о ${kyivTime(last.at)}` : null,
+        at_label: last.at ? `Останнє місце о ${kyivWhen(last.at, now)}` : null,
         sms_text: `Потрібна допомога: грибник ${who} у лісі. Останнє місце: ${coordsLabel(last.lat, last.lng)}` +
-          `${last.at ? ` о ${kyivTime(last.at)}` : ""}` +
-          `${last.accuracy ? ` (точність ~${Math.round(last.accuracy)} м)` : ""}. Мав(ла) повернутися о ${kyivTime(h.expected_return)}.`,
+          `${last.at ? ` о ${kyivWhen(last.at, now)}` : ""}` +
+          `${last.accuracy ? ` (точність ~${Math.round(last.accuracy)} м)` : ""}. Мав(ла) повернутися о ${kyivWhen(h.expected_return, now)}.`,
         call_label: "Подзвонити 112",
       },
       server_time: now.toISOString(),

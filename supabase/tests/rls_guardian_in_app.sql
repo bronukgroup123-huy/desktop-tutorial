@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Наглядач у застосунку (міграція 20261120110000; ADR-022, B4.4, B4.9)
---   * «Все добре?» у час повернення; без відповіді 15 хв — тривога; автозакриття за 48 год;
+--   * «Все добре?» у час повернення; без відповіді 15 хв — тривога; автозакриття за 48 год, але не SOS;
 --   * закрили похід — трек видалено, Наглядач більше нічого не бачить;
 --   * перестали бути друзями — Наглядач зникає і з незакритого походу;
 --   * координати й трек — лише власнику й Наглядачам незакритого походу; клієнт не пише.
@@ -32,6 +32,7 @@ VALUES ('b7000000-0000-4000-8000-000000000001', 50.41, 28.61, 8, '2026-11-20 13:
 DO $$
 DECLARE
   h CONSTANT UUID := 'b7000000-0000-4000-8000-000000000001';
+  s CONSTANT UUID := 'b7000000-0000-4000-8000-000000000005';
   n INT;
   k TEXT;
 BEGIN
@@ -56,6 +57,25 @@ BEGIN
   SELECT count(*) INTO n FROM public.hike_points WHERE hike_id = h;
   IF n <> 0 THEN RAISE EXCEPTION 'Test 4b failed: track kept after close'; END IF;
   IF (SELECT last_lat FROM public.hikes WHERE id = h) IS NOT NULL THEN RAISE EXCEPTION 'Test 4c failed: last position kept'; END IF;
+
+  -- 4d. SOS сам не закривається: через тиждень місце й трек на місці. Скасували — питаємо й тривожимо,
+  --     закриваємо лише за 48 год від цього запитання.
+  INSERT INTO public.hikes (id, owner_id, status, sos_at, route, started_at, expected_return, last_lat, last_lng, last_at)
+  VALUES (s, 'a7000000-0000-4000-8000-000000000001', 'sos', '2026-11-20 13:30+00',
+          '[{"lat":50.4,"lng":28.6,"label":"Старт"}]', '2026-11-20 08:00+00', '2026-11-20 14:00+00', 50.41, 28.61, '2026-11-20 13:00+00');
+  INSERT INTO public.hike_points (hike_id, lat, lng, accuracy, recorded_at) VALUES (s, 50.41, 28.61, 8, '2026-11-20 13:00+00');
+  SELECT count(*) INTO n FROM public.hike_tick('2026-11-27 14:00+00');
+  IF n <> 0 OR (SELECT status <> 'sos' OR last_lat IS NULL FROM public.hikes WHERE id = s)
+     OR NOT EXISTS (SELECT 1 FROM public.hike_points WHERE hike_id = s) THEN
+    RAISE EXCEPTION 'Test 4d failed: SOS closed by itself';
+  END IF;
+  UPDATE public.hikes SET status = 'check', sos_at = NULL, check_sent_at = '2026-11-27 14:01+00' WHERE id = s;
+  SELECT string_agg(kind, ',') INTO k FROM public.hike_tick('2026-11-27 14:02+00');
+  IF k IS NOT NULL THEN RAISE EXCEPTION 'Test 4e failed: %', k; END IF;
+  SELECT string_agg(kind, ',') INTO k FROM public.hike_tick('2026-11-27 14:16+00');
+  IF k IS DISTINCT FROM 'alert' THEN RAISE EXCEPTION 'Test 4f failed: %', k; END IF;
+  SELECT string_agg(kind, ',') INTO k FROM public.hike_tick('2026-11-29 14:02+00');
+  IF k IS DISTINCT FROM 'autoclose' THEN RAISE EXCEPTION 'Test 4g failed: %', k; END IF;
 
   -- 5. Лише один незакритий похід.
   INSERT INTO public.hikes (owner_id, route, expected_return)

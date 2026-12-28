@@ -436,6 +436,21 @@ Deno.test("v1-guardian telegram_link → посилання на бота з к�
   assertEquals((await (await hook(d3, "s3")).json()).data.linked, false);
 });
 
+Deno.test("v1-guardian ?hike: SOS триває не перший день — у тексті для 112 є дата", async () => {
+  const d = db({
+    "hikes.select": {
+      data: hike({ status: "sos", sos_at: "2026-11-18T13:30:00Z", expected_return: "2026-11-18T14:00:00Z", last_at: "2026-11-18T13:00:00Z" }),
+      error: null,
+    },
+    "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+    "hike_points.select": { data: [], error: null },
+  });
+  const { data } = await (await run(d, req("GET", `${URL}?hike=${HIKE}`), PETRO)).json();
+  assertEquals(data.hike.rescue.at_label, "Останнє місце о 18.11 15:00");
+  assert(data.hike.rescue.sms_text.includes("о 18.11 15:00"), data.hike.rescue.sms_text);
+  assert(data.hike.rescue.sms_text.includes("повернутися о 18.11 16:00"), data.hike.rescue.sms_text);
+});
+
 Deno.test("guardianMessage: жодних координат у текстах Наглядачу; validatePoints сортує й відкидає точки до старту", () => {
   for (const ev of ["start", "alert", "sos", "sos_cancel", "ok", "extend", "finish", "autoclose"] as const) {
     const m = guardianMessage(ev, "@Олена", "2026-11-20T14:00:00Z");
