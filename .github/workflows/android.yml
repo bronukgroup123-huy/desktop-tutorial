@@ -48,8 +48,11 @@ jobs:
           problem-matcher: true
           # Кеш Gradle (~/.gradle/caches, wrapper): бібліотеки не качаються з Maven Central
           # щоразу — інакше збірки впираються в його ліміт (HTTP 429 Too Many Requests).
+          # pubspec.lock у ключі: плагіни Flutter приносять свої Android-бібліотеки; без нього нові
+          # бібліотеки не потрапляли б у вже збережений кеш і качалися б щоразу.
           cache: gradle
           cache-dependency-path: |
+            flutter_client/pubspec.lock
             flutter_client/android/*.gradle*
             flutter_client/android/app/*.gradle*
             flutter_client/android/gradle/wrapper/gradle-wrapper.properties

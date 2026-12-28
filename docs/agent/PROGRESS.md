@@ -2061,3 +2061,7 @@ is blocked in this session.
 
 Migration order: all six are older than `20261228142340` from PR #367, so this branch has to be merged first, otherwise the
 deploy history guard stops. Both branches together: clean reset with 117 migrations, SQL 51/51.
+
+CI on PR #368: one of the two APK builds failed with HTTP 429 from Maven Central. The Gradle cache key ignored
+`pubspec.lock`, so libraries of plugins added after the cache was saved (`tink-android`) were downloaded on every build.
+The lock file is now part of the key; the first build with the new key downloads everything once.
