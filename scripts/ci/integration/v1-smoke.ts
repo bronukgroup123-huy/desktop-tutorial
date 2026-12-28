@@ -160,7 +160,7 @@ const me = await call("me", "GET", "v1-me", { token: user });
 // Synthetic entitlement fixtures; never contact a store or RevenueCat.
 check("me: new registered account is Free", me.is_pro === false && Array.isArray(me.features) && me.features.length === 0, me);
 const billFree = await call("billing: no provider keys, no sales", "GET", "v1-billing", { token: user });
-check("billing: defaults to Free", billFree.is_pro === false && billFree.sales_enabled === false && billFree.can_buy === false, billFree);
+check("billing: defaults to Free", billFree.is_pro === false && billFree.sales_enabled === false && billFree.can_buy === false && billFree.billing_test_mode === false && billFree.billing_test_allowed === false, billFree);
 const billChecking = await call("billing: registered sync without credentials", "POST", "v1-billing/sync", {
   token: user, body: { user_id: friendId, is_pro: true, valid_until: "2090-01-01" }, expect: [202]
 });

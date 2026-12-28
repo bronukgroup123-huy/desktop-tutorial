@@ -5,10 +5,13 @@ import sys
 import zipfile
 
 test_apk = "--test-apk" in sys.argv[1:]
+staging_apk = "--staging-apk" in sys.argv[1:]
+if test_apk and staging_apk:
+    raise SystemExit("Conflicting Android artifact modes")
 path = sys.argv[-1]
 with zipfile.ZipFile(path) as z:
     files = z.namelist()
-    if not test_apk:
+    if not test_apk and not staging_apk:
         # AAB stores the merged manifest as protobuf with UTF-8 string values.
         manifest = z.read("base/manifest/AndroidManifest.xml")
         if b"com.android.vending.BILLING" not in manifest:
@@ -26,7 +29,7 @@ with zipfile.ZipFile(path) as z:
     for name in files:
         if name.endswith((".so", ".dex", ".json", ".xml", ".env")):
             blob = z.read(name)
-            for candidate in re.finditer(rb"(?<![A-Za-z0-9_])(?:sk_[A-Za-z0-9]{20,}|test_[A-Za-z0-9]{24,})", blob):
+            for candidate in re.finditer(rb"(?<![A-Za-z0-9_])(?:sk_[A-Za-z0-9]{20,}|test_[A-Za-z0-9]{24,}|sb_secret_[A-Za-z0-9_-]{20,})", blob):
                 # Flutter 3.47.9's signed-distribution engine has an embedded
                 # SkSL compute-shader builtin, not a RevenueCat credential.
                 # Allow exactly that identifier in its shader declaration,

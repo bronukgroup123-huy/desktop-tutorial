@@ -8,6 +8,7 @@ import '../../core/auth_errors.dart';
 import '../../data/providers.dart';
 import 'billing.dart';
 import 'pro_providers.dart';
+import 'revenuecat_store.dart' show isStagingBillingBuild;
 
 void openPro(BuildContext context, String reason) {
   final router = GoRouter.of(context);
@@ -177,7 +178,9 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     final isPending = pending.valueOrNull == true;
     final busy = coordinator.busy || loading;
     final owner = auth.userId;
-    if (s?.canBuy == true &&
+    if (s != null &&
+        s.canBuy &&
+        coordinator.allowsStore(s) &&
         coordinator.store.available &&
         legalConfigured &&
         pending.hasValue &&
@@ -255,6 +258,12 @@ class _ProScreenState extends ConsumerState<ProScreen> {
               ] else ...[
                 if (!coordinator.store.available)
                   const Text('Купити можна у версії з Google Play.'),
+                if (isStagingBillingBuild)
+                  const Text(
+                    'Тестова збірка. Тільки тестовий спосіб оплати Google Play. Не оплачуйте реальною карткою.',
+                  ),
+                if (!coordinator.allowsStore(s))
+                  const Text('Магазин недоступний у цьому середовищі.'),
                 if (!s.salesEnabled) const Text('Нові покупки зараз вимкнено.'),
                 if (!legalConfigured)
                   const Text('Покупки ще не готові до запуску.'),
@@ -265,6 +274,7 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                     child: const Text('Перевірити покупку'),
                   ),
                 ] else if (s.canBuy &&
+                    coordinator.allowsStore(s) &&
                     coordinator.store.available &&
                     legalConfigured &&
                     pending.hasValue) ...[
@@ -305,7 +315,7 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                         ),
                       ),
                 ],
-                if (coordinator.store.available)
+                if (coordinator.store.available && coordinator.allowsStore(s))
                   TextButton(
                     onPressed: busy ? null : () => _act(coordinator.restore),
                     child: const Text('Відновити покупку'),

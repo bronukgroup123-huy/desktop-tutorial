@@ -1,5 +1,6 @@
 import {
   type BillingDeps,
+  billingMode,
   handleBilling,
   handleBillingReconcile,
   handleRevenueCat,
@@ -27,6 +28,11 @@ function fixture(
     configured?: boolean;
     limited?: boolean;
     dbError?: boolean;
+    staging?: boolean;
+    allowed?: boolean;
+    sandboxSales?: boolean;
+    normalSales?: boolean;
+    wrongEnvironment?: boolean;
   } = {},
 ) {
   const calls: Array<{ name: string; params: unknown }> = [];
@@ -35,22 +41,31 @@ function fixture(
     registered: !options.guest,
     is_pro: paid,
     features: paid ? ["analysis_pro"] : [],
-    sales_enabled: false,
+    sales_enabled: options.normalSales === true,
+    sandbox_allowed: options.allowed === true && !options.guest,
+    sandbox_purchase_enabled: options.sandboxSales === true &&
+      options.allowed === true && !options.guest,
     state: paid ? "active" : "expired",
     source: paid ? "revenuecat" : null,
     valid_until: paid ? snapshot.validUntil : null,
     will_renew: paid,
   });
   const deps: BillingDeps = {
+    mode: options.staging ? "staging" : "production",
     db: {
       rpc: (name, params) => {
         calls.push({ name, params });
         let data: unknown = null;
         if (name === "get_billing_status") data = status();
+        if (name === "billing_staging_users") {
+          data = options.allowed && !options.guest ? [A] : [];
+        }
         if (name === "claim_billing_sync") {
-          data = options.busy
-            ? { status: "busy" }
-            : { status: "claimed", lease_id: L, sandbox_allowed: false };
+          data = options.busy ? { status: "busy" } : {
+            status: "claimed",
+            lease_id: L,
+            sandbox_allowed: options.allowed === true,
+          };
         }
         if (name === "finish_billing_sync") {
           if (options.dbError) {
@@ -62,7 +77,9 @@ function fixture(
           paid = params?.p_state === "active";
           data = true;
         }
-        if (name === "billing_due_users") data = [A];
+        if (
+          name === "billing_due_users" || name === "billing_due_staging_users"
+        ) data = [A];
         if (name === "billing_health") {
           data = {
             pending_events: 0,
@@ -84,11 +101,15 @@ function fixture(
     webhookAuth: "fixture-auth",
     webhookSigning: "fixture-sign",
     serviceKeys: ["fixture-server"],
-    lookup: (userId) => {
+    lookup: (userId, _config, environment) => {
+      calls.push({ name: "environment", params: environment });
       calls.push({ name: "lookup", params: userId });
       return options.unavailable
         ? Promise.reject(Error("fixture unavailable"))
-        : Promise.resolve(snapshot);
+        : Promise.resolve({
+          ...snapshot,
+          environment: options.wrongEnvironment ? "production" : environment,
+        });
     },
     limit: () =>
       options.limited
@@ -184,12 +205,17 @@ Deno.test("billing cron is service-authenticated and never trusts request body",
   );
   equal(f.calls.find((x) => x.name === "lookup")?.params, A);
 });
-async function webhook(id: string, users: string[], auth = "fixture-auth") {
+async function webhook(
+  id: string,
+  users: string[],
+  auth = "fixture-auth",
+  environment = "PRODUCTION",
+) {
   const body = JSON.stringify({
     event: {
       id,
       type: "TRANSFER",
-      environment: "PRODUCTION",
+      environment,
       event_timestamp_ms: Date.now(),
       transferred_to: users,
       expiration_at_ms: Date.now() + 3600000,
@@ -280,5 +306,132 @@ Deno.test("profile badge is an implemented benefit, not a Free entitlement", asy
   const data = (await response.json()).data;
   equal(data.features, []);
   equal(data.is_pro, false);
-  equal(data.benefits.filter((b: {key:string}) => b.key === "badge_premium").length, 1);
+  equal(
+    data.benefits.filter((b: { key: string }) => b.key === "badge_premium")
+      .length,
+    1,
+  );
+});
+
+Deno.test("staging is explicit and bound to its configured project", () => {
+  const ref = "abcdefghijklmnopqrst";
+  const mode = (env: Record<string, string>) => billingMode((k) => env[k]);
+  equal(mode({}), "production");
+  equal(mode({ BILLING_STAGING_ONLY: "true" }), "invalid");
+  equal(mode({ BILLING_STAGING_PROJECT_REF: ref }), "invalid");
+  equal(
+    mode({
+      BILLING_STAGING_ONLY: "true",
+      BILLING_STAGING_PROJECT_REF: ref,
+      SUPABASE_URL: "https://other.supabase.co",
+    }),
+    "invalid",
+  );
+  equal(
+    mode({
+      BILLING_STAGING_ONLY: "true",
+      BILLING_STAGING_PROJECT_REF: ref,
+      SUPABASE_URL: `https://${ref}.supabase.co`,
+    }),
+    "staging",
+  );
+});
+Deno.test("purchase gate: sandbox flag never enables production sales or unauthorized users", async () => {
+  for (
+    const [options, expected] of [
+      [{ allowed: true, sandboxSales: true }, false],
+      [{ staging: true, allowed: true, sandboxSales: true }, true],
+      [{ staging: true, allowed: false, sandboxSales: true }, false],
+      [{ staging: true, allowed: true, sandboxSales: false }, false],
+      [
+        { staging: true, allowed: true, sandboxSales: true, normalSales: true },
+        false,
+      ],
+      [
+        { staging: true, allowed: true, sandboxSales: true, guest: true },
+        false,
+      ],
+      [
+        { staging: true, allowed: true, sandboxSales: true, configured: false },
+        false,
+      ],
+    ] as const
+  ) {
+    const f = fixture(options),
+      status = (await (await handleBilling(req(), f.deps)).json()).data;
+    equal(status.sales_enabled, expected);
+    equal(status.can_buy, expected);
+    equal("sandbox_allowed" in status, false);
+  }
+  const f = fixture({ normalSales: true, allowed: true, sandboxSales: true });
+  f.deps.mode = "invalid";
+  equal(
+    (await (await handleBilling(req(), f.deps)).json()).data.can_buy,
+    false,
+  );
+});
+Deno.test("staging sync only fetches sandbox, refuses unallowlisted and production snapshots", async () => {
+  const f = fixture({ staging: true, allowed: true, sandboxSales: false });
+  equal((await handleBilling(req("/sync", {}), f.deps)).status, 200);
+  equal(f.calls.filter((c) => c.name === "environment").map((c) => c.params), [
+    "sandbox",
+  ]);
+  const denied = fixture({ staging: true, allowed: false });
+  equal((await handleBilling(req("/sync", {}), denied.deps)).status, 403);
+  equal(denied.calls.some((c) => c.name === "lookup"), false);
+  const wrong = fixture({
+    staging: true,
+    allowed: true,
+    wrongEnvironment: true,
+  });
+  equal((await handleBilling(req("/sync", {}), wrong.deps)).status, 202);
+  equal(wrong.calls.some((c) => c.name === "finish_billing_sync"), false);
+});
+Deno.test("staging ignores a verified production webhook before queueing", async () => {
+  const f = fixture({ staging: true, allowed: true });
+  equal(
+    (await handleRevenueCat(await webhook("fixture-production", [A]), f.deps))
+      .status,
+    200,
+  );
+  equal(f.calls.length, 0);
+});
+
+Deno.test("staging sandbox transfer filters targets and reconciles even when sales stopped", async () => {
+  const f = fixture({ staging: true, allowed: true, sandboxSales: false });
+  const original = f.deps.db.rpc.bind(f.deps.db);
+  f.deps.db.rpc = (name, params) => {
+    if (name === "enqueue_billing_event") {
+      f.calls.push({ name, params });
+      return Promise.resolve({ data: [A], error: null });
+    }
+    return original(name, params);
+  };
+  equal(
+    (await handleRevenueCat(
+      await webhook("fixture-sandbox", [A, B], "fixture-auth", "SANDBOX"),
+      f.deps,
+    )).status,
+    200,
+  );
+  const queued = f.calls.find((x) => x.name === "enqueue_billing_event")
+    ?.params as Record<string, unknown>;
+  equal(queued.p_users, [A]);
+  equal(f.calls.filter((x) => x.name === "environment").map((x) => x.params), [
+    "sandbox",
+  ]);
+});
+
+Deno.test("staging cron uses the allowlisted due queue and sandbox even with new sales disabled", async () => {
+  const f = fixture({ staging: true, allowed: true, sandboxSales: false });
+  const request = new Request("https://example.test/reconcile", {
+    method: "POST",
+    headers: { "x-mr-server-key": "fixture-server" },
+  });
+  equal((await handleBillingReconcile(request, f.deps)).status, 200);
+  equal(f.calls.some((c) => c.name === "billing_due_staging_users"), true);
+  equal(f.calls.some((c) => c.name === "billing_due_users"), false);
+  equal(f.calls.filter((c) => c.name === "environment").map((c) => c.params), [
+    "sandbox",
+  ]);
 });

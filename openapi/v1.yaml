@@ -2261,6 +2261,8 @@ components:
         will_renew: { type: boolean }
         sales_enabled: { type: boolean }
         can_buy: { type: boolean }
+        billing_test_mode: { type: boolean, description: Ізольований тестовий сервер }
+        billing_test_allowed: { type: boolean, description: Зареєстрований тестувальник цього середовища }
         buy_reason: { type: [string, 'null'] }
         management_url: { type: string, format: uri }
         benefits:

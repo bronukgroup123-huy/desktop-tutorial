@@ -27,6 +27,7 @@ export interface BillingDeps {
   webhookAuth: string;
   webhookSigning: string;
   serviceKeys: string[];
+  mode?: "production" | "staging" | "invalid";
   lookup?: typeof fetchSubscription;
   limit?: (req: Request, userId?: string) => Promise<void>;
 }
@@ -43,6 +44,32 @@ async function rpc(db: Db, name: string, params?: Record<string, unknown>) {
   } catch {
     throw unavailable();
   }
+}
+// Explicit project-bound staging marker; never set by production deploy.yml.
+export function billingMode(
+  get: (k: string) => string | undefined,
+): NonNullable<BillingDeps["mode"]> {
+  const enabled = get("BILLING_STAGING_ONLY"),
+    ref = get("BILLING_STAGING_PROJECT_REF");
+  if (!enabled && !ref) return "production";
+  if (enabled !== "true" || !ref || !/^[a-z0-9]{20}$/.test(ref)) {
+    return "invalid";
+  }
+  return get("SUPABASE_URL")?.replace(/\/$/, "") ===
+      `https://${ref}.supabase.co`
+    ? "staging"
+    : "invalid";
+}
+async function stagingUsers(
+  d: BillingDeps,
+  users: string[],
+): Promise<string[]> {
+  const result = await rpc(d.db, "billing_staging_users", { p_users: users });
+  if (
+    !Array.isArray(result) ||
+    result.some((x) => !isUuid(x) || !users.includes(x))
+  ) throw unavailable();
+  return result;
 }
 export function providerFromEnv(
   get: (k: string) => string | undefined,
@@ -77,8 +104,13 @@ const active = (s: Snapshot) =>
 export async function reconcile(
   userId: string,
   d: BillingDeps,
-): Promise<"confirmed" | "busy" | "not_registered"> {
-  if (!providerConfigured(d.provider)) throw unavailable();
+): Promise<"confirmed" | "busy" | "not_registered" | "not_allowed"> {
+  if (d.mode === "invalid" || !providerConfigured(d.provider)) {
+    throw unavailable();
+  }
+  if (
+    d.mode === "staging" && !(await stagingUsers(d, [userId])).includes(userId)
+  ) return "not_allowed";
   const claim = obj(
     await rpc(d.db, "claim_billing_sync", { p_user_id: userId }),
   );
@@ -92,8 +124,16 @@ export async function reconcile(
   const lease = claim.lease_id;
   try {
     const load = d.lookup ?? fetchSubscription;
-    let snapshot = await load(userId, d.provider, "production");
-    if (claim.sandbox_allowed && !active(snapshot)) {
+    if (d.mode === "staging" && !claim.sandbox_allowed) throw unavailable();
+    let snapshot = await load(
+      userId,
+      d.provider,
+      d.mode === "staging" ? "sandbox" : "production",
+    );
+    if (d.mode === "staging" && snapshot.environment !== "sandbox") {
+      throw unavailable();
+    }
+    if (d.mode !== "staging" && claim.sandbox_allowed && !active(snapshot)) {
       const test = await load(userId, d.provider, "sandbox");
       if (active(test)) snapshot = test;
     }
@@ -127,11 +167,25 @@ async function userStatus(userId: string, d: BillingDeps) {
     typeof s.sales_enabled !== "boolean" ||
     !Array.isArray(s.features) || s.features.some((x) => typeof x !== "string")
   ) throw unavailable();
-  const sales = s.sales_enabled && providerConfigured(d.provider) &&
-    !!d.webhookAuth && !!d.webhookSigning;
+  const testMode = d.mode === "staging";
+  const testAllowed = testMode && s.registered && s.sandbox_allowed === true;
+  const sales = d.mode !== "invalid" &&
+    (testMode
+      ? testAllowed && s.sandbox_purchase_enabled === true &&
+        s.sales_enabled === false
+      : s.sales_enabled) &&
+    providerConfigured(d.provider) && !!d.webhookAuth && !!d.webhookSigning;
+  // Internal settings are not returned to clients.
+  const {
+    sandbox_allowed: _allow,
+    sandbox_purchase_enabled: _enabled,
+    ...publicStatus
+  } = s;
   const canBuy = sales && s.registered && !s.is_pro;
   return {
-    ...s,
+    ...publicStatus,
+    billing_test_mode: testMode,
+    billing_test_allowed: testAllowed,
     is_pro: s.is_pro,
     registered: s.registered,
     features: s.features,
@@ -198,13 +252,16 @@ export async function handleBilling(
     if (!sync) return ok(await userStatus(user.id, d), req, 200, headers);
     if (user.isAnonymous) throw new BillingError(403, "registration_required");
     // Body is intentionally ignored. Only authenticated UUID is used. No user input selects product or date.
-    let result: "confirmed" | "busy" | "not_registered";
+    let result: "confirmed" | "busy" | "not_registered" | "not_allowed";
     try {
       result = await reconcile(user.id, d);
     } catch {
       // No provider configuration or outage: retain confirmed rights. Client polls instead of repeating a purchase.
       const status = await userStatus(user.id, d);
       return ok({ ...status, sync_status: "checking" }, req, 202, headers);
+    }
+    if (result === "not_allowed") {
+      throw new BillingError(403, "billing_test_not_allowed");
     }
     if (result === "not_registered") {
       throw new BillingError(403, "registration_required");
@@ -234,13 +291,23 @@ export async function handleRevenueCat(
 ): Promise<Response> {
   try {
     const e = await authenticateWebhook(req, d.webhookAuth, d.webhookSigning);
-    if (!providerConfigured(d.provider)) throw unavailable();
+    if (d.mode === "invalid" || !providerConfigured(d.provider)) {
+      throw unavailable();
+    }
+    // Production events cannot enter the isolated staging queue. Unknown event types
+    // are only a signal; the authoritative query is sandbox-only.
+    if (d.mode === "staging" && e.environment === "production") {
+      return ok({ received: true }, req, 200, headers);
+    }
+    const targets = d.mode === "staging"
+      ? await stagingUsers(d, e.users)
+      : e.users;
     const users = await rpc(d.db, "enqueue_billing_event", {
       p_event_id: e.id,
       p_event_type: e.type,
       p_environment: e.environment,
       p_event_at: e.eventAt,
-      p_users: e.users,
+      p_users: targets,
     });
     if (!Array.isArray(users) || users.some((x) => !isUuid(x))) {
       throw unavailable();
@@ -274,15 +341,20 @@ export async function handleBillingReconcile(
       authorized = matched || authorized;
     }
     if (!authorized) throw new BillingError(401, "unauthorized");
-    if (!providerConfigured(d.provider)) {
+    if (d.mode === "invalid" || !providerConfigured(d.provider)) {
       return ok({ configured: false }, req, 200, headers);
     }
-    const users = await rpc(d.db, "billing_due_users", { p_limit: 12 });
+    const users = await rpc(
+      d.db,
+      d.mode === "staging" ? "billing_due_staging_users" : "billing_due_users",
+      { p_limit: 12 },
+    );
     if (!Array.isArray(users) || users.some((x) => !isUuid(x))) {
       throw unavailable();
     }
+    const targets = d.mode === "staging" ? await stagingUsers(d, users) : users;
     const outcomes = await Promise.allSettled(
-      users.map((u) => reconcile(u, d)),
+      targets.map((u) => reconcile(u, d)),
     );
     const failed = outcomes.filter((x) => x.status === "rejected").length;
     // Aggregate counts only, no user IDs, billing payload or keys.
@@ -308,7 +380,7 @@ export async function handleBillingReconcile(
       );
     }
     return ok(
-      { configured: true, checked: users.length, failed, ...metrics },
+      { configured: true, checked: targets.length, failed, ...metrics },
       req,
       200,
       headers,

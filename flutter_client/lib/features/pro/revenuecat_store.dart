@@ -3,11 +3,32 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'billing.dart';
+import '../../core/supabase_config.dart';
 
 const revenueCatAndroidKey = String.fromEnvironment(
   'REVENUECAT_ANDROID_PUBLIC_SDK_KEY',
 );
 const isStoreBuild = bool.fromEnvironment('MUSHROOM_RADAR_STORE_BUILD');
+const isStagingBillingBuild = bool.fromEnvironment(
+  'MUSHROOM_RADAR_STAGING_BILLING_BUILD',
+);
+const stagingProjectRef = String.fromEnvironment(
+  'STAGING_SUPABASE_PROJECT_REF',
+);
+
+bool billingBuildAllowed({
+  required bool store,
+  required bool staging,
+  required String projectRef,
+  required String url,
+}) {
+  if (store == staging) return false;
+  if (store) return projectRef.isEmpty;
+  return RegExp(r'^[a-z0-9]{20}$').hasMatch(projectRef) &&
+      (url == 'https://$projectRef.supabase.co' ||
+          url == 'https://$projectRef.supabase.co/');
+}
+
 bool validAndroidSdkKey(String value) =>
     RegExp(r'^goog_[A-Za-z0-9]+$').hasMatch(value);
 
@@ -16,7 +37,12 @@ class RevenueCatStore implements ProStore {
   bool get available =>
       !kIsWeb &&
       Platform.isAndroid &&
-      isStoreBuild &&
+      billingBuildAllowed(
+        store: isStoreBuild,
+        staging: isStagingBillingBuild,
+        projectRef: stagingProjectRef,
+        url: SupabaseConfig.url,
+      ) &&
       validAndroidSdkKey(revenueCatAndroidKey);
 
   @override

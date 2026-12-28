@@ -2265,3 +2265,34 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   Next: isolated staged billing acceptance path and exact combined CI with current
   Claude changes. Do not merge any PR or deploy.
 - Commands: `git diff --check`; verify relative plan link and feature not added.
+
+### 2026-12-29 — isolated billing acceptance candidate
+
+- #382 exact 15cac57: Tests, Integration, Security green; docs-only stage 6, no group
+  trips feature or implementation. #381 Android green.
+- Append-only `20261228233400_pro_staging_billing.sql`: sandbox_sales_enabled defaults
+  false; only registered owner-managed tester, separate project-bound Edge marker,
+  nonempty RevenueCat config/secrets, and normal sales false can buy in staging.
+  Internal settings remain server-only; scope is not an entitlement source.
+- Explicit staging sync queries only sandbox, rejects production snapshots, filters
+  event targets, ignores authenticated production event signal in staging. Revoked
+  tester cannot sync or start native store. Existing production sales/rights unchanged.
+- Native store checks mutually exclusive build flags and exact staging backend; client
+  requires matching server test mode/test allowance for offer, buy, restore and
+  confirmation. Normal test APK stays unconfigured; production AAB workflow unchanged.
+  Owner-run `scripts/ci/build-staging-billing.py` validates separate project refs/IDs,
+  public defines, signing mode and Firebase package, scans artifact; no publication.
+- Official Google Play and RevenueCat sandbox docs linked in PRO_SETUP §9. License
+  tester sideload and signed closed track are distinct acceptance evidence;
+  real provider, device purchases and staging deployment remain owner-controlled.
+- Local: Deno 20/20 billing tests + targeted typecheck using exact lock-verified npm
+  dependencies (direct Deno resolver network reset; manual local cache, CI lock unchanged).
+  PGlite minimal SQL fixture tested gate, revocation and grants; Python 10/10 combined
+  bundle/build validation; OpenAPI 18 models/5 script tests; Edge auth matrix 20.
+- No production, purchases, products, secrets or deploy performed. Full actual DB/HTTP,
+  Android CI and final combined candidate still required.
+- Final Dart analyzer clean, focused billing/paywall 15/15, complete Flutter **1074/1074**
+  after returning an explicit unavailable result on build/server-mode mismatch
+  (initial focused regression was corrected; full rerun on final code).
+  Verified 260 hosted dependency archives against SDK/app lock SHA256, Flutter 3.47.9
+  official SDK SHA256. `dart analyze`; `flutter test --no-pub --reporter expanded`.

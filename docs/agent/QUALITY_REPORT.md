@@ -986,3 +986,15 @@ No purchase flow, live credentials, production changes or real handset verificat
 | OpenAPI and auth matrix | 18 models, 5/5 script tests; 20 Edge endpoints |
 | Actual PostGIS size, SQL, HTTP and Android APK | pending GitHub CI |
 | Physical Android and staging | not verified |
+
+### Pro staging billing acceptance candidate
+| Check | Result |
+|---|---|
+| Deno billing suite and targeted typecheck | 20/20, passed (exact npm lock integrity) |
+| PGlite minimal schema | default-off, registered tester, dual-switch denial, revocation and grants |
+| Python Android bundle and staging configuration fixtures | 10/10 |
+| OpenAPI model contract / Edge auth matrix | 18 models, 5/5 script; 20 endpoints |
+| GitHub actual DB/HTTP / Android APK | pending |
+| Google Play sandbox, closed track, staging and physical phones | owner acceptance; not verified |
+
+Final Dart analyzer: clean; focused billing/paywall 15/15; whole Flutter 1074/1074.

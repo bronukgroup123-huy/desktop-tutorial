@@ -3,7 +3,12 @@ import {
   serviceClient,
   supabaseTokenVerifier,
 } from "../http.ts";
-import { type BillingDeps, makeLimiter, providerFromEnv } from "./handlers.ts";
+import {
+  type BillingDeps,
+  billingMode,
+  makeLimiter,
+  providerFromEnv,
+} from "./handlers.ts";
 export function billingDeps(): BillingDeps {
   const serviceKeys = serverServiceKeys();
   const db = serviceClient(serviceKeys[0]);
@@ -14,6 +19,7 @@ export function billingDeps(): BillingDeps {
     webhookAuth: Deno.env.get("REVENUECAT_WEBHOOK_AUTH") ?? "",
     webhookSigning: Deno.env.get("REVENUECAT_WEBHOOK_SIGNING_SECRET") ?? "",
     serviceKeys,
+    mode: billingMode((k) => Deno.env.get(k)),
     limit: makeLimiter(db),
   };
 }

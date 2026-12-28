@@ -5,19 +5,20 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from test_staging_billing_build import StagingBuildTest
 
 SCRIPT = Path(__file__).with_name("check-billing-bundle.py")
 
 
 class BillingBundleTests(unittest.TestCase):
-    def run_fixture(self, manifest, payload, test_apk=False, member="base/lib/libapp.so"):
+    def run_fixture(self, manifest, payload, test_apk=False, member="base/lib/libapp.so", staging_apk=False):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "fixture.zip"
             with zipfile.ZipFile(path, "w") as archive:
                 archive.writestr("base/manifest/AndroidManifest.xml", manifest)
                 archive.writestr(member, payload)
             return subprocess.run(
-                [sys.executable, str(SCRIPT), *(["--test-apk"] if test_apk else []), str(path)],
+                [sys.executable, str(SCRIPT), *(["--test-apk"] if test_apk else ["--staging-apk"] if staging_apk else []), str(path)],
                 capture_output=True, check=False,
             ).returncode
 
@@ -32,6 +33,11 @@ class BillingBundleTests(unittest.TestCase):
         self.assertNotEqual(self.run_fixture(b"", b"test_" + b"x" * 32, True), 0)
         self.assertNotEqual(self.run_fixture(b"", b"goog_" + b"x" * 32, True), 0)
         self.assertEqual(self.run_fixture(b"", b"unconfigured", True), 0)
+
+    def test_staging_apk_has_no_server_keys(self):
+        self.assertEqual(self.run_fixture(b"", b"goog_" + b"x" * 32, staging_apk=True), 0)
+        self.assertNotEqual(self.run_fixture(b"", b"sk_" + b"x" * 32, staging_apk=True), 0)
+        self.assertNotEqual(self.run_fixture(b"", b"sb_secret_" + b"x" * 32, staging_apk=True), 0)
 
     def test_only_verified_flutter_shader_declaration_is_allowed(self):
         shader = b"layout(builtin=29)in uint sk_LocalInvocationIndex;"

@@ -15,8 +15,11 @@ class BillingStatus {
     this.validUntil,
     this.willRenew = false,
     this.checking = false,
+    this.testMode = false,
+    this.testAllowed = false,
   });
   final bool registered, isPro, salesEnabled, canBuy, willRenew, checking;
+  final bool testMode, testAllowed;
   final String state;
   final String? source;
   final DateTime? validUntil;
@@ -45,6 +48,8 @@ class BillingStatus {
       validUntil: DateTime.tryParse(j['valid_until'] as String? ?? ''),
       willRenew: j['will_renew'] == true,
       checking: j['sync_status'] == 'checking',
+      testMode: j['billing_test_mode'] == true,
+      testAllowed: j['billing_test_allowed'] == true,
       features: List.unmodifiable(pro ? features : const <String>[]),
       benefits: List.unmodifiable(benefits),
     );
@@ -102,8 +107,12 @@ class BillingCoordinator extends ChangeNotifier {
     required this.readPending,
     required this.writePending,
     required this.refreshApp,
+    this.stagingBuild = false,
   });
   final ProStore store;
+  final bool stagingBuild;
+  bool allowsStore(BillingStatus status) =>
+      status.testMode == stagingBuild && (!stagingBuild || status.testAllowed);
   final BillingSession? Function() session;
   final Future<BillingStatus> Function() readStatus, syncStatus;
   final Future<bool> Function(String) readPending;
@@ -147,7 +156,9 @@ class BillingCoordinator extends ChangeNotifier {
     if (!store.available) return <ProOffer>[];
     final status = await readStatus();
     s.guard();
-    if (!status.canBuy || await readPending(s.id)) return <ProOffer>[];
+    if (!allowsStore(status) || !status.canBuy || await readPending(s.id)) {
+      return <ProOffer>[];
+    }
     s.guard();
     await store.identify(s.id, s.guard);
     s.guard();
@@ -160,6 +171,7 @@ class BillingCoordinator extends ChangeNotifier {
     if (!store.available) return PurchaseOutcome.unavailable;
     final status = await readStatus();
     s.guard();
+    if (!allowsStore(status)) return PurchaseOutcome.unavailable;
     if (!status.canBuy || await readPending(s.id)) {
       return PurchaseOutcome.pending;
     }
@@ -194,6 +206,9 @@ class BillingCoordinator extends ChangeNotifier {
   Future<PurchaseOutcome> restore() => _exclusive(() async {
     final s = _registered();
     if (!store.available) return PurchaseOutcome.unavailable;
+    final status = await readStatus();
+    s.guard();
+    if (!allowsStore(status)) return PurchaseOutcome.unavailable;
     final hadPending = await readPending(s.id);
     s.guard();
     await store.identify(s.id, s.guard);
@@ -229,7 +244,7 @@ class BillingCoordinator extends ChangeNotifier {
       s.guard();
       final verified = await syncStatus();
       s.guard();
-      if (verified.isPro && !verified.checking) {
+      if (verified.isPro && !verified.checking && allowsStore(verified)) {
         await writePending(s.id, false);
         s.guard();
         await refreshApp();

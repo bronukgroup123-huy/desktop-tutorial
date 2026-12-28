@@ -30,6 +30,7 @@ final billingCoordinatorProvider = ChangeNotifierProvider<BillingCoordinator>((
   final store = ref.read(localStoreProvider);
   return BillingCoordinator(
     store: ref.watch(proStoreProvider),
+    stagingBuild: isStagingBillingBuild,
     session: () {
       final id = auth.userId;
       if (id == null || auth.isGuest || auth.currentSession == null) {

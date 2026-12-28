@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_client/features/pro/billing.dart';
+import 'package:flutter_client/features/pro/revenuecat_store.dart'
+    show billingBuildAllowed;
 
 const offer = ProOffer(
   id: 'seasonal:fixture',
@@ -15,6 +17,8 @@ BillingStatus status({
   bool pro = false,
   bool sales = true,
   bool checking = false,
+  bool testMode = false,
+  bool testAllowed = false,
 }) => BillingStatus(
   registered: registered,
   isPro: registered && pro,
@@ -24,6 +28,8 @@ BillingStatus status({
   features: const [],
   benefits: const [],
   checking: checking,
+  testMode: testMode,
+  testAllowed: testAllowed,
 );
 
 class FakeStore implements ProStore {
@@ -62,12 +68,15 @@ class FakeStore implements ProStore {
 }
 
 class Harness {
+  Harness({this.staging = false});
+  final bool staging;
   final store = FakeStore(), pending = <String, bool>{};
   String? user = 'a';
   int sessionEpoch = 0, syncs = 0, refreshes = 0;
   BillingStatus read = status(), synced = status(checking: true);
   late final BillingCoordinator c = BillingCoordinator(
     store: store,
+    stagingBuild: staging,
     session: () {
       final id = user, e = sessionEpoch;
       if (id == null) return null;
@@ -100,6 +109,78 @@ Future<void> until(bool Function() predicate) async {
 }
 
 void main() {
+  test('billing build flags mutually exclusive and staging project bound', () {
+    const ref = 'abcdefghijklmnopqrst';
+    const url = 'https://abcdefghijklmnopqrst.supabase.co';
+    expect(
+      billingBuildAllowed(
+        store: false,
+        staging: false,
+        projectRef: '',
+        url: url,
+      ),
+      false,
+    );
+    expect(
+      billingBuildAllowed(
+        store: true,
+        staging: true,
+        projectRef: ref,
+        url: url,
+      ),
+      false,
+    );
+    expect(
+      billingBuildAllowed(
+        store: true,
+        staging: false,
+        projectRef: '',
+        url: url,
+      ),
+      true,
+    );
+    expect(
+      billingBuildAllowed(
+        store: false,
+        staging: true,
+        projectRef: ref,
+        url: url,
+      ),
+      true,
+    );
+    expect(
+      billingBuildAllowed(
+        store: false,
+        staging: true,
+        projectRef: ref,
+        url: 'https://other.supabase.co',
+      ),
+      false,
+    );
+  });
+
+  test(
+    'staging native store requires matching backend and authorized tester',
+    () async {
+      final h = Harness(staging: true);
+      expect(await h.c.loadOffers(), isEmpty);
+      expect(await h.c.restore(), PurchaseOutcome.unavailable);
+      expect(await h.c.buy(offer), PurchaseOutcome.unavailable);
+      h.read = status(testMode: true);
+      expect(await h.c.loadOffers(), isEmpty);
+      expect(await h.c.restore(), PurchaseOutcome.unavailable);
+      expect(h.store.identified, 0);
+      h.read = status(testMode: true, testAllowed: true);
+      expect(await h.c.loadOffers(), [offer]);
+      expect(h.store.identified, 1);
+      final prod = Harness();
+      prod.read = status(testMode: true, testAllowed: true);
+      expect(await prod.c.loadOffers(), isEmpty);
+      expect(await prod.c.restore(), PurchaseOutcome.unavailable);
+      expect(prod.store.identified, 0);
+    },
+  );
+
   test(
     'successful SDK alone does not grant Pro; marker prevents repeated purchase',
     () async {

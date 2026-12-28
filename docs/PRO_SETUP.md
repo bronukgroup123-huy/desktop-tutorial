@@ -64,3 +64,106 @@
 - На ізольованому Android перевірити Pro / Майстра / Free / гостя / завершений Pro, зміну акаунта, масштабування, читабельність меж, TalkBack, малий екран і повернення до обраної області.
 - Огляд містить 27 адміністративних одиниць, лише кордони; не завантажує ліси, точки, офлайн-карти або прогноз. Після виходу лишається вибір області. Немає офлайн-копії всього огляду; запит потребує чинного серверного права.
 - Перевірити реальний PostGIS і 300 КБ у CI/staging; прямі запити на ліси, точки й прогноз за межами дозволених областей не отримують нових прав.
+
+## 9. Ізольоване приймання Google Play: окрема тестова збірка
+
+**Виконує власник після перевірки PR. Ніяких production-деплоїв, публікації чи справжньої
+оплати.** Звичайний GitHub test APK навмисно не має SDK-ключа і не відкриває магазин.
+Production Store Bundle залишається окремим ручним workflow для `main`, не використовувати
+його для staging. Справжній Google Play sandbox не замінюється Test Store або моками.
+
+### 9.1. Ізоляція і подвійний дозвіл
+
+1. Створити окремі staging Supabase (BLK-007), Firebase та RevenueCat проєкти/конфігурації.
+   Синтетичні профілі й випадкові нові UUID; не копіювати production БД, токени, ключі,
+   користувачів, Firebase або реальні координати. Схема/функції — тільки з перевіреного
+   фінального дерева після окремого дозволу власника. Перевірити, що staging URL,
+   webhook endpoint і ключ API належать саме цим окремим проєктам.
+2. Лише у staging Edge secrets додати `BILLING_STAGING_ONLY=true` і
+   `BILLING_STAGING_PROJECT_REF=<20-символьний staging ref>`. Сервер звіряє ref з
+   власним `SUPABASE_URL`; неповні/помилкові маркери блокують старт покупок.
+   Production deploy.yml цих маркерів не встановлює. Не використовувати їх у production.
+   RevenueCat REST-ключ, webhook Authorization/signing та продукт/entitlement —
+   лише staging, мінімальні права, не надсилати в чат.
+3. У staging Table Editor `billing_settings`: `sales_enabled=false` завжди.
+   `sandbox_sales_enabled=false` за замовчуванням. Створити два зареєстровані тестові
+   профілі A/B і один Free контрольний, ще один guest. Внести **лише** UUID тестувальників
+   A/B у `billing_sandbox_testers`; одночасно в RevenueCat обрати Sandbox Testing Access
+   → Allowed App User IDs only і ті самі UUID. Нікому не надавати права вручну.
+4. Власник явно встановлює `sandbox_sales_enabled=true` лише у staging для тесту.
+   GET `v1-billing`: A/B → billing_test_mode=true, billing_test_allowed=true, can_buy=true
+   за наявності провайдера і відсутності Pro; Free/гість → can_buy=false. У звичайному
+   середовищі sandbox-перемикач ніколи не вмикає продажі. Якщо обидва перемикачі true,
+   staging-покупки блокуються. Невірний backend/mode також блокує нативний магазин
+   у клієнті до ініціалізації SDK.
+5. У staging звірка тільки RevenueCat **sandbox**, тільки дозволені зареєстровані UUID;
+   production-події не enqueue, production-відповідь не записується. Вимкнення
+   sandbox_sales_enabled зупиняє нові покупки, але не відновлення/звірку чинних тестових
+   прав. Видалення UUID зі списку припиняє доступ і звірку цього акаунта. Потім вимкнути
+   тестовий перемикач, видалити тестові дозволи в обох системах і прибрати тестове
+   середовище за окремим рішенням. Глобальні production-продажі лишаються false.
+
+### 9.2. Локальна owner-run збірка Android
+
+На довіреній машині у перевіреній гілці, Flutter 3.47.9, Android SDK, Python 3.
+У `flutter_client/android/app/google-services.json` — **тільки staging Firebase**,
+з package `ua.mushroomradar.app`. Створити JSON поза репозиторієм з публічними
+значеннями (приклад-плейсхолдер, не справжні ключі):
+
+```json
+{
+  "SUPABASE_URL": "https://<staging-ref>.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "<staging-public-key>",
+  "REVENUECAT_ANDROID_PUBLIC_SDK_KEY": "<staging-goog-public-key>",
+  "PRO_TERMS_URL": "https://<public-terms-url>",
+  "PRO_PRIVACY_URL": "https://<public-privacy-url>",
+  "MUSHROOM_RADAR_STORE_BUILD": "false",
+  "MUSHROOM_RADAR_STAGING_BILLING_BUILD": "true",
+  "STAGING_SUPABASE_PROJECT_REF": "<staging-ref>"
+}
+```
+
+```bash
+python scripts/ci/build-staging-billing.py --config /path/to/staging-public.json \
+  --production-ref <production-ref> --staging-firebase <staging-firebase-id> \
+  --production-firebase <production-firebase-id> --build-number <number>
+```
+
+Скрипт перевіряє різні project refs/IDs, URL, publishable/anon key, Google public SDK key,
+Firebase package, HTTPS умови/приватність, рівно дозволені поля та обидва compile flags.
+За замовчуванням збирає APK з існуючим тестовим підписом, без production signing material;
+після збірки сканує ключоподібні матеріали. Збірку не публікує. Перевірити Billing Client
+у реальному APK/Android SDK manifest; скан ключів не доводить походження pub/SDK ключа,
+власник звіряє їх у dashboard. Не встановлювати поверх реального профілю: той самий
+package name, окремий телефон/профіль. Видно попередження про тестовий режим.
+
+**Два різні докази:**
+- License tester sideload: Google Play допускає sideload із тестовим/налагоджувальним
+  підписом для ліцензійного тестувальника, якщо package name збігається з налаштованим
+  у Play Console. Додати Google-акаунт у License testing, перевірити саме цей акаунт
+  у Play та вікно тестового способу оплати (Test card, always approves/declines).
+  Якщо відображається реальний спосіб оплати — скасувати, не продовжувати.
+- Підписаний closed/internal track: після окремого рішення власник готує AAB
+  тим самим скриптом з `--aab`, власним справжнім upload key через локальний
+  android/key.properties, окремим номером збірки. Власник перевіряє підпис, Billing
+  Client/скан, завантажує лише в закритий тестовий трек з license testers. Не підвищувати
+  цей staging AAB до production. Установити через Google Play; підтвердити package/signing,
+  оновлення/перевстановлення, ціни/строк і офіційне вікно тестової оплати. Це окремо від
+  sideload, APK CI чи RevenueCat Test Store. Команда не завантажує AAB у магазин.
+
+Джерела: [Google Play Billing testing](https://developer.android.com/google/play/billing/test),
+[RevenueCat Google Play sandbox](https://www.revenuecat.com/docs/test-and-launch/sandbox/google-play-store),
+[Sandbox access](https://www.revenuecat.com/docs/projects/sandbox-access).
+Перший upload/продукти/Play Console, коректна прив'язка окремого RevenueCat та доступності
+тестових товарів залежать від власника; без них фізичне приймання позначено **не перевірено**.
+
+### 9.3. Приватний журнал приймання
+
+Для кожної перевірки записати дату, точний commit/версію APK/AAB, тип sideload/track,
+очікуваний/фактичний результат, без платіжних ідентифікаторів, справжніх чеків і секретів.
+Перевірки: guest/free/no key/allowlist; успіх, відмова, cancel, pending, повторний tap,
+перезапуск під час sync; renew/grace/hold/pause/expiry/refund; A→B, чужий restore,
+перевстановлення; відмова RevenueCat/БД; SOS та один Наглядач незалежно від оплати.
+Стани підтверджує тільки сервер. Перевірити окремо сповіщення/cron, фізичний APK і
+реальні права всіх Pro-функцій. Якщо будь-який critical/high або невідповідність — NO-GO.
+Власник не вмикає production `sales_enabled` у цьому циклі.
