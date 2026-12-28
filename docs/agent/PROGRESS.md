@@ -2065,3 +2065,7 @@ deploy history guard stops. Both branches together: clean reset with 117 migrati
 CI on PR #368: one of the two APK builds failed with HTTP 429 from Maven Central. The Gradle cache key ignored
 `pubspec.lock`, so libraries of plugins added after the cache was saved (`tink-android`) were downloaded on every build.
 The lock file is now part of the key; the first build with the new key downloads everything once.
+
+Next run: port 54322 was busy again although it is reserved. The reservation only stops new connections; one opened before
+that step keeps the port (reproduced in a separate network namespace). Both workflows now move the Supabase ports to 2432x,
+below the ephemeral range, and check that all five changed. The stack starts on them locally.

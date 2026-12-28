@@ -280,10 +280,12 @@ jobs:
           sed -i 's/^major_version = 15$/major_version = 17/' supabase/config.toml
           grep -qx 'major_version = 17' supabase/config.toml
 
-      # Порти Supabase (5432x) лежать у діапазоні, з якого Linux бере порти для вихідних з'єднань: без цього
-      # завантаження образів інколи займає 54322, і база не стартує («address already in use»).
-      - name: Reserve the Supabase ports
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      # Порти 5432x лежать у діапазоні, з якого Linux бере порти для вихідних з'єднань. З'єднання, відкрите ще до
+      # цього кроку, могло зайняти 54322, і база не стартувала («address already in use»). 2432x — поза діапазоном.
+      - name: Move the Supabase ports out of the ephemeral range
+        run: |
+          sed -Ei 's/^((shadow_)?port = )5432/\12432/' supabase/config.toml
+          test "$(grep -cE '^(shadow_)?port = 2432[0-9]$' supabase/config.toml)" = 5
 
       - name: Start local Postgres and apply all migrations
         run: supabase db start
@@ -292,10 +294,10 @@ jobs:
         run: |
           for f in supabase/tests/*.sql; do
             echo "▶ $f"
-            psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f "$f"
+            psql "postgresql://postgres:postgres@127.0.0.1:24322/postgres" -v ON_ERROR_STOP=1 -f "$f"
           done
 
       - name: Rating ledger concurrency
         run: |
           bash scripts/ci/check-rating-ledger-concurrency.sh \
-            "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+            "postgresql://postgres:postgres@127.0.0.1:24322/postgres"

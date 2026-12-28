@@ -39,10 +39,12 @@ jobs:
         with:
           deno-version: 2.9.10
 
-      # Порти Supabase (5432x) лежать у діапазоні, з якого Linux бере порти для вихідних з'єднань: без цього
-      # завантаження образів інколи займає 54322, і база не стартує («address already in use»).
-      - name: Reserve the Supabase ports
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      # Порти 5432x лежать у діапазоні, з якого Linux бере порти для вихідних з'єднань. З'єднання, відкрите ще до
+      # цього кроку, могло зайняти 54322, і база не стартувала («address already in use»). 2432x — поза діапазоном.
+      - name: Move the Supabase ports out of the ephemeral range
+        run: |
+          sed -Ei 's/^((shadow_)?port = )5432/\12432/' supabase/config.toml
+          test "$(grep -cE '^(shadow_)?port = 2432[0-9]$' supabase/config.toml)" = 5
 
       - name: Start Supabase (DB with all migrations, Auth, REST, Storage, Edge Runtime)
         run: supabase start -x studio,imgproxy,realtime
@@ -51,7 +53,7 @@ jobs:
         run: |
           supabase functions serve > functions.log 2>&1 &
           for i in $(seq 1 90); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54321/functions/v1/v1-app-config || true)
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:24321/functions/v1/v1-app-config || true)
             if [ "$code" = "200" ] || [ "$code" = "304" ]; then echo "functions ready ($code)"; exit 0; fi
             sleep 2
           done
