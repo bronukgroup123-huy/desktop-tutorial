@@ -41,7 +41,7 @@ jobs:
           node scripts/ci/deno-lock-packages.mjs > "$RUNNER_TEMP/deno-packages.json"
           docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/deno-packages.json:/deno-packages.json:ro" \
             ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 \
-            scan source --recursive /repo --lockfile osv-scanner:/deno-packages.json
+            scan source --config /repo/osv-scanner.toml --recursive /repo --lockfile osv-scanner:/deno-packages.json
 
   # Небезпечні місця в нашому коді. Правила — публічні набори Semgrep; код нікуди не надсилається.
   # Виняток add-mask: правило лише нагадує, що маскування можна вимкнути; маскувати ключі в журналі треба.

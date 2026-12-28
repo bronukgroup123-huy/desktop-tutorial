@@ -6,7 +6,7 @@
 | Що | Де зафіксовано | Як оновити |
 |---|---|---|
 | Дії GitHub | SHA з приміткою `# vN` у процесах і `REVIEWED_ACTIONS` у `check-workflow-permissions.mjs` | Змінити SHA в обох місцях; PR Dependabot сам змінює лише процеси, тож без другої правки він червоний |
-| Пакети серверних функцій | точна версія в `import` (`npm:zod@3.25.76`) і `deno.lock` | Змінити версію в `import`, потім команда нижче |
+| Пакети серверних функцій | точна версія в `import` (`npm:zod@4.6.7`) і `deno.lock` | Змінити версію в `import`, потім команда нижче |
 | Скрипти Deno | `deno.lock` поруч зі скриптами (`forests`, `trails`, `season_replay`) | `deno cache --config deno.json --frozen=false *.ts` у теці скрипта |
 | Образи Docker | `образ:тег@sha256:…` у процесах | Змінити тег і хеш разом (`docker buildx imagetools inspect образ:тег`) |
 | Пакети Python | `==` у `pip install` або `requirements.txt` | Змінити версію й запустити процес вручну на гілці |
@@ -21,6 +21,11 @@ DENO_NO_PACKAGE_JSON=1 deno cache --node-modules-dir=none --lock=deno.lock --fro
 
 Зміна файлу `ai-model.yml`, `catalog.yml` або `twin-photos.yml` сама нічого не збирає й не публікує: після правки
 запустіть процес вручну. Нова публікація моделі означає повторне завантаження 306 МБ на кожному телефоні.
+
+## Сканери
+`security.yml`: Gitleaks — секрети в історії; OSV — відомі вразливості у всіх lock-файлах (npm, Dart, Deno); Semgrep —
+небезпечні місця в коді. Знахідку виправляємо. Хибну в Semgrep позначаємо `nosemgrep: правило` поруч із кодом, для OSV —
+запис в `osv-scanner.toml` із причиною та строком.
 
 ## Postgres у тестах
 Production працює на Postgres 17, тож CI застосовує міграції й проганяє SQL-тести та наскрізні виклики теж на 17
