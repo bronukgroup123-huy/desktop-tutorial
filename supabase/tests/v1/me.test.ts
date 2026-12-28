@@ -29,6 +29,7 @@ function db(extra: Results = {}) {
     "region_change_log.select": { data: [], error: null },
     "rpc.find_region_by_slug": { data: [{ id: 10 }], error: null },
     "rpc.can_create_pick": { data: [{ allowed: true, code: null, message: null }], error: null },
+    "rpc.get_pro_features": { data: [], error: null },
     ...extra,
   });
 }
@@ -593,4 +594,46 @@ Deno.test("v1-me PATCH downloaded: збій бонусу не зриває ві�
   const res = await run(d, req("PATCH", URL, { downloaded: "basemap" }));
   assertEquals(res.status, 200);
   assertEquals((await res.json()).data.download_bonus, { awarded: false, amount: null, label: null });
+});
+
+Deno.test("v1-me: Pro status only from DB for the caller; never from client metadata", async () => {
+  const d = db({ "rpc.get_pro_features": { data: ["analysis_pro", "region_change_once", "picks_pro_limit"], error: null } });
+  const { data } = await (await run(d, req("GET", URL))).json();
+  assertEquals(data.is_pro, true);
+  assertEquals(data.features, ["analysis_pro", "region_change_once", "picks_pro_limit"]);
+  assertEquals(find(d, "rpc.get_pro_features")?.args[0], { p_user_id: "u1" });
+  const free = (await (await run(db(), req("GET", URL))).json()).data;
+  assertEquals([free.is_pro, free.features], [false, []]);
+  const err = await run(db({ "rpc.get_pro_features": { data: null, error: "unavailable" } }), req("GET", URL));
+  assertEquals(err.status, 503);
+});
+
+Deno.test("v1-me: Pro region write is checked atomically by the database", async () => {
+  const d = db({
+    "users.select": { data: userRow(20), error: null },
+    "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(48) }], error: null },
+    "download_events.select": { data: [{item:"basemap"}], error: null },
+    "rpc.get_pro_features": { data: ["region_change_once"], error: null },
+    "rpc.apply_pro_region_change": { data: false, error: null },
+  });
+  const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska" }));
+  assertEquals(res.status, 403);
+  assertEquals(find(d, "rpc.apply_pro_region_change")?.args[0], { p_user_id: "u1", p_old_region_id: 20, p_new_region_id: 10 });
+  assertEquals(find(d, "users.update"), undefined);
+  assertEquals(find(d, "region_change_log.insert"), undefined);
+});
+
+
+Deno.test("v1-me: combined Pro region/profile edit cannot consume one-time region change", async () => {
+  const d = db({
+    "users.select": { data: userRow(20), error: null },
+    "region_change_log.select": { data: [{ source: "onboarding", changed_at: hoursAgo(48) }], error: null },
+    "download_events.select": { data: [{ item: "basemap" }], error: null },
+    "rpc.get_pro_features": { data: ["region_change_once"], error: null },
+  });
+  const res = await run(d, req("PATCH", URL, { home_region_slug: "kyivska", name: "Олена" }));
+  assertEquals(res.status, 400);
+  assertEquals((await res.json()).error, "invalid_region_change");
+  assertEquals(find(d, "rpc.apply_pro_region_change"), undefined);
+  assertEquals(find(d, "users.update"), undefined);
 });

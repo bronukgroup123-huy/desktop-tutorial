@@ -674,6 +674,7 @@ export async function alertAnalysis(
   if (!point || regionId === null) return null;
   const user: AuthUser = { id: userId, isAnonymous: false };
   const pro = await hasPro(deps, user);
+  if (!pro && (row.slot > FREE_MAX_AREAS || row.size_km === PRO_SIZE_KM)) return null;
   const rating = await loadRating(deps.db, userId);
   const allowed = pro || rating >= TRACKER_RATING;
   if (!dailyRefreshAllowed(row, now) && row.last_result && typeof row.last_result === "object") {

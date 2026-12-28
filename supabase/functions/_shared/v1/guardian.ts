@@ -509,7 +509,13 @@ async function overview(deps: GuardianDeps, me: UserRow, now: Date) {
     ...watchedHikes.map((h) => h.owner_id),
   ]);
 
-  const max = (await deps.hasGuardians3?.(me.id)) ? PRO_GUARDIANS : FREE_GUARDIANS;
+  // The safety dashboard must remain available if the optional billing check fails.
+  let max = FREE_GUARDIANS;
+  try {
+    if (await deps.hasGuardians3?.(me.id)) max = PRO_GUARDIANS;
+  } catch {
+    // Fail closed for new paid capacity, not for viewing an existing hike.
+  }
   let telegram = { available: false, linked: false };
   if (deps.telegramBot) {
     const { data, error } = await db.from("guardian_telegram").select("user_id").eq("user_id", me.id).maybeSingle();
@@ -732,11 +738,6 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   const ids = Array.isArray(b.guardian_ids) ? [...new Set(b.guardian_ids.map(String).map((s) => s.toLowerCase()))] : [];
   if (ids.length === 0) throw new HttpError(422, "guardian_required", "Оберіть Наглядача з друзів");
   if (ids.some((id) => !UUID_RE.test(id))) throw bad("guardian_ids — ідентифікатори друзів");
-  const max = (await deps.hasGuardians3?.(me.id)) ? PRO_GUARDIANS : FREE_GUARDIANS;
-  if (ids.length > max) {
-    throw new HttpError(403, "pro_required", `Безкоштовно — ${FREE_GUARDIANS} Наглядач у поході. До ${PRO_GUARDIANS} — у Pro`);
-  }
-
   const open = await openHikeOf(deps.db, me.id);
   if (open) {
     if (clientId && open.client_id === clientId) {
@@ -744,6 +745,11 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
       return { hike: ownerView(open, await loadUsers(deps.db, guards), guards, now) };
     }
     throw new HttpError(409, "hike_already_active", "Попередній похід ще не завершено — натисніть «Я вдома»");
+  }
+
+  if (ids.length > FREE_GUARDIANS &&
+      (ids.length > PRO_GUARDIANS || !(await deps.hasGuardians3?.(me.id)))) {
+    throw new HttpError(403, "pro_required", `Безкоштовно — ${FREE_GUARDIANS} Наглядач у поході. До ${PRO_GUARDIANS} — у Pro`);
   }
 
   const { data: links, error } = await deps.db.from("guardian_links").select("guardian_id, status").eq("owner_id", me.id).in("guardian_id", ids);
@@ -769,6 +775,7 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
     throw new HttpError(409, "hike_already_active", "Попередній похід ще не завершено — натисніть «Я вдома»");
   }
   if (failure?.message?.includes("guardian_not_accepted")) throw guardianNotAccepted();
+  if (failure?.message === "pro_required") throw new HttpError(403, "pro_required", "До 3 Наглядачів доступно у Pro.");
   if (e2 || !created) dbFail("hike_start", e2);
   const hike = created as HikeRow;
   await notifyGuardians(deps, hike, me, "start");

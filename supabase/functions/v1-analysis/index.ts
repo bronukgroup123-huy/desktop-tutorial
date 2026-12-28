@@ -16,6 +16,8 @@ import { handleAnalysis } from "../_shared/v1/analysis.ts";
 import { fetchTerrain } from "../_shared/forecast/terrain.ts";
 import { fetchEnsembleRanges } from "../_shared/forecast/weather.ts";
 
+import { proFeature } from "../_shared/v1/pro.ts";
+
 Deno.serve(handle((req) => {
   const db = serviceClient();
   let flags: Promise<FeatureFlags> | null = null;
@@ -23,6 +25,7 @@ Deno.serve(handle((req) => {
   return handleAnalysis(req, {
     db,
     verify: supabaseTokenVerifier,
+    hasAnalysisPro: proFeature(db, "analysis_pro"),
     terrain: (lat, lng, sizeKm) => fetchTerrain(lat, lng, sizeKm),
     ensemble: (lat, lng) => fetchEnsembleRanges(lat, lng),
     forecast: async (input) => {

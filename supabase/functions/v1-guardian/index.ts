@@ -7,14 +7,16 @@ import { handle, serviceClient, supabaseTokenVerifier } from "../_shared/http.ts
 import { handleGuardian } from "../_shared/v1/guardian.ts";
 import { sendGuardianPush, sendTelegram, TELEGRAM_BOT } from "../_shared/v1/guardian-io.ts";
 
-Deno.serve(handle((req) =>
-  handleGuardian(req, {
-    db: serviceClient(),
+import { proFeature } from "../_shared/v1/pro.ts";
+
+Deno.serve(handle((req) => {
+  const db = serviceClient();
+  return handleGuardian(req, {
+    db,
     verify: supabaseTokenVerifier,
     send: sendGuardianPush,
     telegram: TELEGRAM_BOT ? sendTelegram : undefined,
     telegramBot: TELEGRAM_BOT,
-    // Pro (`guardians_3`) з'явиться з RevenueCat (B6.3); до того — 1 Наглядач у поході.
-    hasGuardians3: () => Promise.resolve(false),
-  })
-));
+    hasGuardians3: proFeature(db, "guardians_3"),
+  });
+}));

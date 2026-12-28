@@ -42,6 +42,7 @@ import { type Avatar, avatarChoices, publicAvatar, validatePresetAvatar } from "
 import { countFinds, refreshTrophies, TROPHIES } from "./trophy-catalog.ts";
 import { catGiftState, claimCatGift, mySpores, recordMilestone, rewardFeed, rewardFeedSeen, sporesLabel } from "./spores.ts";
 import { loadEquipped } from "./shop.ts";
+import { getProFeatures } from "./pro.ts";
 
 /** Поточна версія EULA / Privacy Policy. Зміна версії → користувач знову бачить крок згоди. */
 export const CURRENT_TERMS_VERSION = "2026-11";
@@ -287,8 +288,8 @@ export interface MeContext {
   db: MeDb;
   user: AuthUser;
   now: Date;
-  /** feature region_change_once з entitlements (B6.3). */
-  hasProRegionChange: boolean;
+  /** Server-authoritative features (loaded only for the relevant profile operations). */
+  proFeatures: string[];
   /** Чи є офлайн карта на телефоні, з якого запит; `undefined` (старі збірки) — вважаємо, що є. */
   mapOnDevice?: boolean;
 }
@@ -465,7 +466,7 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
     ? "profile"
     : "done";
   const change = regionDone
-    ? decideRegionChange(log, ctx.now, ctx.hasProRegionChange, mapDownloaded, ctx.mapOnDevice ?? true)
+    ? decideRegionChange(log, ctx.now, ctx.proFeatures.includes("region_change_once"), mapDownloaded, ctx.mapOnDevice ?? true)
     : { allowed: true, reason_label: "Оберіть область на вкладці «Карта»" };
 
   const rating = Number(row.rating);
@@ -490,6 +491,8 @@ export async function buildProfile(ctx: MeContext): Promise<Record<string, unkno
     home_region: homeRegion,
     created_at: row.created_at,
     is_guest: ctx.user.isAnonymous,
+    is_pro: ctx.proFeatures.length > 0,
+    features: ctx.proFeatures,
     // Вибране в магазині (B9.6): фон профілю, поличка трофеїв, значок точок, листівка; без вибраного — стандартне.
     equipped: ctx.user.isAnonymous ? {} : await loadEquipped(ctx.db, ctx.user.id),
     onboarding: {
@@ -602,7 +605,7 @@ export async function updateProfile(ctx: MeContext, input: UpdateMeInput): Promi
         const decision = decideRegionChange(
           log,
           ctx.now,
-          ctx.hasProRegionChange,
+          ctx.proFeatures.includes("region_change_once"),
           mapDownloaded,
           ctx.mapOnDevice ?? true,
         );
@@ -611,14 +614,27 @@ export async function updateProfile(ctx: MeContext, input: UpdateMeInput): Promi
         }
         source = decision.source;
       }
-      patch.home_region_id = newId;
-      logRow = {
-        user_id: ctx.user.id,
-        old_region_id: current.home_region_id,
-        new_region_id: newId,
-        source,
-        changed_at: ctx.now.toISOString(),
-      };
+      if (source === "pro") {
+        // A one-time paid action must not be consumed by a partially failed profile update.
+        // Free onboarding keeps its existing combined PATCH contract.
+        if (Object.keys(input).some((key) => key !== "home_region_slug" && key !== "map_on_device")) {
+          throw new HttpError(400, "invalid_region_change", "Змінюйте область окремо від інших налаштувань профілю.");
+        }
+        const { data, error } = await ctx.db.rpc("apply_pro_region_change", {
+          p_user_id: ctx.user.id, p_old_region_id: current.home_region_id, p_new_region_id: newId,
+        });
+        if (error) dbFail("apply_pro_region_change", error);
+        if (data !== true) throw new HttpError(403, "region_change_not_allowed", "Зміна області недоступна. Оновіть профіль.");
+      } else {
+        patch.home_region_id = newId;
+        logRow = {
+          user_id: ctx.user.id,
+          old_region_id: current.home_region_id,
+          new_region_id: newId,
+          source,
+          changed_at: ctx.now.toISOString(),
+        };
+      }
     }
   }
 
@@ -723,7 +739,7 @@ export async function handleMe(
     db: deps.db,
     user,
     now: deps.now ? deps.now() : new Date(),
-    hasProRegionChange: false, // entitlements з'являться в B6.3
+    proFeatures: [],
   };
 
   if (req.method === "DELETE") {
@@ -773,6 +789,7 @@ export async function handleMe(
       dbFail("trophies", e);
     }
   }
+  ctx.proFeatures = await getProFeatures(ctx.db, user.id);
   // Застосунок каже, чи є на телефоні офлайн карта (ADR-016 §16.4.6): GET — `?map_on_device=0|1`,
   // PATCH — поле `map_on_device`. Без нього (старі збірки) — як раніше: карта є.
   const deviceParam = params.get("map_on_device");
@@ -782,6 +799,7 @@ export async function handleMe(
     const input = validateUpdateMe(await readJson(req));
     if (input.map_on_device !== undefined) ctx.mapOnDevice = input.map_on_device;
     await updateProfile(ctx, input);
+    ctx.proFeatures = await getProFeatures(ctx.db, user.id);
     if (input.referral_code !== undefined) {
       const referral = await redeemReferral(ctx, input.referral_code);
       return ok({ ...(await buildProfile(ctx)), referral }, req);

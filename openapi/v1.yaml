@@ -93,6 +93,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
     patch:
       operationId: updateMe
       summary: Онбординг і профіль (ім'я, нік, аватар, Home Region, згода з умовами)
@@ -123,6 +124,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
     delete:
       operationId: deleteMe
       summary: Видалити акаунт назавжди (вимога Google Play)
@@ -808,6 +810,7 @@ paths:
                   data: { $ref: '#/components/schemas/AnalysisOverview' }
         '401': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
     post:
       operationId: runAnalysis
       summary: Машинний прогноз — нова ділянка або повторний аналіз збереженої
@@ -1181,6 +1184,7 @@ paths:
                       locked_label: { type: [string, 'null'], example: 'Сповіщення про хвилі — у Pro або з рівня «Слідопит»' }
         '401': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
 
   /v1-analysis/areas/{id}:
     put:
@@ -1303,6 +1307,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
 
 
   /v1-app-config:
@@ -1676,6 +1681,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
     post:
       operationId: guardianAction
       summary: Наглядачі (згода один раз), «Йду в ліс», трек, «Все добре?», SOS, «Я вдома», Telegram
@@ -1765,6 +1771,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
 
   /v1-shop:
     get:
@@ -1939,7 +1946,7 @@ components:
 
     Me:
       type: object
-      required: [id, rating, total_verified_picks, created_at, is_guest, onboarding, region_change]
+      required: [id, rating, total_verified_picks, created_at, is_guest, is_pro, features, onboarding, region_change]
       properties:
         id: { type: string, format: uuid }
         name: { type: [string, 'null'] }
@@ -1981,6 +1988,11 @@ components:
             - type: 'null'
         created_at: { type: string, format: date-time }
         is_guest: { type: boolean, description: Анонімний вхід (ADR-001) }
+        is_pro: { type: boolean, description: Чинний доступ Pro за серверними правами }
+        features:
+          type: array
+          description: Чинні впроваджені Pro-функції за серверними правами
+          items: { type: string }
         equipped:
           type: object
           description: 'Вибране в магазині (B9.6): { profile_bg?, trophy_shelf?, pick_marker?, share_card? } → id товару; гостю — {}'

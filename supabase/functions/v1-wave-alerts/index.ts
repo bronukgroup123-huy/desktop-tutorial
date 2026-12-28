@@ -13,6 +13,8 @@ import { verifyGitHubActionsOidc } from "../_shared/github-actions-oidc.ts";
 import { handle, serverServiceKeys, serviceClient, supabaseTokenVerifier } from "../_shared/http.ts";
 import { handleWaveAlerts } from "../_shared/v1/wave-alerts.ts";
 
+import { proFeature } from "../_shared/v1/pro.ts";
+
 Deno.serve(handle((req) => {
   const serviceKeys = serverServiceKeys();
   const db = serviceClient(serviceKeys[0]);
@@ -22,6 +24,7 @@ Deno.serve(handle((req) => {
   return handleWaveAlerts(req, {
     db,
     verify: supabaseTokenVerifier,
+    hasAnalysisPro: proFeature(db, "analysis_pro"),
     serviceKeys,
     verifyScheduleToken: (token) => verifyGitHubActionsOidc(token, audience),
     allowAll: Deno.env.get("WAVE_ALERTS_FOR_ALL") === "true",

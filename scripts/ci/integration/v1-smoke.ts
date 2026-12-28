@@ -157,6 +157,61 @@ await call("app-config (public)", "GET", "v1-app-config");
 
 // ─── Онбординг: область і згода ──────────────────────────────────────────────
 const me = await call("me", "GET", "v1-me", { token: user });
+// Synthetic entitlement fixtures; never contact a store or RevenueCat.
+check("me: new registered account is Free", me.is_pro === false && Array.isArray(me.features) && me.features.length === 0, me);
+const validUntil = new Date(Date.now() + 60 * 60_000).toISOString();
+const expiredAt = new Date(Date.now() - 60 * 60_000).toISOString();
+await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
+const proMe = await call("me: active Pro server fixture", "GET", "v1-me", { token: user });
+check("me: Pro only exposes implemented server features", proMe.is_pro === true &&
+  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") &&
+  !proMe.features.includes("group_trips"), proMe);
+const otherMe = await call("me: second account has no inherited Pro", "GET", "v1-me", { token: friend });
+check("me: Pro isolated by JWT", otherMe.is_pro === false, otherMe);
+await seed("POST", "entitlements", { user_id: guestId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
+const guestMe = await call("me: guest remains Free", "GET", "v1-me", { token: guest });
+check("me: guest cannot receive Pro", guestMe.is_pro === false, guestMe);
+const proOverview = await call("analysis: server Pro sizes", "GET", "v1-analysis", { token: user });
+check("analysis: Pro 10 km available", (proOverview.sizes as Array<Record<string,unknown>>).some((s) => s.size_km === 10 && s.available === true), proOverview);
+await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: expiredAt, environment: "production" });
+const expiredMe = await call("me: expired Pro", "GET", "v1-me", { token: user });
+check("me: DB time expires grant", expiredMe.is_pro === false, expiredMe);
+const freeOverview = await call("analysis: expired Pro sizes", "GET", "v1-analysis", { token: user });
+check("analysis: Free 10 km unavailable", (freeOverview.sizes as Array<Record<string,unknown>>).some((s) => s.size_km === 10 && s.available === false), freeOverview);
+// The two-step private cap cannot be exceeded by concurrent writes at 4/14.
+// Service RPC is used on the local DB to isolate the transactional invariant from photo transport.
+const { id: capUserId } = await register();
+async function capCreate(): Promise<Record<string, unknown>> {
+  const res = await fetch(`${API}/rest/v1/rpc/create_pick`, {
+    method: "POST",
+    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_id: crypto.randomUUID(), p_user_id: capUserId, p_client_id: crypto.randomUUID(),
+      p_lat: 50.4, p_lng: 30.5, p_photo_path: "picks/synthetic.jpg", p_visibility: "private" }),
+  });
+  const d = await json(res);
+  if (!res.ok) throw new Error(`cap fixture: ${res.status} ${JSON.stringify(d)}`);
+  return d;
+}
+const oldAt = new Date(Date.now() - 8 * 24 * 60 * 60_000).toISOString();
+async function seedOldPick() {
+  const d = await capCreate();
+  if (d.created !== true) throw new Error("cap fixture create failed");
+  const id = (d.pick as { id: string }).id;
+  await seed("PATCH", `mushroom_picks?id=eq.${id}`, { created_at: oldAt });
+}
+for (let i = 0; i < 4; i++) await seedOldPick();
+let race = await Promise.all([capCreate(), capCreate()]);
+check("Free: concurrent private writes at 4 yield 1 success", race.filter((d) => d.created === true).length === 1 &&
+  race.filter((d) => d.code === "private_limit_reached").length === 1, race);
+await seed("PATCH", `mushroom_picks?user_id=eq.${capUserId}`, { created_at: oldAt });
+await seed("POST", "entitlements", { user_id: capUserId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
+for (let i = 0; i < 9; i++) await seedOldPick();
+race = await Promise.all([capCreate(), capCreate()]);
+check("Pro: concurrent private writes at 14 yield 1 success", race.filter((d) => d.created === true).length === 1 &&
+  race.filter((d) => d.code === "private_limit_reached").length === 1, race);
+await seed("POST", "entitlements", { user_id: capUserId, source: "support", state: "active", valid_until: expiredAt, environment: "production" });
+const deniedAfterExpiry = await capCreate();
+check("Expired access denied inside the write", deniedAfterExpiry.code === "private_limit_reached", deniedAfterExpiry);
 const terms = ((me.onboarding ?? {}) as Record<string, unknown>).terms_version;
 await call("me: choose home region + accept terms", "PATCH", "v1-me", {
   token: user,

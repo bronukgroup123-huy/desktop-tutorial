@@ -909,3 +909,11 @@ SOS, push, Telegram or emergency calls. Device delivery remains a separate relea
 | Model bundle tests repeated 25 times | pass |
 | Update of the real 306 MB model on a phone | not checked, needs a device |
 | Threshold on independent field photos | not done, needs the owner |
+
+## 2026-12-28 — B6.3 stage 1
+
+Server-only Pro foundation with synthetic regression coverage. Local PostgreSQL 17/PostGIS single-user migration run:
+111 applied, 41/50 SQL tests passed; nine role-sensitive tests fail identically on baseline in this restricted
+standalone mode. Normal CI remains the role/RLS and HTTP integration gate. New entitlement regression red before,
+green after; 140 targeted Deno tests passed with a temporary exact-version import map; targeted type checks passed.
+No purchase flow, live credentials, production changes or real handset verification.

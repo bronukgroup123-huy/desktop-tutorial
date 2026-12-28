@@ -31,14 +31,14 @@ Deno.test("waveStartAlert: 1–2-й день хвилі, рівень від с�
   assertEquals(waveStartAlert(saved({ phase: "maturing" }), "Б", "2026-11-15"), null);
 });
 
-function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unknown; sendOk?: boolean } = {}) {
+function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unknown; sendOk?: boolean; slot?: number; size?: number; pro?: boolean } = {}) {
   const sent: Array<{ token: string; title: string }> = [];
   const db = mockDb({
     ...RL_OK,
     "rpc.wave_alert_targets": { data: [{ user_id: USER, tokens: ["tok-aaaaaaaaaaaaaaaaaaaaaaaa"] }], error: null },
     "analysis_areas.select": {
       data: [{
-        id: AREA, slot: 1, size_km: 5, center: EWKB, label: "Броники",
+        id: AREA, slot: o.slot ?? 1, size_km: o.size ?? 5, center: EWKB, label: "Броники",
         last_analyzed_at: o.lastAt ?? "2026-11-15T05:00:00Z",
         last_result: saved(o.wave ?? { phase: "flush", day: 1, days: 20 }),
       }],
@@ -52,6 +52,7 @@ function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unk
     sent,
     deps: {
       db,
+      hasAnalysisPro: () => Promise.resolve(o.pro ?? false),
       verify: () => Promise.resolve(null),
       now: () => NOW,
       serviceKeys: ["svc"],
@@ -130,4 +131,15 @@ Deno.test("v1-wave-alerts: приймає лише перевірений GitHub
 
   const invalid = await handle((r) => handleWaveAlerts(r, d.deps as never))(oidcPost("oidc-wrong"));
   assertEquals(invalid.status, 401);
+});
+
+
+Deno.test("v1-wave-alerts: expired Pro preserves areas but does not refresh or notify locked areas", async () => {
+  const d = deps({ slot: 2, size: 10, rating: 60 });
+  const r = await (await handle((x) => handleWaveAlerts(x, d.deps as never))(post())).json();
+  assertEquals([r.data.sent, r.data.skipped], [0, 1]);
+  assertEquals(d.db.calls.some((c) => c.key === "rpc.save_analysis_result"), false);
+  const active = deps({ slot: 2, size: 10, pro: true, rating: 0 });
+  const p = await (await handle((x) => handleWaveAlerts(x, active.deps as never))(post())).json();
+  assertEquals(p.data.sent, 1);
 });

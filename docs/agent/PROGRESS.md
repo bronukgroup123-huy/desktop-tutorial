@@ -2032,3 +2032,28 @@ old test fails 3 of 7, the new one passes 7 of 7; full suite 1037/1037. Test onl
 Next run: `supabase db start` failed with «bind host port 0.0.0.0:54322: address already in use» before any migration ran.
 54322 is inside the Linux ephemeral range, so an outgoing connection can hold it. Both workflows now reserve 54320-54329
 first; reproduced in a separate network namespace (bind fails without the reservation, works with it).
+
+## 2026-12-28 — B6.3, stage 1: server-authoritative Pro (Codex)
+
+Base: `f46180e54232d9b013a5471a05b681d0004701a7`, branch `codex/pro-stage-1-server-entitlements`.
+Added the server-only entitlement and billing event tables, the single DB feature function, additive profile fields and
+existing analysis/forecast/wave, Guardian, region and private-pick gates. Existing free limits and public-point rules
+stay unchanged; the rating master is an independent source. Existing data is retained at expiry. No RevenueCat
+credentials, webhook, checkout, SDK or purchase activation in this stage. `docs/PRO_SETUP.md` is preparatory only.
+
+Evidence (local, synthetic, no production access):
+- Supabase CLI 2.1.4: `supabase migration new pro_entitlements`, timestamp later than all baseline migrations.
+- PostgreSQL 17.12 + PostGIS 3.5.2, repository local bootstrap, isolated single-user backend (regular socket start
+  unavailable): all 111 migrations applied. New `pro_entitlements.sql` failed before the migration (missing feature
+  function) and passed after upgrade from the 110-migration baseline. Full standalone SQL pass: 41/50, 9 RLS-role
+  tests fail identically on original main due to the single-user environment; no claim of real role enforcement
+  until normal PostgreSQL CI. Repeated final entitlement regression passed including independent sources, expiry,
+  quota, region, Guardian and account export/delete. Existing test expectations not skipped or weakened.
+- Deno 2.5.6: ordinary frozen network dependency resolution unavailable. Downloaded official JSR source versions
+  matching the lock, checked source checksums against manifests, used exact npm package versions and a temporary
+  import map (not committed). `deno test --no-lock --node-modules-dir=manual --import-map=<temporary> --no-check -A
+  supabase/tests/v1/{me,analysis,guardian,forecast,wave-alerts}.test.ts`: 140/140 passed.
+- `deno check --no-lock --node-modules-dir=manual --import-map=<temporary types> supabase/functions/_shared/v1/{pro,me,guardian,analysis}.ts scripts/ci/integration/v1-smoke.ts`: passed.
+- `git diff --check`: passed. New real-handler smoke cases for own/foreign/guest/expired access, plus concurrent
+  private-pick capacity at both limits, await GitHub Integration CI. No local Supabase HTTP stack or physical phone.
+- Next: review CI results, then stage 2 only after previous CI green. Sales stay disabled.
