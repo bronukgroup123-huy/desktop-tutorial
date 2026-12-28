@@ -10,12 +10,12 @@ SCRIPT = Path(__file__).with_name("check-billing-bundle.py")
 
 
 class BillingBundleTests(unittest.TestCase):
-    def run_fixture(self, manifest, payload, test_apk=False):
+    def run_fixture(self, manifest, payload, test_apk=False, member="base/lib/libapp.so"):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "fixture.zip"
             with zipfile.ZipFile(path, "w") as archive:
                 archive.writestr("base/manifest/AndroidManifest.xml", manifest)
-                archive.writestr("base/lib/libapp.so", payload)
+                archive.writestr(member, payload)
             return subprocess.run(
                 [sys.executable, str(SCRIPT), *(["--test-apk"] if test_apk else []), str(path)],
                 capture_output=True, check=False,
@@ -32,6 +32,14 @@ class BillingBundleTests(unittest.TestCase):
         self.assertNotEqual(self.run_fixture(b"", b"test_" + b"x" * 32, True), 0)
         self.assertNotEqual(self.run_fixture(b"", b"goog_" + b"x" * 32, True), 0)
         self.assertEqual(self.run_fixture(b"", b"unconfigured", True), 0)
+
+    def test_only_verified_flutter_shader_declaration_is_allowed(self):
+        shader = b"layout(builtin=29)in uint sk_LocalInvocationIndex;"
+        engine = "lib/arm64-v8a/libflutter.so"
+        self.assertEqual(self.run_fixture(b"", shader, True, engine), 0)
+        self.assertNotEqual(self.run_fixture(b"", shader, True), 0)
+        self.assertNotEqual(self.run_fixture(b"", b"sk_LocalInvocationIndex", True, engine), 0)
+        self.assertNotEqual(self.run_fixture(b"", shader + b" sk_" + b"x" * 32, True, engine), 0)
 
 
 if __name__ == "__main__":

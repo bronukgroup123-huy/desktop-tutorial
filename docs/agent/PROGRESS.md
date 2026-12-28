@@ -2118,3 +2118,13 @@ Independent code/test audit of authority boundary: no client grant, no duplicate
 account cannot apply old result, expiry/revocation server-owned; no live payment or handset QA verified. Real
 Google Play sandbox, process kill, asynchronous pending cancellation, account switching while pending,
 restore across devices, grace/hold/refund/renewal, actual signed AAB and accessibility TalkBack remain release gates.
+
+### Stage 3 Android CI follow-up
+
+PR #370 Tests, Security, Integration passed. Android built the release test APK but the key-shaped
+artifact scanner failed. Reproduced against the checksum-verified Flutter 3.47.9 official Android
+release engine: all three ABIs contain the public SkSL builtin shader declaration
+`layout(builtin=29)in uint sk_LocalInvocationIndex;`. Old scanner rejects the official engine archive;
+new scanner admits only that exact declaration in libflutter.so and still rejects every other
+candidate, including a second candidate in the same library. Red/green regression fixtures and the
+three actual engine archives passed locally, rerunning full Android CI. No APK was published.

@@ -26,8 +26,21 @@ with zipfile.ZipFile(path) as z:
     for name in files:
         if name.endswith((".so", ".dex", ".json", ".xml", ".env")):
             blob = z.read(name)
-            if re.search(rb"(?<![A-Za-z0-9_])(?:sk_[A-Za-z0-9]{20,}|test_[A-Za-z0-9]{24,})", blob):
-                raise SystemExit("Unexpected secret/test key-shaped material in Android artifact")
+            for candidate in re.finditer(rb"(?<![A-Za-z0-9_])(?:sk_[A-Za-z0-9]{20,}|test_[A-Za-z0-9]{24,})", blob):
+                # Flutter 3.47.9's signed-distribution engine has an embedded
+                # SkSL compute-shader builtin, not a RevenueCat credential.
+                # Allow exactly that identifier in its shader declaration,
+                # only in libflutter.so. Never exempt the library or prefix.
+                declaration = b"layout(builtin=29)in uint "
+                if (
+                    name.rsplit("/", 1)[-1] == "libflutter.so"
+                    and candidate.group() == b"sk_LocalInvocationIndex"
+                    and blob[max(0, candidate.start() - len(declaration)):candidate.start()] == declaration
+                    and blob[candidate.end():candidate.end() + 1] == b";"
+                ):
+                    continue
+                # Public CI diagnostics identify the member, never key values.
+                raise SystemExit(f"Unexpected secret/test key-shaped material in Android artifact member {name}")
             if test_apk and re.search(rb"(?<![A-Za-z0-9_])goog_[A-Za-z0-9]{20,}", blob):
                 raise SystemExit("Unexpected configured store SDK key in test APK")
 print("Play billing manifest and key-material checks passed")
