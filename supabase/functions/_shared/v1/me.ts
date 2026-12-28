@@ -789,7 +789,6 @@ export async function handleMe(
       dbFail("trophies", e);
     }
   }
-  ctx.proFeatures = await getProFeatures(ctx.db, user.id);
   // Застосунок каже, чи є на телефоні офлайн карта (ADR-016 §16.4.6): GET — `?map_on_device=0|1`,
   // PATCH — поле `map_on_device`. Без нього (старі збірки) — як раніше: карта є.
   const deviceParam = params.get("map_on_device");
@@ -797,6 +796,7 @@ export async function handleMe(
   else if (deviceParam === "1") ctx.mapOnDevice = true;
   if (req.method === "PATCH") {
     const input = validateUpdateMe(await readJson(req));
+    ctx.proFeatures = await getProFeatures(ctx.db, user.id);
     if (input.map_on_device !== undefined) ctx.mapOnDevice = input.map_on_device;
     await updateProfile(ctx, input);
     ctx.proFeatures = await getProFeatures(ctx.db, user.id);
@@ -808,6 +808,8 @@ export async function handleMe(
       const download_bonus = await recordDownload(ctx, input.downloaded);
       return ok({ ...(await buildProfile(ctx)), download_bonus }, req);
     }
+  } else {
+    ctx.proFeatures = await getProFeatures(ctx.db, user.id);
   }
   return ok(await buildProfile(ctx), req);
 }

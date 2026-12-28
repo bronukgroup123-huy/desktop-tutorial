@@ -2066,3 +2066,11 @@ Added additive parsing with safe defaults for old API/cache responses (no local 
 regressions. Reproduced exact failure locally before change; `node scripts/ci/check-flutter-openapi-models.mjs`
 now passes for all 18 models; `node --test scripts/ci/check-flutter-openapi-models.test.mjs` passes 5/5.
 Flutter regression execution awaits CI; no Flutter SDK is installed in the local scratch environment.
+
+PR #367 second run: Flutter, migrations, Android APK, Integration and Security green; three referral tests failed in
+Deno because their older fixtures did not provide the new entitlement RPC. Adjusted the fixture to explicitly
+represent Free, moved request validation before the entitlement query, and added a test that an unavailable
+entitlement check neither masks malformed input nor mutates valid profile state. The complete Deno suite
+(`TZ=UTC deno test --no-lock --node-modules-dir=manual --import-map=<temporary exact-version map> --no-check -A
+supabase/tests/ supabase/functions/_shared/`) passed 683/683 locally. The first local run in EET had one
+unrelated existing EXIF timezone-sensitive test failure; matching CI's UTC resolves it. Re-run standard CI.

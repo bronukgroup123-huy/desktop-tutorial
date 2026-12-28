@@ -55,6 +55,7 @@ function meDb(extra: Results = {}) {
     "user_consents.select": { data: [], error: null },
     "region_change_log.select": { data: [], error: null },
     "rpc.can_create_pick": { data: [{ allowed: true, code: null, message: null }], error: null },
+    "rpc.get_pro_features": { data: [], error: null },
     "rpc.redeem_referral": { data: { ok: true, inviter_handle: "Петро", friends_now: false }, error: null },
     ...extra,
   });
@@ -90,8 +91,19 @@ Deno.test("me PATCH referral_code: кривий код — 400 без запит
     const d = meDb();
     assertEquals((await runMe(d, req("PATCH", "http://localhost/v1-me", { referral_code: bad }))).status, 400, String(bad));
     assertEquals(find(d, "rpc.redeem_referral"), undefined);
+    assertEquals(find(d, "rpc.get_pro_features"), undefined);
   }
   const d = meDb({ "rpc.find_region_by_slug": { data: [{ id: 10 }], error: null }, "regions.select": { data: { id: 10, slug: "kyivska", name: "Київська" }, error: null } });
   const { data } = await (await runMe(d, req("PATCH", "http://localhost/v1-me", { home_region_slug: "kyivska" }))).json();
   assertEquals("referral" in data, false);
+});
+
+Deno.test("me PATCH: entitlement lookup error does not mask malformed referral or mutate valid profile", async () => {
+  const unavailable = { "rpc.get_pro_features": { data: null, error: { message: "unavailable" } } };
+  const invalid = meDb(unavailable);
+  assertEquals((await runMe(invalid, req("PATCH", "http://localhost/v1-me", { referral_code: "ab" }))).status, 400);
+  assertEquals(find(invalid, "rpc.get_pro_features"), undefined);
+  const valid = meDb(unavailable);
+  assertEquals((await runMe(valid, req("PATCH", "http://localhost/v1-me", { referral_code: "K7M2Q9PX" }))).status, 503);
+  assertEquals(find(valid, "rpc.redeem_referral"), undefined);
 });
