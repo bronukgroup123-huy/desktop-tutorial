@@ -923,8 +923,9 @@ No purchase flow, live credentials, production changes or real handset verificat
 |---|---|
 | Flutter analyzer | clean |
 | Flutter tests | 1057/1057 |
-| Deno tests (exact dependency imports, TZ=UTC) | 688/688 |
+| Deno tests (exact dependency imports, TZ=UTC) | 701/701 (includes shared billing tests) |
 | Targeted Deno type checks | passed |
 | Flutter/OpenAPI models and script tests | 18 models, 5/5 |
 | Local Supabase/PostGIS, integration smoke, Android APK | pending GitHub CI |
 | Real handset, isolated store/staging | pending; no production changes |
+- Follow-up settings change: analyzer clean, profile/gallery stress 194/194; focused retention regression 1/1.

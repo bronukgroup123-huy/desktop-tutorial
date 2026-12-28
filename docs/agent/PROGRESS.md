@@ -2137,13 +2137,18 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Edge APIs accept an optional authorized region for maps/forests/cards/reports; coordinate-based
   actions resolve the region on the server. DB guarded entry points recheck before writes.
 - Flutter: account-scoped map selection, separate region-scoped caches, retained offline files for
-  both choices, expiry fallback to main region, retained analysis history. No payment configuration.
+  both choices, expiry fallback to main region, retained analysis history. Settings count both region maps
+  and trail files and allow deletion even after expiry. No payment configuration.
 - Tests: official Flutter 3.47.9/Dart 3.13.7 archive and locked dependency hashes verified;
   `dart pub get --offline`, `dart analyze` (clean), `TZ=UTC flutter --no-version-check test --no-pub --reporter expanded`
   **1057/1057**. `TZ=UTC deno test` with exact pinned npm and checksum-verified JSR source via temporary
-  import map: **688/688**, targeted `deno check` passed. The ordinary JSR resolver was unavailable
+  import map: **688/688** in the test directory; including shared billing tests: **701/701**, targeted `deno check` passed. The ordinary JSR resolver was unavailable
   locally; CI still uses the unchanged frozen lock. Flutter/OpenAPI check: 18 models, 5/5 regression tests.
 - New SQL and real Edge smoke cases cover selection, guest/Free, expiry, retention, maps and shared
   area slots. Real PostGIS/Supabase SQL and Android APK are pending GitHub CI; physical phone/offline
   map sizes, purchases, refund/renewal and staging remain separate release gates.
-- Claude #368 remains unmerged; final combined CI must run on the integration candidate before merge.
+- Claude #368 remains unmerged. Local merge-tree preview against 0a00bea: only the progress-log
+  append conflict; code auto-merges. Full composite CI remains a final release gate.
+- Follow-up before release: both maps and trail packs show storage usage and can be removed separately
+  in Settings, including retained packs after expiry. Analyzer clean; profile/gallery stress **194/194**,
+  focused expiry/retention widget regression **1/1**. Full CI reruns on the updated head.

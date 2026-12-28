@@ -203,19 +203,26 @@ class _OfflineGroupState extends ConsumerState<_OfflineGroup> {
 
   @override
   Widget build(BuildContext context) {
-    final slug = ref.watch(meProvider.select((m) => m.valueOrNull?.homeRegion?.slug));
+    final me = ref.watch(meProvider).valueOrNull;
+    final slug = me?.homeRegion?.slug;
+    final extra = me?.extraRegion;
+    final extraSlug = extra?.slug;
     final map = slug == null ? null : ref.watch(localBasemapProvider(slug)).valueOrNull;
     final trails = slug == null ? null : ref.watch(_trailsMetaProvider(slug)).valueOrNull;
+    final extraMap = extraSlug == null ? null : ref.watch(localBasemapProvider(extraSlug)).valueOrNull;
+    final extraTrails = extraSlug == null ? null : ref.watch(_trailsMetaProvider(extraSlug)).valueOrNull;
     final photos = ref.watch(catalogOfflineProvider);
     final ai = ref.watch(aiModelProvider);
-    final ready = [map != null, trails != null, photos.complete, ai.ready].where((x) => x).length;
-    final bytes = (map?.meta.bytes ?? 0) + (trails ?? 0) + photos.savedBytes + (ai.installed?.totalBytes ?? 0);
-    final summary = '$ready з 4 на телефоні${bytes > 0 ? ' · ${_OfflineData.mb(bytes)}' : ''}';
+    final total = extra == null ? 4 : 6;
+    final ready = [map != null, trails != null, photos.complete, ai.ready,
+      if (extra != null) ...[extraMap != null, extraTrails != null]].where((x) => x).length;
+    final bytes = (map?.meta.bytes ?? 0) + (trails ?? 0) + (extraMap?.meta.bytes ?? 0) + (extraTrails ?? 0) + photos.savedBytes + (ai.installed?.totalBytes ?? 0);
+    final summary = '$ready з $total на телефоні${bytes > 0 ? ' · ${_OfflineData.mb(bytes)}' : ''}';
     return Column(
       children: [
         AppTile(
           key: const ValueKey('profile-offline'),
-          leading: InkStamp(ready == 4 ? 'offline_ready' : 'offline'),
+          leading: InkStamp(ready == total ? 'offline_ready' : 'offline'),
           title: 'Офлайн дані',
           subtitle: summary,
           trailing: AnimatedRotation(
@@ -228,7 +235,7 @@ class _OfflineGroupState extends ConsumerState<_OfflineGroup> {
         // скільки з чотирьох уже на телефоні — медова смужка, як шкала рівня
         Padding(
           padding: const EdgeInsets.fromLTRB(66, 0, 16, 8),
-          child: _Progress(key: const ValueKey('offline-progress'), value: ready / 4),
+          child: _Progress(key: const ValueKey('offline-progress'), value: ready / total),
         ),
         AnimatedSize(
           duration: const Duration(milliseconds: 220),
@@ -252,11 +259,25 @@ class _OfflineData extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final slug = ref.watch(meProvider.select((m) => m.valueOrNull?.homeRegion?.slug));
+    final me = ref.watch(meProvider).valueOrNull;
+    final slug = me?.homeRegion?.slug;
+    final extra = me?.extraRegion;
+    final extraSlug = extra?.slug;
     final map = slug == null ? null : ref.watch(localBasemapProvider(slug)).valueOrNull;
     final trails = slug == null ? null : ref.watch(_trailsMetaProvider(slug)).valueOrNull;
+    final extraMap = extraSlug == null ? null : ref.watch(localBasemapProvider(extraSlug)).valueOrNull;
+    final extraTrails = extraSlug == null ? null : ref.watch(_trailsMetaProvider(extraSlug)).valueOrNull;
     final photos = ref.watch(catalogOfflineProvider);
     final ai = ref.watch(aiModelProvider);
+
+    void openRegion(String? selected, {bool secondary = false}) {
+      if (secondary && me?.extraRegionActive != true) {
+        openPro(context, 'Додаткова область');
+        return;
+      }
+      if (me != null) ref.read(selectedMapRegionProvider(me.id).notifier).state = selected;
+      context.go('/map');
+    }
 
     Future<void> remove(String what, Future<void> Function() action) async {
       final yes = await showDialog<bool>(
@@ -281,7 +302,7 @@ class _OfflineData extends ConsumerWidget {
           title: 'Офлайн карта області',
           status: map == null ? 'Не завантажено' : mb(map.meta.bytes),
           ready: map != null,
-          onGet: () => context.go('/map'),
+          onGet: () => openRegion(slug),
           onDelete: map == null || slug == null
               ? null
               : () => remove('офлайн-карту', () async {
@@ -295,7 +316,7 @@ class _OfflineData extends ConsumerWidget {
           title: 'Стежки для «Додому»',
           status: trails == null ? 'Завантажуються разом з картою' : mb(trails),
           ready: trails != null,
-          onGet: () => context.go('/map'),
+          onGet: () => openRegion(slug),
           onDelete: trails == null || slug == null
               ? null
               : () => remove('стежки', () async {
@@ -304,6 +325,33 @@ class _OfflineData extends ConsumerWidget {
                     ref.invalidate(trailGraphProvider(slug));
                   }),
         ),
+        if (extra != null && extraSlug != null) ...[
+          _DataRow(
+            key: const ValueKey('data-extra-map'),
+            brand: 'map',
+            title: 'Офлайн карта: ${extra.name}',
+            status: extraMap == null ? (me?.extraRegionActive == true ? 'Не завантажено' : 'Доступна з Pro') : mb(extraMap.meta.bytes),
+            ready: extraMap != null,
+            onGet: () => openRegion(extraSlug, secondary: true),
+            onDelete: extraMap == null ? null : () => remove('додаткову офлайн-карту', () async {
+              await ref.read(basemapRepositoryProvider).delete(extraSlug);
+              ref.invalidate(localBasemapProvider(extraSlug));
+            }),
+          ),
+          _DataRow(
+            key: const ValueKey('data-extra-trails'),
+            brand: 'route',
+            title: 'Стежки: ${extra.name}',
+            status: extraTrails == null ? (me?.extraRegionActive == true ? 'Завантажуються разом з картою' : 'Доступні з Pro') : mb(extraTrails),
+            ready: extraTrails != null,
+            onGet: () => openRegion(extraSlug, secondary: true),
+            onDelete: extraTrails == null ? null : () => remove('додаткові стежки', () async {
+              await ref.read(trailsRepositoryProvider).delete(extraSlug);
+              ref.invalidate(_trailsMetaProvider(extraSlug));
+              ref.invalidate(trailGraphProvider(extraSlug));
+            }),
+          ),
+        ],
         _DataRow(
           key: const ValueKey('data-photos'),
           brand: 'photos',
