@@ -32,6 +32,30 @@ bool billingBuildAllowed({
 bool validAndroidSdkKey(String value) =>
     RegExp(r'^goog_[A-Za-z0-9]+$').hasMatch(value);
 
+
+// SDK 12.6.1 generated enum: only explicitly pre-transaction errors are final.
+// Unknown, store, network, backend, receipt and configuration errors stay
+// uncertain, because a transaction may already have reached Google Play.
+PurchaseOutcome classifyPurchaseError(PurchasesErrorCode error) {
+  return switch (error) {
+    PurchasesErrorCode.purchaseCancelledError => PurchaseOutcome.cancelled,
+    PurchasesErrorCode.paymentPendingError => PurchaseOutcome.pending,
+    PurchasesErrorCode.productAlreadyPurchasedError =>
+      PurchaseOutcome.alreadyPurchased,
+    PurchasesErrorCode.receiptAlreadyInUseError ||
+    PurchasesErrorCode.receiptInUseByOtherSubscriberError ||
+    PurchasesErrorCode.purchaseBelongsToOtherUser => PurchaseOutcome.foreign,
+    PurchasesErrorCode.purchaseNotAllowedError ||
+    PurchasesErrorCode.purchaseInvalidError ||
+    PurchasesErrorCode.productNotAvailableForPurchaseError ||
+    PurchasesErrorCode.ineligibleError ||
+    PurchasesErrorCode.insufficientPermissionsError ||
+    PurchasesErrorCode.testStoreSimulatedPurchaseError =>
+      PurchaseOutcome.failed,
+    _ => PurchaseOutcome.unavailable,
+  };
+}
+
 class RevenueCatStore implements ProStore {
   @override
   bool get available =>
@@ -157,15 +181,21 @@ class RevenueCatStore implements ProStore {
       await fn();
       return PurchaseOutcome.completed;
     } on PlatformException catch (e) {
-      return switch (PurchasesErrorHelper.getErrorCode(e)) {
-        PurchasesErrorCode.purchaseCancelledError => PurchaseOutcome.cancelled,
-        PurchasesErrorCode.paymentPendingError => PurchaseOutcome.pending,
-        PurchasesErrorCode.productAlreadyPurchasedError =>
-          PurchaseOutcome.alreadyPurchased,
-        PurchasesErrorCode.receiptAlreadyInUseError ||
-        PurchasesErrorCode.receiptInUseByOtherSubscriberError ||
-        PurchasesErrorCode.purchaseBelongsToOtherUser =>
-          PurchaseOutcome.foreign,
+      return classifyPurchaseError(PurchasesErrorHelper.getErrorCode(e));
+    } catch (_) {
+      return PurchaseOutcome.unavailable;
+    }
+  }
+
+  Future<PurchaseOutcome> _playSubscriptionState() async {
+    try {
+      final result = await const MethodChannel('mushroomradar/billing')
+          .invokeMethod<String>('subscriptionState')
+          .timeout(const Duration(seconds: 10));
+      return switch (result) {
+        'empty' => PurchaseOutcome.notFound,
+        'pending' => PurchaseOutcome.pending,
+        'owned' => PurchaseOutcome.alreadyPurchased,
         _ => PurchaseOutcome.unavailable,
       };
     } catch (_) {
@@ -174,13 +204,26 @@ class RevenueCatStore implements ProStore {
   }
 
   @override
-  Future<PurchaseOutcome> buy(ProOffer offer) => _capture(
-    () => Purchases.purchase(
-      PurchaseParams.subscriptionOption(offer.native as SubscriptionOption),
-    ),
-  );
+  Future<PurchaseOutcome> buy(ProOffer offer, void Function() guard) async {
+    // A local pending marker is account-scoped, but Google Play is shared.
+    // Even after reinstall or a different profile, don't launch another flow
+    // for a pending or existing store subscription.
+    final play = await _playSubscriptionState();
+    guard();
+    if (play == PurchaseOutcome.unavailable) return PurchaseOutcome.failed;
+    if (play != PurchaseOutcome.notFound) return play;
+    return _capture(
+      () => Purchases.purchase(
+        PurchaseParams.subscriptionOption(offer.native as SubscriptionOption),
+      ),
+    );
+  }
   @override
-  Future<PurchaseOutcome> restore() async {
+  Future<PurchaseOutcome> restore({bool automatic = false}) async {
+    // Automatic recovery must not trigger store sign-in/restore prompts or
+    // move a receipt. A successful read of zero Play subscriptions suffices
+    // as the independent negative signal after server reconciliation.
+    if (automatic) return _playSubscriptionState();
     var candidate = false;
     final outcome = await _capture(() async {
       final info = await Purchases.restorePurchases();
@@ -189,8 +232,10 @@ class RevenueCatStore implements ProStore {
     });
     // Store metadata can suggest whether there is anything to restore; access
     // still comes solely from server sync, never from CustomerInfo.
-    return outcome == PurchaseOutcome.completed && !candidate
-        ? PurchaseOutcome.notFound
-        : outcome;
+    if (outcome != PurchaseOutcome.completed || candidate) return outcome;
+    // RevenueCat CustomerInfo may contain no active subscriptions while an
+    // actual Play transaction is still pending. Ask Play read-only before
+    // reporting a definitive empty restore; never expose receipt/token data.
+    return _playSubscriptionState();
   }
 }

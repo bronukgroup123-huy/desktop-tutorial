@@ -76,10 +76,18 @@ class _ProScreenState extends ConsumerState<ProScreen> {
       guard();
       if (!mounted || owner != auth.userId) return;
       setState(() {
-        if (result == PurchaseOutcome.unavailable) offers = [];
+        if (result == PurchaseOutcome.unavailable ||
+            result == PurchaseOutcome.failed ||
+            result == PurchaseOutcome.notFound ||
+            result == PurchaseOutcome.foreign) {
+          offers = [];
+          attemptedFor = null;
+        }
         message = switch (result) {
           PurchaseOutcome.completed => 'Pro підтверджено сервером.',
           PurchaseOutcome.cancelled => 'Ви скасували покупку.',
+          PurchaseOutcome.failed =>
+            'Не вдалося здійснити оплату. Перевірте спосіб оплати й спробуйте ще раз.',
           PurchaseOutcome.notFound =>
             'Підтвердженої покупки ще немає. Якщо вже сплатили, зверніться до підтримки.',
           PurchaseOutcome.foreign =>

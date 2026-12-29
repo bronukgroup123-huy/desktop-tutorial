@@ -4,6 +4,14 @@ import android.app.Activity
 import android.content.Intent
 import android.content.Context
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.BillingClientStateListener
+import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.PendingPurchasesParams
+import com.android.billingclient.api.Purchase
+import com.android.billingclient.api.QueryPurchasesParams
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -12,9 +20,75 @@ class MainActivity : FlutterActivity() {
     private data class PendingGpx(val data: ByteArray, val result: MethodChannel.Result)
     private var pendingGpx: PendingGpx? = null
     private val gpxRequest = 7041
+    private var cancelBillingQuery: (() -> Unit)? = null
+
+    // A read-only store check. RevenueCat owns purchase, receipt validation and
+    // acknowledgement. Dart receives only a coarse state, never payment data.
+    private fun querySubscriptionState(result: MethodChannel.Result) {
+        if (cancelBillingQuery != null) {
+            result.success("unknown")
+            return
+        }
+        val handler = Handler(Looper.getMainLooper())
+        var client: BillingClient? = null
+        var finished = false
+        var timeout: Runnable? = null
+        fun finish(state: String) {
+            if (finished) return
+            finished = true
+            timeout?.let { handler.removeCallbacks(it) }
+            cancelBillingQuery = null
+            try { client?.endConnection() } catch (_: Exception) {}
+            result.success(state)
+        }
+        cancelBillingQuery = { finish("unknown") }
+        try {
+            val billing = BillingClient.newBuilder(applicationContext)
+                .setListener { _, _ -> } // not the purchaser or acknowledger
+                .enablePendingPurchases(PendingPurchasesParams.newBuilder()
+                    .enableOneTimeProducts().enablePrepaidPlans().build())
+                .build()
+            client = billing
+            timeout = Runnable { finish("unknown") }
+            handler.postDelayed(timeout!!, 8_000L)
+            billing.startConnection(object : BillingClientStateListener {
+                override fun onBillingServiceDisconnected() {
+                    handler.post { finish("unknown") }
+                }
+                override fun onBillingSetupFinished(setup: BillingResult) {
+                    handler.post {
+                        if (finished) return@post
+                        if (setup.responseCode != BillingClient.BillingResponseCode.OK) {
+                            finish("unknown")
+                        } else {
+                            try {
+                                billing.queryPurchasesAsync(
+                                    QueryPurchasesParams.newBuilder()
+                                        .setProductType(BillingClient.ProductType.SUBS).build()
+                                ) { response, purchases ->
+                                    handler.post {
+                                        finish(when {
+                                            response.responseCode != BillingClient.BillingResponseCode.OK -> "unknown"
+                                            purchases.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> "pending"
+                                            purchases.isNotEmpty() -> "owned"
+                                            else -> "empty"
+                                        })
+                                    }
+                                }
+                            } catch (_: Exception) { finish("unknown") }
+                        }
+                    }
+                }
+            })
+        } catch (_: Exception) { finish("unknown") }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mushroomradar/billing").setMethodCallHandler { call, result ->
+            if (call.method == "subscriptionState") querySubscriptionState(result)
+            else result.notImplemented()
+        }
         // Заряд батареї для «Похід»: попередження при 20 % і економний запис треку (ADR-022 §22.3 п.13).
         // Свій канал замість battery_plus: той конфліктує з wakelock_plus (dbus) на Linux.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mushroomradar/battery").setMethodCallHandler { call, result ->
@@ -86,6 +160,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        cancelBillingQuery?.invoke()
         pendingGpx?.result?.success(false)
         pendingGpx = null
         super.onDestroy()

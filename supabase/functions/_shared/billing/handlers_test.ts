@@ -4,6 +4,7 @@ import {
   handleBilling,
   handleBillingReconcile,
   handleRevenueCat,
+  makeLimiter,
   reconcile,
 } from "./handlers.ts";
 import { type Snapshot } from "./revenuecat.ts";
@@ -438,7 +439,32 @@ Deno.test("staging cron uses the allowlisted due queue and sandbox even with new
 
 Deno.test("billing: authoritative absence is distinguished from pending and failure", async () => {
   const f = fixture();
-  f.deps.lookup = () => Promise.resolve({ ...snapshot, state: "expired", validUntil: null });
+  f.deps.lookup = () =>
+    Promise.resolve({ ...snapshot, state: "expired", validUntil: null });
   const r = await handleBilling(req("/sync", {}), f.deps);
   equal((await r.json()).data.sync_status, "confirmed_absent");
+});
+
+Deno.test("billing: explicit pending remains separate from upstream failure", async () => {
+  const f = fixture();
+  f.deps.lookup = () =>
+    Promise.resolve({ ...snapshot, state: "pending", validUntil: null });
+  const r = await handleBilling(req("/sync", {}), f.deps);
+  equal(r.status, 202);
+  equal((await r.json()).data.sync_status, "pending");
+});
+Deno.test("billing read and provider sync have independent throttles", async () => {
+  const counts = new Map<string, number>();
+  const db = {
+    rpc: (_name: string, args: { p_endpoint: string }) => {
+      const count = (counts.get(args.p_endpoint) ?? 0) + 1;
+      counts.set(args.p_endpoint, count);
+      return Promise.resolve({ data: [{ count }], error: null });
+    },
+  };
+  const limit = makeLimiter(db as unknown as Parameters<typeof makeLimiter>[0]);
+  for (let i = 0; i < 12; i++) await limit(req(), A);
+  for (let i = 0; i < 2; i++) await limit(req("/sync", {}), A);
+  equal(counts.get("v1-billing-read"), 12);
+  equal(counts.get("v1-billing-sync"), 2);
 });
