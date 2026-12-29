@@ -1,4 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
+import { buildSeries, type OpenMeteoResponse } from "../../functions/_shared/forecast/weather.ts";
+import { loadGrid, parseGrid, type Bbox } from "../../functions/_shared/forecast/weather-grid.ts";
+import { weatherForDate } from "../../functions/_shared/forecast/weather-cache.ts";
 import type { ForecastResult, ScoredSpecies } from "../../functions/_shared/forecast/types.ts";
 import { handle } from "../../functions/_shared/http.ts";
 import {
@@ -954,7 +957,9 @@ Deno.test("analysis POST (Pro): дні 5–7 — діапазон погоди �
     called++;
     return Promise.resolve({ "2026-11-16": { rainMin: 2, rainMax: 11, tMin: 3, tMax: 10 } });
   };
-  const { json } = await run(db(), req("POST", URL_, body()), { forecast, pro: true, deps: { ensemble } });
+  const grid = parseGrid(Array.from({length:9},weatherFixture),9,NOW)!;
+  const gridWeather = async () => ({ grid, center: { series: grid.points[4].series, cached: false }, terrain: null, cached: false });
+  const { json } = await run(db(), req("POST", URL_, body()), { forecast, pro: true, deps: { ensemble, gridWeather } });
   assertEquals(called, 1);
   const days = json.data.days as Array<{ date: string; weather: { range_label: string | null } }>;
   assertEquals(days.find((d) => d.date === "2026-11-16")!.weather.range_label, "Різні моделі: опади 2–11 мм, 3…10°");
@@ -1084,20 +1089,35 @@ Deno.test("server ranks levels then internal confidence; no false recommendation
     "Немає достатньо сприятливого прогнозу для рекомендації.");
 });
 
-Deno.test("Pro grid reused by each forest run without second terrain/ensemble request",async()=>{
-  let grids=0,oldTerrain=0,ensemble=0;
+function weatherFixture():OpenMeteoResponse {
+  const days=Array.from({length:37},(_,i)=>new Date(Date.UTC(2026,10,11)+(i-30)*86400000).toISOString().slice(0,10));
+  return {
+    daily:{time:days,temperature_2m_max:days.map(()=>8),temperature_2m_min:days.map(()=>1),precipitation_sum:days.map(()=>2)},
+    hourly:{time:[],temperature_2m:[],relative_humidity_2m:[],precipitation:[],pressure_msl:[],soil_moisture_0_to_7cm:[]},
+  };
+}
+Deno.test("Pro weather result reused by each forest run without second terrain request; ensemble once",async()=>{
+  let grids=0,pointCalls=0,oldTerrain=0,ensemble=0;
   const d=db();
-  const r=await run(d,req("POST",URL_,body()),{pro:true,deps:{
-    gridWeather:async()=>{grids++;return {grid:null,center:{series:null,cached:false},terrain:null,cached:false};},
-    terrain:async()=>{oldTerrain++;throw Error("must not call");},
-    ensemble:async()=>{ensemble++;return {};},
-  }});
+  const series=buildSeries(weatherFixture(),30,NOW)!;
+  const r=await run(d,req("POST",URL_,body()),{pro:true,
+    forecast:async(input)=>result({weather:weatherForDate(input.providedWeather!,input.date.toISOString().slice(0,10))}),
+    deps:{
+      gridWeather:(lat:number,lng:number,size:number,bbox:Bbox,now:Date,allowFetch:boolean)=>loadGrid(d,lat,lng,size,bbox,now,{
+        allowFetch,fetcher:async()=>{grids++;return null;},centerFetcher:async()=>{pointCalls++;return series;},
+      }),
+      terrain:async()=>{oldTerrain++;throw Error("must not call");},
+      ensemble:async()=>{ensemble++;return {};},
+    }});
   assertEquals(r.res.status,200);
   assertEquals(grids,1);
+  assertEquals(pointCalls,1);
   assertEquals(oldTerrain,0);
-  assertEquals(ensemble,0);
+  assertEquals(ensemble,1);
   assert(r.inputs.length>=2);
-  assert(r.inputs.every(x=>x.providedWeather?.series===null));
+  assert(r.inputs.every(x=>x.providedWeather?.series===series));
+  assertEquals(r.json.data.days.length,7);
+  assert(r.json.data.days.every((day:{weather:unknown})=>day.weather!==null));
 });
 Deno.test("extended weather route denies guest/Free before any grid work and rechecks expiry",async()=>{
   const url=URL_+"/areas/"+AREA+"/extended-weather";

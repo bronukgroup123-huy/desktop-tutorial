@@ -28,10 +28,15 @@ BEGIN
  OR EXISTS(SELECT 1 FROM public.billing_event_targets WHERE event_id=event)
  OR cardinality(public.enqueue_billing_event(event,'TRANSFER','production',now(),ARRAY[a,b]))<>0 THEN RAISE EXCEPTION 'event idempotency'; END IF;
  x:=(public.claim_billing_sync(a)->>'lease_id')::uuid;
- IF public.finish_billing_sync(a,x,'pending',now()+interval '30 days',true,'fixture','production') OR cardinality(public.get_pro_features(a))<>13 OR (SELECT valid_until FROM public.entitlements WHERE user_id=a AND source='revenuecat')>now()+interval '2 days' THEN RAISE EXCEPTION 'pending renewal changed paid access'; END IF;
- x:=(public.claim_billing_sync(a)->>'lease_id')::uuid;
+ -- An inconclusive provider failure preserves access; a successful negative snapshot does not.
  PERFORM public.fail_billing_sync(a,x);
  IF cardinality(public.get_pro_features(a))<>13 THEN RAISE EXCEPTION 'failure removed paid access'; END IF;
+ FOREACH r IN ARRAY ARRAY['fixture','other-product'] LOOP
+   x:=(public.claim_billing_sync(a)->>'lease_id')::uuid;
+   IF NOT public.finish_billing_sync(a,x,'active',now()+interval '1 day',true,'fixture','production') THEN RAISE EXCEPTION 'paid setup'; END IF;
+   x:=(public.claim_billing_sync(a)->>'lease_id')::uuid;
+   IF NOT public.finish_billing_sync(a,x,'pending',now()+interval '30 days',true,r,'production') OR cardinality(public.get_pro_features(a))<>0 THEN RAISE EXCEPTION 'pending negative snapshot'; END IF;
+ END LOOP;
  z:=(public.claim_billing_sync(a)->>'lease_id')::uuid;
  IF public.finish_billing_sync(a,x,'revoked',NULL,false,NULL,'production') THEN RAISE EXCEPTION 'old lease wrote'; END IF;
  IF NOT public.finish_billing_sync(a,z,'revoked',NULL,false,NULL,'production') OR cardinality(public.get_pro_features(a))<>0 THEN RAISE EXCEPTION 'confirmed revoke'; END IF;

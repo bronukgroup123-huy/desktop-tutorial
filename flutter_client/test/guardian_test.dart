@@ -253,7 +253,7 @@ void main() {
     late bool noGuardian;
     late bool forgotten;
 
-    Widget app(Widget home) {
+    Widget app(Widget home, {bool expiredPro = false}) {
       // Пристрій — у зоні тесту (інакше скасування потоку GPS завершиться поза fake-часом).
       device = FakeHikeDevice();
       posted = [];
@@ -266,6 +266,9 @@ void main() {
           final body = (r.data is String ? jsonDecode(r.data as String) : r.data) as Map<String, dynamic>;
           if (offline) return const FakeResponse.offline();
           posted.add(body);
+          if (expiredPro && body['action'] == 'start' && (body['guardian_ids'] as List).length > 1) {
+            return const FakeResponse(403, {'error': 'pro_required'});
+          }
           if (body['action'] == 'finish') {
             forgotten = false;
             return const FakeResponse(200, {'data': {'hike': null, 'done_label': 'Гарного відпочинку!'}});
@@ -278,12 +281,12 @@ void main() {
         }
         return FakeResponse(200, {
           'data': {
-            'guardians': [person(petro, 'Петро', status: 'accepted')],
+            'guardians': [person(petro, 'Петро', status: 'accepted'), if (expiredPro) person(olena, 'Олена', status: 'accepted')],
             'invites': [],
             'watching': [],
             'hike': forgotten ? {...ownerHike(), 'status': 'sos'} : null,
             'watched': [],
-            'limits': {'max_guardians_per_hike': 1, 'label': '1 Наглядач у поході · до 3 — у Pro'},
+            'limits': {'max_guardians_per_hike': expiredPro ? 3 : 1, 'label': '1 Наглядач у поході · до 3 — у Pro'},
             'telegram': {'available': false, 'linked': false},
           },
         });
@@ -299,6 +302,81 @@ void main() {
         child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: home))),
       );
     }
+
+    testWidgets('Expired Pro: choose one Guardian before starting the hike', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      HikeController.now = () => DateTime(2026, 11, 20, 10);
+      await tester.pumpWidget(app(const HikeCard(), expiredPro: true));
+      await frames(tester);
+      final c = ProviderScope.containerOf(tester.element(find.byType(HikeCard)));
+      c.read(hikeProvider.notifier).addPoint(50.4, 28.6, label: 'Машина');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('hike-start')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('start-guardian-$olena')));
+      await tester.tap(find.byKey(const ValueKey('start-with-guardian')));
+      await frames(tester);
+      expect(c.read(hikeProvider).active, isFalse);
+      expect(find.byKey(const ValueKey('guardian-start-sheet')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('start-with-guardian')));
+      await frames(tester);
+      final starts = posted.where((b) => b['action'] == 'start').toList();
+      expect(starts, hasLength(2));
+      expect(starts.last['guardian_ids'], hasLength(1));
+      expect(c.read(hikeProvider).active, isTrue);
+      expect(c.read(guardianSessionProvider).active, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Expired Pro: cancelling the single Guardian choice leaves route, no hike', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(const HikeCard(), expiredPro: true));
+      await frames(tester);
+      final c = ProviderScope.containerOf(tester.element(find.byType(HikeCard)));
+      c.read(hikeProvider.notifier).addPoint(50.4, 28.6, label: 'Машина');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('hike-start')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('start-guardian-$olena')));
+      await tester.tap(find.byKey(const ValueKey('start-with-guardian')));
+      await frames(tester);
+      expect(find.byKey(const ValueKey('guardian-start-sheet')), findsOneWidget);
+      Navigator.of(tester.element(find.byKey(const ValueKey('guardian-start-sheet')))).pop();
+      await frames(tester);
+      expect(c.read(hikeProvider).active, isFalse);
+      expect(c.read(hikeProvider).route, hasLength(1));
+      expect(c.read(guardianSessionProvider).active, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Expired Pro: local-only hike requires a separate explicit confirmation', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(const HikeCard(), expiredPro: true));
+      await frames(tester);
+      final c = ProviderScope.containerOf(tester.element(find.byType(HikeCard)));
+      c.read(hikeProvider.notifier).addPoint(50.4, 28.6, label: 'Машина');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('hike-start')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('start-guardian-$olena')));
+      await tester.tap(find.byKey(const ValueKey('start-with-guardian')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('start-without-guardian')));
+      await frames(tester);
+      expect(c.read(hikeProvider).active, isFalse);
+      await tester.tap(find.byKey(const ValueKey('confirm-local-only-hike')));
+      await frames(tester);
+      expect(c.read(hikeProvider).active, isTrue);
+      expect(c.read(guardianSessionProvider).active, isFalse);
+      expect(posted.where((b) => b['action'] == 'start'), hasLength(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
 
     testWidgets('«Почати похід» → «Йду в ліс»: час повернення й Наглядач → сесія на сервері, трек іде Наглядачу', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);

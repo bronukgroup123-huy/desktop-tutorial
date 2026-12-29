@@ -35,7 +35,7 @@ class _HikeArchiveScreenState extends ConsumerState<HikeArchiveScreen> {
     Future.microtask(()=>_load());
   }
 
-  Future<void> _load({bool more=false})async{
+  Future<void> _load({bool more=false,bool userInitiated=false})async{
     if(!mounted||!_sameSession)return;
     final cursor=more?_cursor:null;
     if(more&&cursor==null)return;
@@ -47,7 +47,7 @@ class _HikeArchiveScreenState extends ConsumerState<HikeArchiveScreen> {
     }on ApiException catch(e){
       if(!mounted||!_sameSession)return;
       setState(()=>_error=e.userMessage);
-      if(e.code=='pro_required')openPro(context,'Архів походів і GPX');
+      if(userInitiated&&e.code=='pro_required')openPro(context,'Архів походів і GPX');
     }catch(_){
       if(mounted&&_sameSession)setState(()=>_error='Не вдалося завантажити архів.');
     }finally{
@@ -102,7 +102,7 @@ class _HikeArchiveScreenState extends ConsumerState<HikeArchiveScreen> {
     return Scaffold(appBar:AppBar(title:const Text('Архів походів')),body:!allowed
       ?const Center(child:Text('Доступ змінився. Поверніться до безпеки.')):
       ListView(padding:const EdgeInsets.all(16),children:[
-        const Text('Завершені походи за останні 30 днів. GPX доступний власнику з чинним Pro. Поза Pro трек зберігається до 24 годин після завершення.'),
+        const Text('Завершені походи за останні 30 днів. GPX доступний власнику з чинним Pro. Якщо Pro закінчився, доступ одразу закривається, а трек зберігається ще до 7 днів після закінчення Pro (не довше 30 днів після походу). Якщо Pro не було, трек зберігається до 24 годин після походу.'),
         const SizedBox(height:12),
         if(_loading||_saving)const LinearProgressIndicator(),
         if(_error!=null)Text(_error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
@@ -117,8 +117,8 @@ class _HikeArchiveScreenState extends ConsumerState<HikeArchiveScreen> {
               onPressed:_saving||_loading?null:()=>_save(item),icon:const Icon(Icons.download_outlined),label:const Text('Зберегти GPX')),
           ],
         ))),
-        if(_cursor!=null)OutlinedButton(onPressed:_loading||_saving?null:()=>_load(more:true),child:const Text('Показати ще')),
-        TextButton(onPressed:_loading||_saving?null:()=>_load(),child:const Text('Оновити архів')),
+        if(_cursor!=null)OutlinedButton(onPressed:_loading||_saving?null:()=>_load(more:true,userInitiated:true),child:const Text('Показати ще')),
+        TextButton(onPressed:_loading||_saving?null:()=>_load(userInitiated:true),child:const Text('Оновити архів')),
       ]));
   }
 }

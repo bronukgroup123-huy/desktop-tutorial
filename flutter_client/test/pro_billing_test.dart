@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:flutter_client/features/pro/billing.dart';
 import 'package:flutter_client/features/pro/revenuecat_store.dart'
-    show billingBuildAllowed;
+    show billingBuildAllowed, classifyPurchaseError, RevenueCatStore;
 
 const offer = ProOffer(
   id: 'seasonal:fixture',
@@ -50,7 +52,8 @@ class FakeStore implements ProStore {
   @override
   Future<List<ProOffer>> offers() async => availableOffers;
   @override
-  Future<PurchaseOutcome> buy(ProOffer offer) async {
+  Future<PurchaseOutcome> buy(ProOffer offer, void Function() guard) async {
+    guard();
     bought++;
     return deferred == null ? outcome : await deferred!.future;
   }
@@ -61,7 +64,7 @@ class FakeStore implements ProStore {
   }
 
   @override
-  Future<PurchaseOutcome> restore() async {
+  Future<PurchaseOutcome> restore({bool automatic = false}) async {
     restored++;
     return outcome;
   }
@@ -109,6 +112,7 @@ Future<void> until(bool Function() predicate) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('billing build flags mutually exclusive and staging project bound', () {
     const ref = 'abcdefghijklmnopqrst';
     const url = 'https://abcdefghijklmnopqrst.supabase.co';
@@ -327,4 +331,109 @@ void main() {
       expect(h.syncs, 0);
     },
   );
+  test('foreign restore clears an existing pending marker', () async {
+    final h = Harness();
+    h.pending['a'] = true;
+    h.store.outcome = PurchaseOutcome.foreign;
+    expect(await h.c.restore(), PurchaseOutcome.foreign);
+    expect(h.pending['a'], false);
+  });
+  test('definitive absence plus empty store releases pending on restart', () async {
+    final h = Harness();
+    h.pending['a'] = true;
+    h.store.outcome = PurchaseOutcome.notFound;
+    h.synced = BillingStatus.fromJson({
+      'registered': true, 'is_pro': false, 'sales_enabled': true,
+      'can_buy': true, 'state': 'expired', 'sync_status': 'confirmed_absent'
+    });
+    expect(await h.c.resume(onlyPending: true), PurchaseOutcome.notFound);
+    expect(h.pending['a'], false);
+  });
+
+  test('all SDK 12.6.1 error codes are conservatively classified', () {
+    const terminal = {
+      PurchasesErrorCode.purchaseNotAllowedError,
+      PurchasesErrorCode.purchaseInvalidError,
+      PurchasesErrorCode.productNotAvailableForPurchaseError,
+      PurchasesErrorCode.ineligibleError,
+      PurchasesErrorCode.insufficientPermissionsError,
+      PurchasesErrorCode.testStoreSimulatedPurchaseError,
+    };
+    const foreign = {
+      PurchasesErrorCode.receiptAlreadyInUseError,
+      PurchasesErrorCode.receiptInUseByOtherSubscriberError,
+      PurchasesErrorCode.purchaseBelongsToOtherUser,
+    };
+    for (final code in PurchasesErrorCode.values) {
+      final expected = terminal.contains(code) ? PurchaseOutcome.failed :
+          foreign.contains(code) ? PurchaseOutcome.foreign :
+          code == PurchasesErrorCode.purchaseCancelledError ? PurchaseOutcome.cancelled :
+          code == PurchasesErrorCode.paymentPendingError ? PurchaseOutcome.pending :
+          code == PurchasesErrorCode.productAlreadyPurchasedError ? PurchaseOutcome.alreadyPurchased :
+          PurchaseOutcome.unavailable;
+      expect(classifyPurchaseError(code), expected, reason: code.name);
+    }
+  });
+  test('definitive failed checkout unlocks retry immediately', () async {
+    final h = Harness();
+    h.store.outcome = PurchaseOutcome.failed;
+    expect(await h.c.buy(offer), PurchaseOutcome.failed);
+    expect(h.pending['a'], false);
+    expect(h.syncs, 0);
+    expect(await h.c.buy(offer), PurchaseOutcome.failed);
+    expect(h.store.bought, 2);
+  });
+  test('unavailable provider or pending Play never releases marker', () async {
+    final h = Harness()..synced = BillingStatus.fromJson({
+      'registered': true, 'state': 'expired', 'sync_status': 'checking',
+    });
+    h.pending['a'] = true;
+    h.store.outcome = PurchaseOutcome.notFound;
+    expect(await h.c.resume(onlyPending: true), PurchaseOutcome.pending);
+    expect(h.store.restored, 0);
+    expect(h.pending['a'], true);
+    h.synced = BillingStatus.fromJson({
+      'registered': true, 'state': 'expired', 'sync_status': 'confirmed_absent',
+    });
+    for (final result in [PurchaseOutcome.pending, PurchaseOutcome.unavailable,
+        PurchaseOutcome.alreadyPurchased, PurchaseOutcome.completed]) {
+      h.store.outcome = result;
+      expect(await h.c.resume(onlyPending: true), PurchaseOutcome.pending);
+      expect(h.pending['a'], true);
+    }
+    expect(await h.c.buy(offer), PurchaseOutcome.pending);
+    expect(h.store.bought, 0);
+  });
+  test('direct Play preflight refuses pending or owned even on a different app account', () async {
+    const channel = MethodChannel('mushroomradar/billing');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final store = RevenueCatStore();
+    for (final entry in {
+      'pending': PurchaseOutcome.pending,
+      'owned': PurchaseOutcome.alreadyPurchased,
+      'unknown': PurchaseOutcome.failed,
+    }.entries) {
+      messenger.setMockMethodCallHandler(channel, (_) async => entry.key);
+      expect(await store.buy(offer, () {}), entry.value);
+    }
+    messenger.setMockMethodCallHandler(channel, (_) async {
+      return 'empty';
+    });
+    await expectLater(store.buy(offer, () => throw StateError('session changed')),
+        throwsStateError);
+  });
+  test('only pending uses backoff; free and rating-only have no timer', () {
+    expect([for (var i = 0; i < 8; i++) pendingBillingDelay(i).inSeconds],
+        [30, 60, 120, 240, 300, 300, 300, 300]);
+    final now = DateTime.utc(2026, 12, 29);
+    expect(billingExpiryDelay(status(), now), isNull);
+    expect(billingExpiryDelay(status(pro: true), now), isNull);
+    final paid = BillingStatus.fromJson({
+      'registered': true, 'is_pro': true,
+      'valid_until': now.add(const Duration(hours: 1)).toIso8601String(),
+    });
+    expect(billingExpiryDelay(paid, now), const Duration(minutes: 55));
+  });
+
 }

@@ -257,18 +257,24 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   /// Аналіз не на сьогодні або до оновлення застосунку — оновити безкоштовно (раз на добу);
   /// погоді понад 3 години — оновити лише погоду (теж безкоштовно, гриби лишаються).
   void _maybeAutoRefresh(AnalysisResult? result, bool offline) {
-    if (result == null || offline || _busy || _autoRefreshing || !_regionAllowsNewActions) return;
+    if (result == null || offline || _busy || _autoRefreshing || !_allowsNewAnalysis) return;
     if (result.isStale(_today())) {
       if (!_autoTried.add(_area.id)) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _autoRefresh());
+      final id = _area.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _area.id == id) _autoRefresh();
+      });
     } else if (result.weatherStale(clock.now())) {
       if (!_autoTried.add('${_area.id}@${result.weatherFreshUntil}')) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _autoRefresh(weatherOnly: true));
+      final id = _area.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _area.id == id) _autoRefresh(weatherOnly: true);
+      });
     }
   }
 
   Future<void> _autoRefresh({bool weatherOnly = false}) async {
-    if (!mounted) return;
+    if (!mounted || !_allowsNewAnalysis || widget.overview.offlineSince != null) return;
     setState(() {
       _autoRefreshing = true;
       _weatherOnly = weatherOnly;
@@ -280,6 +286,9 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
           ? await repo.weatherRefresh(_area.id, forest: _forestHint())
           : await repo.dailyRefresh(_area.id, forest: _forestHint());
       if (fresh != null) ref.invalidate(analysisOverviewProvider);
+    } on ApiException catch (e) {
+      if (mounted && e.code == 'pro_required') ref.invalidate(meProvider);
+      if (mounted && !weatherOnly) setState(() => _autoFailed = true);
     } catch (_) {
       // Погода не оновилась — лишається попередня, без банера.
       if (mounted && !weatherOnly) setState(() => _autoFailed = true);
@@ -331,8 +340,15 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   AnalysisArea get _area => widget.area;
   bool get _regionAllowsNewActions {
     final me = ref.read(meProvider).valueOrNull;
-    return me == null || _area.regionId == null || _area.regionId == me.homeRegion?.id ||
-      (_area.regionId == me.extraRegion?.id && me.extraRegionActive);
+    return _area.regionId == null || (me != null && (_area.regionId == me.homeRegion?.id ||
+      (_area.regionId == me.extraRegion?.id && me.extraRegionActive && !me.fromCache)));
+  }
+
+  bool get _allowsNewAnalysis {
+    if (!_regionAllowsNewActions) return false;
+    if (_area.slot == 1 && _area.sizeKm <= 5) return true;
+    final me = ref.read(meProvider).valueOrNull;
+    return me?.isPro == true && me?.fromCache != true && me?.features.contains('analysis_pro') == true;
   }
 
   /// Ліс у квадраті — з полігонів, які видно на карті (сервер має не всі області).
@@ -384,12 +400,14 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   }
 
   Future<void> _reanalyze() async {
+    if (!_allowsNewAnalysis) { openPro(context, 'Новий аналіз цієї ділянки'); return; }
     setState(() => _busy = true);
     try {
       await ref.read(analysisRepositoryProvider).analyzeArea(_area.id, forest: _forestHint());
       ref.invalidate(analysisOverviewProvider);
     } on ApiException catch (e) {
-      if (mounted) showToast(context, e.userMessage, isError: true);
+      if (mounted && e.code == 'pro_required') { openPro(context, e.userMessage); }
+      else if (mounted) { showToast(context, e.userMessage, isError: true); }
     } catch (_) {
       if (mounted) showToast(context, 'Не вдалося виконати аналіз. Спробуйте ще раз.', isError: true);
     } finally {
@@ -432,6 +450,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
 
   /// «Уточнити ліс» (ADR-015 §15.6): породи зі списку → одразу переаналіз ділянки.
   Future<void> _refineForest(AnalysisResult result, ForestEditOptions options) async {
+    if (!_allowsNewAnalysis) { openPro(context, 'Новий аналіз цієї ділянки'); return; }
     final choice = await showForestRefineSheet(
       context,
       result: result,
@@ -440,6 +459,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
       usageLabel: _area.forestEdit?.label,
     );
     if (choice == null || !mounted) return;
+    if (!_allowsNewAnalysis) { openPro(context, 'Новий аналіз цієї ділянки'); return; }
     setState(() => _busy = true);
     try {
       await ref.read(analysisRepositoryProvider).refineForest(_area.id, choice.override, forest: _forestHint());
@@ -448,7 +468,8 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
         showToast(context, choice.override == null ? 'Ліс повернуто як на карті' : 'Ліс уточнено — прогноз оновлено');
       }
     } on ApiException catch (e) {
-      if (mounted) showToast(context, e.userMessage, isError: true);
+      if (mounted && e.code == 'pro_required') { openPro(context, e.userMessage); }
+      else if (mounted) { showToast(context, e.userMessage, isError: true); }
       if (e.code == 'forest_edit_limit_reached') ref.invalidate(analysisOverviewProvider);
     } catch (_) {
       if (mounted) showToast(context, 'Не вдалося уточнити ліс. Спробуйте ще раз.', isError: true);
@@ -475,7 +496,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
     final offline = o.offlineSince != null;
     final result = _area.lastResult;
     ref.watch(meProvider);
-    final lockedRegion = !_regionAllowsNewActions;
+    final lockedArea = !_allowsNewAnalysis;
     _maybeAutoRefresh(result, offline);
     // Віджет на головному екрані — свіжі підписи ділянки.
     if (result != null) {
@@ -537,7 +558,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                 label: const Text('Погода й карти', maxLines: 1, overflow: TextOverflow.ellipsis),
                 onPressed: _busy ? null : () {
                   final me=ref.read(meProvider).valueOrNull;
-                  if(me?.features.contains('weather_maps')!=true||lockedRegion){
+                  if(me?.features.contains('weather_maps')!=true||lockedArea){
                     openPro(context,'Розширена погода й карти'); return;
                   }
                   final session=sessionKey(ref.read(authRepositoryProvider).accessToken);
@@ -561,15 +582,15 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
           )
         else
           const SizedBox(height: 6),
-        if (lockedRegion)
+        if (lockedArea)
           const ForecastInfoCard(icon: Icons.lock_outline, color: AppTheme.accentOrange,
-            text: 'Збережені дані цієї області доступні. Новий аналіз — лише з чинним Pro.'),
+            text: 'Збережені дані цієї ділянки доступні. Новий аналіз — лише з чинним Pro.'),
         if (result != null && PushService.available && !_pushHidden)
           _WaveAlertsCard(
             onEnable: _enablePush,
             onClose: () => setState(() => _pushHidden = true),
           ),
-        if (_autoRefreshing)
+        if (_autoRefreshing && !lockedArea)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Row(
@@ -606,7 +627,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
               title: 'Аналізу ще немає',
               text: 'Натисніть «Аналізувати ділянку», щоб отримати прогноз.',
               action: FilledButton.icon(
-                onPressed: _busy || offline ? null : _reanalyze,
+                onPressed: _busy || offline || lockedArea ? null : _reanalyze,
                 style: FilledButton.styleFrom(
                   backgroundColor: kPlanshetBoard,
                   foregroundColor: kPlanshetPaper,
@@ -637,14 +658,14 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
         header: header,
         // Старий прогноз — коротко в записці дня, поруч із ⟳ (PO 2026-12-25), а не окремою плашкою.
         // Без інтернету — «Збережений прогноз» там само, замість окремої плашки.
-        staleLabel: offline
+        staleLabel: offline || lockedArea
             ? 'Збережений прогноз'
             : stale && _autoFailed
                 ? (result.resultVersion < kExpectedResultVersion
                     ? 'Старий аналіз'
                     : 'Прогноз від ${result.date.substring(8, 10)}.${result.date.substring(5, 7)}')
                 : null,
-        onRefresh: offline || lockedRegion ? null : _confirmReanalyze,
+        onRefresh: offline || lockedArea ? null : _confirmReanalyze,
         refreshing: _busy,
         onShowOnMap: _showOnMap,
         top: const ForecastTitleRow(),
@@ -665,7 +686,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                 result.forestTypes.isNotEmpty &&
                 (_area.forestEdit?.canEdit ?? false) &&
                 !_busy &&
-                !offline && !lockedRegion
+                !offline && !lockedArea
             ? () => _refineForest(result, o.forestEditOptions!)
             : null,
       ),

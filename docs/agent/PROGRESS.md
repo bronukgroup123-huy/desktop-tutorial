@@ -2410,3 +2410,25 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Final local corrected full Flutter suite **1085/1085**, Dart analyzer clean;
   exact Flutter SDK archive SHA256, 260 hosted archives SHA256 verified from
   SDK/app locks. Full CI including Security must rerun on corrected exact head.
+
+## 2026-12-29 — Pro post-review (combined draft #384)
+- Scope: eight independent review requirements in PRO_RELEASE_GATE.md; no merge,
+  deploy, production requests, actual purchases or sales activation.
+- First red evidence: isolated draft #386 SQL 52532618462; #387 Flutter
+  52532757663; #388 Deno and SQL 52532774961; #389 local Deno targeted
+  regressions; local baseline Flutter 42 passed / 6 failed. Documentation
+  retention check 2 red on original text. Stable paid watcher actual baseline
+  10 reads in five minutes vs 1 in corrected watcher.
+- Add-only SQL migrations 20261229133500 and 20261229133600; archive ownership
+  and API access remain separate from retention. Keep the prior main unchanged.
+- Commands: pinned Flutter 3.47.9 `dart analyze` (clean), `flutter test --no-pub`
+  targeted billing/navigation/guardian/forecast (56/56); watcher + clock guards
+  (5/5), Deno 2.9.10 targeted billing/weather-grid/analysis with local package
+  cache and strict typecheck (91/91), Node governance (82/82 and 18 workflow
+  checks), docs-only Node retention (2/2).
+- Full exact GitHub CI on updated #384 required, including real database
+  SQL/RLS, HTTP integration, Android APK build, security and replay.
+- Sandbox actual responses unavailable: PRO_SETUP §9.4 acceptance matrix
+  records UNVERIFIED (not inferred from mocks), separate owner staging setup.
+- #385 is a separate dependent photo fix verified on previous #384; revalidate
+  with new candidate before release. No merge authority.

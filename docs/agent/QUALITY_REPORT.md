@@ -1009,3 +1009,15 @@ Final Dart analyzer: clean; focused billing/paywall 15/15; whole Flutter 1074/10
 | Python billing bundle/build | 10/10 |
 | Full frozen Deno and expanded OSV on corrected tree | pending CI |
 | Actual staging, Google Play, Android physical acceptance | not verified |
+
+### Independent Pro review 2026-12-29 — exact updated combined draft #384
+| Check | Result |
+|---|---|
+| Regression reproduction | red Flutter, SQL, Deno, Node; linked evidence in PRO_RELEASE_GATE |
+| Flutter focused / watcher + clock guard / analyzer | 56/56, 5/5, clean |
+| Deno targeted local typecheck + tests | 91/91; separate forecast sweep 269/269 |
+| Documentation / Node governance / workflow permissions | 2/2, 82/82, 18 checks |
+| New add-only DB migrations | 20261229133500, 20261229133600 |
+| Full frozen GitHub CI (exact new #384) | required |
+| Actual RevenueCat/Google Play sandbox/physical Android | unverified; see PRO_SETUP §9.4 |
+| Production, sales | not changed; OFF / NO-GO |

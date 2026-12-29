@@ -14,7 +14,8 @@
   журнали. Код, workflows і lockfiles автооб'єдналися; це НЕ доказ функціональної
   сумісності, потрібен увесь CI. 16 нових міграцій із різними версіями (7 Claude,
   9 Pro), порядок перевірено локально: Claude 20261228100000–20261228142000 перед
-  Pro 20261228142340–20261228233400. Старі міграції не змінено.
+  Pro 20261228142340–20261228233400. Старі міграції не змінено. Пост-аудит додає ще 2 міграції (усього 18):
+  20261229133500 та 20261229133600, після всіх зазначених вище.
 - У трьох спільних SQL-функціях закритого походу/відгуку пізніша Pro міграція
   20261228213400 зберігає захист від запізнілих точок та route fallback,
   доповнюючи власним приватним архівом. Потрібен реальний SQL/HTTP прогін обох наборів тестів.
@@ -35,6 +36,7 @@
 | #381 | «Вся Україна»: лише межі, без розширення прав | 4/4 |
 | #382 | [план групових поїздок](PRO_GROUP_TRIPS_PLAN.md), **не реалізація** | 3/3, docs-only |
 | #383 | ізольована Google Play billing acceptance, OFF за замовчуванням | 4/4 |
+| #385 | приватні фото (окрема залежна гілка після #384) | 4/4 на попередньому #384; повторно перевірити сумісність з оновленим спільним кандидатом |
 
 Окремі прогони не замінюють спільний SQL/RLS/HTTP, Flutter, Android і security.
 CI фінального дерева має пройти з актуальним PostgreSQL у CI, dependency checks,
@@ -47,6 +49,12 @@ OSV/Semgrep/Gitleaks, а також Season replay (за змінами прог�
    що є єдиний контрольований шлях GitHub Actions. Історію міграцій спершу
    звірити read-only, підготувати резервну копію та відновлення; не виправляти
    історію «для зеленого CI». Вимикач зовнішньої інтеграції ще не підтверджено.
+   Окремо від fresh DB CI відрепетирувати upgrade синтетичної бази на точній
+   попередній схемі: штатні та legacy знахідки, відкритий і закритий похід,
+   залежні записи, обмеження й rollback/restore. Перед контрольованим релізом
+   власник перевіряє лише агреговані кількості legacy записів, які можуть
+   зупинити міграцію або бути очищені за попередньою політикою; не змінювати
+   production дані без окремого рішення.
 2. BLK-007: окремі Supabase/Firebase/RevenueCat, нові синтетичні акаунти. Зробити
    міграції/HTTP staging з точного спільного дерева, тільки після рішення власника.
    Не використовувати production дані/секрети або справжні SOS.
@@ -54,7 +62,7 @@ OSV/Semgrep/Gitleaks, а також Season replay (за змінами прог�
    ізольований sandbox, окремі дозволені тестери, Google Play License testing.
    `sales_enabled=false` у production і staging; лише staging sandbox flag
    тестувальникам. Sideload і підписаний closed track — два різні докази.
-4. BLK-009/011: публічні політика приватності та умови, постійний підпис
+4. BLK-009/011: публічні політика приватності (включно зі строками GPS з PRO_SETUP §7) та умови, постійний підпис
    магазину, платіжний профіль/товари, тестові base plans, комерційний Open-Meteo,
    least-privilege provider keys/monitoring. Секрети тільки у відповідних
    системах, не в PR, чаті чи APK.
@@ -65,13 +73,13 @@ OSV/Semgrep/Gitleaks, а також Season replay (за змінами прог�
 
 | Напрям | Мінімум приймання |
 |---|---|
-| Оплата | purchase, pending, cancel/decline, повторний tap, restart під час sync, restore після reinstal, A→B, чужий restore, grace/hold/pause/renew/expiry/refund |
+| Оплата | purchase, pending, cancel/decline, повторний tap, restart під час sync, restore після reinstall, A→B, чужий restore; definitive absence vs provider unavailable, refund → pending same/different product; grace/hold/pause/renew/expiry/refund |
 | Серверний доступ | гість, Free, Master, paid, expired/refunded, dual sources, foreign account; app час/кеш не вирішують права; немає доступу до чужих даних |
 | Стійкість | RevenueCat timeout/5xx, DB failure, duplicate/out-of-order signals, reconciliation 10 min SLO, alert escalation фактично отримано |
-| Safety | SOS, «Все добре», 1 Наглядач, active hike з 3 після expiry, живий трек; два пристрої/fresh GPS, background/пуш, без real SOS |
-| Прогноз/карти | 3 ділянки, quotas, 7 днів, weather cache, region scope, дві офлайн карти, країна лише межі, комерційний provider та бюджет |
-| Приватність | 5/15 точок, одночасні зміни, refund, чужі фото/координати, session switch, GPX власника, cron 24/720 год, native picker, account export/deletion |
-| UX | Play ціни, legal links, manage subscription, великий шрифт, TalkBack, small screen, offline/reconnect, honest errors |
+| Safety | SOS, «Все добре», 1 Наглядач, active hike з 3 після expiry; при відмові старту з кількома — вибір одного або явна згода без Наглядача; живий трек; два пристрої/fresh GPS, background/пуш, без real SOS |
+| Прогноз/карти | 3 ділянки, quotas, 7 днів, ensemble ranges, weather cache + fallback центру при збої сітки, region scope, дві офлайн карти, країна лише межі, комерційний provider та бюджет |
+| Приватність | 5/15 точок, одночасні зміни, refund, чужі фото/координати, session switch, GPX власника; 24 години Free, доступ закривається одразу, 7 днів після завершення Pro (максимум 30 днів від закриття), lapse → cron → renew, помилка одного походу, native picker, account export/deletion |
+| UX | Play ціни, legal links, manage subscription, одне вікно Pro лише за дією людини, без відкриття поверх SOS/фонових автооновлень, великий шрифт, TalkBack, small screen, offline/reconnect, honest errors |
 
 Усі критичні й високі ризики мають бути закриті з доказом; зелені unit/CI
 не є свідченням реальної оплати, production, push чи фізичного телефону.
@@ -112,3 +120,33 @@ OSV виявив у lockfile застарілий транзитивний node-
 Нових ігнорувань не додано. Перед релізом власник має підтвердити їх
 обґрунтування/досяжність або оновити залежності. «Security green» означає
 прохід налаштованого сканера, не відсутність будь-якого потенційного ризику.
+
+
+## Незалежна перевірка Pro — 29.12.2026 (повторне приймання #384)
+
+Попередній спільний commit `ae4b977` (6/6 CI) більше не є фінальним
+кандидатом. Усі зміни нижче входять до нового дерева існуючого draft #384;
+чернетки #386–389 лише зберігають окремі докази. Жодна з них не зливається
+окремо і не деплоїться. Продажі OFF.
+
+| № | Вимога та зміна | Доказ до / після |
+|---|---|---|
+| 1 | Відновлення стану оплати, класифікація всіх кодів SDK 12.6.1; остаточна помилка / чужий restore очищують локальну позначку, невизначений результат потребує підтвердженої звірки та read-only Play перевірки | #388: старий Flutter 2 нові падіння, Deno 715/1 (run 52532774961); цільовий Flutter і Deno нової версії зелені локально; магазинний Android CI та справжній sandbox ще потрібні |
+| 2 | GPX закрито відразу; фізичне видалення після 7 днів з моменту втрати Pro, 24 години для тих, хто Pro не мав, максимум 30 днів; помилка одного походу не зупиняє решту | #386: SQL red 52532618462; нова міграція, renewal/retention/exception SQL fixture, реальний DB/HTTP Integration 52534023279 green; виконання усіх SQL fixture у спільному CI обов'язкове |
+| 3 | Pro лише за явною дією, один екран GoRouter; фоновий прогноз, sync і push не відкривають його, SOS не перекривається, недоступні ділянки показують збережений результат | #387: Flutter red 52532757663, регресії на реальному GoRouter/ShellRoute, MyApp, foreground/modal; цільові тести пройшли |
+| 4 | Старт з кількома Наглядачами після завершення Pro потребує вибору одного або явного підтвердження походу без Наглядача; один Наглядач не залежить від оплати | #387: Flutter red 52532757663, chooser/cancel/explicit consent green локально; Deno safety fixture збережено |
+| 5 | Ensemble діапазон для дальніх днів Pro, резервний центр із повторами та кешем, часткова сітка не губить доступний прогноз | #389: локальні Deno 3 red-regressions та partial horizon; 269/269 широкий прогін, Season replay 52533774260, Integration 52533774180, Security 52533774210 green; спільний CI повторюється |
+| 6 | Замість постійних GET: поява pending (30–300 с backoff), foreground, біля expiry; окремі бюджетні ліміти читання та звірки | Реальний widget-тест за 5 хв: старий watcher 10 GET, новий 1; pending/foreground/backoff зелені, Deno independent limiter green локально |
+| 7 | Зберегти чинні права лише за підтвердженим доступом або невизначеним upstream; окремий стан підтвердженої відсутності / inactive / pending | #388: SQL red 52532774961 (Migrations), нова міграція та fixture попереднього повернення і pending того самого / іншого товару; спільний SQL CI обов'язковий |
+| 8 | ADR, BACKEND_PLAN, PRO_SETUP, privacy retention, таблиця sandbox evidence | 2/2 Node документаційні регресії red на старому тексті, 2/2 green після виправлення; без фактичних відповідей sandbox |
+
+Докази локально: Flutter 3.47.9, аналізатор без діагностик, 56/56
+цільових тестів, додаткові widget/clock checks 5/5; Deno 2.9.10
+91/91 цільових тестів із typecheck (локальна npm-cache конфігурація,
+не еквівалент frozen CI), Node governance 82/82 і 18 workflow checks.
+Остаточний результат за точним head #384 має містити усі 6 workflow:
+Tests, Security, Integration, Android test APK, Forest type і Season replay.
+Ніякі тести не вимкнено. Реальні відповіді RevenueCat/Google Play
+у `PRO_SETUP.md` §9.4 залишаються **НЕ ПЕРЕВІРЕНО**, бо ізольовані credentials,
+тестовий проект і closed track не підтверджені. Не змішувати synthetic evidence
+з відповідями реального провайдера. До фізичного приймання та staging — NO-GO.

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
+import '../../core/app_clock.dart';
 import '../../data/api/session_identity.dart';
 import '../../data/local/account_store.dart';
 import 'billing.dart';
@@ -66,6 +67,7 @@ final billingCoordinatorProvider = ChangeNotifierProvider<BillingCoordinator>((
     },
     refreshApp: () async {
       ref.invalidate(billingStatusProvider);
+      ref.invalidate(billingPendingProvider);
       ref.invalidate(meProvider);
       ref.invalidate(analysisOverviewProvider);
       ref.invalidate(forecastProvider);
@@ -122,56 +124,125 @@ class ProBillingWatcher extends ConsumerStatefulWidget {
 class _ProBillingWatcherState extends ConsumerState<ProBillingWatcher>
     with WidgetsBindingObserver {
   Timer? _timer;
+  bool _running = false, _rerun = false;
+  int _pendingAttempt = 0, _verificationRevision = 0;
+  String? _owner;
+
+  bool get _foreground => mounted &&
+      (WidgetsBinding.instance.lifecycleState == null ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _resume());
     WidgetsBinding.instance.addPostFrameCallback((_) => _resume());
   }
 
-  Future<void> _resume() async {
-    if (!mounted ||
-        (WidgetsBinding.instance.lifecycleState != null &&
-            WidgetsBinding.instance.lifecycleState !=
-                AppLifecycleState.resumed)) {
-      return;
-    }
+  void _schedule(Duration delay) {
+    _timer?.cancel();
+    if (_foreground) _timer = Timer(delay, () => unawaited(_resume()));
+  }
+
+  Future<void> _pendingChanged() async {
+    // Operation notifications must not cause a GET for every button press.
+    // Only a newly written pending marker starts the background retry timer.
+    if (!_foreground || _running) return;
     try {
-      final auth = ref.read(authRepositoryProvider);
-      final coordinator = ref.read(billingCoordinatorProvider);
-      if (auth.userId == null || auth.isGuest) {
-        await coordinator.closeIfUnregistered();
-        return;
-      }
-      if (coordinator.busy) return;
-      await coordinator.resume(onlyPending: true);
-      if (!mounted) return;
-      // Refresh confirmed server access for an existing Pro user even without
-      // a pending purchase. Never use the device clock to determine entitlement.
-      final wasPro = ref.read(meProvider).valueOrNull?.isPro == true;
-      if (wasPro) {
-        final status = await ref.read(billingStatusProvider.future);
-        if (mounted && !status.isPro) {
-          ref.invalidate(meProvider);
-          ref.invalidate(analysisOverviewProvider);
-          ref.invalidate(forecastProvider);
-          ref.invalidate(guardianProvider);
-          ref.invalidate(picksMapProvider);
+      final c = ref.read(billingCoordinatorProvider);
+      final s = c.session();
+      if (c.busy || s == null) return;
+      final pending = await c.readPending(s.id);
+      s.guard();
+      if (_verificationRevision != c.verificationRevision) {
+        _verificationRevision = c.verificationRevision;
+        if (c.lastVerifiedOwner == s.id && c.lastVerifiedStatus != null) {
+          final delay = billingExpiryDelay(c.lastVerifiedStatus!, clock.now());
+          _timer?.cancel();
+          if (delay != null) _schedule(delay);
         }
       }
-      if (mounted) {
-        ref.invalidate(billingPendingProvider);
-        ref.invalidate(billingStatusProvider);
+      if (_foreground && pending && !_running) {
+        _pendingAttempt = 0;
+        _schedule(pendingBillingDelay(_pendingAttempt++));
       }
+    } catch (_) {}
+  }
+
+  Future<void> _resume({bool reset = false}) async {
+    if (!_foreground) return;
+    if (_running) {
+      if (reset) _rerun = true;
+      return;
+    }
+    _timer?.cancel();
+    _running = true;
+    var retryNeeded = false;
+    try {
+      final c = ref.read(billingCoordinatorProvider);
+      final s = c.session();
+      if (reset || _owner != s?.id) _pendingAttempt = 0;
+      _owner = s?.id;
+      if (s == null) {
+        await c.closeIfUnregistered();
+        return;
+      }
+      s.guard();
+      if (c.busy) {
+        _schedule(const Duration(seconds: 2));
+        return;
+      }
+      retryNeeded = await c.readPending(s.id);
+      if (retryNeeded) {
+        s.guard();
+        await c.resume(onlyPending: true);
+        s.guard();
+        if (await c.readPending(s.id)) {
+          s.guard();
+          _schedule(pendingBillingDelay(_pendingAttempt++));
+          return;
+        }
+      }
+      if (!_foreground) return;
+      _pendingAttempt = 0;
+      _verificationRevision = c.verificationRevision;
+      // One authoritative status read on foreground entry or near expiry.
+      final wasPro = ref.read(meProvider).valueOrNull?.isPro == true;
+      retryNeeded = wasPro;
+      ref.invalidate(billingStatusProvider);
+      final status = await ref.read(billingStatusProvider.future);
+      s.guard();
+      if (!_foreground) return;
+      if (wasPro != status.isPro) await c.refreshApp();
+      s.guard();
+      if (status.state == 'pending' && c.allowsStore(status)) {
+        await c.writePending(s.id, true);
+        s.guard();
+        ref.invalidate(billingPendingProvider);
+        _schedule(pendingBillingDelay(_pendingAttempt++));
+        return;
+      }
+      final delay = billingExpiryDelay(status, clock.now());
+      if (delay != null) _schedule(delay);
     } catch (_) {
-      /* No account/session/network, leave pending intact. */
+      // Pending/expiry recovery must survive transport errors without a tight loop.
+      if (retryNeeded) _schedule(pendingBillingDelay(_pendingAttempt++));
+    } finally {
+      _running = false;
+      if (_rerun) {
+        _rerun = false;
+        if (_foreground) unawaited(_resume(reset: true));
+      }
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_resume());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_resume(reset: true));
+    } else {
+      _timer?.cancel();
+    }
   }
 
   @override
@@ -183,8 +254,9 @@ class _ProBillingWatcherState extends ConsumerState<ProBillingWatcher>
           s.valueOrNull?.session?.user.isAnonymous,
         ),
       ),
-      (_, _) => unawaited(_resume()),
+      (_, _) => unawaited(_resume(reset: true)),
     );
+    ref.listen(billingCoordinatorProvider, (_, _) => unawaited(_pendingChanged()));
     return widget.child;
   }
 

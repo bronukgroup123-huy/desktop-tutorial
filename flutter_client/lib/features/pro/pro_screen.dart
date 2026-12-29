@@ -10,12 +10,64 @@ import 'billing.dart';
 import 'pro_providers.dart';
 import 'revenuecat_store.dart' show isStagingBillingBuild;
 
+// A push can leave routeInformationProvider at the shell location. Reserve the
+// route until its Future completes (including synchronous repeated taps).
+final _openPaywalls = Expando<Object>();
+
+bool _isForeground(BuildContext context) {
+  if (!context.mounted || !TickerMode.valuesOf(context).enabled) return false;
+  final root = Navigator.maybeOf(context, rootNavigator: true);
+  if (root == null) return false;
+  // Shell branches have their own Navigator. A branch route can be current
+  // even while a root SOS dialog covers it; require every ancestor route too.
+  var current = context;
+  while (true) {
+    final route = ModalRoute.of(current);
+    final navigator = route?.navigator;
+    if (route == null || !route.isCurrent || navigator == null) return false;
+    if (identical(navigator, root)) return true;
+    final parent = navigator.context;
+    if (identical(parent, current)) return false;
+    current = parent;
+  }
+}
+
 void openPro(BuildContext context, String reason) {
-  final router = GoRouter.of(context);
-  if (router.routeInformationProvider.value.uri.path == '/pro') return;
-  context.push(
-    Uri(path: '/pro', queryParameters: {'reason': reason}).toString(),
-  );
+  if (!_isForeground(context)) return;
+  final router = GoRouter.maybeOf(context);
+  if (router == null) return;
+  bool hasPaywall() => router.routerDelegate.currentConfiguration.matches
+      .any((match) => match.matchedLocation == '/pro');
+  if (_openPaywalls[router] != null || hasPaywall()) return;
+  final ticket = Object();
+  _openPaywalls[router] = ticket;
+  final original = router.routerDelegate.currentConfiguration;
+  late void Function() routeChanged;
+  void release() {
+    if (!identical(_openPaywalls[router], ticket)) return;
+    _openPaywalls[router] = null;
+    router.routerDelegate.removeListener(routeChanged);
+  }
+
+  // A redirect/go can replace an imperative route without a normal pop.
+  // Release a reservation abandoned by a routing change; a late completion
+  // must never release the reservation for a newer screen.
+  routeChanged = () {
+    if (!identical(router.routerDelegate.currentConfiguration, original) &&
+        !hasPaywall()) { release(); }
+  };
+  router.routerDelegate.addListener(routeChanged);
+  try {
+    unawaited(router.push<void>(
+      Uri(path: '/pro', queryParameters: {'reason': reason}).toString(),
+    ).whenComplete(release));
+  } catch (_) {
+    release();
+    rethrow;
+  }
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!hasPaywall()) { release(); }
+  });
 }
 
 final returnToProProvider = StateProvider<bool>((_) => false);
@@ -76,10 +128,18 @@ class _ProScreenState extends ConsumerState<ProScreen> {
       guard();
       if (!mounted || owner != auth.userId) return;
       setState(() {
-        if (result == PurchaseOutcome.unavailable) offers = [];
+        if (result == PurchaseOutcome.unavailable ||
+            result == PurchaseOutcome.failed ||
+            result == PurchaseOutcome.notFound ||
+            result == PurchaseOutcome.foreign) {
+          offers = [];
+          attemptedFor = null;
+        }
         message = switch (result) {
           PurchaseOutcome.completed => 'Pro підтверджено сервером.',
           PurchaseOutcome.cancelled => 'Ви скасували покупку.',
+          PurchaseOutcome.failed =>
+            'Не вдалося здійснити оплату. Перевірте спосіб оплати й спробуйте ще раз.',
           PurchaseOutcome.notFound =>
             'Підтвердженої покупки ще немає. Якщо вже сплатили, зверніться до підтримки.',
           PurchaseOutcome.foreign =>
@@ -267,7 +327,11 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                 if (!s.salesEnabled) const Text('Нові покупки зараз вимкнено.'),
                 if (!legalConfigured)
                   const Text('Покупки ще не готові до запуску.'),
-                if (isPending || s.checking) ...[
+                if (s.state == 'account_hold' || s.state == 'paused')
+                  const Text(
+                    'Підписку призупинено. Перевірте її стан у Google Play, не оформлюйте повторну оплату.',
+                  ),
+                if (isPending || s.checking || s.state == 'pending') ...[
                   const Text('Підтверджуємо покупку. Не оплачуйте повторно.'),
                   FilledButton(
                     onPressed: busy ? null : () => _act(coordinator.resume),

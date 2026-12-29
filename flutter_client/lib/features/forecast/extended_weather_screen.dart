@@ -28,9 +28,9 @@ class _ExtendedWeatherScreenState extends ConsumerState<ExtendedWeatherScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_load);
+    Future.microtask(() => _load());
   }
-  Future<void> _load() async {
+  Future<void> _load({bool userInitiated = false}) async {
     if (!mounted||!_sameSession) return;
     setState((){_busy=true;_error=null;_data=null;});
     try {
@@ -40,7 +40,7 @@ class _ExtendedWeatherScreenState extends ConsumerState<ExtendedWeatherScreen> {
     } on ApiException catch(e) {
       if (!mounted||!_sameSession) return;
       setState(()=>_error=e.userMessage);
-      if (e.code=='pro_required') openPro(context,'Розширена погода й карти');
+      if (userInitiated && e.code=='pro_required') openPro(context,'Розширена погода й карти');
     } catch(_) {
       if (mounted&&_sameSession) setState(()=>_error='Не вдалося завантажити дані.');
     } finally {
@@ -62,7 +62,7 @@ class _ExtendedWeatherScreenState extends ConsumerState<ExtendedWeatherScreen> {
         data==null?ListView(padding:const EdgeInsets.all(16),children:[
           Text(_error??'Немає даних. Оновіть аналіз ділянки.'),
           const SizedBox(height:12),
-          FilledButton(onPressed:_load,child:const Text('Повторити')),
+          FilledButton(onPressed:()=>_load(userInitiated:true),child:const Text('Повторити')),
         ]):ListView(
           padding:const EdgeInsets.all(16),
           children:[

@@ -278,3 +278,23 @@ Deno.test("Webhook: both authentication mechanisms, replay, body size, JSON and 
   );
   await rejects(async () => authenticate(await signed("not JSON")), 400);
 });
+
+Deno.test("RevenueCat: affirmative paid access survives pending renewal, but negative pending does not", () => {
+  equal(choose([row({ pending_payment: true })]).state, "active");
+  for (const product_id of ["prod_year", "prod_season"]) {
+    equal(
+      choose([
+        row({ gives_access: false, status: "expired", ends_at: now - 1 }),
+        row({
+          product_id,
+          gives_access: false,
+          pending_payment: true,
+          status: "incomplete",
+          ends_at: null,
+          entitlements: list([]),
+        }),
+      ]).state,
+      "pending",
+    );
+  }
+});

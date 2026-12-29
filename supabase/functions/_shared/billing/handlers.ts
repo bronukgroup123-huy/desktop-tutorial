@@ -86,11 +86,12 @@ export function providerFromEnv(
 export function makeLimiter(db: SupabaseClient) {
   return async (req: Request, userId?: string) => {
     try {
+      const sync = req.method === "POST";
       const r = await checkAndIncrementIpRateLimit(
         db,
         userId ? "user:" + userId : getClientIp(req),
-        "v1-billing",
-        userId ? 6 : 60,
+        sync ? "v1-billing-sync" : "v1-billing-read",
+        userId ? (sync ? 6 : 30) : (sync ? 60 : 300),
       );
       if (!r.allowed) throw new BillingError(429, "rate_limited");
     } catch (e) {
@@ -101,10 +102,21 @@ export function makeLimiter(db: SupabaseClient) {
 }
 const active = (s: Snapshot) =>
   s.state === "active" || s.state === "grace_period";
+type ReconcileResult =
+  | "confirmed"
+  | "confirmed_absent"
+  | "confirmed_pending"
+  | "confirmed_inactive"
+  | "busy"
+  | "not_registered"
+  | "not_allowed";
+const completedSync = (result: ReconcileResult) =>
+  result === "confirmed" || result === "confirmed_absent" ||
+  result === "confirmed_pending" || result === "confirmed_inactive";
 export async function reconcile(
   userId: string,
   d: BillingDeps,
-): Promise<"confirmed" | "busy" | "not_registered" | "not_allowed"> {
+): Promise<ReconcileResult> {
   if (d.mode === "invalid" || !providerConfigured(d.provider)) {
     throw unavailable();
   }
@@ -135,7 +147,12 @@ export async function reconcile(
     }
     if (d.mode !== "staging" && claim.sandbox_allowed && !active(snapshot)) {
       const test = await load(userId, d.provider, "sandbox");
-      if (active(test)) snapshot = test;
+      if (
+        active(test) ||
+        (test.state === "pending" && snapshot.state !== "pending")
+      ) {
+        snapshot = test;
+      }
     }
     if (
       await rpc(d.db, "finish_billing_sync", {
@@ -148,7 +165,13 @@ export async function reconcile(
         p_environment: snapshot.environment,
       }) !== true
     ) throw unavailable();
-    return "confirmed";
+    return active(snapshot)
+      ? "confirmed"
+      : snapshot.state === "pending"
+      ? "confirmed_pending"
+      : snapshot.state === "account_hold" || snapshot.state === "paused"
+      ? "confirmed_inactive"
+      : "confirmed_absent";
   } catch {
     // A failed upstream read cannot overwrite an existing paid grant.
     try {
@@ -181,7 +204,10 @@ async function userStatus(userId: string, d: BillingDeps) {
     sandbox_purchase_enabled: _enabled,
     ...publicStatus
   } = s;
-  const canBuy = sales && s.registered && !s.is_pro;
+  const unresolved = ["pending", "account_hold", "paused"].includes(
+    String(s.state),
+  );
+  const canBuy = sales && s.registered && !s.is_pro && !unresolved;
   return {
     ...publicStatus,
     billing_test_mode: testMode,
@@ -197,6 +223,8 @@ async function userStatus(userId: string, d: BillingDeps) {
       ? "already_pro"
       : !sales
       ? "sales_disabled"
+      : unresolved
+      ? "purchase_unresolved"
       : null,
     management_url: "https://play.google.com/store/account/subscriptions",
     benefits: [
@@ -252,7 +280,7 @@ export async function handleBilling(
     if (!sync) return ok(await userStatus(user.id, d), req, 200, headers);
     if (user.isAnonymous) throw new BillingError(403, "registration_required");
     // Body is intentionally ignored. Only authenticated UUID is used. No user input selects product or date.
-    let result: "confirmed" | "busy" | "not_registered" | "not_allowed";
+    let result: ReconcileResult;
     try {
       result = await reconcile(user.id, d);
     } catch {
@@ -268,10 +296,21 @@ export async function handleBilling(
     }
     const status = await userStatus(user.id, d);
     const checked = result === "confirmed" && status.is_pro;
+    const syncStatus = checked
+      ? "confirmed"
+      : result === "confirmed_absent"
+      ? "confirmed_absent"
+      : result === "confirmed_pending"
+      ? "pending"
+      : result === "confirmed_inactive"
+      ? "confirmed_inactive"
+      : "checking";
     return ok(
-      { ...status, sync_status: checked ? "confirmed" : "checking" },
+      { ...status, sync_status: syncStatus },
       req,
-      checked ? 200 : 202,
+      syncStatus === "confirmed" || syncStatus === "confirmed_absent"
+        ? 200
+        : 202,
       headers,
     );
   } catch (e) {
@@ -318,7 +357,7 @@ export async function handleRevenueCat(
     );
     if (
       users.length > 8 ||
-      results.some((r) => r.status === "rejected" || r.value !== "confirmed")
+      results.some((r) => r.status === "rejected" || !completedSync(r.value))
     ) throw unavailable();
     return ok({ received: true }, req, 200, headers);
   } catch (e) {

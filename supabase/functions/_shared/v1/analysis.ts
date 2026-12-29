@@ -1136,7 +1136,7 @@ async function analyzeArea(
   }
 
   // Дні 4–7 (Pro): діапазон погоди за ансамблем моделей — чесне «орієнтовно».
-  const ranges = !grid && deps.ensemble && dates.some((d) => daysAhead(d, today) >= APPROXIMATE_FROM_DAY)
+  const ranges = deps.ensemble && dates.some((d) => daysAhead(d, today) >= APPROXIMATE_FROM_DAY)
     ? await deps.ensemble(area.lat, area.lng).catch(() => ({} as Record<string, DayRange>))
     : {};
   const days = dates.map((date, i) => {

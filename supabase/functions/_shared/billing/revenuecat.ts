@@ -251,12 +251,15 @@ export function selectSubscription(
     ) continue;
     const ent = list(s.entitlements);
     if (ent.next !== null) throw unavailable(); // an incomplete association is not proof
+    const hasEntitlement = ent.items.some((raw) => {
+      const e = record(raw);
+      return e.id === config.entitlementId &&
+        e.project_id === config.projectId && e.state === "active";
+    });
+    // A pending purchase may not yet be associated with an active entitlement.
+    // Its presence is a reason to wait, never a source of Pro rights.
     if (
-      !ent.items.some((raw) => {
-        const e = record(raw);
-        return e.id === config.entitlementId &&
-          e.project_id === config.projectId && e.state === "active";
-      })
+      !hasEntitlement && s.pending_payment !== true && s.status !== "incomplete"
     ) continue;
     if (
       typeof s.gives_access !== "boolean" ||
@@ -266,14 +269,15 @@ export function selectSubscription(
     const end = expiry(s.ends_at);
     let state: SubscriptionState = "expired";
     if (
-      s.gives_access &&
+      hasEntitlement && s.gives_access &&
       (s.status === "active" || s.status === "trialing" ||
         s.status === "in_grace_period")
     ) {
       // Confirmed end is required; never invent a grace duration.
       if (end === null || end <= nowMs) throw unavailable();
       state = s.status === "in_grace_period" ? "grace_period" : "active";
-      if (s.pending_payment && state !== "grace_period") state = "pending";
+      // Existing paid access is explicit in gives_access and the current end.
+      // A pending next payment must not erase that affirmative provider state.
     } else if (s.status === "paused") state = "paused";
     else if (s.status === "in_billing_retry") state = "account_hold";
     else if (s.status === "incomplete" || s.pending_payment) state = "pending";
@@ -295,6 +299,7 @@ export function selectSubscription(
     s.state === "active" || s.state === "grace_period";
   candidates.sort((a, b) =>
     Number(access(b)) - Number(access(a)) ||
+    Number(b.state === "pending") - Number(a.state === "pending") ||
     (Date.parse(b.validUntil ?? "") || 0) -
       (Date.parse(a.validUntil ?? "") || 0)
   );
