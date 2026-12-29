@@ -68,9 +68,15 @@ REVOKE ALL ON FUNCTION public.track_hike_archive_pro_history() FROM PUBLIC,anon,
 CREATE TRIGGER hike_archive_entitlement_history
  AFTER INSERT OR UPDATE OR DELETE ON public.entitlements
  FOR EACH ROW EXECUTE FUNCTION public.track_hike_archive_pro_history();
+CREATE TRIGGER hike_archive_master_insert_history
+ AFTER INSERT ON public.users FOR EACH ROW
+ WHEN (public.level_of(NEW.rating,NEW.knowledge_certified_at IS NOT NULL)='master')
+ EXECUTE FUNCTION public.track_hike_archive_pro_history();
 CREATE TRIGGER hike_archive_rating_history
- AFTER INSERT OR UPDATE OF rating,knowledge_certified_at ON public.users
- FOR EACH ROW EXECUTE FUNCTION public.track_hike_archive_pro_history();
+ AFTER UPDATE OF rating,knowledge_certified_at ON public.users FOR EACH ROW
+ WHEN ((public.level_of(OLD.rating,OLD.knowledge_certified_at IS NOT NULL)='master')
+   IS DISTINCT FROM (public.level_of(NEW.rating,NEW.knowledge_certified_at IS NOT NULL)='master'))
+ EXECUTE FUNCTION public.track_hike_archive_pro_history();
 CREATE TRIGGER hike_archive_sandbox_history
  AFTER INSERT OR UPDATE OR DELETE ON public.billing_sandbox_testers
  FOR EACH ROW EXECUTE FUNCTION public.track_hike_archive_pro_history();
@@ -100,6 +106,21 @@ BEGIN
    PERFORM public.refresh_hike_archive_pro_history(u.id);
  END LOOP;
 END $$;
+
+-- The data portability export follows physical retention, not paid GPX
+-- access. GPX/list still check current rights independently before returning
+-- anything, while the owner can export their own retained personal data.
+CREATE OR REPLACE FUNCTION public.hike_track_retained(p_user_id uuid,p_closed_at timestamptz)
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path='' AS $
+ SELECT p_closed_at IS NOT NULL AND p_closed_at>clock_timestamp()-interval '720 hours'
+    AND (p_closed_at>clock_timestamp()-interval '24 hours'
+         OR 'gpx_tracks'=ANY(public.get_pro_features(p_user_id))
+         OR EXISTS (SELECT 1 FROM public.hike_archive_pro_history h WHERE h.user_id=p_user_id
+           AND coalesce(h.lapsed_at,least(h.known_until,clock_timestamp()))>
+             clock_timestamp()-interval '168 hours'));
+$;
+REVOKE ALL ON FUNCTION public.hike_track_retained(uuid,timestamptz) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.hike_track_retained(uuid,timestamptz) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.cleanup_hike_archives()
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
