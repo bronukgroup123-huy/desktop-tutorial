@@ -64,7 +64,8 @@ class MainActivity : FlutterActivity() {
                             try {
                                 billing.queryPurchasesAsync(
                                     QueryPurchasesParams.newBuilder()
-                                        .setProductType(BillingClient.ProductType.SUBS).build()
+                                        .setProductType(BillingClient.ProductType.SUBS)
+                                        .includeSuspendedSubscriptions(true).build()
                                 ) { response, purchases ->
                                     handler.post {
                                         finish(when {

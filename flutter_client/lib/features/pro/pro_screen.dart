@@ -275,7 +275,11 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                 if (!s.salesEnabled) const Text('Нові покупки зараз вимкнено.'),
                 if (!legalConfigured)
                   const Text('Покупки ще не готові до запуску.'),
-                if (isPending || s.checking) ...[
+                if (s.state == 'account_hold' || s.state == 'paused')
+                  const Text(
+                    'Підписку призупинено. Перевірте її стан у Google Play, не оформлюйте повторну оплату.',
+                  ),
+                if (isPending || s.checking || s.state == 'pending') ...[
                   const Text('Підтверджуємо покупку. Не оплачуйте повторно.'),
                   FilledButton(
                     onPressed: busy ? null : () => _act(coordinator.resume),

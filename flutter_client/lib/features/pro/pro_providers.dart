@@ -214,6 +214,13 @@ class _ProBillingWatcherState extends ConsumerState<ProBillingWatcher>
       if (!_foreground) return;
       if (wasPro != status.isPro) await c.refreshApp();
       s.guard();
+      if (status.state == 'pending' && c.allowsStore(status)) {
+        await c.writePending(s.id, true);
+        s.guard();
+        ref.invalidate(billingPendingProvider);
+        _schedule(pendingBillingDelay(_pendingAttempt++));
+        return;
+      }
       final delay = billingExpiryDelay(status, DateTime.now());
       if (delay != null) _schedule(delay);
     } catch (_) {

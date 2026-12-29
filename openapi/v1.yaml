@@ -2273,7 +2273,7 @@ components:
             properties:
               key: { type: string }
               label: { type: string }
-        sync_status: { type: string, enum: [checking, confirmed, confirmed_absent, pending] }
+        sync_status: { type: string, enum: [checking, confirmed, confirmed_absent, pending, confirmed_inactive] }
 
     Error:
       type: object

@@ -48,7 +48,7 @@ class BillingStatus {
       source: pro ? j['source'] as String? : null,
       validUntil: DateTime.tryParse(j['valid_until'] as String? ?? ''),
       willRenew: j['will_renew'] == true,
-      checking: j['sync_status'] == 'checking' || j['sync_status'] == 'pending',
+      checking: j['sync_status'] == 'checking' || j['sync_status'] == 'pending' || j['sync_status'] == 'confirmed_inactive',
       confirmedAbsent: j['sync_status'] == 'confirmed_absent',
       testMode: j['billing_test_mode'] == true,
       testAllowed: j['billing_test_allowed'] == true,
@@ -261,6 +261,10 @@ class BillingCoordinator extends ChangeNotifier {
       s.guard();
       final verified = await syncStatus();
       s.guard();
+      if (verified.state == 'pending' && allowsStore(verified)) {
+        await writePending(s.id, true);
+        s.guard();
+      }
       if (verified.isPro && !verified.checking &&
           !verified.confirmedAbsent && allowsStore(verified)) {
         await writePending(s.id, false);

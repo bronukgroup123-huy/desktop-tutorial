@@ -106,12 +106,13 @@ type ReconcileResult =
   | "confirmed"
   | "confirmed_absent"
   | "confirmed_pending"
+  | "confirmed_inactive"
   | "busy"
   | "not_registered"
   | "not_allowed";
 const completedSync = (result: ReconcileResult) =>
   result === "confirmed" || result === "confirmed_absent" ||
-  result === "confirmed_pending";
+  result === "confirmed_pending" || result === "confirmed_inactive";
 export async function reconcile(
   userId: string,
   d: BillingDeps,
@@ -168,6 +169,8 @@ export async function reconcile(
       ? "confirmed"
       : snapshot.state === "pending"
       ? "confirmed_pending"
+      : snapshot.state === "account_hold" || snapshot.state === "paused"
+      ? "confirmed_inactive"
       : "confirmed_absent";
   } catch {
     // A failed upstream read cannot overwrite an existing paid grant.
@@ -201,7 +204,10 @@ async function userStatus(userId: string, d: BillingDeps) {
     sandbox_purchase_enabled: _enabled,
     ...publicStatus
   } = s;
-  const canBuy = sales && s.registered && !s.is_pro;
+  const unresolved = ["pending", "account_hold", "paused"].includes(
+    String(s.state),
+  );
+  const canBuy = sales && s.registered && !s.is_pro && !unresolved;
   return {
     ...publicStatus,
     billing_test_mode: testMode,
@@ -217,6 +223,8 @@ async function userStatus(userId: string, d: BillingDeps) {
       ? "already_pro"
       : !sales
       ? "sales_disabled"
+      : unresolved
+      ? "purchase_unresolved"
       : null,
     management_url: "https://play.google.com/store/account/subscriptions",
     benefits: [
@@ -294,11 +302,15 @@ export async function handleBilling(
       ? "confirmed_absent"
       : result === "confirmed_pending"
       ? "pending"
+      : result === "confirmed_inactive"
+      ? "confirmed_inactive"
       : "checking";
     return ok(
       { ...status, sync_status: syncStatus },
       req,
-      syncStatus === "checking" || syncStatus === "pending" ? 202 : 200,
+      syncStatus === "confirmed" || syncStatus === "confirmed_absent"
+        ? 200
+        : 202,
       headers,
     );
   } catch (e) {
