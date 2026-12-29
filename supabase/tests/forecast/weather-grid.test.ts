@@ -1,5 +1,7 @@
 import {assert,assertEquals} from "jsr:@std/assert@1.0.19";
 import {fetchGrid,gridCells,gridKey,loadGrid,parseGrid,shapeExtendedWeather} from "../../functions/_shared/forecast/weather-grid.ts";
+import {fetchWeatherSeries} from "../../functions/_shared/forecast/weather.ts";
+import {weatherCell,kyivDate} from "../../functions/_shared/forecast/weather-cache.ts";
 import {openMeteoUrl} from "../../functions/_shared/forecast/open-meteo.ts";
 import {mockDb} from "../v1/mock-db.ts";
 
@@ -72,11 +74,45 @@ Deno.test("customer key is only sent to fixed provider; query cannot override it
   assertEquals(paid.hostname,"customer-api.open-meteo.com");assertEquals(paid.searchParams.get("apikey"),"fixture");
 });
 
-Deno.test("failed grid request falls back only to fresh point cache, never another provider request",async()=>{
+Deno.test("failed grid request reuses fresh point cache before new provider requests",async()=>{
   const g=parseGrid(Array.from({length:9},()=>response()),9,now)!;
   const d=mockDb({"weather_cache.select":({filters})=>({data:String(filters[0][1]).startsWith("grid:")?null:
     {payload:g.points[0].series,fetched_at:now.toISOString()},error:null})});
-  let calls=0;
-  const result=await loadGrid(d,49.84,24.03,5,bbox,now,{allowFetch:true,fetcher:async()=>{calls++;return null;}});
-  assertEquals(calls,1);assertEquals(result.grid,null);assert(result.center.series);assert(result.center.cached);
+  let calls=0, pointCalls=0;
+  const options={allowFetch:true,fetcher:async()=>{calls++;return null;},centerFetcher:async()=>{pointCalls++;return null;}};
+  const result=await loadGrid(d,49.84,24.03,5,bbox,now,options);
+  assertEquals(calls,1);assertEquals(pointCalls,0);assertEquals(result.grid,null);assert(result.center.series);assert(result.center.cached);
+});
+
+Deno.test("failed grid with empty cache fetches one center series with standard retry; cache-only view never fetches",async()=>{
+  // A mocked HTTP response for the actual Kyiv day, including the full standard horizon.
+  const current=new Date();
+  const today=kyivDate(current);
+  const actualDates=dates.map((_,i)=>new Date(Date.parse(today+"T00:00:00Z")+(i-30)*86400000).toISOString().slice(0,10));
+  const data=response();
+  data.daily.time=actualDates;
+  data.hourly.time=actualDates.flatMap(d=>[d+"T00:00",d+"T01:00"]);
+  let gridCalls=0,pointCalls=0;
+  const center=weatherCell(49.84,24.03);
+  const options={
+    allowFetch:true,
+    fetcher:async()=>{gridCalls++;return null;},
+    centerFetcher:(lat:number,lng:number)=>fetchWeatherSeries(lat,lng,async(url)=>{
+      pointCalls++;
+      const q=new URL(url);
+      assertEquals(Number(q.searchParams.get("latitude")),center.lat);
+      assertEquals(Number(q.searchParams.get("longitude")),center.lng);
+      return pointCalls===1?new Response("",{status:503}):new Response(JSON.stringify(data));
+    },{attemptMs:1000,totalMs:3000}),
+  };
+  const d=mockDb();
+  const cacheOnly=await loadGrid(d,49.84,24.03,5,bbox,current,{...options,allowFetch:false});
+  assertEquals(cacheOnly.center.series,null);assertEquals(gridCalls,0);assertEquals(pointCalls,0);
+  const fallback=await loadGrid(d,49.84,24.03,5,bbox,current,options);
+  assertEquals(gridCalls,1);assertEquals(pointCalls,2);
+  assertEquals(fallback.grid,null);assert(!fallback.center.cached);
+  assertEquals(fallback.center.series?.dates,actualDates);
+  assertEquals(fallback.center.series?.precip[30],4);
+  assert(d.calls.some(c=>c.key==="weather_cache.upsert" &&
+    (c.args[0] as {cell_key:string}).cell_key===center.key));
 });

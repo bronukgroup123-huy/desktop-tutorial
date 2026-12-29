@@ -954,7 +954,8 @@ Deno.test("analysis POST (Pro): дні 5–7 — діапазон погоди �
     called++;
     return Promise.resolve({ "2026-11-16": { rainMin: 2, rainMax: 11, tMin: 3, tMax: 10 } });
   };
-  const { json } = await run(db(), req("POST", URL_, body()), { forecast, pro: true, deps: { ensemble } });
+  const gridWeather = async () => ({ grid: {}, center: { series: null, cached: false }, terrain: null, cached: false });
+  const { json } = await run(db(), req("POST", URL_, body()), { forecast, pro: true, deps: { ensemble, gridWeather } });
   assertEquals(called, 1);
   const days = json.data.days as Array<{ date: string; weather: { range_label: string | null } }>;
   assertEquals(days.find((d) => d.date === "2026-11-16")!.weather.range_label, "Різні моделі: опади 2–11 мм, 3…10°");
@@ -1084,7 +1085,7 @@ Deno.test("server ranks levels then internal confidence; no false recommendation
     "Немає достатньо сприятливого прогнозу для рекомендації.");
 });
 
-Deno.test("Pro grid reused by each forest run without second terrain/ensemble request",async()=>{
+Deno.test("Pro weather result reused by each forest run without second terrain request; ensemble once",async()=>{
   let grids=0,oldTerrain=0,ensemble=0;
   const d=db();
   const r=await run(d,req("POST",URL_,body()),{pro:true,deps:{
@@ -1095,7 +1096,7 @@ Deno.test("Pro grid reused by each forest run without second terrain/ensemble re
   assertEquals(r.res.status,200);
   assertEquals(grids,1);
   assertEquals(oldTerrain,0);
-  assertEquals(ensemble,0);
+  assertEquals(ensemble,1);
   assert(r.inputs.length>=2);
   assert(r.inputs.every(x=>x.providedWeather?.series===null));
 });
