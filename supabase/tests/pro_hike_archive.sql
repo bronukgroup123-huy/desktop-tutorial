@@ -102,7 +102,7 @@ END $$;
 
 -- An ordinary lapse without a webhook uses the actual last expiry, not the
 -- cleanup observation time or the phone clock.
-DO $
+DO $$
 DECLARE u uuid:='aff70000-0000-4000-8000-000000000001'; expiry timestamptz;
 BEGIN
  expiry:=clock_timestamp()+interval '1 second';
@@ -114,7 +114,7 @@ BEGIN
  UPDATE public.entitlements SET valid_until=clock_timestamp()+interval '1 day' WHERE user_id=u AND source='support';
  IF (SELECT lapsed_at FROM public.hike_archive_pro_history WHERE user_id=u) IS NOT NULL
  THEN RAISE EXCEPTION 'FAIL clear lapse on renewal'; END IF;
-END $;
+END $$;
 
 -- Master grant, keyset pagination, and bounded full-file size.
 DO $$
@@ -123,9 +123,9 @@ DECLARE master_user uuid:='aff70000-0000-4000-8000-000000000005';
 BEGIN
  h:=pg_temp.archive_fixture(master_user,clock_timestamp()-interval '2 hours');
  IF jsonb_array_length(public.get_hike_gpx_track(master_user,h)->'points')<>2 THEN RAISE EXCEPTION 'FAIL Master'; END IF;
- UPDATE public.users SET knowledge_certified_at=NULL WHERE id=master_user;
+ UPDATE public.users SET rating=0,knowledge_certified_at=NULL WHERE id=master_user;
  IF NOT EXISTS(SELECT 1 FROM public.hike_archive_pro_history WHERE user_id=master_user AND lapsed_at IS NOT NULL) THEN RAISE EXCEPTION 'FAIL Master loss tracking'; END IF;
- UPDATE public.users SET knowledge_certified_at=now() WHERE id=master_user;
+ UPDATE public.users SET rating=1001,knowledge_certified_at=now() WHERE id=master_user;
  IF (SELECT lapsed_at FROM public.hike_archive_pro_history WHERE user_id=master_user) IS NOT NULL THEN RAISE EXCEPTION 'FAIL Master return'; END IF;
  FOR i IN 1..51 LOOP
    INSERT INTO public.hikes(owner_id,route,started_at,expected_return,status,closed_at,closed_reason)
@@ -163,13 +163,13 @@ BEGIN
 END $$;
 
 -- A failed deletion rolls back only that hike; the sweep handles others.
-CREATE FUNCTION pg_temp.fail_archive_delete() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE FUNCTION pg_temp.fail_archive_delete() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF OLD.hike_id::text=current_setting('archive.fixture_failure',true) THEN RAISE EXCEPTION 'fixture cleanup unavailable'; END IF;
  RETURN OLD;
-END $;
+END $$;
 CREATE TRIGGER fixture_archive_delete_failure BEFORE DELETE ON public.hike_archive_points FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_archive_delete();
-DO $
+DO $$
 DECLARE u uuid:='aff70000-0000-4000-8000-000000000002'; failed_hike uuid; other_hike uuid;
 BEGIN
  failed_hike:=pg_temp.archive_fixture(u,clock_timestamp()-interval '50 hours');
@@ -179,7 +179,7 @@ BEGIN
  IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=failed_hike)<>2
  OR EXISTS(SELECT 1 FROM public.hike_archive_points WHERE hike_id=other_hike)
  THEN RAISE EXCEPTION 'FAIL cleanup isolation'; END IF;
-END $;
+END $$;
 DROP TRIGGER fixture_archive_delete_failure ON public.hike_archive_points;
 SELECT public.cleanup_hike_archives();
 
