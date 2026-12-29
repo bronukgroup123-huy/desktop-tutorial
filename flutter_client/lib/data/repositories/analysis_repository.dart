@@ -50,14 +50,14 @@ class AnalysisRepository {
         'lat': center.latitude,
         'lng': center.longitude,
         'size_km': sizeKm,
-        if (forest != null) 'forest': forest,
+        'forest': ?forest,
       }) as Map<String, dynamic>);
 
   /// Повторний аналіз збереженої ділянки (той самий центр і розмір).
   Future<AnalysisResult> analyzeArea(String areaId, {Map<String, dynamic>? forest}) async =>
       AnalysisResult.fromJson(await _api.post('/v1-analysis', body: {
         'area_id': areaId,
-        if (forest != null) 'forest': forest,
+        'forest': ?forest,
       }) as Map<String, dynamic>);
 
   /// Завжди свіжа серверна перевірка Pro; без локального кешу.
@@ -70,7 +70,7 @@ class AnalysisRepository {
         'area_ids': ids,
         'date': date,
         'request_id': requestId,
-        if (forests != null) 'forests': forests,
+        'forests': ?forests,
       }) as Map<String, dynamic>);
 
   /// Щоденне оновлення збереженої ділянки — без списання аналізу (раз на добу або коли
@@ -80,7 +80,7 @@ class AnalysisRepository {
       return AnalysisResult.fromJson(await _api.post('/v1-analysis', body: {
         'area_id': areaId,
         'refresh': 'daily',
-        if (forest != null) 'forest': forest,
+        'forest': ?forest,
       }) as Map<String, dynamic>);
     } on ApiException catch (e) {
       if (e.code == 'already_fresh') return null;
@@ -95,7 +95,7 @@ class AnalysisRepository {
       return AnalysisResult.fromJson(await _api.post('/v1-analysis', body: {
         'area_id': areaId,
         'refresh': 'weather',
-        if (forest != null) 'forest': forest,
+        'forest': ?forest,
       }) as Map<String, dynamic>);
     } on ApiException catch (e) {
       if (e.code == 'already_fresh') return null;
@@ -108,7 +108,7 @@ class AnalysisRepository {
   Future<AnalysisResult> refineForest(String areaId, ForestOverride? override, {Map<String, dynamic>? forest}) async =>
       AnalysisResult.fromJson(await _api.put('/v1-analysis/areas/$areaId/forest', body: {
         'override': override?.toJson(),
-        if (forest != null) 'forest': forest,
+        'forest': ?forest,
       }) as Map<String, dynamic>);
 
   /// Підписати ділянку («Біля Броників», до 24 символів); `null` або порожньо — «Ділянка N».

@@ -154,7 +154,7 @@ class _ThinkingViewState extends ConsumerState<ThinkingView> with SingleTickerPr
                     Positioned.fill(
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(24),
-                        child: Image.memory(widget.photo, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => Container(color: Colors.black12)),
+                        child: Image.memory(widget.photo, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => Container(color: Colors.black12)),
                       ),
                     ),
                     // Назви кандидатів вилітають з кадру.
@@ -279,7 +279,7 @@ class RecognitionResultView extends ConsumerWidget {
           ),
         Row(
           children: [
-            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image(image: photo, width: 64, height: 64, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 64, height: 64))),
+            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image(image: photo, width: 64, height: 64, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 64, height: 64))),
             const SizedBox(width: 12),
             Expanded(
               child: Text('Схожі гриби', style: AppTheme.sectionTitle),
@@ -413,7 +413,7 @@ class _Unclear extends StatelessWidget {
           const SizedBox(height: 16),
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child: Image(image: photo, width: 140, height: 140, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 140, height: 140)),
+            child: Image(image: photo, width: 140, height: 140, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 140, height: 140)),
           ),
           const SizedBox(height: 16),
           Text('Не вдалося визначити вид', textAlign: TextAlign.center, style: AppTheme.blockTitle),
@@ -463,7 +463,7 @@ class _NotMushroom extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              ClipRRect(borderRadius: BorderRadius.circular(16), child: Image(image: photo, width: 120, height: 120, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 120, height: 120))),
+              ClipRRect(borderRadius: BorderRadius.circular(16), child: Image(image: photo, width: 120, height: 120, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 120, height: 120))),
               const SizedBox(width: 12),
               MushroomCharacter(
                 look: kCharacterLooks['boletus_edulis']!,

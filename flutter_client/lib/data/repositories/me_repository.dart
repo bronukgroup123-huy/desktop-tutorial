@@ -229,7 +229,7 @@ class MeRepository {
     return scope.run(() async {
       final onDevice = await _deviceHasMap();
       scope.requireCurrent();
-      return _save(await _api.patch('/v1-me', body: {...body, if (onDevice != null) 'map_on_device': onDevice}), scope);
+      return _save(await _api.patch('/v1-me', body: {...body, 'map_on_device': ?onDevice}), scope);
     });
   }
 

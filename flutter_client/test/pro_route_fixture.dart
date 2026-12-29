@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 Widget withProRoute(Widget home) {
   final router = GoRouter(
     routes: [
-      GoRoute(path: '/', builder: (_, __) => home),
+      GoRoute(path: '/', builder: (_, _) => home),
       GoRoute(
         path: '/pro',
         builder: (_, state) => Scaffold(

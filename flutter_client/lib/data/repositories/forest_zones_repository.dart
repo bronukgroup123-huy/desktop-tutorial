@@ -357,7 +357,7 @@ class ForestZonesRepository {
     try {
       final res = await _api.getConditional(
         '/v1-forest-zones',
-        query: {'bbox': t.bounds.toQuery(), 'z': downloadZoom, 'limit': maxFeaturesPerTile, if (regionId != null) 'region_id': regionId},
+        query: {'bbox': t.bounds.toQuery(), 'z': downloadZoom, 'limit': maxFeaturesPerTile, 'region_id': ?regionId},
         etag: cached?.etag,
       );
       final now = _now();
@@ -390,8 +390,8 @@ class ForestZonesRepository {
   Future<List<ForestZone>> fetchForestZones({GeoBounds? bounds, int? zoom, int? limit}) async {
     final data = await _api.get('/v1-forest-zones', query: {
       if (bounds != null) 'bbox': bounds.toQuery(),
-      if (zoom != null) 'z': zoom,
-      if (limit != null) 'limit': limit,
+      'z': ?zoom,
+      'limit': ?limit,
     });
     return ForestZone.listFromFeatureCollection(data as Map<String, dynamic>);
   }

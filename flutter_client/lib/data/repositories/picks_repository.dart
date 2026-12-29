@@ -33,7 +33,7 @@ class PicksRepository {
   /// Точки своєї області: публічні інших людей + власні. [mine] додає власні приватні.
   Future<PicksMap> fetchMap({bool mine = false, int? regionId, int? cacheRegionId}) => _get(
         'picks_map_${mine ? 'mine' : 'public'}${cacheRegionId == null ? '' : '_$cacheRegionId'}',
-        () => _api.get('/v1-picks/map', query: {'mine': mine ? 'true' : 'false', if (regionId != null) 'region_id': regionId}),
+        () => _api.get('/v1-picks/map', query: {'mine': mine ? 'true' : 'false', 'region_id': ?regionId}),
         (r) => PicksMap.fromJson(r as Map<String, dynamic>),
       );
 
@@ -47,9 +47,9 @@ class PicksRepository {
   Future<void> updatePick(String id,
       {String? visibility, String? description, bool clearDescription = false, Map<String, dynamic>? aiCheck}) async {
     await _api.patch('/v1-picks/$id', body: {
-      if (visibility != null) 'visibility': visibility,
-      if (aiCheck != null) 'ai_check': aiCheck,
-      if (clearDescription) 'description': null else if (description != null) 'description': description,
+      'visibility': ?visibility,
+      'ai_check': ?aiCheck,
+      if (clearDescription) 'description': null else 'description': ?description,
     });
   }
 

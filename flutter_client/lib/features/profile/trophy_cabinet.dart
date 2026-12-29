@@ -348,7 +348,7 @@ class _Bay extends StatelessWidget {
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: shelf.items.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: _gap),
+                    separatorBuilder: (_, _) => const SizedBox(width: _gap),
                     itemBuilder: (_, i) => Align(
                         alignment: Alignment.topCenter,
                         child: _Medal(item: shelf.items[i], shelfY: shelfY, height: height, lit: lit, width: w, badge: badge)),

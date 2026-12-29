@@ -486,7 +486,7 @@ AnalysisOverview overview({
   List<Map<String, dynamic>>? slots,
 }) =>
     AnalysisOverview.fromJson({
-      if (slots != null) 'slots': slots,
+      'slots': ?slots,
       'sizes': [
         {'size_km': 5, 'label': '5×5 км', 'available': true, 'lock_label': null},
       ],

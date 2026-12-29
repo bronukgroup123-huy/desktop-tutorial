@@ -162,7 +162,7 @@ class SectionTitle extends StatelessWidget {
         child: Row(
           children: [
             Expanded(child: Text(title, style: AppTheme.sectionTitle)),
-            if (trailing != null) trailing!,
+            ?trailing,
           ],
         ),
       );

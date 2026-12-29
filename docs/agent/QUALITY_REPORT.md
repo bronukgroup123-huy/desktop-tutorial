@@ -998,3 +998,14 @@ No purchase flow, live credentials, production changes or real handset verificat
 | Google Play sandbox, closed track, staging and physical phones | owner acceptance; not verified |
 
 Final Dart analyzer: clean; focused billing/paywall 15/15; whole Flutter 1074/1074.
+
+### Combined CI remediation candidate
+| Check | Result |
+|---|---|
+| Dart analyzer / full Flutter after lint 6 corrections | clean / 1085/1085 |
+| node-forge 1.6.0 exact package | SHA512 verified, standalone npm audit and direct OSV query zero |
+| Firebase Admin synthetic initialization | passed; no Google/push or real key |
+| Node lock/contract/auth/workflow checks | 111/111 |
+| Python billing bundle/build | 10/10 |
+| Full frozen Deno and expanded OSV on corrected tree | pending CI |
+| Actual staging, Google Play, Android physical acceptance | not verified |

@@ -151,7 +151,7 @@ class ApiClient {
     final options = Options(headers: {
       'apikey': _publishableKey,
       'Authorization': authorization,
-      if (etag != null) 'If-None-Match': etag,
+      'If-None-Match': ?etag,
     });
 
     void requireCurrentSession() {

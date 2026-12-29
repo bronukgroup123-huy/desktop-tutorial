@@ -72,7 +72,7 @@ void main() {
       );
       addTearDown(container.dispose);
       final mode = ukraineOverviewModeProvider(me.initial.id);
-      final keep = container.listen(mode, (_, __) {});
+      final keep = container.listen(mode, (_, _) {});
       addTearDown(keep.close);
       container.read(mode.notifier).state = 'token';
       await tester.pumpWidget(

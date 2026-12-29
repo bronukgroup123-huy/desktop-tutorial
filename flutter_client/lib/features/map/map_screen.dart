@@ -178,7 +178,7 @@ class _OfflineMapGate extends ConsumerWidget {
     final glyphs = ref.watch(_glyphsProvider);
     return glyphs.when(
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (_, __) => Scaffold(
+      error: (_, _) => Scaffold(
         body: Center(
           child: TextButton(
             onPressed: () => ref.invalidate(_glyphsProvider),

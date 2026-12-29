@@ -14,9 +14,9 @@ Map<String, dynamic> feature(String id, String? type, {String? source, int? area
         'forest_type': type,
         'type_label': label ?? (type ?? 'Ліс (тип невідомий)'),
         'type_color': '#81c784',
-        if (area != null) 'area_m2': area,
+        'area_m2': ?area,
         if (area != null) 'area_label': '≈ ${area / 10000} га',
-        if (source != null) 'type_source': source,
+        'type_source': ?source,
         'type_source_label': switch (source) {
           'osm_species' => 'Порода вказана в OpenStreetMap',
           'osm_leaf_type' => 'У OpenStreetMap вказано лише хвойний / листяний',

@@ -2380,3 +2380,33 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Added `docs/PRO_RELEASE_GATE.md`: exact branches, previous CI, owner staging,
   physical device, provider/legal/deployment, controlled merge order; NO-GO
   for production and sales off. No merge of any PR, deploy, purchase or secret.
+
+### 2026-12-29 — combined CI remediation
+
+- First #384 exact e022928: 4/6 workflow conclusions green (real Integration
+  on migrated PostgreSQL 17, Android, forest type, Season replay). Tests unit
+  Deno/migrations/dependency jobs green, Flutter analyzer failed at 95 new
+  flutter_lints 6 diagnostics; Security Gitleaks/Semgrep green, OSV failed on
+  one transitive node-forge version (7 advisories, including 2 high).
+- Local `dart fix --dry-run` and `dart fix --apply --code=unnecessary_underscores,use_null_aware_elements`:
+  95 fixes across 41 files, reviewed exact diff (unused wildcard parameters and
+  equivalent omission of null collection entries only). No lint rules, test
+  expectations, or security scanners disabled. Analyzer: no issues.
+- Root Deno lock node-forge 1.4.5→1.6.0, compatible with Firebase Admin 12.7.0
+  manifest range ^1.3.1. Downloaded npm exact tarball, verified SHA512 integrity
+  from registry metadata, standalone npm audit zero; local installed SDK
+  dedupes to 1.6.0 and initializes synthetic certificate + messaging without
+  contacting Google/push. Regression in OSV lock input checks patched version.
+  Direct local frozen Deno cache network reset; full frozen Deno + OSV CI required
+  on corrected head. Production's transitive resolution remains staging/owner
+  acceptance (repo lock alone is not proof of a deployed runtime).
+- Local Node checks 111/111; OpenAPI 18 models, auth matrix 20, workflow
+  permissions 18; Python billing bundle/build 10/10. No changes to migrations,
+  billing settings, product, production, or branch #368.
+- Direct OSV package query (public metadata, 2026-12-29) returned zero
+  advisories for node-forge 1.6.0. Existing documented scanner exceptions remain
+  unchanged; the uuid advisory is rated moderate. No claim about external
+  deployment or unscanned code.
+- Final local corrected full Flutter suite **1085/1085**, Dart analyzer clean;
+  exact Flutter SDK archive SHA256, 260 hosted archives SHA256 verified from
+  SDK/app locks. Full CI including Security must rerun on corrected exact head.

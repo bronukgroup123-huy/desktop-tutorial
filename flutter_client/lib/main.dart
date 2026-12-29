@@ -78,8 +78,8 @@ String? resolveRedirect({
 /// Перебудовує редірект GoRouter при зміні сесії або профілю.
 class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(Ref ref) {
-    ref.listen(authStateProvider, (_, __) => notifyListeners());
-    ref.listen(meProvider, (_, __) => notifyListeners());
+    ref.listen(authStateProvider, (_, _) => notifyListeners());
+    ref.listen(meProvider, (_, _) => notifyListeners());
   }
 }
 

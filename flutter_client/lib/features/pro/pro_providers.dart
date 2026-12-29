@@ -183,7 +183,7 @@ class _ProBillingWatcherState extends ConsumerState<ProBillingWatcher>
           s.valueOrNull?.session?.user.isAnonymous,
         ),
       ),
-      (_, __) => unawaited(_resume()),
+      (_, _) => unawaited(_resume()),
     );
     return widget.child;
   }

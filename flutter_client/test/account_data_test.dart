@@ -74,9 +74,9 @@ void main() {
       if (guardian != null) guardianRepositoryProvider.overrideWithValue(guardian),
     ]);
     addTearDown(c.dispose);
-    c.listen(hikeProvider, (_, __) {});
-    c.listen(guardianSessionProvider, (_, __) {});
-    c.listen(rescueCardProvider, (_, __) {});
+    c.listen(hikeProvider, (_, _) {});
+    c.listen(guardianSessionProvider, (_, _) {});
+    c.listen(rescueCardProvider, (_, _) {});
     return c;
   }
 

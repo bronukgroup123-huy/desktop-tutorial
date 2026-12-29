@@ -51,7 +51,7 @@ class GuardianRepository {
       'action': 'track',
       'hike_id': hikeId,
       'points': [for (final p in points) {'lat': p.lat, 'lng': p.lng, 't': p.t.toUtc().toIso8601String(), 'acc': p.acc}],
-      if (battery != null) 'battery': battery,
+      'battery': ?battery,
     });
     return OwnerHike.fromJson(data['hike'] as Map<String, dynamic>);
   }
@@ -62,8 +62,8 @@ class GuardianRepository {
     final data = await _post({
       'action': action,
       'hike_id': hikeId,
-      if (usedHomeNav != null) 'used_home_nav': usedHomeNav,
-      if (sosRevision != null) 'sos_revision': sosRevision,
+      'used_home_nav': ?usedHomeNav,
+      'sos_revision': ?sosRevision,
     });
     final h = data['hike'];
     return (hike: h == null ? null : OwnerHike.fromJson(h as Map<String, dynamic>), done: data['done_label'] as String?);

@@ -310,7 +310,7 @@ class _CatalogPhotoState extends State<CatalogPhoto> with SingleTickerProviderSt
                         child: ClipRect(
                           child: ImageFiltered(
                             imageFilter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30, tileMode: TileMode.mirror),
-                            child: Image(image: ResizeImage(MemoryImage(bytes), width: kBlurDecodePx), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                            child: Image(image: ResizeImage(MemoryImage(bytes), width: kBlurDecodePx), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                           ),
                         ),
                       ),
@@ -327,13 +327,13 @@ class _CatalogPhotoState extends State<CatalogPhoto> with SingleTickerProviderSt
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(14),
-                            child: Image(image: catalogPhotoDecoded(bytes, box.deflate(widget.inset), dpr, BoxFit.contain), key: const ValueKey('photo-whole'), fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => placeholder),
+                            child: Image(image: catalogPhotoDecoded(bytes, box.deflate(widget.inset), dpr, BoxFit.contain), key: const ValueKey('photo-whole'), fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder),
                           ),
                         ),
                       ),
                     ),
                   ])
-                : Image(image: catalogPhotoDecoded(bytes, box, dpr, widget.fit), fit: widget.fit, gaplessPlayback: true, errorBuilder: (_, __, ___) => placeholder),
+                : Image(image: catalogPhotoDecoded(bytes, box, dpr, widget.fit), fit: widget.fit, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder),
           ),
       ],
     );
@@ -386,6 +386,6 @@ class BlurredPhotoBackdrop extends StatelessWidget {
         fit: BoxFit.cover,
         filterQuality: FilterQuality.high,
         gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
       );
 }
