@@ -111,14 +111,14 @@ END $$;
 -- access. GPX/list still check current rights independently before returning
 -- anything, while the owner can export their own retained personal data.
 CREATE OR REPLACE FUNCTION public.hike_track_retained(p_user_id uuid,p_closed_at timestamptz)
-RETURNS boolean LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path='' AS $
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path='' AS $$
  SELECT p_closed_at IS NOT NULL AND p_closed_at>clock_timestamp()-interval '720 hours'
     AND (p_closed_at>clock_timestamp()-interval '24 hours'
          OR 'gpx_tracks'=ANY(public.get_pro_features(p_user_id))
          OR EXISTS (SELECT 1 FROM public.hike_archive_pro_history h WHERE h.user_id=p_user_id
            AND coalesce(h.lapsed_at,least(h.known_until,clock_timestamp()))>
              clock_timestamp()-interval '168 hours'));
-$;
+$$;
 REVOKE ALL ON FUNCTION public.hike_track_retained(uuid,timestamptz) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.hike_track_retained(uuid,timestamptz) TO service_role;
 
