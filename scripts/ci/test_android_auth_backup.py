@@ -14,13 +14,13 @@ AUTH_STORAGE = ROOT / "flutter_client/lib/core/android_auth_storage.dart"
 
 class AndroidAuthBackupTest(unittest.TestCase):
     def policy(self, attribute, root_tag):
-        manifest = ET.parse(ANDROID_MAIN / "AndroidManifest.xml").getroot()
+        manifest = ET.parse(ANDROID_MAIN / "AndroidManifest.xml").getroot()  # nosemgrep: use-defused-xml-parse
         application = manifest.find("application")
         self.assertIsNotNone(application)
         reference = application.get(ANDROID_NS + attribute, "")
         self.assertRegex(reference, r"^@xml/[a-z0-9_]+$")
         xml_file = ANDROID_MAIN / "res/xml" / (reference.removeprefix("@xml/") + ".xml")
-        policy = ET.parse(xml_file).getroot()
+        policy = ET.parse(xml_file).getroot()  # nosemgrep: use-defused-xml-parse
         self.assertEqual(policy.tag, root_tag)
         return policy
 

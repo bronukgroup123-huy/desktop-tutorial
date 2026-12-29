@@ -161,6 +161,7 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
         await ref.read(guardianRepositoryProvider).hikeAction('finish', pending, usedHomeNav: state.pendingHomeNav);
         if (epoch != _epoch) return;
         state = const GuardianSessionState();
+        ref.invalidate(guardianProvider);
         await _save();
         _timer?.cancel();
         return;
@@ -279,8 +280,21 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       _schedule();
     } finally {
       _finishing = false;
+      ref.invalidate(guardianProvider);
     }
     await _save();
+  }
+
+  /// «Я вдома» для походу, про який цей телефон не знає (застосунок перевстановлено, інший телефон):
+  /// SOS сам не закривається, а поки похід відкритий, новий із Наглядачем не почати.
+  Future<void> finishForgotten(String id) async {
+    try {
+      await ref.read(guardianRepositoryProvider).hikeAction('finish', id);
+    } on ApiException catch (e) {
+      if (e.code != 'hike_closed' && e.code != 'hike_not_found') rethrow;
+    } finally {
+      ref.invalidate(guardianProvider);
+    }
   }
 }
 

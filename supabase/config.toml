@@ -3,13 +3,15 @@ project_id = "wrukmuxdbkbmkygfasai"
 [api]
 enabled = true
 port = 54321
-schemas = ["public", "storage", "graphql_public"]
+schemas = ["public", "graphql_public"]
 extra_search_path = ["public", "extensions"]
 max_rows = 1000
 
 [db]
 port = 54322
 shadow_port = 54320
+# Production — Postgres 17. CLI 2.1.4, якою йде деплой, числа 17 не знає, а тести в CI ставлять його самі
+# (scripts/ci/README.md, «Postgres у тестах»).
 major_version = 15
 
 [studio]
@@ -40,7 +42,13 @@ enable_manual_linking = true
 [auth.email]
 enable_signup = true
 double_confirm_changes = true
-enable_confirmations = false
+enable_confirmations = true
+max_frequency = "1m0s"
+otp_length = 8
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
 
 [edge_runtime]
 enabled = true

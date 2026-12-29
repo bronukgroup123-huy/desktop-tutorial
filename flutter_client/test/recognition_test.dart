@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -61,6 +62,27 @@ class FakeEmbedder implements ImageEmbedder {
 
   @override
   void dispose() {}
+}
+
+/// Рушій, який рахує, доки тест не дозволить: видно, скільки фото він має водночас і коли його звільнили.
+class SlowEmbedder extends FakeEmbedder {
+  SlowEmbedder() : super(const [1, 0, 0, 0]);
+
+  int running = 0, most = 0;
+  bool released = false, usedAfterRelease = false;
+
+  @override
+  Future<Float32List> embed(Float32List input, int size) async {
+    usedAfterRelease |= released;
+    most = math.max(most, ++running);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    running--;
+    usedAfterRelease |= released;
+    return super.embed(input, size);
+  }
+
+  @override
+  void dispose() => released = true;
 }
 
 AiRecognizer recognizer(List<double> vector, {MushroomGate? gate}) => AiRecognizer(
@@ -145,6 +167,24 @@ void main() {
       expect(g.notBelow, lessThan(g.sureFrom));
       expect(g.weights.any((w) => w != 0), isTrue);
     });
+  });
+
+  test('Фото рахуються по одному; модель звільняється, коли дораховано розпочаті', () async {
+    final e = SlowEmbedder();
+    final r = AiRecognizer(
+      manifest: const AiModelManifest(version: 't', files: [], imageSize: 16, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5], species: 3),
+      labels: labels,
+      text: text,
+      embedder: e,
+    );
+    final three = r.recognize([photo(), photo(), photo()]);
+    final find = r.checkFind(photo());
+    r.dispose(); // модель оновили посеред роботи
+    expect((await three).candidates, isNotEmpty);
+    expect((await find).$1, PhotoSubject.mushroom);
+    await Future<void>.delayed(Duration.zero);
+    expect([e.calls, e.most, e.usedAfterRelease, e.released], [4, 1, false, true]);
+    await expectLater(r.checkFind(photo()), throwsStateError);
   });
 
   late Directory dir;

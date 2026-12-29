@@ -972,7 +972,12 @@ class _WaveAlertsCard extends StatelessWidget {
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    const text = Text('Сповіщати, коли на ділянці почнеться хвиля?', style: TextStyle(fontSize: 13, color: AppTheme.darkGreen));
+    final enable = TextButton(key: const ValueKey('wave-alerts-enable'), onPressed: onEnable, child: const Text('Увімкнути'));
+    // Великий шрифт: кнопка під текстом, інакше вона стискає його до літери в рядку й виходить за край.
+    final largeText = MediaQuery.textScalerOf(context).scale(13) > 13 * 1.2;
+    return Padding(
         key: const ValueKey('wave-alerts-card'),
         padding: const EdgeInsets.only(bottom: 8),
         child: Container(
@@ -986,11 +991,11 @@ class _WaveAlertsCard extends StatelessWidget {
             children: [
               const Icon(Icons.notifications_active_outlined, color: AppTheme.darkGreen, size: 20),
               const SizedBox(width: 8),
-              const Expanded(
-                child: Text('Сповіщати, коли на ділянці почнеться хвиля?',
-                    style: TextStyle(fontSize: 13, color: AppTheme.darkGreen)),
+              Expanded(
+                child: largeText
+                    ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [text, enable])
+                    : Row(children: [const Expanded(child: text), enable]),
               ),
-              TextButton(key: const ValueKey('wave-alerts-enable'), onPressed: onEnable, child: const Text('Увімкнути')),
               IconButton(
                 tooltip: 'Не зараз',
                 onPressed: onClose,
@@ -1000,4 +1005,5 @@ class _WaveAlertsCard extends StatelessWidget {
           ),
         ),
       );
+  }
 }

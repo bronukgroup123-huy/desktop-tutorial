@@ -458,6 +458,20 @@ export function validatePythonPins(name, source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+/** Образи `docker run` / `docker pull` і `image:` — лише з хешем вмісту: тег можуть переписати. */
+export function validateContainerPins(name, source) {
+  const errors = [];
+  const text = source.replace(/\\\r?\n/g, " ");
+  const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
+  for (const [, args] of text.matchAll(/\bdocker (?:run|pull|create)\b([^\n|;&]*)/g)) {
+    expect(errors, args.split(/\s+/).some((word) => pinned.test(word.replace(/^["']|["']$/g, ""))), `${name}: docker image must be pinned by sha256 digest:${args}`);
+  }
+  for (const [, image] of text.matchAll(/^\s*(?:-\s+)?(?:image|container):[ \t]*["']?([^\s"'#]+)/gm)) {
+    expect(errors, pinned.test(image), `${name}: container image ${image} must be pinned by sha256 digest`);
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 const REMOTE_IMPORT = /(?:from|import)\s*\(?\s*["']((?:npm:|jsr:|https?:)[^"']+)["']/g;
 
 /** Серверний код: лише `npm:` / `jsr:` з точною версією — саме її отримає production. */
@@ -640,7 +654,11 @@ export function validateSupabaseSetupCliAction(name, source) {
 
     const withIndent = stepIndent + 2;
     const withIndex = step.findIndex((line) => new RegExp(`^\\s{${withIndent}}with:\\s*(?:#.*)?$`).test(line));
-    const versionPattern = new RegExp(`^\\s{${withIndent + 2}}version:\\s*(["']?)2\\.1\\.4\\1\\s*(?:#.*)?$`);
+    // Деплой — перевірена 2.1.4; тести — версія, що вміє Postgres 17, як у production.
+    const reviewedVersion = ["test.yml", "integration.yml"].includes(name) ? "2.122.1" : "2.1.4";
+    const versionPattern = new RegExp(
+      `^\\s{${withIndent + 2}}version:\\s*(["']?)${reviewedVersion.replaceAll(".", "\\.")}\\1\\s*(?:#.*)?$`,
+    );
     let hasReviewedVersion = false;
     if (withIndex >= 0) {
       for (let index = withIndex + 1; index < step.length; index += 1) {
@@ -654,7 +672,7 @@ export function validateSupabaseSetupCliAction(name, source) {
     expect(
       errors,
       hasReviewedVersion,
-      `${name}: supabase/setup-cli must keep the reviewed CLI 2.1.4 pin`,
+      `${name}: supabase/setup-cli must keep the reviewed CLI ${reviewedVersion} pin`,
     );
 
     start = end - 1;
@@ -718,6 +736,7 @@ export function checkRepository(root) {
     const raw = readFileSync(resolve(workflowsRoot, file), "utf8");
     validateActionPins(file, raw);
     validatePythonPins(file, raw);
+    validateContainerPins(file, raw);
     const source = pinsAsMajors(raw);
     const result = validateWorkflowPermissions(basename(file), source);
     if (result.writes.length) writeScoped.push(file);

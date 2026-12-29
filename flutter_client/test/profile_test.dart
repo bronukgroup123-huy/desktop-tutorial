@@ -91,7 +91,7 @@ Map<String, dynamic> avatarsJson({bool canChange = true}) {
   return {
     'current': {'kind': 'preset', 'id': 'tracker_02'},
     'can_change': canChange,
-    'reason_label': canChange ? null : 'Змінити аватар можна після входу через Google або Apple',
+    'reason_label': canChange ? null : 'Змінити аватар можна після входу через Google',
     'groups': [
       g('traveler', 'Мандрівник', true, ['traveler_01', 'traveler_02']),
       g('tracker', 'Слідопит', true, ['tracker_01', 'tracker_02']),
@@ -357,7 +357,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Гість: «Увійти через Google / Apple», без видалення акаунта; дані без інтернету — є', (tester) async {
+  testWidgets('Гість: «Увійти через Google», без видалення акаунта; дані без інтернету — є', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
@@ -365,6 +365,7 @@ void main() {
     await frames(tester);
     expect(find.byKey(const ValueKey('profile-guest')), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-google')), findsOneWidget);
+    expect(find.textContaining('Apple'), findsNothing);
     expect(find.byKey(const ValueKey('profile-header')), findsNothing);
     // Налаштування є й у гостя: офлайн дані згорнуті під кнопкою; натиснули — список. Акаунта немає.
     await openSettings(tester);
@@ -375,6 +376,8 @@ void main() {
     expect(find.byKey(const ValueKey('data-map')), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-delete')), findsNothing);
     expect(find.byKey(const ValueKey('profile-sign-out')), findsNothing);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('settings-version')), 200, scrollable: settingsScroll);
+    expect(find.text('Версія локальна'), findsOneWidget);
   });
 
   testWidgets('Офлайн дані: обидві області залишаються в налаштуваннях після завершення Pro', (tester) async {

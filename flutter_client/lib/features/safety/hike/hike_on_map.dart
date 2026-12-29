@@ -178,7 +178,13 @@ class HikeMapLink extends ConsumerWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('На карті', style: TextStyle(fontWeight: FontWeight.w700, color: active ? AppTheme.accentOrange : AppTheme.darkGreen)),
+                  // малий екран і великий шрифт: підпис переноситься, а не виходить за край
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.35),
+                    child: Text('На карті',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(fontWeight: FontWeight.w700, color: active ? AppTheme.accentOrange : AppTheme.darkGreen)),
+                  ),
                   Icon(Icons.chevron_right_rounded, color: active ? AppTheme.accentOrange : AppTheme.darkGreen),
                 ],
               ),

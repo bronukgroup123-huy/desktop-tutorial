@@ -188,7 +188,7 @@ class _TrophiesCard extends ConsumerWidget {
       );
 }
 
-/// Гість: що дає акаунт і вхід через Google / Apple (дані гостя переносяться).
+/// Гість: що дає акаунт і вхід через Google (дані гостя переносяться).
 class _GuestCard extends ConsumerWidget {
   const _GuestCard();
 
@@ -272,14 +272,6 @@ class _GuestCard extends ConsumerWidget {
             icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
             label: const Text('Увійти через Google'),
             style: FilledButton.styleFrom(backgroundColor: AppTheme.accentOrange, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            key: const ValueKey('profile-apple'),
-            onPressed: () => showToast(context, 'Вхід через Apple — скоро'),
-            icon: const Icon(Icons.apple_rounded),
-            label: const Text('Увійти через Apple'),
-            style: OutlinedButton.styleFrom(foregroundColor: heroCream, side: BorderSide(color: heroCream.withValues(alpha: 0.6))),
           ),
         ],
         ),

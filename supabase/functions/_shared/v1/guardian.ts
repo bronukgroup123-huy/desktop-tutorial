@@ -98,6 +98,14 @@ export function kyivTime(iso: string | Date): string {
     .format(new Date(iso));
 }
 
+/** «14:00», а якщо це не сьогодні за Києвом — «20.11 14:00»: SOS може тривати кілька днів. */
+export function kyivWhen(iso: string | Date, now: Date): string {
+  const day = (d: Date) =>
+    new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit" }).format(d);
+  const at = new Date(iso);
+  return day(at) === day(now) ? kyivTime(at) : `${day(at)} ${kyivTime(at)}`;
+}
+
 /** «5 хв тому» / «2 год 10 хв тому». */
 export function agoLabel(iso: string | null, now: Date): string | null {
   if (!iso) return null;
@@ -415,7 +423,7 @@ export function ownerActions(status: HikeStatus): ActionButton[] {
 }
 
 function ownerView(h: HikeRow, guardians: Map<string, UserRow>, guardianIds: string[], now: Date, dispatch?: SosDispatch) {
-  const back = kyivTime(h.expected_return);
+  const back = kyivWhen(h.expected_return, now);
   return {
     id: h.id,
     status: h.status,
@@ -452,7 +460,7 @@ function coordsLabel(lat: number, lng: number): string {
 function watchedSummary(h: HikeRow, owner: UserRow | undefined, now: Date) {
   const silentMin = h.last_signal_at ? (now.getTime() - new Date(h.last_signal_at).getTime()) / 60000 : null;
   const gpsIssue = h.gps_issue_at !== null && now.getTime() - new Date(h.gps_issue_at).getTime() < 30 * 60000;
-  const back = kyivTime(h.expected_return);
+  const back = kyivWhen(h.expected_return, now);
   return {
     hike_id: h.id,
     owner: person(owner, h.owner_id),
@@ -650,10 +658,10 @@ async function hikeDetail(deps: GuardianDeps, me: UserRow, hikeId: string, since
       // без посилань.
       rescue: last === null ? null : {
         coords_label: coordsLabel(last.lat, last.lng),
-        at_label: last.at ? `Останнє місце о ${kyivTime(last.at)}` : null,
+        at_label: last.at ? `Останнє місце о ${kyivWhen(last.at, now)}` : null,
         sms_text: `Потрібна допомога: грибник ${who} у лісі. Останнє місце: ${coordsLabel(last.lat, last.lng)}` +
-          `${last.at ? ` о ${kyivTime(last.at)}` : ""}` +
-          `${last.accuracy ? ` (точність ~${Math.round(last.accuracy)} м)` : ""}. Мав(ла) повернутися о ${kyivTime(h.expected_return)}.`,
+          `${last.at ? ` о ${kyivWhen(last.at, now)}` : ""}` +
+          `${last.accuracy ? ` (точність ~${Math.round(last.accuracy)} м)` : ""}. Мав(ла) повернутися о ${kyivWhen(h.expected_return, now)}.`,
         call_label: "Подзвонити 112",
       },
       server_time: now.toISOString(),
@@ -846,8 +854,10 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
     patch.last_at = newest.recorded_at;
   }
   if (points.some((p) => p.low_accuracy)) patch.gps_issue_at = now.toISOString();
-  const { error } = await deps.db.from("hikes").update(patch).eq("id", h.id);
+  const { data: open, error } = await deps.db.from("hikes").update(patch).eq("id", h.id).neq("status", "closed").select("id").maybeSingle();
   if (error) dbFail("hikes update", error);
+  // Похід завершили, поки йшов цей запит (інший телефон, «Я вдома»), — та сама відповідь, що й для закритого.
+  if (!open) await myOpenHike(deps.db, me.id, h.id);
   const guards = await hikeGuardianIds(deps.db, h.id);
   return { hike: ownerView({ ...h, ...patch } as HikeRow, await loadUsers(deps.db, guards), guards, now), accepted: points.length };
 }
@@ -1043,30 +1053,31 @@ export async function handleGuardianTick(req: Request, deps: TickDeps): Promise<
   await dispatchOutbox(deps as unknown as GuardianDeps, now);
   if (error) dbFail("hike_tick", error);
   const events = (data ?? []) as Array<{ hike_id: string; kind: "check" | "alert" | "autoclose"; owner_id: string }>;
-  const owners = await loadUsers(deps.db, events.map((e) => e.owner_id));
   const fullDeps = deps as unknown as GuardianDeps;
-  for (const e of events) {
-    const owner = owners.get(e.owner_id);
-    if (e.kind === "check") {
-      await pushTo(fullDeps, e.owner_id, {
-        title: "Все добре?",
-        body: `Настав час повернення. Відповідайте — інакше за ${CHECK_ANSWER_MIN} хв спробуємо сповістити Наглядача`,
-        data: { type: "hike_check", hike_id: e.hike_id },
-      }, true);
-      continue;
+  // Розклад кожну подію віддає один раз: збій чи затримка в одному поході не мають забрати «Все добре?» в інших.
+  const owners = await loadUsers(deps.db, events.map((e) => e.owner_id)).catch(() => new Map<string, UserRow>());
+  await Promise.all(events.map(async (e) => {
+    try {
+      if (e.kind === "check") {
+        await inTime(pushTo(fullDeps, e.owner_id, {
+          title: "Все добре?",
+          body: `Настав час повернення. Відповідайте — інакше за ${CHECK_ANSWER_MIN} хв спробуємо сповістити Наглядача`,
+          data: { type: "hike_check", hike_id: e.hike_id },
+        }, true));
+      } else if (e.kind === "alert") {
+        await inTime(pushTo(fullDeps, e.owner_id, {
+          title: "Тривога активна",
+          body: "Ви не відповіли на «Все добре?». Якщо все гаразд — відкрийте застосунок і натисніть «Так, все добре»",
+          data: { type: "hike_alert_owner", hike_id: e.hike_id },
+        }, true));
+      } else {
+        const h = await loadHike(deps.db, e.hike_id);
+        if (h) await notifyGuardians(fullDeps, h, owners.get(e.owner_id), "autoclose");
+      }
+    } catch (err) {
+      console.error(`[v1-guardian-tick] ${e.kind} failed:`, err instanceof Error ? err.message : "error");
     }
-    const h = await loadHike(deps.db, e.hike_id);
-    if (!h) continue;
-    if (e.kind === "alert") {
-      await pushTo(fullDeps, e.owner_id, {
-        title: "Тривога активна",
-        body: "Ви не відповіли на «Все добре?». Якщо все гаразд — відкрийте застосунок і натисніть «Так, все добре»",
-        data: { type: "hike_alert_owner", hike_id: e.hike_id },
-      }, true);
-    } else {
-      await notifyGuardians(fullDeps, h, owner, "autoclose");
-    }
-  }
+  }));
   return ok({ events: events.length }, req);
 }
 

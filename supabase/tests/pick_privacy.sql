@@ -63,6 +63,15 @@ BEGIN
   IF public.pick_display_from_neighbour(a, la + 0.02, lo) IS NOT NULL THEN RAISE EXCEPTION 'Test 6 failed: far pick'; END IF;
   UPDATE public.mushroom_picks SET deleted_at = NULL WHERE id = first;
 
+  -- усі точки сховано — опублікувати знову можна лише з тим самим показаним місцем
+  UPDATE public.mushroom_picks SET pick_type = 'private', display_geom = NULL WHERE user_id = a;
+  d := public.pick_display_from_neighbour(a, la, lo);
+  IF d IS NULL OR extensions.ST_Distance(extensions.ST_Project(spot, 400, radians(70)),
+       extensions.ST_SetSRID(extensions.ST_MakePoint((d->>'lng')::float8, (d->>'lat')::float8), 4326)::extensions.geography) > 1 THEN
+    RAISE EXCEPTION 'Test 6b failed: republished pick moved: %', d;
+  END IF;
+  UPDATE public.mushroom_picks SET pick_type = 'public', display_geom = extensions.ST_Project(geom, 400, radians(70)) WHERE user_id = a;
+
   -- фото без перевіреного місця: причина однакова поруч і далеко
   FOR i IN 0..1 LOOP
     id1 := gen_random_uuid();
@@ -92,6 +101,9 @@ END $$;
 RESET ROLE;
 DO $$
 BEGIN
+  IF has_table_privilege('authenticated', 'public.pick_shifts', 'SELECT') OR has_table_privilege('anon', 'public.pick_shifts', 'SELECT') THEN
+    RAISE EXCEPTION 'shift of public picks is readable by clients';
+  END IF;
   IF has_function_privilege('authenticated', 'public.pick_display_from_neighbour(uuid,double precision,double precision)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.pick_display_from_neighbour(uuid,double precision,double precision)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.confirm_pick(uuid,uuid,uuid)', 'EXECUTE') THEN

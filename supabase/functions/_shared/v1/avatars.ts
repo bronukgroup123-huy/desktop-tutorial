@@ -119,7 +119,7 @@ export function avatarChoices(stored: Record<string, unknown> | null | undefined
   return {
     current: publicAvatar(stored),
     can_change: !isGuest,
-    reason_label: isGuest ? "Змінити аватар можна після входу через Google або Apple" : null,
+    reason_label: isGuest ? "Змінити аватар можна після входу через Google" : null,
     groups: LEVEL_ORDER.map((level) => {
       const open = PRESET_AVATARS.some((a) => a.level === level && isOpen(a, rating));
       return {

@@ -2,6 +2,7 @@
 // ті самі умови, що layout_stress_test.dart (малий екран, шрифт ×2, альбомна). Падає на переповненні в lib/.
 import 'package:flutter/material.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/features/safety/hike/compass_screen.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
 import 'package:flutter_client/features/safety/hike/hike_device.dart';
@@ -60,6 +61,7 @@ void main() {
     }),
     ('Безпека: похід триває', const SafetyScreen(), routeToGlade),
     ('Карта: картка походу', Scaffold(body: HikeSheet(onRouteOnMap: () {})), routeToGlade),
+    ('Карта: забутий похід', Scaffold(body: HikeSheet(onRouteOnMap: () {})), (c) async {}),
     ('Карта: маршрут готовий', Scaffold(body: HikeSheet(onRouteOnMap: () {})), (c) async {
       c
         ..addPoint(at(0, 0).lat, at(0, 0).lng)
@@ -88,6 +90,10 @@ void main() {
           hikeDeviceProvider.overrideWithValue(device),
           safetyDeviceProvider.overrideWithValue(FakeDevice()),
           localStoreProvider.overrideWithValue(MemoryStore()),
+          guardianProvider.overrideWith((ref) async => name != 'Карта: забутий похід'
+              ? null
+              : GuardianOverview(
+                  hike: OwnerHike(id: 'h', status: 'sos', statusLabel: 'SOS', askOk: false, expectedReturn: DateTime(2026, 9, 20), guardians: const [], actions: const []))),
         ]);
         await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const MaterialApp(home: SizedBox())));
         await setup(container.read(hikeProvider.notifier));
@@ -104,6 +110,7 @@ void main() {
         for (var i = 0; i < 5; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
+        if (name == 'Карта: забутий похід') expect(find.byKey(const ValueKey('hike-forgotten')), findsOneWidget);
         await scrollAll(tester);
         FlutterError.onError = original;
         // Похід тримає таймери — прибрати дерево й контейнер до кінця тесту.

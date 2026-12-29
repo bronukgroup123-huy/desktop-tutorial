@@ -77,13 +77,53 @@ abstract class SafetyDevice {
   /// Ліхтарик (спалах камери). `false` — на цьому телефоні немає / не вдалося.
   Future<bool> torch(bool on);
 
+  /// Світловий сигнал завершено: погасити ліхтарик і звільнити камеру.
+  Future<void> torchOff();
+
   /// Екран не гасне, поки йде сигнал.
   Future<void> keepAwake(bool on);
 }
 
+/// Спалах камери (у тестах підміняється).
+abstract class TorchLight {
+  Future<void> set(bool on);
+  Future<void> close();
+}
+
+class _CameraTorch implements TorchLight {
+  _CameraTorch(this._camera);
+
+  final CameraController _camera;
+
+  static Future<TorchLight?> open() async {
+    final back = (await availableCameras()).where((c) => c.lensDirection == CameraLensDirection.back).firstOrNull;
+    if (back == null) return null;
+    final c = CameraController(back, ResolutionPreset.low, enableAudio: false);
+    try {
+      await c.initialize();
+    } catch (_) {
+      await c.dispose();
+      rethrow;
+    }
+    return _CameraTorch(c);
+  }
+
+  @override
+  Future<void> set(bool on) => _camera.setFlashMode(on ? FlashMode.torch : FlashMode.off);
+
+  @override
+  Future<void> close() => _camera.dispose();
+}
+
 class PhoneSafetyDevice implements SafetyDevice {
+  PhoneSafetyDevice({Future<TorchLight?> Function()? openTorch}) : _openTorch = openTorch ?? _CameraTorch.open;
+
+  final Future<TorchLight?> Function() _openTorch;
   AudioPlayer? _player;
-  CameraController? _camera;
+
+  TorchLight? _light;
+  bool _lightWanted = false, _lightDone = false;
+  Future<bool>? _lightWork;
 
   @override
   Future<void> dial(String number) async {
@@ -129,25 +169,51 @@ class PhoneSafetyDevice implements SafetyDevice {
     await p.play(BytesSource(sirenWav(), mimeType: 'audio/wav'));
   }
 
+  /// Камера відкривається довше, ніж триває крапка Морзе: працює один цикл, і він виконує останнє прохання.
   @override
-  Future<bool> torch(bool on) async {
-    try {
-      if (!on) {
-        await _camera?.setFlashMode(FlashMode.off);
-        return true;
+  Future<bool> torch(bool on) {
+    _lightWanted = on;
+    _lightDone = false;
+    return _lightWork ??= _runLight();
+  }
+
+  @override
+  Future<void> torchOff() async {
+    _lightWanted = false;
+    _lightDone = true;
+    await (_lightWork ??= _runLight());
+  }
+
+  Future<bool> _runLight() async {
+    bool? shown;
+    var ok = true;
+    while (true) {
+      final on = _lightWanted;
+      try {
+        if (on != shown) {
+          if (on) _light ??= await _openTorch();
+          if (on && _light == null) ok = false;
+          await _light?.set(on);
+          shown = on;
+        }
+        if (_lightDone && !on) {
+          final l = _light;
+          _light = null;
+          await l?.close();
+        }
+      } catch (_) {
+        ok = false;
+        shown = on;
+        final l = _light;
+        _light = null;
+        try {
+          await l?.close();
+        } catch (_) {}
       }
-      if (_camera == null) {
-        final cams = await availableCameras();
-        final back = cams.where((c) => c.lensDirection == CameraLensDirection.back).firstOrNull;
-        if (back == null) return false;
-        final c = CameraController(back, ResolutionPreset.low, enableAudio: false);
-        await c.initialize();
-        _camera = c;
+      if (on == _lightWanted && (!_lightDone || _light == null)) {
+        _lightWork = null;
+        return ok;
       }
-      await _camera!.setFlashMode(FlashMode.torch);
-      return true;
-    } catch (_) {
-      return false;
     }
   }
 
@@ -160,9 +226,7 @@ class PhoneSafetyDevice implements SafetyDevice {
 
   /// Звільнити камеру й плеєр, коли сигнал вимкнено.
   Future<void> release() async {
-    final c = _camera;
-    _camera = null;
-    await c?.dispose();
+    await torchOff();
     await _player?.dispose();
     _player = null;
   }

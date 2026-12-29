@@ -5,7 +5,7 @@ enum OnboardingStep {
   selectRegion('select_region'),
   acceptTerms('accept_terms'),
 
-  /// Після входу через Google / Apple — ім'я й нік (ADR-021 §21.2.1).
+  /// Після входу через Google — ім'я й нік (ADR-021 §21.2.1).
   profile('profile'),
   done('done'),
 
