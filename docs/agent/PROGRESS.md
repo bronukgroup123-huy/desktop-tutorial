@@ -2410,3 +2410,29 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Final local corrected full Flutter suite **1085/1085**, Dart analyzer clean;
   exact Flutter SDK archive SHA256, 260 hosted archives SHA256 verified from
   SDK/app locks. Full CI including Security must rerun on corrected exact head.
+
+## 2026-12-29 — ADR-019, економія приватних фото (після #384)
+- Base `ae4b977b7ec0ceb965cc8330733c2794c6d136ea`, окрема гілка для draft PR.
+  Ніяких production reads/writes, merge/deploy, старі фото/міграції не змінювалися.
+- New APK: durable account-local original before upload; server checks original EXIF,
+  strips metadata, converts private photo to bounded JPEG ≤30 KiB/480 px.
+  Retry/failed conversion never saves the full upload as fallback. Old APK without
+  local-retention capability keeps prior full-photo behavior until approved rollout;
+  public creation unchanged. Cleanup recognizes private thumbnail suffix; signed URLs
+  remain private/no-store. Existing privacy, account deletion and point quotas unchanged.
+- Original moves from draft to app-private owner directory on success, separate from
+  drafts, not backed up; on point deletion and account wipe local copy is removed.
+  Failed local move keeps draft; explicit warning on publication of preview-only point.
+- Pinned exact `@imagemagick/magick-wasm@0.0.47` (SHA512 in lock), restricted raster
+  coders and resource limits. OSV npm query no advisories; upstream C library version
+  separately reviewed and staging/packaging/coder availability acceptance required.
+- Local Deno 2.9.10 exact-code targeted suite: 106/106 before final additional card
+  test, strict check v1-picks, photo-cleanup, integration script passed using
+  manual local npm package cache / SHA-verified JSR sources (not frozen CI).
+  Synthetic high-entropy RGB PNG 3,001,983 B → 23,727 B; all JPEG/PNG/WebP codecs
+  exercised; restriction and malformed-image regression. Flutter SDK archive + 260
+  packages SHA256 verified; analyzer clean; focused suite 48/48 before two additional
+  tests. Full frozen Deno/SQL/HTTP/Android/Security/Flutter CI still required.
+- Added [capacity plan](../PRO_CAPACITY_PLAN.md) with separate prioritized weather,
+  notifications, tracking, map, cleanup, monitoring and billing capacity tasks.
+  No changes to SOS/Guardian cadence, weather engine, storage deletion policy, Pro.

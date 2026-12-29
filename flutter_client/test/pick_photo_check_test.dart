@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:flutter_client/data/models/me.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/models/pick.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/picks_repository.dart';
@@ -25,6 +26,7 @@ import 'package:flutter_client/features/recognize/recognizer.dart' show PhotoSub
 import 'data/fake_adapter.dart';
 import 'pick_edit_test.dart' show card, pickId;
 import 'profile_test.dart' show FakeMe, registered;
+import 'support/account.dart';
 
 const species = PickSpecies(id: 'boletus_edulis', nameLabel: 'Білий гриб', latinLabel: null);
 
@@ -37,7 +39,7 @@ class _Repo extends PicksRepository {
   @override
   Future<CreatedPick> createPick(NewPick pick, PickPhoto photo) async {
     sent.add(pick);
-    return CreatedPick.fromJson({'id': 'new', 'visibility': pick.visibility.wire, 'status_label': 'Перевіряється', 'marker_color': '#9e9e9e'});
+    return CreatedPick.fromJson({'id': '11111111-1111-4111-8111-111111111111', 'visibility': pick.visibility.wire, 'status_label': 'Перевіряється', 'marker_color': '#9e9e9e'});
   }
 }
 
@@ -66,11 +68,17 @@ void main() {
   group('Нова знахідка', () {
     late Directory tmp;
     late _Repo repo;
+    late Future<Directory?> Function() oldDirectory;
     setUp(() {
       tmp = Directory.systemTemp.createTempSync('photo_check');
       repo = _Repo();
+      oldDirectory = PickDraftStore.directory;
+      PickDraftStore.directory = () async => Directory('${tmp.path}/pick_drafts');
     });
-    tearDown(() => tmp.deleteSync(recursive: true));
+    tearDown(() {
+      PickDraftStore.directory = oldDirectory;
+      tmp.deleteSync(recursive: true);
+    });
 
     Future<void> openAndSave(WidgetTester tester, PickPhotoCheck? result, {bool reply = false}) async {
       screen(tester);
@@ -89,6 +97,7 @@ void main() {
             ));
       await tester.pumpWidget(ProviderScope(
         overrides: [
+          accountOwnerProvider.overrideWith(TestOwner.new),
           meProvider.overrideWith(() => FakeMe(Me.fromJson({
                 ...registered(),
                 'picks': {'public_allowed': true, 'public_hint': null, 'private_allowed': true, 'private_hint': null},
@@ -110,7 +119,13 @@ void main() {
       final save = find.text(reply ? 'Підтвердити знахідкою' : 'Зберегти тук-тук');
       await tester.scrollUntilVisible(save, 200, scrollable: find.byType(Scrollable).first);
       await tester.tap(save);
-      await settle(tester);
+      // New local photo retention uses real filesystem I/O. Wait for the
+      // completed form rather than a fixed number of frames when it should close.
+      if (!reply && result?.notMushroom != true) {
+        await settle(tester, () => find.byType(NewPickScreen).evaluate().isEmpty);
+      } else {
+        await settle(tester);
+      }
     }
 
     testWidgets('гриб — публічна, результат перевірки надіслано', (tester) async {
@@ -121,6 +136,7 @@ void main() {
     testWidgets('моделі немає — приватна, з поясненням', (tester) async {
       await openAndSave(tester, null);
       expect(repo.sent.single.visibility, PickVisibility.private);
+      expect(repo.sent.single.retainLocalPhoto, isTrue);
       expect(find.textContaining('тому точка приватна'), findsOneWidget);
     });
 
@@ -130,7 +146,7 @@ void main() {
       expect(find.byKey(const ValueKey('photo-retake')), findsOneWidget);
       expect(repo.sent, isEmpty);
       await tester.tap(find.byKey(const ValueKey('photo-save-private')));
-      await settle(tester);
+      await settle(tester, () => find.byType(NewPickScreen).evaluate().isEmpty);
       expect([repo.sent.single.visibility, repo.sent.single.aiCheck!['subject']], [PickVisibility.private, 'notMushroom']);
       expect(find.textContaining('бал і трофеї за неї не нараховуються'), findsOneWidget);
     });
@@ -230,6 +246,19 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await publish(tester, needed: true, result: check(PhotoSubject.notMushroom));
       expect(writes(), isEmpty);
+    });
+
+    testWidgets('приватна мініатюра публікується тільки після чесного попередження', (tester) async {
+      await open(tester, {'photo_url': 'https://x.test/a.jpg', 'photo_thumbnail_only': true}, actions: ['make_public']);
+      await tester.ensureVisible(find.byKey(const ValueKey('pick-make-public')));
+      await tester.tap(find.byKey(const ValueKey('pick-make-public')));
+      await settle(tester);
+      expect(find.textContaining('Інші побачать мініатюру фото'), findsOneWidget);
+      expect(writes(), isEmpty);
+      await tester.tap(find.byKey(const ValueKey('pick-confirm')));
+      await settle(tester);
+      expect(writes().single.data, {'visibility': 'public'});
+      tester.takeException();
     });
 
     testWidgets('уже перевірене фото публікується одразу', (tester) async {

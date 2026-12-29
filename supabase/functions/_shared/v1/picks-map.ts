@@ -299,6 +299,7 @@ export async function handlePickCard(
     // Точний час зйомки — лише автору.
     captured_at: mine ? row.taken_at : null,
     photo_url: photoUrl,
+    photo_thumbnail_only: !!row.photo_path?.endsWith("-thumb.jpg"),
     // Приховане після скарг фото (саму точку скарги не змінюють).
     photo_hidden_label: row.photo_hidden !== true
       ? null

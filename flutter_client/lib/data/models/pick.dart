@@ -108,6 +108,7 @@ class PickCard {
     this.photoReportReasons = const [],
     this.speciesCheckLabel,
     this.photoCheckNeeded = false,
+    this.photoThumbnailOnly = false,
   });
 
   factory PickCard.fromJson(Map<String, dynamic> json) => PickCard(
@@ -133,6 +134,7 @@ class PickCard {
         ],
         speciesCheckLabel: opt<String>(json, 'species_check_label'),
         photoCheckNeeded: json['photo_check_needed'] == true,
+        photoThumbnailOnly: json['photo_thumbnail_only'] == true,
       );
 
   /// Фото приховано після скарг (автор своє фото бачить).
@@ -149,6 +151,9 @@ class PickCard {
 
   /// Перед публікацією фото має перевірити ШІ на телефоні.
   final bool photoCheckNeeded;
+
+  /// Сервер зберігає лише мініатюру; оригінал може бути на телефоні автора.
+  final bool photoThumbnailOnly;
 
   /// З ким ви поділилися своєю приватною точкою (B9.4) — лише у власній картці.
   final List<PickShareRecipient> sharedWith;
@@ -290,6 +295,7 @@ class NewPick {
     this.aiCheck,
     this.replyTo,
     this.locationMocked,
+    this.retainLocalPhoto = false,
   });
 
   /// Відповідь знахідкою на чужу публічну точку (B3.8b) — її id.
@@ -297,6 +303,9 @@ class NewPick {
 
   /// Телефон повідомив, що місце підмінене програмою (Android mock location); `null` — невідомо.
   final bool? locationMocked;
+
+  /// Оригінал вже надійно збережений на цьому телефоні.
+  final bool retainLocalPhoto;
 
   /// Перевірка фото на телефоні (ADR-018, ai_check): чи є на фото гриб і до трьох видів рівнями, без
   /// відсотків. Підтверджує вид для видових трофеїв (ADR-021 §21.10). Немає моделі — `null`.

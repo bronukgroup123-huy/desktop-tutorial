@@ -417,7 +417,15 @@ async function createPick(token: string, body: Record<string, unknown>, expect: 
   check("pick retry: та сама точка", again.id === pick.id && pick.id, [pick, again]);
   return pick;
 }
-const minePick = (await createPick(user, { visibility: "private", species_id: "boletus_edulis" }, [201])).id;
+const minePick = (await createPick(user, { visibility: "private", species_id: "boletus_edulis", retain_local_photo: true }, [201])).id;
+const thumbnailCard = await call("pick: own preview only", "GET", `v1-picks/${minePick}`, { token: user });
+check("pick preview flag", thumbnailCard.photo_thumbnail_only === true, thumbnailCard.photo_thumbnail_only);
+const thumbnailUrl = new URL(String(thumbnailCard.photo_url));
+const thumbnailResponse = await fetch(`${API}${thumbnailUrl.pathname}${thumbnailUrl.search}`);
+const thumbnailBytes = new Uint8Array(await thumbnailResponse.arrayBuffer());
+check("private photo is a bounded JPEG", thumbnailResponse.ok && thumbnailBytes.length <= 30*1024 &&
+  thumbnailBytes[0] === 0xff && thumbnailBytes[1] === 0xd8 && thumbnailBytes[2] === 0xff,
+  { status: thumbnailResponse.status, bytes: thumbnailBytes.length });
 await call("pick: share with a friend", "POST", `v1-picks/${minePick}/shares`, { token: user, body: { friend_ids: [friendId] } });
 const shared = await call("pick: friend sees it", "GET", "v1-picks/shared", { token: friend });
 check("pick: друг бачить точку", (shared.picks as Array<{ id: string }> | undefined)?.some((p) => p.id === minePick), shared);

@@ -146,6 +146,7 @@ class PicksRepository {
       if (pick.aiCheck != null) 'ai_check': pick.aiCheck,
       if (pick.replyTo != null) 'reply_to': pick.replyTo,
       if (pick.locationMocked != null) 'location_mocked': pick.locationMocked,
+      if (pick.retainLocalPhoto) 'retain_local_photo': true,
     });
     return CreatedPick.fromJson(created as Map<String, dynamic>);
   }

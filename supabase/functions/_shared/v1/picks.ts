@@ -40,6 +40,7 @@ import {
   type TokenVerifier,
 } from "../http.ts";
 import { type ExifCheck, type ExifParser, stripImageMetadata, verifyExif } from "../picks/exif.ts";
+import { PRIVATE_THUMB_BYTES, privateThumbnail, ThumbnailUnavailable } from "../picks/thumbnail.ts";
 import { fuzzPoint, fuzzSeed } from "../picks/fuzz.ts";
 import {
   detectImageFormatFromBytes,
@@ -122,6 +123,8 @@ export interface PicksDeps {
   now?: () => Date;
   newId?: () => string;
   parseExif?: ExifParser;
+  /** Tests may inject a codec; deployed requests always use the actual encoder. */
+  makePrivateThumbnail?: typeof privateThumbnail;
 }
 
 function validationError(message: string): HttpError {
@@ -252,6 +255,8 @@ export interface CreatePickInput {
   replyTo?: string | null;
   /** Телефон повідомив, що місце підмінене програмою (Android: mock location) — B3.8b. */
   locationMocked?: boolean | null;
+  /** Additive capability during the old-APK compatibility window. */
+  retainLocalPhoto: boolean;
 }
 
 /** Підказка ШІ з телефону: лише відомі поля, рівні — словами (жодних відсотків). */
@@ -357,7 +362,12 @@ export function validateCreateBody(body: unknown, now: Date): CreatePickInput {
     throw validationError("location_mocked — true або false");
   }
 
+  if (obj.retain_local_photo !== undefined && typeof obj.retain_local_photo !== "boolean") {
+    throw validationError("retain_local_photo — true або false");
+  }
+
   return {
+    retainLocalPhoto: obj.retain_local_photo === true,
     replyTo,
     locationMocked: typeof obj.location_mocked === "boolean" ? obj.location_mocked : null,
     clientId,
@@ -554,9 +564,30 @@ async function createPick(
     ? await displayPoint(deps, user.id, input.lat, input.lng)
     : null;
 
-  const finalPath = `${FINAL_PHOTO_PREFIX}/${id}.${IMAGE_EXT[photo.format]}`;
-  const uploaded = await deps.storage.upload(finalPath, photo.bytes, {
-    contentType: IMAGE_MIME[photo.format],
+  let stored = photo;
+  // Old APKs delete their local photo after upload. Do not silently destroy
+  // their only full-resolution copy. The upgraded client has a durable local copy.
+  // This capability does not relax permission, quota, EXIF or upload checks.
+  const thumbnail = input.visibility === "private" && input.retainLocalPhoto;
+  if (thumbnail) {
+    try {
+      const bytes = await (deps.makePrivateThumbnail ?? privateThumbnail)(photo.bytes, photo.format);
+      if (bytes.length > PRIVATE_THUMB_BYTES || detectImageFormatFromBytes(bytes) !== "jpeg") {
+        throw new Error("Photo preview budget");
+      }
+      stored = { ...photo, bytes, format: "jpeg" };
+    } catch (error) {
+      // A missing codec is a retryable server failure. An invalid or oversized
+      // decoded image is not accepted and never falls back to the original.
+      if (error instanceof ThumbnailUnavailable) {
+        throw new HttpError(503, "storage_error", "Не вдалося підготувати фото. Спробуйте ще раз.");
+      }
+      throw new HttpError(422, "invalid_photo_format", "Не вдалося підготувати мініатюру. Спробуйте перезняти фото.");
+    }
+  }
+  const finalPath = `${FINAL_PHOTO_PREFIX}/${id}${thumbnail ? "-thumb" : ""}.${IMAGE_EXT[stored.format]}`;
+  const uploaded = await deps.storage.upload(finalPath, stored.bytes, {
+    contentType: IMAGE_MIME[stored.format],
     upsert: true,
   });
   if (uploaded.error) storageFail("upload", uploaded.error);
