@@ -62,6 +62,10 @@ BEGIN
  PERFORM public.cleanup_hike_archives();
  IF EXISTS(SELECT 1 FROM public.hike_archive_points WHERE hike_id IN(old_free,old_pro)) THEN RAISE EXCEPTION 'FAIL purge'; END IF;
  IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=expired_pro)<>2 THEN RAISE EXCEPTION 'FAIL renewal grace'; END IF;
+ res:=public.export_user_data(other_user);
+ IF (SELECT jsonb_array_length(x->'track') FROM jsonb_array_elements(res->'hikes') x WHERE x->>'id'=expired_pro::text) IS DISTINCT FROM 2
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(res->'hikes') x WHERE x->>'id'=good::text)
+ THEN RAISE EXCEPTION 'FAIL grace privacy export'; END IF;
  UPDATE public.entitlements SET state='active',valid_until=clock_timestamp()+interval '1 day' WHERE user_id=other_user;
  IF jsonb_array_length(public.get_hike_gpx_track(other_user,expired_pro)->'points')<>2 THEN RAISE EXCEPTION 'FAIL renewed archive'; END IF;
  -- A second independent source prevents a lapse until the final source ends.
