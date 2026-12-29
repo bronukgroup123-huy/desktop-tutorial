@@ -1,6 +1,6 @@
 // One batched forecast request for a saved area's 3×3 / 5×5 sampling grid.
 import {openMeteoUrl} from "./open-meteo.ts";
-import { buildSeries, computeGDD, computeDaysAfterRain, pressureTrendFromDiff, type OpenMeteoResponse, type WeatherSeries } from "./weather.ts";
+import { buildSeries, fetchWeatherSeries, computeGDD, computeDaysAfterRain, pressureTrendFromDiff, type OpenMeteoResponse, type WeatherSeries } from "./weather.ts";
 import { kyivDate, WEATHER_TTL_MS, weatherCell, type CachedSeries } from "./weather-cache.ts";
 import { forestTypeStyle } from "../v1/forest-styles.ts";
 import { reliefOf, type Terrain } from "./terrain.ts";
@@ -91,7 +91,8 @@ function terrainFromGrid(g:WeatherGrid|null):Terrain|null {
   return {elevation:Math.round(center),relief:r.relief,reliefRange:r.range,sand:null,clay:null,soil:null,fetchedAt:g.fetchedAt};
 }
 export async function loadGrid(db:GridDb,lat:number,lng:number,size:number,bbox:Bbox,now:Date,
-  options:{allowFetch:boolean;fetcher?:(cells:GridCell[],now:Date)=>Promise<WeatherGrid|null>}):Promise<GridResult> {
+  options:{allowFetch:boolean;fetcher?:(cells:GridCell[],now:Date)=>Promise<WeatherGrid|null>;
+    centerFetcher?:(lat:number,lng:number)=>Promise<WeatherSeries|null>}):Promise<GridResult> {
   const cells=gridCells(bbox,size),key=gridKey(lat,lng,size),today=kyivDate(now);
   const old=await cacheRead(db,key,now);
   let grid=validGrid(old,cells.length,today)?old:null;
@@ -103,11 +104,23 @@ export async function loadGrid(db:GridDb,lat:number,lng:number,size:number,bbox:
       try {await db.from("weather_cache").upsert({cell_key:key,payload:grid,fetched_at:now.toISOString()},{onConflict:"cell_key"});} catch {/* forecast remains available */}
     }
   }
-  // Existing point cache may preserve the base forecast when the grid provider fails.
-  // The fallback is read-only, never a second Open-Meteo request.
-  const fallback=grid?null:await cacheRead(db,weatherCell(lat,lng).key,now);
-  const center=grid?.points[Math.floor(cells.length/2)].series??(validSeries(fallback,today)?fallback:null);
-  return {grid,center:{series:center,cached:cached||(!grid&&center!==null)},terrain:terrainFromGrid(grid),cached};
+  // A failed grid must not prevent the ordinary forecast. Reuse the point cache first,
+  // then fetch exactly one center series (standard bounded retries) for all forest runs.
+  // Read-only map views never make either provider request.
+  const point=weatherCell(lat,lng);
+  const fallback=grid?null:await cacheRead(db,point.key,now);
+  let center=grid?.points[Math.floor(cells.length/2)].series??(validSeries(fallback,today)?fallback:null);
+  const centerCached=cached||(!grid&&center!==null);
+  if (!center&&options.allowFetch) {
+    try {
+      const fresh=await (options.centerFetcher??fetchWeatherSeries)(point.lat,point.lng);
+      if (validSeries(fresh,today)) {
+        center=fresh;
+        await db.from("weather_cache").upsert({cell_key:point.key,payload:center,fetched_at:now.toISOString()},{onConflict:"cell_key"});
+      }
+    } catch {/* unavailable weather remains explicit; a failed cache write does not erase fresh weather */}
+  }
+  return {grid,center:{series:center,cached:centerCached},terrain:terrainFromGrid(grid),cached};
 }
 
 export interface ForestCell { index:number; forest_type:string|null; stand_age_years:number|null; forest_km2:number }
