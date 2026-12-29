@@ -1,6 +1,6 @@
 import {assert,assertEquals} from "jsr:@std/assert@1.0.19";
 import {fetchGrid,gridCells,gridKey,loadGrid,parseGrid,shapeExtendedWeather} from "../../functions/_shared/forecast/weather-grid.ts";
-import {fetchWeatherSeries} from "../../functions/_shared/forecast/weather.ts";
+import {buildSeries,fetchWeatherSeries} from "../../functions/_shared/forecast/weather.ts";
 import {weatherCell,kyivDate} from "../../functions/_shared/forecast/weather-cache.ts";
 import {openMeteoUrl} from "../../functions/_shared/forecast/open-meteo.ts";
 import {mockDb} from "../v1/mock-db.ts";
@@ -115,4 +115,22 @@ Deno.test("failed grid with empty cache fetches one center series with standard 
   assertEquals(fallback.center.series?.precip[30],4);
   assert(d.calls.some(c=>c.key==="weather_cache.upsert" &&
     (c.args[0] as {cell_key:string}).cell_key===center.key));
+});
+
+Deno.test("grid fallback preserves a valid partial standard weather horizon",async()=>{
+  const raw=response();
+  // Missing final forecast day: standard point weather keeps today and known days.
+  raw.daily.temperature_2m_max.pop();
+  raw.hourly.time=raw.hourly.time.slice(0,-2);
+  const series=buildSeries(raw as unknown as Parameters<typeof buildSeries>[0],30,now)!;
+  assertEquals(series.dates.length,36);
+  const d=mockDb();
+  let calls=0;
+  const options={allowFetch:true,fetcher:async()=>null,centerFetcher:async()=>{calls++;return series;}};
+  const fresh=await loadGrid(d,49.84,24.03,5,bbox,now,options);
+  assertEquals(calls,1);assertEquals(fresh.center.series?.dates.length,36);
+  const cached=mockDb({"weather_cache.select":({filters})=>({data:String(filters[0][1]).startsWith("grid:")?null:
+    {payload:series,fetched_at:now.toISOString()},error:null})});
+  const reused=await loadGrid(cached,49.84,24.03,5,bbox,now,options);
+  assertEquals(calls,1);assert(reused.center.cached);assertEquals(reused.center.series?.dates.length,36);
 });

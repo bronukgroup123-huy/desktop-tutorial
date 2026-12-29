@@ -31,13 +31,17 @@ export function gridCells(bbox:Bbox,size:number):GridCell[] {
 }
 export const gridKey=(lat:number,lng:number,size:number)=>`grid:${lat.toFixed(4)}:${lng.toFixed(4)}:${size}`;
 
-function validSeries(s:unknown,today:string):s is WeatherSeries {
+function validSeries(s:unknown,today:string,requireFull=true):s is WeatherSeries {
   const a=s as WeatherSeries|null;
-  if (!a||a.version!==3||a.today!==today||!Array.isArray(a.dates)||a.dates.length!==37||a.dates[30]!==today) return false;
+  if (!a||a.version!==3||a.today!==today||!Array.isArray(a.dates)||a.dates[30]!==today) return false;
+  // The grid requires all 37 days; the standard point forecast may end early
+  // when later forecast days are missing, while today's weather remains usable.
+  const n=a.dates.length;
+  if (n<31||n>37||(requireFull&&n!==37)) return false;
   const start=new Date(today+"T00:00:00Z").getTime()-30*86400000;
   if (!a.dates.every((d,i)=>d===new Date(start+i*86400000).toISOString().slice(0,10))) return false;
-  return [a.precip,a.tmax,a.tmin,a.tmean,a.humidity,a.soilT,a.pressureStart,a.pressureEnd].every(a=>Array.isArray(a)&&a.length===37&&a.every(finite)) &&
-    a.precip.every(x=>x>=0)&&Array.isArray(a.soil)&&a.soil.length===37&&a.soil.every(x=>x===null||(finite(x)&&x>=0&&x<=1));
+  return [a.precip,a.tmax,a.tmin,a.tmean,a.humidity,a.soilT,a.pressureStart,a.pressureEnd].every(a=>Array.isArray(a)&&a.length===n&&a.every(finite)) &&
+    a.precip.every(x=>x>=0)&&Array.isArray(a.soil)&&a.soil.length===n&&a.soil.every(x=>x===null||(finite(x)&&x>=0&&x<=1));
 }
 
 export function parseGrid(raw:unknown,count:number,now:Date):WeatherGrid|null {
@@ -109,12 +113,12 @@ export async function loadGrid(db:GridDb,lat:number,lng:number,size:number,bbox:
   // Read-only map views never make either provider request.
   const point=weatherCell(lat,lng);
   const fallback=grid?null:await cacheRead(db,point.key,now);
-  let center=grid?.points[Math.floor(cells.length/2)].series??(validSeries(fallback,today)?fallback:null);
+  let center=grid?.points[Math.floor(cells.length/2)].series??(validSeries(fallback,today,false)?fallback:null);
   const centerCached=cached||(!grid&&center!==null);
   if (!center&&options.allowFetch) {
     try {
       const fresh=await (options.centerFetcher??fetchWeatherSeries)(point.lat,point.lng);
-      if (validSeries(fresh,today)) {
+      if (validSeries(fresh,today,false)) {
         center=fresh;
         await db.from("weather_cache").upsert({cell_key:point.key,payload:center,fetched_at:now.toISOString()},{onConflict:"cell_key"});
       }
