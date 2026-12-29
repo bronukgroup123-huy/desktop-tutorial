@@ -327,4 +327,23 @@ void main() {
       expect(h.syncs, 0);
     },
   );
+  test('foreign restore clears an existing pending marker', () async {
+    final h = Harness();
+    h.pending['a'] = true;
+    h.store.outcome = PurchaseOutcome.foreign;
+    expect(await h.c.restore(), PurchaseOutcome.foreign);
+    expect(h.pending['a'], false);
+  });
+  test('definitive absence plus empty store releases pending on restart', () async {
+    final h = Harness();
+    h.pending['a'] = true;
+    h.store.outcome = PurchaseOutcome.notFound;
+    h.synced = BillingStatus.fromJson({
+      'registered': true, 'is_pro': false, 'sales_enabled': true,
+      'can_buy': true, 'state': 'expired', 'sync_status': 'confirmed_absent'
+    });
+    expect(await h.c.resume(onlyPending: true), PurchaseOutcome.notFound);
+    expect(h.pending['a'], false);
+  });
+
 }

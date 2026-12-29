@@ -435,3 +435,10 @@ Deno.test("staging cron uses the allowlisted due queue and sandbox even with new
     "sandbox",
   ]);
 });
+
+Deno.test("billing: authoritative absence is distinguished from pending and failure", async () => {
+  const f = fixture();
+  f.deps.lookup = () => Promise.resolve({ ...snapshot, state: "expired", validUntil: null });
+  const r = await handleBilling(req("/sync", {}), f.deps);
+  equal((await r.json()).data.sync_status, "confirmed_absent");
+});
