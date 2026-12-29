@@ -353,6 +353,31 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('Expired Pro: local-only hike requires a separate explicit confirmation', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(const HikeCard(), expiredPro: true));
+      await frames(tester);
+      final c = ProviderScope.containerOf(tester.element(find.byType(HikeCard)));
+      c.read(hikeProvider.notifier).addPoint(50.4, 28.6, label: 'Машина');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('hike-start')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('start-guardian-$olena')));
+      await tester.tap(find.byKey(const ValueKey('start-with-guardian')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('start-without-guardian')));
+      await frames(tester);
+      expect(c.read(hikeProvider).active, isFalse);
+      await tester.tap(find.byKey(const ValueKey('confirm-local-only-hike')));
+      await frames(tester);
+      expect(c.read(hikeProvider).active, isTrue);
+      expect(c.read(guardianSessionProvider).active, isFalse);
+      expect(posted.where((b) => b['action'] == 'start'), hasLength(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('«Почати похід» → «Йду в ліс»: час повернення й Наглядач → сесія на сервері, трек іде Наглядачу', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.75;

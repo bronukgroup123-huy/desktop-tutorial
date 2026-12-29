@@ -208,16 +208,8 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // лабораторія продуктивності (прихований розділ налаштувань): графік кадрів поверх екрана
-    ref.listen(proRequiredProvider, (_, next) {
-      final event = next.valueOrNull;
-      if (event == null) return;
-      final (reason, guard) = event;
-      try { guard(); } catch (_) { return; }
-      final router = ref.read(goRouterProvider);
-      if (router.routeInformationProvider.value.uri.path != '/pro') {
-        router.push(Uri(path: '/pro', queryParameters: {'reason': reason}).toString());
-      }
-    });
+    // Background HTTP failures are never navigation commands. Build the
+    // paywall only from a user's explicit action on the current screen.
     return PerfLabBuilder(builder: (context, lab) => MaterialApp.router(
       title: 'Грибний Радар',
       debugShowCheckedModeBanner: false,

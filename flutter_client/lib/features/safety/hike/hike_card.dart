@@ -37,6 +37,7 @@ class HikeCard extends ConsumerStatefulWidget {
 
 class _HikeCardState extends ConsumerState<HikeCard> {
   bool _locating = false;
+  bool _starting = false;
   Timer? _tick;
 
   @override
@@ -80,37 +81,85 @@ class _HikeCardState extends ConsumerState<HikeCard> {
 
   /// «Почати похід»: є Наглядачі, що погодились, — спершу «Йду в ліс» (час повернення,
   /// Наглядач, ADR-022 §22.3 п.2); інакше — похід лише на телефоні.
+  Future<bool> _confirmLocalOnly(String message) async {
+    if (!mounted) return false;
+    return await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Похід без Наглядача?'),
+        content: Text('$message Наглядач не бачитиме вашого маршруту і не отримає сигналів.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Скасувати')),
+          FilledButton(
+            key: const ValueKey('confirm-local-only-hike'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Продовжити без Наглядача'),
+          ),
+        ],
+      ),
+    ) == true;
+  }
+
   Future<void> _start() async {
-    GuardianOverview? g;
+    if (_starting) return;
+    setState(() => _starting = true);
+    final owner = ref.read(accountStoreProvider);
+    bool sameOwner() => mounted && identical(owner, ref.read(accountStoreProvider));
     try {
-      g = await ref.read(guardianProvider.future).timeout(const Duration(seconds: 6));
-    } catch (_) {
-      g = null; // немає мережі — похід на телефоні, як і раніше
-    }
-    GuardianStartChoice? choice;
-    if (g != null && g.acceptedGuardians.isNotEmpty && mounted) {
-      choice = await showGuardianStartSheet(context, g, sunset: ref.read(hikeProvider).sunset);
-      if (choice == null) return;
-    }
-    final ok = await ref.read(hikeProvider.notifier).start();
-    if (!ok) {
-      if (mounted) _snack('Потрібен дозвіл на геолокацію, щоб записувати шлях');
-      return;
-    }
-    if (choice == null || choice.guardianIds.isEmpty) return;
-    // Чек-лист перед походом пройдено повністю сьогодні — позначка для трофея «Готовий до лісу».
-    final items = ref.read(safetyContentProvider).valueOrNull?.checklist ?? const [];
-    final done = ref.read(checklistProvider).valueOrNull ?? const <String>{};
-    final checklistDone = items.isNotEmpty && items.every((i) => done.contains(i.id));
-    try {
-      await ref.read(guardianSessionProvider.notifier).start(
-            expectedReturn: choice.expectedReturn,
-            guardianIds: choice.guardianIds,
-            checklistDone: checklistDone,
-          );
-      if (mounted) _snack('Наглядач бачить ваш похід');
-    } on ApiException catch (e) {
-      if (mounted) _snack('Похід почато без Наглядача: ${e.userMessage}');
+      GuardianOverview? g;
+      try {
+        g = await ref.read(guardianProvider.future).timeout(const Duration(seconds: 6));
+      } catch (_) {
+        g = null;
+      }
+      if (!sameOwner()) return;
+      GuardianStartChoice? choice;
+      if (g != null && g.acceptedGuardians.isNotEmpty) {
+        choice = await showGuardianStartSheet(context, g, sunset: ref.read(hikeProvider).sunset);
+        if (choice == null || !sameOwner()) return;
+      }
+      var checked = false;
+      final originalChoice = choice;
+      final ok = await ref.read(hikeProvider.notifier).start(beforeStart: () async {
+        checked = true;
+        if (!sameOwner()) return false;
+        if (originalChoice == null || originalChoice.guardianIds.isEmpty) return true;
+        final items = ref.read(safetyContentProvider).valueOrNull?.checklist ?? const [];
+        final done = ref.read(checklistProvider).valueOrNull ?? const <String>{};
+        final checklistDone = items.isNotEmpty && items.every((i) => done.contains(i.id));
+        var selected = originalChoice;
+        while (sameOwner()) {
+          try {
+            await ref.read(guardianSessionProvider.notifier).start(
+              expectedReturn: selected.expectedReturn,
+              guardianIds: selected.guardianIds,
+              checklistDone: checklistDone,
+            );
+            if (sameOwner()) _snack('Наглядач бачить ваш похід');
+            return true;
+          } on ApiException catch (e) {
+            if (!sameOwner()) return false;
+            if (e.code == 'pro_required' && selected.guardianIds.length > 1 && g != null) {
+              // The cached overview may allow three even after expiry. A
+              // definitive refusal is safe to retry with exactly one Guardian.
+              final next = await showGuardianStartSheet(
+                context, g, sunset: ref.read(hikeProvider).sunset, maxGuardians: 1,
+              );
+              if (next == null || !sameOwner()) return false;
+              if (next.guardianIds.isEmpty) {
+                return await _confirmLocalOnly('Ви обрали похід лише на телефоні.') && sameOwner();
+              }
+              selected = next;
+              continue;
+            }
+            return await _confirmLocalOnly(e.userMessage) && sameOwner();
+          }
+        }
+        return false;
+      });
+      if (!ok && !checked && sameOwner()) _snack('Потрібен дозвіл на геолокацію, щоб записувати шлях');
+    } finally {
+      if (mounted) setState(() => _starting = false);
     }
   }
 
@@ -219,7 +268,7 @@ class _HikeCardState extends ConsumerState<HikeCard> {
             IconButton(
               key: const ValueKey('route-clear'),
               tooltip: 'Очистити маршрут',
-              onPressed: ctrl.clearRoute,
+              onPressed: _starting ? null : ctrl.clearRoute,
               icon: Icon(Icons.delete_outline_rounded, color: dim),
             ),
         ],
@@ -237,7 +286,7 @@ class _HikeCardState extends ConsumerState<HikeCard> {
           children: [
             FilledButton.icon(
               key: const ValueKey('route-start-here'),
-              onPressed: _locating ? null : _startHere,
+              onPressed: _locating || _starting ? null : _startHere,
               style: FilledButton.styleFrom(backgroundColor: AppTheme.darkGreen),
               icon: _locating
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
@@ -246,7 +295,7 @@ class _HikeCardState extends ConsumerState<HikeCard> {
             ),
             OutlinedButton.icon(
               key: const ValueKey('route-on-map'),
-              onPressed: () {
+              onPressed: _starting ? null : () {
                 ref.read(routeEditProvider.notifier).state = true;
                 final onMap = widget.onRouteOnMap;
                 onMap != null ? onMap() : context.go('/map');
@@ -272,7 +321,7 @@ class _HikeCardState extends ConsumerState<HikeCard> {
           children: [
             FilledButton.icon(
               key: const ValueKey('hike-start'),
-              onPressed: _start,
+              onPressed: _starting ? null : _start,
               style: FilledButton.styleFrom(backgroundColor: AppTheme.darkGreen),
               icon: const Icon(Icons.play_arrow_rounded),
               label: const Text('Почати похід'),
@@ -284,7 +333,7 @@ class _HikeCardState extends ConsumerState<HikeCard> {
               label: const Text('Точка тут'),
             ),
             OutlinedButton.icon(
-              onPressed: () {
+              onPressed: _starting ? null : () {
                 ref.read(routeEditProvider.notifier).state = true;
                 final onMap = widget.onRouteOnMap;
                 onMap != null ? onMap() : context.go('/map');

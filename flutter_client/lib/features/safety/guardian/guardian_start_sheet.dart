@@ -11,19 +11,20 @@ import 'package:flutter_client/features/safety/hike/hike_controller.dart';
 /// `guardianIds` порожній — похід без Наглядача (лише на телефоні).
 typedef GuardianStartChoice = ({DateTime expectedReturn, List<String> guardianIds});
 
-Future<GuardianStartChoice?> showGuardianStartSheet(BuildContext context, GuardianOverview data, {DateTime? sunset}) =>
+Future<GuardianStartChoice?> showGuardianStartSheet(BuildContext context, GuardianOverview data, {DateTime? sunset, int? maxGuardians}) =>
     showModalBottomSheet<GuardianStartChoice>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _Sheet(data: data, sunset: sunset),
+      builder: (_) => _Sheet(data: data, sunset: sunset, maxGuardians: maxGuardians),
     );
 
 class _Sheet extends ConsumerStatefulWidget {
-  const _Sheet({required this.data, this.sunset});
+  const _Sheet({required this.data, this.sunset, this.maxGuardians});
 
   final GuardianOverview data;
   final DateTime? sunset;
+  final int? maxGuardians;
 
   @override
   ConsumerState<_Sheet> createState() => _SheetState();
@@ -54,7 +55,7 @@ class _SheetState extends ConsumerState<_Sheet> {
   @override
   Widget build(BuildContext context) {
     final guardians = widget.data.acceptedGuardians;
-    final max = widget.data.maxPerHike;
+    final max = widget.maxGuardians ?? widget.data.maxPerHike;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -86,6 +87,8 @@ class _SheetState extends ConsumerState<_Sheet> {
             ),
             const SizedBox(height: 14),
             Text(max > 1 ? 'Наглядачі (до $max)' : 'Наглядач', style: const TextStyle(fontWeight: FontWeight.w700)),
+            if (widget.maxGuardians == 1)
+              const Text('Доступ до кількох Наглядачів завершився. Оберіть одного безкоштовно.'),
             for (final g in guardians)
               CheckboxListTile(
                 key: ValueKey('start-guardian-${g.id}'),
@@ -107,7 +110,7 @@ class _SheetState extends ConsumerState<_Sheet> {
                         key: ValueKey('start-alerts-off-${g.id}'),
                         style: const TextStyle(fontSize: 13, color: AppTheme.danger, fontWeight: FontWeight.w600)),
               ),
-            if (widget.data.limitLabel != null)
+            if (widget.maxGuardians == null && widget.data.limitLabel != null)
               Text(widget.data.limitLabel!, style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             const SizedBox(height: 14),
             SizedBox(

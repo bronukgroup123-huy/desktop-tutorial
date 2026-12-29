@@ -886,7 +886,8 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
       context.go('/forecast');
     } on ApiException catch (e) {
       if (!mounted) return;
-      showToast(context, e.userMessage, isError: true);
+      if (e.code == 'pro_required') { openPro(context, e.userMessage); }
+      else { showToast(context, e.userMessage, isError: true); }
       if (e.code == 'area_limit_reached') ref.invalidate(analysisOverviewProvider);
     } catch (_) {
       if (mounted) showToast(context, 'Не вдалося виконати аналіз. Спробуйте ще раз.', isError: true);
