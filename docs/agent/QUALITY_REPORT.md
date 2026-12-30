@@ -1021,3 +1021,11 @@ Final Dart analyzer: clean; focused billing/paywall 15/15; whole Flutter 1074/10
 | Full frozen GitHub CI (exact new #384) | required |
 | Actual RevenueCat/Google Play sandbox/physical Android | unverified; see PRO_SETUP §9.4 |
 | Production, sales | not changed; OFF / NO-GO |
+
+### 2026-12-30 — Android native page-size gate
+- Red exact #384 APK; local official replacement ELF aligned for both
+  arm64 and x86-64. Three synthetic checker tests, 17 signing-policy tests,
+  10 billing fixtures; workflow permissions valid. Model host parity
+  11/11 exact; Android device/Play acceptance remains unverified.
+- Full APK and ephemeral AAB CI requested on this candidate. See
+  [ANDROID_NATIVE_RUNTIME.md](../ANDROID_NATIVE_RUNTIME.md).

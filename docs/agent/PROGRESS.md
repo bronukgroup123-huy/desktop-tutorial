@@ -2432,3 +2432,11 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   records UNVERIFIED (not inferred from mocks), separate owner staging setup.
 - #385 is a separate dependent photo fix verified on previous #384; revalidate
   with new candidate before release. No merge authority.
+
+## 2026-12-30 — Android 16 KiB native compatibility follow-up
+- Separate child of green #384; no change to #384 or model pack. Verified old
+  CI APK 18149864097 fails native check; 1.23.2 official AAR 64-bit LOADs
+  aligned, SHA pinned, old FFI preserved, no Java SDK/telemetry startup.
+- Local published BioCLIP encoder comparison 1.15.1 vs 1.23.2: 11/11
+  vectors bit-identical; new CI APK/AAB/zipalign gates and prior signing
+  separation maintained. Details in [ANDROID_NATIVE_RUNTIME.md](../ANDROID_NATIVE_RUNTIME.md).

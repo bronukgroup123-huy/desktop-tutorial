@@ -121,6 +121,10 @@ jobs:
           mv build/app/outputs/bundle/release/app-release.aab build/mushroom-radar-store.aab
           python ../scripts/ci/check-billing-bundle.py build/mushroom-radar-store.aab
 
+      # The signing step's EXIT trap has deleted its keys and unset secrets.
+      - name: Verify 16 KiB native library and bundle packaging
+        run: bash ../scripts/ci/check-android-bundle-pages.sh build/mushroom-radar-store.aab
+
       - name: Upload store AAB for owner review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

@@ -28,7 +28,8 @@ dependencies:
   firebase_core: ^5.1.0
   firebase_messaging: ^17.0.1
   camera: ^0.12.2
-  onnxruntime: ^1.4.1
+  # Android native library is an independently hash-pinned official 1.23.2 AAR.
+  onnxruntime: 1.4.1
   image: ^4.13.1
   url_launcher: ^6.3.3
   audioplayers: ^6.8.1

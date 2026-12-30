@@ -13,11 +13,13 @@ on:
       - 'flutter_client/**'
       - '.github/workflows/android.yml'
       - 'scripts/ci/app-version.sh'
+      - 'scripts/ci/check-android-native-pages.py'
   pull_request:
     paths:
       - 'flutter_client/**'
       - '.github/workflows/android.yml'
       - 'scripts/ci/app-version.sh'
+      - 'scripts/ci/check-android-native-pages.py'
   workflow_dispatch:
 
 permissions:
@@ -124,6 +126,7 @@ jobs:
           fi
           mv build/app/outputs/flutter-apk/app-release.apk build/mushroom-radar-test.apk
           python ../scripts/ci/check-billing-bundle.py --test-apk build/mushroom-radar-test.apk
+          python ../scripts/ci/check-android-native-pages.py build/mushroom-radar-test.apk
 
       - name: Upload test APK (Artifacts)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

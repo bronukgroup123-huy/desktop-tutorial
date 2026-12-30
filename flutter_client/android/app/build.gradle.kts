@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -41,10 +42,54 @@ if (hasReleaseKey && !file(keystoreProperties.getProperty("storeFile")).isFile) 
     throw GradleException("Configured Android release keystore file does not exist")
 }
 
+// Download only the official Microsoft Android native runtime, not its Java
+// SDK, manifest, JNI wrapper or auto-start telemetry ContentProvider. The Dart
+// FFI package still uses the backwards-compatible ONNX C API (v14).
+val ortAndroidVersion = "1.23.2"
+val ortAndroidAar = configurations.create("ortAndroidAar") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies.add(ortAndroidAar.name, "com.microsoft.onnxruntime:onnxruntime-android:$ortAndroidVersion@aar")
+val ortNativeDir = layout.buildDirectory.dir("generated/ort-native")
+val prepareOrtNative = tasks.register<Sync>("prepareOrtNative") {
+    inputs.files(ortAndroidAar)
+    val expectedSha256 = "82048d1f462218adae4ba76477089ab0ba76093d84f733540066db1a8ba6b827"
+    inputs.property("expectedSha256", expectedSha256)
+    doFirst {
+        val digest = MessageDigest.getInstance("SHA-256")
+        ortAndroidAar.singleFile.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        check(actual == expectedSha256) { "ONNX Runtime AAR SHA-256 mismatch" }
+    }
+    from({ zipTree(ortAndroidAar.singleFile) }) {
+        include("jni/arm64-v8a/libonnxruntime.so", "jni/armeabi-v7a/libonnxruntime.so",
+                "jni/x86_64/libonnxruntime.so", "jni/x86/libonnxruntime.so")
+        eachFile { path = path.removePrefix("jni/") }
+        includeEmptyDirs = false
+    }
+    into(ortNativeDir)
+    doLast {
+        for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {
+            check(ortNativeDir.get().file("$abi/libonnxruntime.so").asFile.isFile) {
+                "Official ONNX Runtime missing $abi"
+            }
+        }
+    }
+}
+
 android {
     namespace = "ua.mushroomradar.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+    sourceSets.getByName("main").jniLibs.srcDir(ortNativeDir)
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -87,6 +132,8 @@ android {
         }
     }
 }
+
+tasks.named("preBuild") { dependsOn(prepareOrtNative) }
 
 kotlin {
     compilerOptions {
