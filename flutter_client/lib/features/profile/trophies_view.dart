@@ -34,7 +34,7 @@ class TrophyBadge extends StatelessWidget {
       height: size,
       cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
       filterQuality: FilterQuality.medium,
-      errorBuilder: (_, __, ___) => Container(
+      errorBuilder: (_, _, _) => Container(
         width: size,
         height: size,
         decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xffe4e6e1)),
@@ -139,7 +139,7 @@ class TrophyShelfRow extends StatelessWidget {
     final list = ListView.separated(
       scrollDirection: Axis.horizontal,
       itemCount: items.length,
-      separatorBuilder: (_, __) => const SizedBox(width: 10),
+      separatorBuilder: (_, _) => const SizedBox(width: 10),
       itemBuilder: (_, i) {
         final t = items[i];
         return InkWell(

@@ -97,7 +97,7 @@ class ShopVitrina extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final f = VitrinaFit(c.biggest);
-        final shelves = {for (final s in shop.shelves) if (VitrinaThing.forKind(s.kind) case final t?) t: s};
+        final shelves = {for (final s in shop.shelves) ?VitrinaThing.forKind(s.kind): s};
         final others = [for (final s in shop.shelves) if (VitrinaThing.forKind(s.kind) == null && s.items.isNotEmpty) s];
 
         Widget thing(VitrinaThing t, {required String semantics, required VoidCallback onTap}) {
@@ -145,7 +145,7 @@ class ShopVitrina extends StatelessWidget {
                 alignment: Alignment.topCenter,
                 child: SingleChildScrollView(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    if (wallNote != null) wallNote!,
+                    ?wallNote,
                     // новий вид товарів, для якого ще нема речі: бирка на стіні
                     if (others.isNotEmpty)
                       Padding(

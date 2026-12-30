@@ -157,11 +157,108 @@ await call("app-config (public)", "GET", "v1-app-config");
 
 // ─── Онбординг: область і згода ──────────────────────────────────────────────
 const me = await call("me", "GET", "v1-me", { token: user });
+// Synthetic entitlement fixtures; never contact a store or RevenueCat.
+check("me: new registered account is Free", me.is_pro === false && Array.isArray(me.features) && me.features.length === 0, me);
+const billFree = await call("billing: no provider keys, no sales", "GET", "v1-billing", { token: user });
+check("billing: defaults to Free", billFree.is_pro === false && billFree.sales_enabled === false && billFree.can_buy === false && billFree.billing_test_mode === false && billFree.billing_test_allowed === false, billFree);
+const billChecking = await call("billing: registered sync without credentials", "POST", "v1-billing/sync", {
+  token: user, body: { user_id: friendId, is_pro: true, valid_until: "2090-01-01" }, expect: [202]
+});
+check("billing: cannot grant from client body", billChecking.is_pro === false && billChecking.sync_status === "checking", billChecking);
+const billGuest = await call("billing: guest may read offer", "GET", "v1-billing", { token: guest });
+check("billing: guest cannot buy", billGuest.registered === false && billGuest.can_buy === false, billGuest);
+await call("billing: guest sync denied", "POST", "v1-billing/sync", { token: guest, body: {}, expect: [403] });
+await call("billing: no token denied", "GET", "v1-billing", { expect: [401] });
+
+const validUntil = new Date(Date.now() + 60 * 60_000).toISOString();
+const expiredAt = new Date(Date.now() - 60 * 60_000).toISOString();
+await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
+const proMe = await call("me: active Pro server fixture", "GET", "v1-me", { token: user });
+check("me: Pro only exposes implemented server features", proMe.is_pro === true &&
+  Array.isArray(proMe.features) && proMe.features.includes("analysis_pro") && proMe.features.includes("picks_pro_limit") && proMe.features.includes("badge_premium") && proMe.features.includes("compare_areas") && proMe.features.includes("weather_maps") && proMe.features.includes("gpx_tracks") && proMe.features.includes("map_all_ukraine") &&
+  !proMe.features.includes("group_trips"), proMe);
+const countryPath="v1-regions/geometry?all=true&level=low";
+const country=await call("Ukraine overview active Pro","GET",countryPath,{token:user});
+check("Ukraine overview only bounded administrative geometry",Array.isArray(country.regions)&&country.regions.length===27&&
+  country.regions.every((r:Record<string,unknown>)=>Object.keys(r).every(k=>["id","slug","name","geometry"].includes(k)))&&
+  new TextEncoder().encode(JSON.stringify({data:country})).length<=300000,
+  {regions:(country.regions as unknown[])?.length});
+await call("Ukraine overview Free denied","GET",countryPath,{token:friend,expect:[403]});
+await call("Ukraine overview guest denied","GET",countryPath,{token:guest,expect:[403]});
+await call("Ukraine overview missing JWT denied","GET",countryPath,{expect:[401]});
+const billSupport = await call("billing: confirmed independent source", "GET", "v1-billing", {token:user});
+check("billing: support grant not dependent on payment provider", billSupport.is_pro === true && billSupport.source === "support" && billSupport.sales_enabled === false, billSupport);
+
+const otherMe = await call("me: second account has no inherited Pro", "GET", "v1-me", { token: friend });
+check("me: Pro isolated by JWT", otherMe.is_pro === false, otherMe);
+await seed("POST", "entitlements", { user_id: guestId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
+const guestMe = await call("me: guest remains Free", "GET", "v1-me", { token: guest });
+check("me: guest cannot receive Pro", guestMe.is_pro === false, guestMe);
+const proOverview = await call("analysis: server Pro sizes", "GET", "v1-analysis", { token: user });
+check("analysis: Pro 10 km available", (proOverview.sizes as Array<Record<string,unknown>>).some((s) => s.size_km === 10 && s.available === true), proOverview);
+await seed("POST", "entitlements", { user_id: userId, source: "support", state: "active", valid_until: expiredAt, environment: "production" });
+const expiredMe = await call("me: expired Pro", "GET", "v1-me", { token: user });
+check("me: DB time expires grant", expiredMe.is_pro === false, expiredMe);
+await call("Ukraine overview expiry denied despite cached geometry","GET",countryPath,{token:user,expect:[403]});
+const freeOverview = await call("analysis: expired Pro sizes", "GET", "v1-analysis", { token: user });
+check("analysis: Free 10 km unavailable", (freeOverview.sizes as Array<Record<string,unknown>>).some((s) => s.size_km === 10 && s.available === false), freeOverview);
+// The two-step private cap cannot be exceeded by concurrent writes at 4/14.
+// Service RPC is used on the local DB to isolate the transactional invariant from photo transport.
+const { id: capUserId } = await register();
+async function capCreate(): Promise<Record<string, unknown>> {
+  const res = await fetch(`${API}/rest/v1/rpc/create_pick`, {
+    method: "POST",
+    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_id: crypto.randomUUID(), p_user_id: capUserId, p_client_id: crypto.randomUUID(),
+      p_lat: 50.4, p_lng: 30.5, p_photo_path: "picks/synthetic.jpg", p_visibility: "private" }),
+  });
+  const d = await json(res);
+  if (!res.ok) throw new Error(`cap fixture: ${res.status} ${JSON.stringify(d)}`);
+  return d;
+}
+const oldAt = new Date(Date.now() - 8 * 24 * 60 * 60_000).toISOString();
+async function seedOldPick() {
+  const d = await capCreate();
+  if (d.created !== true) throw new Error("cap fixture create failed");
+  const id = (d.pick as { id: string }).id;
+  await seed("PATCH", `mushroom_picks?id=eq.${id}`, { created_at: oldAt });
+}
+for (let i = 0; i < 4; i++) await seedOldPick();
+let race = await Promise.all([capCreate(), capCreate()]);
+check("Free: concurrent private writes at 4 yield 1 success", race.filter((d) => d.created === true).length === 1 &&
+  race.filter((d) => d.code === "private_limit_reached").length === 1, race);
+await seed("PATCH", `mushroom_picks?user_id=eq.${capUserId}`, { created_at: oldAt });
+await seed("POST", "entitlements", { user_id: capUserId, source: "support", state: "active", valid_until: validUntil, environment: "production" });
+for (let i = 0; i < 9; i++) await seedOldPick();
+race = await Promise.all([capCreate(), capCreate()]);
+check("Pro: concurrent private writes at 14 yield 1 success", race.filter((d) => d.created === true).length === 1 &&
+  race.filter((d) => d.code === "private_limit_reached").length === 1, race);
+await seed("POST", "entitlements", { user_id: capUserId, source: "support", state: "active", valid_until: expiredAt, environment: "production" });
+const deniedAfterExpiry = await capCreate();
+check("Expired access denied inside the write", deniedAfterExpiry.code === "private_limit_reached", deniedAfterExpiry);
 const terms = ((me.onboarding ?? {}) as Record<string, unknown>).terms_version;
 await call("me: choose home region + accept terms", "PATCH", "v1-me", {
   token: user,
   body: { home_region_slug: "lvivska", ...(terms ? { accept_terms_version: terms } : {}) },
 });
+
+// Stage 4: real local DB and Edge Functions, no store or external payment.
+await call("extra region: Free cannot select", "PATCH", "v1-me", {token:user,body:{extra_region_slug:"kyiv"},expect:[403]});
+await seed("POST","entitlements",{user_id:userId,source:"support",state:"active",valid_until:validUntil,environment:"production"});
+const second=await call("extra region: select once","PATCH","v1-me",{token:user,body:{extra_region_slug:"kyiv"}});
+check("extra region: profile exposes authorized selection",second.extra_region_active===true && (second.extra_region as {slug?:string})?.slug==="kyiv",second);
+const secondId=(second.extra_region as {id:number})?.id;
+await call("extra region: own map","GET",`v1-picks/map?region_id=${secondId}`,{token:user});
+await call("extra region: forest tiles","GET",`v1-forest-zones?region_id=${secondId}&limit=1`,{token:user});
+await call("extra region: another selection refused","PATCH","v1-me",{token:user,body:{extra_region_slug:"odeska"},expect:[403]});
+await call("Ukraine view does not authorize arbitrary region picks","GET","v1-picks/map?region_id=999999",{token:user,expect:[403]});
+await call("Ukraine view does not authorize arbitrary region forest","GET","v1-forest-zones?region_id=999999&limit=1",{token:user,expect:[403]});
+await call("Ukraine view does not authorize analysis outside selected regions","POST","v1-analysis",{token:user,body:{lat:46.48,lng:30.72,size_km:5},expect:[403]});
+await seed("POST","entitlements",{user_id:userId,source:"support",state:"refunded",valid_until:validUntil,environment:"production"});
+const retained=await call("extra region: expiry preserves choice","GET","v1-me",{token:user});
+check("extra region: retained without entitlement",retained.extra_region_active===false && (retained.extra_region as {id:number})?.id===secondId,retained);
+await call("extra region: map closed","GET",`v1-picks/map?region_id=${secondId}`,{token:user,expect:[403]});
+await call("extra region: forest tiles closed","GET",`v1-forest-zones?region_id=${secondId}&limit=1`,{token:user,expect:[403]});
 
 // ─── Тук-туки, друзі, аналіз, тести знань ───────────────────────────────────
 await call("picks map", "GET", "v1-picks/map", { token: user });
@@ -230,14 +327,16 @@ const LAT = 49.84, LNG = 24.03;
 const kyivDay = (offset: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(Date.now() + offset * 86_400_000);
 const dates = Array.from({ length: 37 }, (_, i) => kyivDay(i - 30));
 const each = <T>(v: T) => dates.map(() => v);
-await seed("POST", "weather_cache", {
-  cell_key: "49.85:24.05",
-  fetched_at: new Date().toISOString(),
-  payload: {
-    version: 3, dates, today: kyivDay(0), precip: each(4), tmax: each(18), tmin: each(9), tmean: each(13), humidity: each(85),
-    soil: each(0.3), soilT: each(12), pressureStart: each(1012), pressureEnd: each(1013), fetchedAt: new Date().toISOString(),
-  },
-});
+const pointWeather = {
+  version: 3, dates, today: kyivDay(0), precip: each(4), tmax: each(18), tmin: each(9), tmean: each(13), humidity: each(85),
+  soil: each(0.3), soilT: each(12), pressureStart: each(1012), pressureEnd: each(1013), fetchedAt: new Date().toISOString(),
+};
+await seed("POST", "weather_cache", {cell_key:"49.85:24.05",fetched_at:new Date().toISOString(),payload:pointWeather});
+// B2.11 fixture: identical model values in neighbouring cells are legitimate.
+await seed("POST","weather_cache", {cell_key:"grid:49.8400:24.0300:5",fetched_at:new Date().toISOString(),
+  payload:{version:1,today:kyivDay(0),fetchedAt:new Date().toISOString(),points:Array.from({length:9},()=>({
+    series:pointWeather,elevation:300,observedSoilT:each(true),observedPressure:each(true),
+  }))}});
 const area = await call("analysis: new area", "POST", "v1-analysis", { token: user, body: { lat: LAT, lng: LNG, size_km: 5 } });
 const areaId = (area.area as { id?: string } | undefined)?.id;
 check("analysis: ділянка й дні прогнозу", areaId && (area.days as unknown[] | undefined)?.length === 3, area);
@@ -251,6 +350,49 @@ await call("forecast for a point of the area", "POST", "v1-forecast", { token: u
 await call("trip feedback", "POST", "v1-analysis/feedback", { token: user, body: { lat: LAT, lng: LNG, answer: "found" } });
 await call("trip feedback twice", "POST", "v1-analysis/feedback", { token: user, body: { lat: LAT, lng: LNG, answer: "found" }, expect: [409] });
 await call("wave push", "PUT", "v1-analysis/push", { token: user, body: { token: device, platform: "android", wave_alerts: true } });
+// Comparison: one debit per selected slot, replay-safe and transactionally capped.
+const {id:compareUserId,token:compareUser}=await register();
+await call("compare account home region","PATCH","v1-me",{token:compareUser,body:{home_region_slug:"lvivska",...(terms ? {accept_terms_version:terms}:{})}});
+await call("compare: Free denied", "POST", "v1-analysis/compare", {token:compareUser,body:{area_ids:[areaId,crypto.randomUUID()],date:kyivDay(0)},expect:[403]});
+await seed("POST","entitlements",{user_id:compareUserId,source:"support",state:"active",valid_until:validUntil,environment:"production"});
+const compareFirst = await call("analysis: Pro first compare area","POST","v1-analysis",{token:compareUser,body:{lat:LAT,lng:LNG,size_km:5}});
+const firstId=(compareFirst.area as {id:string}).id;
+const compareSecond = await call("analysis: Pro second area","POST","v1-analysis",{token:compareUser,body:{lat:LAT,lng:LNG,size_km:5}});
+const compareSecondId = (compareSecond.area as {id:string}).id;
+const weatherPath=`v1-analysis/areas/${firstId}/extended-weather`;
+const weather=await call("weather maps: active Pro cached grid","GET",weatherPath,{token:compareUser});
+check("weather maps: 30-day history and 3x3 cells",weather.grid_size===3 &&
+  Array.isArray(weather.history)&&weather.history.length===30 &&
+  Array.isArray(weather.layers)&&weather.layers.length===3&&weather.layers.every((l:Record<string,unknown>)=>
+    ((l.geojson as {features:unknown[]}).features??[]).length===9),weather);
+await call("weather maps: unrelated Free denied","GET",weatherPath,{token:friend,expect:[403]});
+await call("weather maps: guest denied","GET",weatherPath,{token:guest,expect:[403]});
+await call("weather maps: missing area denied","GET",`v1-analysis/areas/${crypto.randomUUID()}/extended-weather`,{token:compareUser,expect:[404]});
+const compareBody={area_ids:[firstId,compareSecondId],date:kyivDay(0),request_id:crypto.randomUUID()};
+const beforeCompare=await call("compare: quota before","GET","v1-analysis",{token:compareUser});
+const comparison=await call("compare: rank two areas","POST","v1-analysis/compare",{token:compareUser,body:compareBody});
+const replay=await call("compare: same request no double debit","POST","v1-analysis/compare",{token:compareUser,body:compareBody});
+check("compare: no numeric score and same replay",Array.isArray(comparison.ranking) &&
+  comparison.ranking.length===2 && comparison.ranking.every((r:Record<string,unknown>)=>!("score" in r)) &&
+  JSON.stringify(comparison)===JSON.stringify(replay),comparison);
+const afterCompare=await call("compare: quota after","GET","v1-analysis",{token:compareUser});
+type CompareArea={id:string; usage:{used:number}};
+const oldAreas=beforeCompare.areas as CompareArea[];
+check("compare: each area exactly one debit",(afterCompare.areas as CompareArea[]).every(a=>a.usage.used===oldAreas.find(b=>b.id===a.id)!.usage.used+1),afterCompare);
+await call("compare: foreign or missing area","POST","v1-analysis/compare",{token:compareUser,body:{area_ids:[firstId,crypto.randomUUID()],date:kyivDay(0)},expect:[404]});
+for (const slot of [1,2]) await seed("PATCH",`analysis_usage?user_id=eq.${compareUserId}&slot=eq.${slot}&day=eq.${kyivDay(0)}`,{count:9});
+const compareRpc=async(name:string,body:Record<string,unknown>)=> {
+  const r=await fetch(`${API}/rest/v1/rpc/${name}`,{method:"POST",headers:{apikey:SERVICE,Authorization:`Bearer ${SERVICE}`,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return {status:r.status,data:await json(r)};
+};
+const concurrent=await Promise.all([crypto.randomUUID(),crypto.randomUUID()].map(async id=>({id,...await compareRpc("reserve_area_compare",{p_user_id:compareUserId,p_request_id:id,p_area_ids:compareBody.area_ids,p_date:compareBody.date})})));
+check("compare: concurrent last quota exactly once",concurrent.filter(a=>a.status===200).length===1 && concurrent.filter(a=>a.data.message==="analysis_limit_reached").length===1,concurrent.map(a=>a.status));
+for (const a of concurrent.filter(a=>a.status===200)) await compareRpc("abort_area_compare",{p_user_id:compareUserId,p_request_id:a.id,p_lease:a.data.lease});
+await call("analysis: delete Pro first compare area","DELETE",`v1-analysis/areas/${firstId}`,{token:compareUser});
+await call("analysis: delete Pro second area","DELETE",`v1-analysis/areas/${compareSecondId}`,{token:compareUser});
+await seed("POST","entitlements",{user_id:compareUserId,source:"support",state:"active",valid_until:expiredAt,environment:"production"});
+await call("weather maps: expired access denied","GET",weatherPath,{token:compareUser,expect:[403]});
+await call("compare: expired cannot replay","POST","v1-analysis/compare",{token:compareUser,body:compareBody,expect:[403]});
 await call("analysis: delete a foreign area", "DELETE", `v1-analysis/areas/${areaId}`, { token: friend, expect: [404] });
 await call("analysis: delete area", "DELETE", `v1-analysis/areas/${areaId}`, { token: user });
 
@@ -317,6 +459,10 @@ await call("pick: deleted → 404", "GET", `v1-picks/${minePick}`, { token: user
   const ownPick = await pick(userId, "private");
   await call("publish an unchecked photo", "PATCH", `v1-picks/${ownPick}`, { token: user, body: { visibility: "public" }, expect: [422] });
 
+  // Real live upload/close; no external recipients. Track archive is independent of payment.
+  const trackAt = new Date().toISOString();
+  await call("guardian live track Free", "POST", "v1-guardian",{token:user,body:{action:"track",hike_id:id,
+    points:[{lat:50.4,lng:28.6,t:trackAt,acc:8},{lat:50.41,lng:28.61,t:new Date(Date.parse(trackAt)+1000).toISOString(),acc:300}],battery:90}});
   const action = (label: string, action: string, expect = [200]) =>
     call(label, "POST", "v1-guardian", { token: user, body: { action, hike_id: id, sos_revision: 0 }, expect });
   const results = await Promise.all([action("SOS A", "sos"), action("SOS B", "sos")]);
@@ -332,6 +478,23 @@ await call("pick: deleted → 404", "GET", `v1-picks/${minePick}`, { token: user
   const stale = await action("stale SOS", "sos", [409]);
   if (stale.error !== "sos_changed") failures.push("guardian: expected sos_changed");
   await action("finish test hike", "finish");
+  const gpxPath=`v1-guardian/archive/${id}/gpx`;
+  await call("archive Free denied","GET","v1-guardian/archive",{token:user,expect:[403]});
+  await call("GPX Free denied","GET",gpxPath,{token:user,expect:[403]});
+  await call("archive guest denied","GET","v1-guardian/archive",{token:guest,expect:[403]});
+  await seed("POST","entitlements",{user_id:userId,source:"support",state:"active",valid_until:validUntil,environment:"production"});
+  const archive=await call("archive active Pro own","GET","v1-guardian/archive",{token:user});
+  check("archive lists only closed owner summary",Array.isArray(archive.items)&&archive.items.some((a:Record<string,unknown>)=>a.id===id&&a.has_track===true),archive);
+  const gpx=await call("GPX active Pro own","GET",gpxPath,{token:user});
+  check("GPX 1.1 actual good fix only",gpx.point_count===1&&gpx.omitted_points===1&&typeof gpx.gpx==="string"&&gpx.gpx.includes('version="1.1"')&&!gpx.gpx.includes('50.410000'),{point_count:gpx.point_count,omitted_points:gpx.omitted_points});
+  const closedDetail=await call("legacy closed detail has no live track","GET",`v1-guardian?hike=${id}`,{token:user});
+  check("legacy closed route never returns archived GPS",((closedDetail.hike as {track:unknown[]}).track??[]).length===0);
+  await seed("POST","entitlements",{user_id:compareUserId,source:"support",state:"active",valid_until:validUntil,environment:"production"});
+  await call("GPX foreign Pro denied","GET",gpxPath,{token:compareUser,expect:[404]});
+  await seed("POST","entitlements",{user_id:compareUserId,source:"support",state:"active",valid_until:expiredAt,environment:"production"});
+  await seed("POST","entitlements",{user_id:userId,source:"support",state:"refunded",valid_until:validUntil,environment:"production"});
+  await call("GPX refunded denied","GET",gpxPath,{token:user,expect:[403]});
+
 }
 
 // ─── Гість: дозволене працює, заборонене — 403, а не 5xx ─────────────────────

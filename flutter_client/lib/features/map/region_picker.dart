@@ -15,10 +15,11 @@ import 'package:flutter_client/data/providers.dart';
 /// дозволено чи ні — вирішує сервер (`403 region_change_not_allowed` з поясненням).
 /// Після вибору карта сама переходить до «Офлайн карта → Завантажити».
 class RegionPicker extends ConsumerStatefulWidget {
-  const RegionPicker({super.key, this.currentSlug, this.onDone});
+  const RegionPicker({super.key, this.currentSlug, this.onDone, this.extra = false});
 
   /// Уже обрана область (при зміні) — її не можна обрати вдруге.
   final String? currentSlug;
+  final bool extra;
 
   /// Після успішного вибору (напр. закрити екран зміни області).
   final VoidCallback? onDone;
@@ -40,7 +41,7 @@ class _RegionPickerState extends ConsumerState<RegionPicker> {
       builder: (c) => AlertDialog(
         key: const ValueKey('region-confirm'),
         title: Text('Обрати «${region.name}»?'),
-        content: const Text(
+        content: Text(widget.extra ? 'Це постійний вибір додаткової області. Змінити її можна лише через підтримку. Ліміт ділянок спільний для обох областей.' :
           'Карта, ліси, прогноз і точки працюватимуть у межах цієї області. '
           'Поки офлайн карту не завантажено, область можна змінити. Після завантаження — '
           'один раз протягом доби, далі лише через підтримку.',
@@ -58,7 +59,11 @@ class _RegionPickerState extends ConsumerState<RegionPicker> {
     if (ok != true || !mounted) return;
     setState(() => _saving = true);
     try {
-      await ref.read(meProvider.notifier).chooseRegion(region.slug);
+      if (widget.extra) {
+        await ref.read(meProvider.notifier).chooseExtraRegion(region.slug);
+      } else {
+        await ref.read(meProvider.notifier).chooseRegion(region.slug);
+      }
       widget.onDone?.call();
     } on ApiException catch (e) {
       if (mounted) showToast(context, e.userMessage, isError: true);
@@ -95,14 +100,14 @@ class _RegionPickerState extends ConsumerState<RegionPicker> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                widget.currentSlug == null ? 'Оберіть свою область' : 'Змінити область',
+                                widget.extra ? 'Оберіть додаткову область' : widget.currentSlug == null ? 'Оберіть свою область' : 'Змінити область',
                                 style: AppTheme.screenTitle,
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
-                        const RegionLimitCard(),
+                        if (!widget.extra) const RegionLimitCard(),
                         const SizedBox(height: 12),
                         TextField(
                           key: const ValueKey('region-search'),
@@ -215,11 +220,8 @@ class RegionLimitCard extends StatelessWidget {
               text: 'Обирається лише одна область — карта, ліси, прогноз і точки працюють у її межах.',
             ),
             const SizedBox(height: 8),
-            const _LimitRow(
-              icon: Icons.looks_two_rounded,
-              color: AppTheme.accentOrange,
-              text: 'Дві області — у Pro-версії.',
-            ),
+            const _LimitRow(icon: Icons.lock_outline, color: AppTheme.darkGreen,
+              text: 'Дві області — у Pro.'),
             const SizedBox(height: 8),
             Text(
               'Помилились? Поки офлайн карту не завантажено, область можна змінити. '

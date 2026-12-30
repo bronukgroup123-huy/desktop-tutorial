@@ -154,6 +154,20 @@ void main() {
     expect(events, isEmpty);
   });
 
+  test('pro_required route carries an originating session guard', () async {
+    final f = _ResponseFixture(_fixtureToken('session-one', 1));
+    final event=f.api.proRequired.first;
+    final result=f.api.get('/v1-analysis');
+    final assertion=expectLater(result,throwsA(isA<ApiException>().having((e)=>e.code,'code','pro_required')));
+    await f.started.future;
+    f.answer.complete(const FakeResponse(403,{'error':'pro_required','message':'Pro'}));
+    await assertion;
+    final (reason,guard)=await event;
+    expect(reason,'Pro');guard();
+    f.token=_fixtureToken('session-two',2);
+    expect(guard,throwsA(isA<ApiException>().having((e)=>e.code,'code',ApiException.sessionChanged)));
+  });
+
   group('401: токен прострочено', () {
     late List<RequestOptions> seen;
     late int refreshes;

@@ -1,3 +1,4 @@
+import '../pro/pro_screen.dart';
 import 'dart:async';
 
 import 'package:flutter_client/core/app_clock.dart';
@@ -192,6 +193,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
         ? kWeekAnimationStaleLabel
         : (!w.allowed ? (w.lockedLabel ?? 'Анімація тижня недоступна') : null);
     if (message != null) {
+      if(w!=null&&!w.allowed){openPro(context,message);return;}
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
@@ -222,9 +224,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
   void _showLocked() {
     final label = widget.result.lockedLabel;
     if (label == null) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(label)));
+    openPro(context,label);
   }
 
   @override
@@ -280,7 +280,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
         : Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (refreshButton != null) refreshButton,
+              ?refreshButton,
               if (widget.onShare != null)
                 IconButton(
                   key: const ValueKey('share-forecast'),
@@ -324,7 +324,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.accentOrange))
                   : const SizedBox.shrink(),
             ),
-            if (refresh != null) refresh,
+            ?refresh,
           ],
         ),
       if (note != null) Padding(padding: const EdgeInsets.only(top: 4, bottom: 10), child: note),
@@ -357,7 +357,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
                       alignment: Alignment.centerLeft,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: [forestChip, if (refineCompact != null) refineCompact],
+                        children: [forestChip, ?refineCompact],
                       ),
                     ),
                   ),
@@ -402,7 +402,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 forestChip,
-                if (refine != null) refine,
+                ?refine,
                 // без мінікарти «По днях» — тут, поруч (прокручує вкладки днів або пояснює, чому ні)
                 _MapPill(
                   key: const ValueKey('play-days'),

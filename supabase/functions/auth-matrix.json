@@ -4,6 +4,8 @@
     "v1-air-alerts": "public",
     "v1-analysis": "user_jwt",
     "v1-app-config": "public",
+    "v1-billing": "user_jwt",
+    "v1-billing-reconcile": "server_secret",
     "v1-forecast": "user_jwt",
     "v1-forest-zones": "user_jwt",
     "v1-friends": "user_jwt",
@@ -13,7 +15,8 @@
     "v1-photo-cleanup": "server_secret",
     "v1-picks": "user_jwt",
     "v1-quiz": "user_jwt",
-    "v1-regions": "public",
+    "v1-regions": "mixed_handler_auth",
+    "v1-revenuecat-webhook": "webhook_secret",
     "v1-shop": "user_jwt",
     "v1-telegram-webhook": "webhook_secret",
     "v1-wave-alerts": "server_secret"

@@ -12,11 +12,14 @@ import { loadFeatureFlags } from "../_shared/forecast/flags.ts";
 import { handle, serviceClient, supabaseTokenVerifier } from "../_shared/http.ts";
 import { handlePointForecast } from "../_shared/v1/point-forecast.ts";
 
+import { proFeature } from "../_shared/v1/pro.ts";
+
 Deno.serve(handle((req) => {
   const db = serviceClient();
   return handlePointForecast(req, {
     db,
     verify: supabaseTokenVerifier,
+    hasAnalysisPro: proFeature(db, "analysis_pro"),
     forecast: async (input) =>
       await ForecastEngine.forecast(
         input,

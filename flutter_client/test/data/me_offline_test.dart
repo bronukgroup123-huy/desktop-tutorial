@@ -60,6 +60,22 @@ void main() {
       expect((await repo('u1').fetchMeOrCached()).homeRegion!.slug, 'kyivska');
     });
 
+    test('cached Pro profile is never a fresh profile badge confirmation', () async {
+      var active = true;
+      final (api, _) = makeClient((_) => online
+          ? FakeResponse(200, {'data': {..._me(slug), 'is_guest':false, 'is_pro':active, 'features':['badge_premium']}})
+          : const FakeResponse.offline());
+      final r = MeRepository(api, store: store, userId: () => 'u1');
+      expect((await r.fetchMe()).showProBadge, isTrue);
+      online = false;
+      expect((await r.fetchMeOrCached()).showProBadge, isFalse);
+      expect((await r.cached())!.showProBadge, isFalse);
+      online = true;
+      active = false;
+      expect((await r.fetchMe()).showProBadge, isFalse);
+      expect((await r.cached())!.showProBadge, isFalse);
+    });
+
     test('профіль іншого користувача не віддається', () async {
       await repo('u1').fetchMe();
       expect(await repo('u2').cached(), isNull);

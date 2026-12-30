@@ -326,7 +326,7 @@ class _Header extends StatelessWidget {
                 width: 56,
                 height: 56,
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => SpeciesIcon(type: s.id, fallbackColor: const Color(0xff8d6e63), size: 40),
+                errorBuilder: (_, _, _) => SpeciesIcon(type: s.id, fallbackColor: const Color(0xff8d6e63), size: 40),
               )
             else
               SpeciesIcon(type: s.id, fallbackColor: const Color(0xff8d6e63), size: 40),
@@ -369,7 +369,7 @@ class _Header extends StatelessWidget {
           height: 150,
           fit: BoxFit.contain,
           semanticLabel: s.name,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
         ),
       ],
     );

@@ -60,7 +60,8 @@ class AccountStore {
   static const guardian = 'guardian_hike';
   static const rescueCard = 'rescue_card';
   static const checklist = 'safety_checklist';
-  static const keys = [hike, guardian, rescueCard, checklist];
+  static const billingPending = 'billing_pending';
+  static const keys = [hike, guardian, rescueCard, checklist, billingPending];
 
   static String keyFor(String key, String owner) => '$key.${owner.toLowerCase()}';
 

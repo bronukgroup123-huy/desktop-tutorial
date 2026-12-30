@@ -23,7 +23,7 @@ Map<String, dynamic> point({String? marker, String visibility = 'private'}) => {
       'status_label': 'Приватна точка',
       'marker_color': '#8e24aa',
       'shared_from_label': null,
-      if (marker != null) 'marker_item': marker,
+      'marker_item': ?marker,
     };
 
 void main() {

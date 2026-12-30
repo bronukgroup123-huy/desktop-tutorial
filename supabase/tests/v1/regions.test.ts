@@ -80,3 +80,35 @@ Deno.test("regions: відповідь містить адреси файлу л
   );
   assertEquals((await custom.json()).data.forests.meta_url, "https://cdn.example/f/forests-kyivska.json");
 });
+
+Deno.test("Ukraine aggregate requires JWT, registered Pro and bypasses neither cache nor scopes",async()=>{
+ const url="http://localhost/v1-regions/geometry?all=true&level=low";
+ const userId="11111111-1111-4111-8111-111111111111";
+ const dto={bbox:[22,44,40,52],regions:[{...ROW,forests:"must not expose",geometry:{...ROW.geometry,picks:["fixture"]}}],source_label:"fixture",forests:["fixture"]};
+ let entitled=true;
+ const d=mockDb({...RL_OK,"rpc.get_ukraine_overview":()=>({data:entitled?dto:null,error:entitled?null:{message:"pro_required"}})});
+ const wrapped=(guest=false)=>handle(r=>handleRegionGeometry(r,{db:d,verify:async()=>({id:userId,isAnonymous:guest})}));
+ assertEquals((await wrapped()(new Request(url))).status,401);
+ const hdr={Authorization:"Bearer fixture"};
+ assertEquals((await wrapped(true)(new Request(url,{headers:hdr}))).status,403);
+ assertEquals(d.calls.some(c=>c.key==="rpc.get_ukraine_overview"),false);
+ const paid=await wrapped()(new Request(url,{headers:hdr}));
+ assertEquals(paid.status,200);assertEquals(paid.headers.get("cache-control"),"no-store");
+ const result=(await paid.json()).data;
+ assertEquals(Object.keys(result).sort(),["bbox","regions","source_label"]);
+ assertEquals(Object.keys(result.regions[0]).sort(),["geometry","id","name","slug"]);
+ assertEquals(Object.keys(result.regions[0].geometry).sort(),["coordinates","type"]);
+ assertEquals(d.calls.find(c=>c.key==="rpc.get_ukraine_overview")?.args[0],{p_user_id:userId});
+ entitled=false;
+ assertEquals((await wrapped()(new Request(url,{headers:{...hdr,"If-None-Match":"fixture"}}))).status,403);
+ assertEquals((await wrapped()(new Request(url+"&region_id=1",{headers:hdr}))).status,400);
+ assertEquals((await wrapped()(new Request(url.replace("level=low","level=high"),{headers:hdr}))).status,400);
+});
+Deno.test("Ukraine overview rejects overly large aggregate rather than dropping a region",async()=>{
+ const d=mockDb({...RL_OK,"rpc.get_ukraine_overview":{error:null,data:{
+   bbox:[22,44,40,52],regions:[{...ROW,geometry:{type:"Polygon",coordinates:[Array.from({length:40000},()=>[24,49])]}}],source_label:"fixture"
+ }}});
+ const r=await handle(x=>handleRegionGeometry(x,{db:d,verify:async()=>({id:"u",isAnonymous:false})}))(
+   new Request("http://localhost/v1-regions/geometry?all=true&level=low",{headers:{Authorization:"Bearer fixture"}}));
+ assertEquals(r.status,503);
+});

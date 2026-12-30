@@ -93,6 +93,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
     patch:
       operationId: updateMe
       summary: Онбординг і профіль (ім'я, нік, аватар, Home Region, згода з умовами)
@@ -123,6 +124,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
     delete:
       operationId: deleteMe
       summary: Видалити акаунт назавжди (вимога Google Play)
@@ -224,6 +226,55 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
 
+  /v1-regions/geometry:
+    get:
+      operationId: getUkraineOverview
+      summary: Вся Україна — спрощені адміністративні межі (Pro)
+      description: Чинний Pro перевіряється на кожному запиті, включно зі свіжим серверним кешем. Лише межі й назви, до 300 КБ. Не відкриває доступ до лісів, точок, прогнозів чи записів поза дозволеними областями.
+      parameters:
+        - name: all
+          in: query
+          required: true
+          schema: { type: string, enum: ['true'] }
+        - name: level
+          in: query
+          required: true
+          schema: { type: string, enum: [low] }
+      responses:
+        '200':
+          description: Спрощена геометрія адміністративних одиниць
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [bbox, regions, source_label]
+                    properties:
+                      bbox:
+                        type: array
+                        minItems: 4
+                        maxItems: 4
+                        items: { type: number }
+                      source_label: { type: string }
+                      regions:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, slug, name, geometry]
+                          properties:
+                            id: { type: integer }
+                            slug: { type: string }
+                            name: { type: string }
+                            geometry: { type: object }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
   /v1-regions/{slug}/geometry:
     get:
       operationId: getRegionGeometry
@@ -264,6 +315,10 @@ paths:
       operationId: getForestZones
       summary: Полігони лісів — тільки в межах Home Region користувача
       parameters:
+        - name: region_id
+          in: query
+          description: Основна область за замовчуванням; додаткова — лише за чинними правами Pro
+          schema: { type: integer, minimum: 1 }
         - name: bbox
           in: query
           description: 'minLng,minLat,maxLng,maxLat — видима частина карти; без bbox — уся область'
@@ -287,6 +342,7 @@ paths:
                   data: { $ref: '#/components/schemas/ForestFeatureCollection' }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
@@ -463,6 +519,10 @@ paths:
         (300–500 м від справжнього, зсув стабільний), `is_exact: false`. Точні координати —
         лише автору. Фільтр `bbox` для чужих точок теж працює за зсунутим місцем.
       parameters:
+        - name: region_id
+          in: query
+          description: Основна область за замовчуванням; додаткова — лише за чинними правами Pro
+          schema: { type: integer, minimum: 1 }
         - name: bbox
           in: query
           description: 'minLng,minLat,maxLng,maxLat — видима частина карти; без bbox — уся область'
@@ -490,6 +550,7 @@ paths:
                       truncated: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
@@ -643,6 +704,10 @@ paths:
         фото (повтор — `200`), до 10 за добу (`429 report_limit_reached`). Гість — `403 registration_required`, своя
         точка — `422 own_pick`, недоступна — `404 pick_not_found`.
       parameters:
+        - name: region_id
+          in: query
+          description: Основна область за замовчуванням; додаткова — лише за чинними правами Pro
+          schema: { type: integer, minimum: 1 }
         - name: id
           in: path
           required: true
@@ -687,6 +752,10 @@ paths:
         для неіснуючої — існування чужих приватних точок не підтверджується).
         У картці чужої точки немає автора й точного часу зйомки; місце — приблизне.
       parameters:
+        - name: region_id
+          in: query
+          description: Основна область за замовчуванням; додаткова — лише за чинними правами Pro
+          schema: { type: integer, minimum: 1 }
         - name: id
           in: path
           required: true
@@ -701,7 +770,9 @@ paths:
                 required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/PickCard' }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
@@ -808,6 +879,7 @@ paths:
                   data: { $ref: '#/components/schemas/AnalysisOverview' }
         '401': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
     post:
       operationId: runAnalysis
       summary: Машинний прогноз — нова ділянка або повторний аналіз збереженої
@@ -875,6 +947,157 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+
+  /v1-analysis/areas/{id}/extended-weather:
+    get:
+      operationId: getExtendedAreaWeather
+      summary: Розширена погода і карти власної ділянки (Pro)
+      description: Зі свіжого кешу останнього аналізу. Не запускає новий прогноз і не списує ліміт. Лише чинний Pro і доступна власна ділянка.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Модельна погода, підписи, 30 днів та GeoJSON шари
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [source_label, forest_source_label, as_of, grid_size, metrics, history, layers]
+                    properties:
+                      source_label: { type: string }
+                      forest_source_label: { type: string }
+                      as_of: { type: string, format: date-time }
+                      grid_size: { type: integer, enum: [3, 5] }
+                      metrics:
+                        type: array
+                        items:
+                          type: object
+                          required: [title, label]
+                          properties:
+                            title: { type: string }
+                            label: { type: string }
+                      history:
+                        type: array
+                        items:
+                          type: object
+                          required: [date, temp_min, temp_max, rain]
+                          properties:
+                            date: { type: string, format: date }
+                            temp_min: { type: number }
+                            temp_max: { type: number }
+                            rain: { type: number }
+                      layers:
+                        type: array
+                        items:
+                          type: object
+                          required: [key, title, geojson]
+                          properties:
+                            key: { type: string, enum: [rain, soil, forest] }
+                            title: { type: string }
+                            legend:
+                              type: array
+                              items:
+                                type: object
+                                required: [label, color]
+                                properties:
+                                  label: { type: string }
+                                  color: { type: string }
+                            geojson:
+                              type: object
+                              required: [type, features]
+                              properties:
+                                type: { type: string, enum: [FeatureCollection] }
+                                features:
+                                  type: array
+                                  items:
+                                    type: object
+                                    required: [type, geometry, properties]
+                                    properties:
+                                      type: { type: string, enum: [Feature] }
+                                      geometry: { type: object }
+                                      properties:
+                                        type: object
+                                        required: [index, label, color]
+                                        properties:
+                                          index: { type: integer }
+                                          label: { type: string }
+                                          color: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /v1-analysis/compare:
+    post:
+      operationId: compareAnalysisAreas
+      summary: Порівняння 2–3 власних ділянок Pro
+      description: Сервер ранжує прогноз за обрану дату. По одному аналізу на кожну ділянку в одній транзакції. Повтор того самого request_id повертає завершений результат без списання.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [area_ids, date]
+              properties:
+                area_ids:
+                  type: array
+                  minItems: 2
+                  maxItems: 3
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                date: { type: string, format: date }
+                request_id: { type: string, format: uuid }
+                forests:
+                  type: object
+                  description: Необов’язкові підказки лісів із карти, ключі — обрані area_ids.
+                  additionalProperties: { type: object }
+      responses:
+        '200':
+          description: Серверний порядок ділянок без числових ймовірностей
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [date, summary_label, ranking]
+                    properties:
+                      date: { type: string, format: date }
+                      summary_label: { type: string }
+                      ranking:
+                        type: array
+                        items:
+                          type: object
+                          required: [area_id, title, rank, level, level_label, species_label]
+                          properties:
+                            area_id: { type: string, format: uuid }
+                            title: { type: string }
+                            rank: { type: integer }
+                            level: { type: string }
+                            level_label: { type: string }
+                            species_label: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
 
   /v1-quiz:
     get:
@@ -1181,6 +1404,7 @@ paths:
                       locked_label: { type: [string, 'null'], example: 'Сповіщення про хвилі — у Pro або з рівня «Слідопит»' }
         '401': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
 
   /v1-analysis/areas/{id}:
     put:
@@ -1303,6 +1527,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
 
 
   /v1-app-config:
@@ -1625,6 +1850,83 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1-guardian/archive:
+    get:
+      operationId: listHikeArchives
+      summary: 30-денний архів власних завершених походів (Pro)
+      description: Доступ за чинним серверним Pro; курсор від попередньої сторінки. Без координат.
+      parameters:
+        - in: query
+          name: before
+          schema: { type: string, format: date-time }
+        - in: query
+          name: before_id
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Сторінка архіву, до 50 походів
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [items, next_cursor]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, started_at, closed_at, walked_m, has_track]
+                          properties:
+                            id: { type: string, format: uuid }
+                            started_at: { type: string, format: date-time }
+                            closed_at: { type: string, format: date-time }
+                            walked_m: { type: [integer, 'null'] }
+                            has_track: { type: boolean }
+                      next_cursor: { type: [object, 'null'] }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /v1-guardian/archive/{id}/gpx:
+    get:
+      operationId: exportHikeGpx
+      summary: GPX 1.1 власного завершеного походу (Pro)
+      description: Приватний серверний GPX, до 20 000 збережених точок; неточні GPS-точки пропускаються. Без публічного посилання.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: GPX файл із безпечною назвою
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [filename, gpx, point_count, omitted_points]
+                    properties:
+                      filename: { type: string }
+                      gpx: { type: string }
+                      point_count: { type: integer }
+                      omitted_points: { type: integer }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
   /v1-guardian:
     get:
       operationId: getGuardian
@@ -1676,6 +1978,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
     post:
       operationId: guardianAction
       summary: Наглядачі (згода один раз), «Йду в ліс», трек, «Все добре?», SOS, «Я вдома», Telegram
@@ -1765,6 +2068,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # entitlement check unavailable
 
   /v1-shop:
     get:
@@ -1845,6 +2149,55 @@ paths:
         '403': { description: registration_required }
         '404': { description: item_not_found (немає або не продається) }
         '409': { description: already_owned · out_of_season · not_owned }
+  /v1-billing:
+    get:
+      operationId: getBilling
+      summary: Поточні серверні права Pro та доступність покупок
+      description: Гість може читати пропозицію, але не купувати. Ціна визначається Google Play, не цим API.
+      responses:
+        '200':
+          description: Підтверджений стан, без платіжних деталей
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BillingStatus' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1-billing/sync:
+    post:
+      operationId: syncBilling
+      summary: Серверна звірка після покупки або відновлення
+      description: >-
+        Визначає зареєстрований UUID виключно за перевіреним JWT; тіло запиту не визначає власника,
+        товар, строк чи право. Незавершена перевірка повертає 202 без надання нових прав.
+      responses:
+        '200':
+          description: Звірку підтверджено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BillingStatus' }
+        '202':
+          description: Перевіряємо оплату; старі підтверджені права не втрачаються
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BillingStatus' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     apikey:
@@ -1895,6 +2248,33 @@ components:
                   revoked: { type: integer, description: Скільки поширень відкликано }
 
   schemas:
+    BillingStatus:
+      type: object
+      required: [registered, is_pro, features, source, state, valid_until, will_renew, sales_enabled, can_buy, buy_reason, management_url, benefits]
+      properties:
+        registered: { type: boolean }
+        is_pro: { type: boolean }
+        features: { type: array, items: { type: string } }
+        source: { type: [string, 'null'], enum: [revenuecat, support, rating, null] }
+        state: { type: string, enum: [pending, active, grace_period, account_hold, paused, expired, refunded, revoked] }
+        valid_until: { type: [string, 'null'], format: date-time }
+        will_renew: { type: boolean }
+        sales_enabled: { type: boolean }
+        can_buy: { type: boolean }
+        billing_test_mode: { type: boolean, description: Ізольований тестовий сервер }
+        billing_test_allowed: { type: boolean, description: Зареєстрований тестувальник цього середовища }
+        buy_reason: { type: [string, 'null'] }
+        management_url: { type: string, format: uri }
+        benefits:
+          type: array
+          items:
+            type: object
+            required: [key, label]
+            properties:
+              key: { type: string }
+              label: { type: string }
+        sync_status: { type: string, enum: [checking, confirmed, confirmed_absent, pending, confirmed_inactive] }
+
     Error:
       type: object
       required: [error]
@@ -1939,7 +2319,7 @@ components:
 
     Me:
       type: object
-      required: [id, rating, total_verified_picks, created_at, is_guest, onboarding, region_change]
+      required: [id, rating, total_verified_picks, created_at, is_guest, is_pro, features, onboarding, region_change]
       properties:
         id: { type: string, format: uuid }
         name: { type: [string, 'null'] }
@@ -1979,8 +2359,18 @@ components:
           oneOf:
             - $ref: '#/components/schemas/HomeRegion'
             - type: 'null'
+        extra_region:
+          oneOf:
+            - $ref: '#/components/schemas/HomeRegion'
+            - type: 'null'
+        extra_region_active: { type: boolean, description: Доступ до обраної додаткової області зараз }
         created_at: { type: string, format: date-time }
         is_guest: { type: boolean, description: Анонімний вхід (ADR-001) }
+        is_pro: { type: boolean, description: Чинний доступ Pro за серверними правами }
+        features:
+          type: array
+          description: Чинні впроваджені Pro-функції за серверними правами
+          items: { type: string }
         equipped:
           type: object
           description: 'Вибране в магазині (B9.6): { profile_bg?, trophy_shelf?, pick_marker?, share_card? } → id товару; гостю — {}'
@@ -2026,6 +2416,7 @@ components:
             kind: { type: string, enum: [preset] }
             id: { type: string }
         home_region_slug: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,31}$' }
+        extra_region_slug: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,31}$', description: Одноразовий вибір додаткової області з Pro }
         accept_terms_version: { type: string }
         referral_code:
           type: string
@@ -2285,6 +2676,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         slot: { type: integer, minimum: 1, maximum: 3 }
+        region_id: { type: [integer, 'null'], description: Область збереженої ділянки }
         lat: { type: number }
         lng: { type: number }
         size_km: { type: integer, enum: [5, 10] }
@@ -2391,6 +2783,9 @@ components:
               subtitle: { type: [string, 'null'], example: 5×5 км }
               locked_label: { type: string, example: Ще 2 ділянки — у Pro }
         label_max: { type: integer, example: 24, description: Найдовша назва ділянки, символів }
+        compare_dates:
+          type: array
+          items: { type: string, format: date }
         forest_edit_options:
           type: object
           description: Список для «Уточнити ліс» (лише вибір зі списку)

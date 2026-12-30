@@ -130,16 +130,26 @@ class Me {
     required this.rating,
     required this.totalVerifiedPicks,
     required this.homeRegion,
+    this.extraRegion,
+    this.extraRegionActive = false,
     required this.createdAt,
     required this.isGuest,
+    this.isPro = false,
+    this.fromCache = false,
+    this.features = const [],
     required this.onboarding,
     required this.regionChange,
     this.picks,
     this.equipped = const {},
   });
 
-  factory Me.fromJson(Map<String, dynamic> json) {
+  factory Me.fromJson(Map<String, dynamic> json, {bool fromCache = false}) {
     final region = opt<Map<String, dynamic>>(json, 'home_region');
+    final extra = opt<Map<String, dynamic>>(json, 'extra_region');
+    final guest = req<bool>(json, 'is_guest');
+    // Older API responses/cache have neither field. They never imply a Pro grant.
+    final pro = !guest && (opt<bool>(json, 'is_pro') ?? false);
+    final serverFeatures = opt<List<dynamic>>(json, 'features');
     return Me(
       id: req<String>(json, 'id'),
       name: opt<String>(json, 'name'),
@@ -150,8 +160,15 @@ class Me {
       rating: req<num>(json, 'rating').toInt(),
       totalVerifiedPicks: req<num>(json, 'total_verified_picks').toInt(),
       homeRegion: region == null ? null : HomeRegion.fromJson(region),
+      extraRegion: extra == null ? null : HomeRegion.fromJson(extra),
+      extraRegionActive: pro && (opt<bool>(json, 'extra_region_active') ?? false),
       createdAt: DateTime.parse(req<String>(json, 'created_at')),
-      isGuest: req<bool>(json, 'is_guest'),
+      isGuest: guest,
+      isPro: pro,
+      fromCache: fromCache,
+      features: pro
+          ? List<String>.unmodifiable((serverFeatures ?? const []).whereType<String>())
+          : const [],
       onboarding: Onboarding.fromJson(req<Map<String, dynamic>>(json, 'onboarding')),
       regionChange: RegionChange.fromJson(req<Map<String, dynamic>>(json, 'region_change')),
       picks: opt<Map<String, dynamic>>(json, 'picks') == null ? null : PickPermissions.fromJson(opt<Map<String, dynamic>>(json, 'picks')!),
@@ -175,10 +192,26 @@ class Me {
   final int rating;
   final int totalVerifiedPicks;
   final HomeRegion? homeRegion;
+  final HomeRegion? extraRegion;
+  final bool extraRegionActive;
+
+  String? slugForRegion(int? id) {
+    if (id == null || homeRegion?.id == id) return homeRegion?.slug;
+    return extraRegion?.id == id ? extraRegion?.slug : null;
+  }
+  Set<String> get retainedRegionSlugs => {if (homeRegion != null) homeRegion!.slug, if (extraRegion != null) extraRegion!.slug};
   final DateTime createdAt;
 
   /// Гість (ADR-001, Anonymous Sign-In).
   final bool isGuest;
+
+  /// Server-provided display state; never authorizes a server operation.
+  final bool isPro;
+
+  /// Local provenance, not a wire field. A saved profile is not fresh proof of Pro.
+  final bool fromCache;
+  bool get showProBadge => !isGuest && isPro && !fromCache && features.contains('badge_premium');
+  final List<String> features;
   final Onboarding onboarding;
   final RegionChange regionChange;
 

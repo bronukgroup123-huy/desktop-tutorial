@@ -99,6 +99,9 @@ flutter {
 }
 
 dependencies {
+    // RevenueCat purchases-flutter 12.6.1 → hybrid-common 22.2.1 →
+    // purchases-android 11.10.1 uses this version. Read-only pending query.
+    implementation("com.android.billingclient:billing:9.1.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 

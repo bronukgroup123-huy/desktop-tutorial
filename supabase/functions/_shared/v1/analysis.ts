@@ -1,3 +1,6 @@
+import {gridCells,shapeExtendedWeather,type Bbox,type GridResult,type ForestCell} from "../forecast/weather-grid.ts";
+import type {CachedSeries} from "../forecast/weather-cache.ts";
+import { pointRegion } from "./region-access.ts";
 // ============================================================================
 // v1-analysis — машинний прогноз: аналіз ділянки (BACKEND_PLAN B2.9, ADR-015)
 //
@@ -273,6 +276,7 @@ export interface AreaForecastInput {
   homeRegionId: number;
   /** Рельєф і ґрунт ділянки — поправки рушія плодоношення. */
   terrain?: Terrain | null;
+  providedWeather?: CachedSeries;
 }
 
 export interface AnalysisDeps {
@@ -286,6 +290,10 @@ export interface AnalysisDeps {
   terrain?: (lat: number, lng: number, sizeKm: number) => Promise<Terrain>;
   /** Чи є в користувача Pro-аналіз (entitlements, B6.3). До запуску Pro — немає ні в кого. */
   hasAnalysisPro?: (userId: string) => Promise<boolean>;
+  hasCompareAreas?: (userId: string) => Promise<boolean>;
+  hasWeatherMaps?: (userId:string)=>Promise<boolean>;
+  soilTexture?: (lat:number,lng:number)=>Promise<Pick<Terrain,"sand"|"clay"|"soil">>;
+  gridWeather?: (lat:number,lng:number,size:number,bbox:Bbox,now:Date,allowFetch:boolean)=>Promise<GridResult>;
   now?: () => Date;
 }
 
@@ -561,6 +569,7 @@ export interface AreaRow {
   id: string;
   slot: number;
   size_km: number;
+  region_id?: number;
   center: unknown;
   last_result?: unknown;
   last_analyzed_at?: string | null;
@@ -572,7 +581,7 @@ export interface AreaRow {
 async function loadAreas(db: AnalysisDb, userId: string): Promise<AreaRow[]> {
   const { data, error } = await db
     .from("analysis_areas")
-    .select("id, slot, size_km, center, last_result, last_analyzed_at, forest_override, label, terrain")
+    .select("id, slot, size_km, region_id, center, last_result, last_analyzed_at, forest_override, label, terrain")
     .eq("user_id", userId);
   if (error) dbFail("analysis_areas select", error);
   return ((data ?? []) as AreaRow[]).sort((a, b) => a.slot - b.slot);
@@ -670,10 +679,13 @@ export async function alertAnalysis(
   now: Date,
 ): Promise<{ data: Record<string, unknown>; allowed: boolean } | null> {
   const point = areaCenter(row);
-  const regionId = await loadHomeRegionId(deps.db, userId);
-  if (!point || regionId === null) return null;
+  if (!point) return null;
+  let regionId: number;
+  try { regionId = await pointRegion(deps.db, userId, point.lat, point.lng); }
+  catch (e) { if (e instanceof HttpError && [403,404,409].includes(e.status)) return null; throw e; }
   const user: AuthUser = { id: userId, isAnonymous: false };
   const pro = await hasPro(deps, user);
+  if (!pro && (row.slot > FREE_MAX_AREAS || row.size_km === PRO_SIZE_KM)) return null;
   const rating = await loadRating(deps.db, userId);
   const allowed = pro || rating >= TRACKER_RATING;
   if (!dailyRefreshAllowed(row, now) && row.last_result && typeof row.last_result === "object") {
@@ -686,8 +698,8 @@ export async function alertAnalysis(
     deps, area, regionId, { date: kyivToday(now), now, pro, rating, userId }, undefined,
     parseStoredOverride(row.forest_override), usageBlock(used, limit),
   );
-  const saved = await deps.db.rpc("save_analysis_result", { p_user_id: userId, p_area_id: row.id, p_result: data });
-  if (saved.error) console.warn("[v1-wave-alerts] save_analysis_result failed:", saved.error);
+  const saved = await deps.db.rpc("save_analysis_result_guarded", { p_user_id: userId, p_area_id: row.id, p_result: data });
+  if (saved.error) { if ((saved.error as {message?: string}).message === "pro_required") return null; dbFail("save_analysis_result_guarded",saved.error); }
   return { data, allowed };
 }
 
@@ -751,6 +763,7 @@ async function getOverview(req: Request, user: AuthUser, deps: AnalysisDeps): Pr
       lat: point.lat,
       lng: point.lng,
       size_km: a.size_km,
+      region_id: a.region_id ?? null,
       size_label: sizeLabel(a.size_km),
       label: a.label ?? null,
       title: areaTitle(a.slot, a.label),
@@ -775,6 +788,7 @@ async function getOverview(req: Request, user: AuthUser, deps: AnalysisDeps): Pr
     usage: shaped[0]?.usage ?? usageBlock(0, limit),
     hint_label: "Торкніться карти, щоб обрати центр ділянки",
     forest_edit_options: forestEditOptions(),
+    compare_dates: pro ? horizonDates(kyivToday(deps.now?.() ?? new Date()), PRO_HORIZON_DAYS) : [],
   }, req);
 }
 
@@ -832,17 +846,7 @@ function assertInHorizon(date: string, today: string, pro: boolean): void {
   }
 }
 
-async function assertInRegion(deps: AnalysisDeps, lat: number, lng: number, regionId: number): Promise<void> {
-  const inRegion = await deps.db.rpc("point_in_region", { lat, lng, region_id: regionId });
-  if (inRegion.error) dbFail("point_in_region", inRegion.error);
-  if (inRegion.data !== true) {
-    throw new HttpError(
-      403,
-      "outside_home_region",
-      "Ділянка поза вашою областю. Аналіз доступний лише у своїй області.",
-    );
-  }
-}
+
 
 /**
  * Версія результату аналізу: змінюється, коли у відповіді з'являються нові дані (сцена погоди,
@@ -921,7 +925,8 @@ async function runAnalysis(
   const input = validateAnalysisBody(await readJson(req), now);
 
   // Тільки у своїй області (ADR-015 §15.2) — і в Pro також.
-  const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  let regionId: number;
   const pro = await hasPro(deps, user);
   assertInHorizon(input.date, kyivToday(now), pro);
   const limit = pro ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT;
@@ -942,7 +947,7 @@ async function runAnalysis(
     if (!pro && (row.size_km === PRO_SIZE_KM || row.slot > FREE_MAX_AREAS)) {
       throw new HttpError(403, "pro_required", "Ця ділянка доступна в Pro. Безкоштовно — одна ділянка 5×5 км.");
     }
-    await assertInRegion(deps, point.lat, point.lng, regionId);
+    regionId = await pointRegion(deps.db, user.id, point.lat, point.lng);
     const stored = row.last_result && typeof row.last_result === "object"
       ? row.last_result as Record<string, unknown>
       : null;
@@ -965,8 +970,11 @@ async function runAnalysis(
         console.error("[v1-analysis] weather refresh failed:", err);
         throw new HttpError(500, "internal_error", "Не вдалося оновити погоду. Спробуйте пізніше.");
       }
-      const saved = await deps.db.rpc("save_analysis_result", { p_user_id: user.id, p_area_id: row.id, p_result: data });
-      if (saved.error) console.warn("[v1-analysis] save_analysis_result failed:", saved.error);
+      const saved = await deps.db.rpc("save_analysis_result_guarded", { p_user_id: user.id, p_area_id: row.id, p_result: data });
+      if (saved.error) {
+        if ((saved.error as {message?: string}).message === "pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна для аналізу");
+        dbFail("save_analysis_result_guarded",saved.error);
+      }
       return ok(data, req);
     }
     if (input.target.daily || input.target.weather) {
@@ -983,7 +991,7 @@ async function runAnalysis(
     override = parseStoredOverride(row.forest_override);
   } else {
     const t = input.target;
-    await assertInRegion(deps, t.lat, t.lng, regionId);
+    regionId = await pointRegion(deps.db, user.id, t.lat, t.lng);
     if (t.sizeKm === PRO_SIZE_KM && !pro) {
       throw new HttpError(403, "pro_required", "Ділянка 10×10 км доступна в Pro. Безкоштовно — ділянка 5×5 км.");
     }
@@ -996,7 +1004,7 @@ async function runAnalysis(
     while (taken.has(slot)) slot++;
     used = await consume(deps, user.id, slot, limit, now);
 
-    const created = await deps.db.rpc("create_analysis_area", {
+    const created = await deps.db.rpc("create_analysis_area_guarded", {
       p_user_id: user.id,
       p_max_slots: maxAreas(pro),
       p_lat: t.lat,
@@ -1006,7 +1014,8 @@ async function runAnalysis(
     });
     if (created.error) {
       await refund(deps, user.id, slot);
-      dbFail("create_analysis_area", created.error);
+      if ((created.error as {message?: string}).message === "outside_home_region") throw new HttpError(403,"outside_home_region","Ділянка поза доступними областями");
+      dbFail("create_analysis_area_guarded", created.error);
     }
     const row = (Array.isArray(created.data) ? created.data[0] : created.data) as
       | { id: string; slot: number }
@@ -1025,8 +1034,11 @@ async function runAnalysis(
     const rating = await loadRating(deps.db, user.id);
     const data = await analyzeArea(deps, area, regionId, { date: input.date, now, pro, rating, userId: user.id }, input.forestRaw, override, usageBlock(used, limit));
     // Останній результат — разом із ділянкою (вкладка «Прогноз», інші пристрої).
-    const saved = await deps.db.rpc("save_analysis_result", { p_user_id: user.id, p_area_id: area.id, p_result: data });
-    if (saved.error) console.warn("[v1-analysis] save_analysis_result failed:", saved.error);
+    const saved = await deps.db.rpc("save_analysis_result_guarded", { p_user_id: user.id, p_area_id: area.id, p_result: data });
+    if (saved.error) {
+        if ((saved.error as {message?: string}).message === "pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна для аналізу");
+        dbFail("save_analysis_result_guarded",saved.error);
+      }
     return ok(data, req);
   } catch (err) {
     // Розрахунок не вдався — списаний аналіз повертаємо.
@@ -1068,6 +1080,7 @@ async function analyzeArea(
   forestRaw: unknown,
   override: ForestOverride | null,
   usage: Record<string, unknown>,
+  onSelected?: (day: AnalyzedDay) => void,
 ): Promise<Record<string, unknown>> {
   const forestHint = validateForestHint(forestRaw, area.sizeKm);
   const forestRes = await deps.db.rpc("analyze_area_forest", {
@@ -1087,8 +1100,19 @@ async function analyzeArea(
 
   // Прогноз для переважних типів лісу (з уточненням — для обраних порід); лісів немає — лише погода.
   // Рельєф і ґрунт — один раз на ділянку (далі — збережені з нею).
-  let terrain = area.terrain ?? null;
-  if (!terrain && deps.terrain) {
+  const grid = when.pro && deps.gridWeather ? await deps.gridWeather(area.lat,area.lng,area.sizeKm,forest.bbox as Bbox,when.now,true) : undefined;
+  let terrain = area.terrain ?? grid?.terrain ?? null;
+  if (!area.terrain && grid && deps.soilTexture) {
+    try {
+      const soil=await deps.soilTexture(area.lat,area.lng);
+      terrain={elevation:null,relief:null,reliefRange:null,fetchedAt:when.now.toISOString(),...terrain,...soil};
+      if (when.userId&&(terrain.relief||terrain.soil)) {
+        const saved=await deps.db.rpc("save_area_terrain",{p_user_id:when.userId,p_area_id:area.id,p_terrain:terrain});
+        if (saved.error) console.warn("[v1-analysis] terrain cache unavailable");
+      }
+    } catch { /* use grid elevation when soil provider is unavailable */ }
+  }
+  if (!terrain && deps.terrain && !grid) {
     try {
       terrain = await deps.terrain(area.lat, area.lng, area.sizeKm);
       if (when.userId && (terrain.relief || terrain.soil)) {
@@ -1105,7 +1129,7 @@ async function analyzeArea(
   const runTypes: Array<string | null> = forestTypes.length > 0 ? forestTypes : [null];
   const runs: Array<{ forestType: string | null; results: ForecastResult[] }> = [];
   for (const forestType of runTypes) {
-    const results = await deps.forecast({ lat: area.lat, lng: area.lng, dates, forestType, homeRegionId: regionId, terrain });
+    const results = await deps.forecast({ lat: area.lat, lng: area.lng, dates, forestType, homeRegionId: regionId, terrain, ...(grid ? {providedWeather:grid.center}: {}) });
     assertWeather(results);
     if (results.length !== dates.length) throw new Error(`forecast returned ${results.length} days, expected ${dates.length}`);
     runs.push({ forestType, results });
@@ -1120,6 +1144,7 @@ async function analyzeArea(
     return analyzeDay(date, today, dayRuns, hasForest, ranges[date]);
   });
   const selected = days[Math.max(0, dates.indexOf(when.date))];
+  onSelected?.(selected);
 
   const data: Record<string, unknown> = {
     area: {
@@ -1128,6 +1153,7 @@ async function analyzeArea(
       lat: area.lat,
       lng: area.lng,
       size_km: area.sizeKm,
+      region_id: regionId,
       size_label: sizeLabel(area.sizeKm),
       bbox: forest.bbox,
     },
@@ -1486,7 +1512,7 @@ async function editForest(
   const override = validateForestOverride(obj.override);
   const { date } = validateAnalysisBody({ area_id: areaId, date: obj.date }, now);
 
-  const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
   const pro = await hasPro(deps, user);
   assertInHorizon(date, kyivToday(now), pro);
   const areas = await loadAreas(deps.db, user.id);
@@ -1496,7 +1522,7 @@ async function editForest(
   if (!pro && (row.size_km === PRO_SIZE_KM || row.slot > FREE_MAX_AREAS)) {
     throw new HttpError(403, "pro_required", "Ця ділянка доступна в Pro. Безкоштовно — одна ділянка 5×5 км.");
   }
-  await assertInRegion(deps, point.lat, point.lng, regionId);
+  const regionId = await pointRegion(deps.db, user.id, point.lat, point.lng);
   const area: AreaRef = { id: row.id, slot: row.slot, lat: point.lat, lng: point.lng, sizeKm: row.size_km };
   validateForestHint(obj.forest, area.sizeKm); // до списання уточнення
 
@@ -1521,13 +1547,13 @@ async function editForest(
     const usage = usageBlock(await usedToday(deps.db, user.id, area.slot), limit);
     const rating = await loadRating(deps.db, user.id);
     const data = await analyzeArea(deps, area, regionId, { date, now, pro, rating, userId: user.id }, obj.forest, override, usage);
-    const saved = await deps.db.rpc("save_forest_override", {
+    const saved = await deps.db.rpc("save_forest_override_guarded", {
       p_user_id: user.id,
       p_area_id: area.id,
       p_override: override ? overrideToJson(override) : null,
       p_result: data,
     });
-    if (saved.error) dbFail("save_forest_override", saved.error);
+    if (saved.error) { if ((saved.error as {message?: string}).message === "pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна для аналізу"); dbFail("save_forest_override_guarded",saved.error); }
     if (saved.data !== true) throw new HttpError(404, "not_found", "Ділянку не знайдено. Можливо, її видалено.");
     return ok({ ...data, forest_edit: forestEditBlock(edits.data) }, req);
   } catch (err) {
@@ -1565,13 +1591,13 @@ export async function takePointForecast(
   const d = deps as AnalysisDeps;
   const today = kyivToday(now);
   if (point.date < today) throw validationError("Дата прогнозу не може бути в минулому");
-  const regionId = requireHomeRegion(await loadHomeRegionId(d.db, user.id));
+  requireHomeRegion(await loadHomeRegionId(d.db, user.id));
   const pro = await hasPro(d, user);
   assertInHorizon(point.date, today, pro);
-  await assertInRegion(d, point.lat, point.lng, regionId);
+  const regionId = await pointRegion(d.db, user.id, point.lat, point.lng);
   const mine = (await loadAreas(d.db, user.id)).filter((a) => {
     const c = areaCenter(a);
-    return c !== null && areaContains(c, a.size_km, point.lat, point.lng);
+    return c !== null && (a.region_id === undefined || a.region_id === regionId) && areaContains(c, a.size_km, point.lat, point.lng);
   });
   if (mine.length === 0) {
     throw new HttpError(409, "area_required", "Прогноз доступний у межах вашої ділянки. Оберіть її на вкладці «Прогноз».");
@@ -1637,11 +1663,156 @@ function areaIdFromPath(url: URL): string | null {
   return m ? decodeURIComponent(m[1]).toLowerCase() : null;
 }
 
+/** Only rank using server-computed forecast levels and scores; the score never crosses the API. */
+export function compareRanking(rows: Array<{ area_id: string; title: string; level: ProbabilityLevel; score: number | null; species_label: string | null }>) {
+  const levels: Record<ProbabilityLevel, number> = { peak: 4, high: 3, medium: 2, low: 1, no_data: 0 };
+  const sorted = [...rows].sort((a,b) => levels[b.level]-levels[a.level] || (b.score ?? -1)-(a.score ?? -1) || a.area_id.localeCompare(b.area_id));
+  const best = sorted[0];
+  const ambiguous = sorted.length > 1 && best.level === sorted[1].level && Math.abs((best.score ?? -1)-(sorted[1].score ?? -1)) <= 0.05;
+  const summary = levels[best.level] < 2
+    ? "Немає достатньо сприятливого прогнозу для рекомендації."
+    : ambiguous ? "Найкращі ділянки мають схожий прогноз."
+    : `${best.title} має найсприятливіший прогноз на обрану дату: ${LEVEL_LABEL[best.level]}.`;
+  return { summary_label: summary, ranking: sorted.map(({score: _score, ...entry}, i) => ({
+    ...entry, rank: i+1, level_label: LEVEL_LABEL[entry.level],
+  })) };
+}
+
+function compareError(error: unknown, now: Date): never {
+  switch ((error as {message?:string})?.message) {
+    case "pro_required": throw new HttpError(403,"pro_required","Порівняння ділянок доступне в Pro.");
+    case "not_found": throw new HttpError(404,"not_found","Ділянку не знайдено або вона недоступна.");
+    case "validation_error": throw validationError("Невірні ділянки, дата або повтор запиту.");
+    case "compare_in_progress": throw new HttpError(409,"compare_in_progress","Порівняння ще триває. Спробуйте повторити.", {"Retry-After":"5"});
+    case "analysis_limit_reached": throw new HttpError(429,"analysis_limit_reached","Вичерпано ліміт однієї з ділянок. Жоден аналіз не списано.", {"Retry-After":String(secondsToKyivMidnight(now))});
+    default: dbFail("area compare",error);
+  }
+}
+
+async function readCompareBody(req: Request): Promise<unknown> {
+  const max=16*1024;
+  const reader=req.body?.getReader();
+  if (!reader) throw validationError("Очікується JSON-об'єкт");
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  let total=0,raw="";
+  try {
+    while (true) {
+      const {done,value}=await reader.read();
+      if (done) break;
+      total+=value.byteLength;
+      if (total>max) { await reader.cancel(); throw validationError("Завеликий запит порівняння"); }
+      raw+=decoder.decode(value,{stream:true});
+    }
+    return JSON.parse(raw+decoder.decode());
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(400,"invalid_json","Тіло запиту має бути JSON");
+  } finally { reader.releaseLock(); }
+}
+
+async function compareAreas(req: Request, user: AuthUser, deps: AnalysisDeps, now: Date): Promise<Response> {
+  assertMethod(req, ["POST"]);
+  if (user.isAnonymous || !deps.hasCompareAreas || !await deps.hasCompareAreas(user.id))
+    throw new HttpError(403,"pro_required","Порівняння ділянок доступне в Pro.");
+  const raw = await readCompareBody(req);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw validationError("Очікується JSON-об'єкт");
+  const body = raw as Record<string,unknown>;
+  if (!Array.isArray(body.area_ids) || body.area_ids.length < 2 || body.area_ids.length > 3 ||
+    !body.area_ids.every((x: unknown) => typeof x === "string" && UUID_RE.test(x))) throw validationError("Оберіть 2 або 3 ділянки");
+  const ids = (body.area_ids as string[]).map(x => x.toLowerCase());
+  if (new Set(ids).size !== ids.length) throw validationError("Ділянки мають бути різними");
+  if (typeof body.date !== "string") throw validationError("Оберіть дату прогнозу");
+  const {date} = validateAnalysisBody({ area_id: ids[0], date: body.date },now);
+  if (new Date(date+"T00:00:00Z").toISOString().slice(0,10) !== date) throw validationError("Невірна дата");
+  assertInHorizon(date,kyivToday(now),true);
+  const hints = body.forests ?? {};
+  if (typeof hints !== "object" || hints === null || Array.isArray(hints) ||
+    Object.keys(hints).some(id=>!ids.includes(id))) throw validationError("Невірні підказки лісу");
+  const requestId = body.request_id ?? crypto.randomUUID();
+  if (typeof requestId !== "string" || !UUID_RE.test(requestId)) throw validationError("Невірний request_id");
+  const args = {p_user_id:user.id,p_request_id:requestId};
+  const reserved = await deps.db.rpc("reserve_area_compare",{...args,p_area_ids:ids,p_date:date});
+  if (reserved.error) compareError(reserved.error,now);
+  const reservation = reserved.data as {lease?:string; result?:Record<string,unknown>} | null;
+  if (reservation?.result) return ok(reservation.result,req);
+  if (!reservation?.lease) dbFail("reserve_area_compare","missing lease");
+  const lease = {...args,p_lease:reservation.lease};
+  try {
+    const areas = await loadAreas(deps.db,user.id);
+    const rows: Parameters<typeof compareRanking>[0] = [];
+    const selectedAreas = [];
+    for (const id of ids) {
+      const row = areas.find(a=>a.id===id);
+      const point = row ? areaCenter(row) : null;
+      if (!row || !point) throw new HttpError(404,"not_found","Ділянку не знайдено.");
+      const regionId = await pointRegion(deps.db,user.id,point.lat,point.lng);
+      validateForestHint((hints as Record<string,unknown>)[id],row.size_km);
+      selectedAreas.push({id,row,point,regionId});
+    }
+    for (const {id,row,point,regionId} of selectedAreas) {
+      const selectedDays: AnalyzedDay[] = [];
+      // Reuse the same forecast calculation, not the cached client ranking. No mutation
+      // of individual last results, forest edits or history during the comparison.
+      await analyzeArea(deps,{id:row.id,slot:row.slot,lat:point.lat,lng:point.lng,sizeKm:row.size_km,terrain:row.terrain},
+        regionId,{date,now,pro:true},(hints as Record<string,unknown>)[id],parseStoredOverride(row.forest_override),{},d=>{selectedDays.push(d);});
+      const selected = selectedDays[0];
+      if (!selected) throw new Error("missing comparison result");
+      rows.push({area_id:id,title:areaTitle(row.slot,row.label),level:selected.level,score:selected.bestScore,
+        species_label:selected.topSpecies?.name_ua ?? null});
+    }
+    const result = {date,...compareRanking(rows)};
+    const finished = await deps.db.rpc("finish_area_compare",{...lease,p_result:result});
+    if (finished.error) compareError(finished.error,now);
+    if (!finished.data) dbFail("finish_area_compare","missing result");
+    return ok(finished.data,req);
+  } catch (err) {
+    // An ambiguous commit is safe: abort only removes a still-pending matching lease.
+    try {
+      const cancelled=await deps.db.rpc("abort_area_compare",lease);
+      if (cancelled.error) console.warn("[v1-analysis] comparison refund pending");
+    } catch { console.warn("[v1-analysis] comparison refund pending"); }
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(500,"internal_error","Не вдалося порівняти ділянки. Спробуйте ще раз.");
+  }
+}
+
+async function extendedWeather(req:Request,user:AuthUser,deps:AnalysisDeps,areaId:string,now:Date):Promise<Response> {
+  assertMethod(req,["GET"]);
+  if (user.isAnonymous||!deps.hasWeatherMaps||!await deps.hasWeatherMaps(user.id))
+    throw new HttpError(403,"pro_required","Розширена погода й карти доступні в Pro.");
+  if (!UUID_RE.test(areaId)) throw new HttpError(404,"not_found","Ділянку не знайдено.");
+  const row=(await loadAreas(deps.db,user.id)).find(a=>a.id===areaId);
+  const point=row?areaCenter(row):null;
+  if (!row||!point) throw new HttpError(404,"not_found","Ділянку не знайдено.");
+  await pointRegion(deps.db,user.id,point.lat,point.lng);
+  const forest=await deps.db.rpc("get_analysis_forest_grid",{p_user_id:user.id,p_area_id:areaId});
+  if (forest.error) {
+    if ((forest.error as {message?:string}).message==="pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна.");
+    dbFail("get_analysis_forest_grid",forest.error);
+  }
+  const f=forest.data as {bbox:Bbox;forest:ForestCell[]}|null;
+  if (!f||!deps.gridWeather) throw new HttpError(503,"weather_unavailable","Розширені дані зараз недоступні.");
+  const grid=await deps.gridWeather(point.lat,point.lng,row.size_km,f.bbox,now,false);
+  if (!grid.grid) throw new HttpError(409,"weather_grid_not_ready","Оновіть аналіз ділянки, щоб завантажити розширені дані.");
+  // Recheck access after cache/forest work, including an expiry or deleted area.
+  if (!await deps.hasWeatherMaps(user.id)) throw new HttpError(403,"pro_required","Розширена погода й карти доступні в Pro.");
+  const guard=await deps.db.rpc("assert_weather_map_access",{p_user_id:user.id,p_area_id:areaId});
+  if (guard.error) {
+    if ((guard.error as {message?:string}).message==="pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна.");
+    dbFail("assert_weather_map_access",guard.error);
+  }
+  return ok(shapeExtendedWeather(grid.grid,gridCells(f.bbox,row.size_km),f.forest),req,200,{"Cache-Control":"no-store"});
+}
+
 export async function handleAnalysis(req: Request, deps: AnalysisDeps): Promise<Response> {
   assertMethod(req, ["GET", "POST", "PUT", "DELETE"]);
   // deno-lint-ignore no-explicit-any
   const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-analysis");
   const now = deps.now ? deps.now() : new Date();
+
+  const weatherPath=new URL(req.url).pathname.match(/\/v1-analysis\/areas\/([^/]+)\/extended-weather\/?$/);
+  if (weatherPath) return await extendedWeather(req,user,deps,weatherPath[1].toLowerCase(),now);
+  if (/\/v1-analysis\/compare\/?$/.test(new URL(req.url).pathname)) return await compareAreas(req,user,deps,now);
 
   // «Знайшли?» після походу (B3.11) — GET / POST v1-analysis/feedback
   if (isFeedbackPath(new URL(req.url))) return await handleTripFeedback(req, user, deps.db, now);

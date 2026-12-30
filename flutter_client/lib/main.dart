@@ -35,6 +35,8 @@ import 'package:flutter_client/features/splash/splash_screen.dart';
 import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/features/profile/app_prefs.dart';
 import 'package:flutter_client/core/perf_lab.dart';
+import 'package:flutter_client/features/pro/pro_screen.dart';
+import 'package:flutter_client/features/pro/pro_providers.dart';
 
 // ─── Маршрути ───────────────────────────────────────────────────────────────
 
@@ -45,7 +47,7 @@ abstract final class Routes {
   static const map = '/map';
 }
 
-const _shellPrefixes = ['/forecast', '/map', '/recognize', '/safety', '/profile', '/catalog'];
+const _shellPrefixes = ['/forecast', '/map', '/recognize', '/safety', '/profile', '/catalog', '/pro'];
 
 /// Куди вести користувача. Чиста функція — тестується без UI.
 ///
@@ -76,8 +78,8 @@ String? resolveRedirect({
 /// Перебудовує редірект GoRouter при зміні сесії або профілю.
 class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(Ref ref) {
-    ref.listen(authStateProvider, (_, __) => notifyListeners());
-    ref.listen(meProvider, (_, __) => notifyListeners());
+    ref.listen(authStateProvider, (_, _) => notifyListeners());
+    ref.listen(meProvider, (_, _) => notifyListeners());
   }
 }
 
@@ -94,6 +96,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final auth = ref.read(authStateProvider);
+      final profile = ref.read(meProvider).valueOrNull;
+      if (ref.read(authRepositoryProvider).isSignedIn && state.matchedLocation == Routes.onboarding && profile?.onboarding.isComplete == true &&
+          ref.read(returnToProProvider)) {
+        return '/pro';
+      }
       return resolveRedirect(
         authLoading: auth.isLoading && !auth.hasValue,
         signedIn: ref.read(authRepositoryProvider).isSignedIn,
@@ -106,6 +113,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.splash, builder: (c, s) => const SplashScreen()),
       // Крок онбордингу вирішує сервер: область і згода → (після входу) ім'я й нік.
       GoRoute(path: Routes.onboarding, builder: (c, s) => const _OnboardingStepScreen()),
+      GoRoute(path: '/pro', builder: (c, s) => ProScreen(reason: s.uri.queryParameters['reason'])),
       // Картка виду в довіднику — поверх вкладок (з «Розпізнати» і з «Як відрізнити» у прогнозі).
       GoRoute(
         path: '/catalog/:id',
@@ -200,6 +208,8 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // лабораторія продуктивності (прихований розділ налаштувань): графік кадрів поверх екрана
+    // Background HTTP failures are never navigation commands. Build the
+    // paywall only from a user's explicit action on the current screen.
     return PerfLabBuilder(builder: (context, lab) => MaterialApp.router(
       title: 'Грибний Радар',
       debugShowCheckedModeBanner: false,
@@ -209,7 +219,7 @@ class MyApp extends ConsumerWidget {
       // нарахування спор і балів — монетки й краплі над усім застосунком
       // «Менше анімації» з налаштувань (PO 2026-12-19) — так само, як вимкнена анімація в телефоні
       builder: (context, child) =>
-          ReduceMotionScope(child: RewardFeedWatcher(child: RewardFxLayer(child: child ?? const SizedBox.shrink()))),
+          ReduceMotionScope(child: ProBillingWatcher(child: RewardFeedWatcher(child: RewardFxLayer(child: child ?? const SizedBox.shrink())))),
     ));
   }
 }

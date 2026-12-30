@@ -24,7 +24,7 @@ class UserAvatar extends StatelessWidget {
       height: size,
       child: image(
         avatar.asset,
-        (_, __, ___) => avatar.id == Avatar.defaultId ? _Placeholder(size) : image(const Avatar().asset, (_, __, ___) => _Placeholder(size)),
+        (_, _, _) => avatar.id == Avatar.defaultId ? _Placeholder(size) : image(const Avatar().asset, (_, _, _) => _Placeholder(size)),
       ),
     );
   }

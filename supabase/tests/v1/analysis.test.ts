@@ -1,8 +1,12 @@
 import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
+import { buildSeries, type OpenMeteoResponse } from "../../functions/_shared/forecast/weather.ts";
+import { loadGrid, parseGrid, type Bbox } from "../../functions/_shared/forecast/weather-grid.ts";
+import { weatherForDate } from "../../functions/_shared/forecast/weather-cache.ts";
 import type { ForecastResult, ScoredSpecies } from "../../functions/_shared/forecast/types.ts";
 import { handle } from "../../functions/_shared/http.ts";
 import {
   type AreaForecastInput,
+  compareRanking,
   daysAhead,
   handleAnalysis,
   km2Label,
@@ -58,8 +62,8 @@ function db(extra: Results = {}) {
     "users.select": { data: { home_region_id: 10 }, error: null },
     "analysis_areas.select": { data: [], error: null },
     "rpc.point_in_region": { data: true, error: null },
-    "rpc.create_analysis_area": { data: [{ id: AREA, slot: 1 }], error: null },
-    "rpc.save_analysis_result": { data: null, error: null },
+    "rpc.create_analysis_area_guarded": { data: [{ id: AREA, slot: 1 }], error: null },
+    "rpc.save_analysis_result_guarded": { data: null, error: null },
     "rpc.delete_analysis_area": { data: true, error: null },
     "rpc.consume_analysis": { data: 1, error: null },
     "rpc.analysis_used_today": { data: 0, error: null },
@@ -67,7 +71,7 @@ function db(extra: Results = {}) {
     "rpc.refund_analysis": { data: null, error: null },
     "rpc.forest_edits_today": { data: 0, error: null },
     "rpc.consume_forest_edit": { data: 1, error: null },
-    "rpc.save_forest_override": { data: true, error: null },
+    "rpc.save_forest_override_guarded": { data: true, error: null },
     "rpc.refund_forest_edit": { data: null, error: null },
     ...extra,
   });
@@ -130,7 +134,7 @@ Deno.test("analysis GET: збережена ділянка і використа
   const { json } = await run(d, req("GET", URL_));
   const usage = { used: 3, limit: 5, label: "Сьогодні: 3 з 5 аналізів" };
   assertEquals(json.data.areas, [{
-    id: AREA, slot: 1, lat: 50.4, lng: 30.5, size_km: 5, size_label: "5×5 км", label: null, title: "Ділянка 1", usage,
+    id: AREA, slot: 1, lat: 50.4, lng: 30.5, size_km: 5, region_id: null, size_label: "5×5 км", label: null, title: "Ділянка 1", usage,
     last_result: null, last_analyzed_at: null, forest_override: null,
     forest_edit: { used: 0, limit: 2, can_edit: true, label: "Уточнити ліс сьогодні можна ще 2 рази" },
   }]);
@@ -167,7 +171,7 @@ Deno.test("analysis POST: 5×5 → рівні з підписами, ліс у �
   const a = json.data;
 
   assertEquals(a.area, {
-    id: AREA, slot: 1, lat: KYIV.lat, lng: KYIV.lng, size_km: 5, size_label: "5×5 км", bbox: FOREST.bbox,
+    id: AREA, slot: 1, lat: KYIV.lat, lng: KYIV.lng, size_km: 5, region_id: 10, size_label: "5×5 км", bbox: FOREST.bbox,
   });
   assertEquals(a.date, "2026-11-11");
   assertEquals(a.forest, {
@@ -199,12 +203,12 @@ Deno.test("analysis POST: 5×5 → рівні з підписами, ліс у �
   // один прогін на тип лісу — усі 3 дні безкоштовного горизонту від сьогодні
   assertEquals(inputs[0].dates, ["2026-11-11", "2026-11-12", "2026-11-13"]);
 
-  assertEquals(find(d, "rpc.create_analysis_area")!.args[0], {
+  assertEquals(find(d, "rpc.create_analysis_area_guarded")!.args[0], {
     p_user_id: USER, p_max_slots: 1, p_lat: KYIV.lat, p_lng: KYIV.lng, p_size_km: 5, p_region_id: 10,
   });
   assertEquals(find(d, "rpc.consume_analysis")!.args[0], { p_user_id: USER, p_slot: 1, p_limit: 5 });
   // останній результат зберігається з ділянкою
-  const saved = find(d, "rpc.save_analysis_result")!.args[0] as Record<string, unknown>;
+  const saved = find(d, "rpc.save_analysis_result_guarded")!.args[0] as Record<string, unknown>;
   assertEquals([saved.p_user_id, saved.p_area_id], [USER, AREA]);
   assertEquals((saved.p_result as Record<string, unknown>).date, "2026-11-11");
   assertEquals(find(d, "rpc.analyze_area_forest")!.args[0], { p_region_id: 10, p_lat: KYIV.lat, p_lng: KYIV.lng, p_size_km: 5 });
@@ -216,7 +220,7 @@ Deno.test("analysis POST: безкоштовно 10×10 → 403 pro_required, д
   assertEquals(res.status, 403);
   assertEquals(json.error, "pro_required");
   assert(json.message.includes("Pro"));
-  assertEquals(find(d, "rpc.create_analysis_area"), undefined);
+  assertEquals(find(d, "rpc.create_analysis_area_guarded"), undefined);
   assertEquals(find(d, "rpc.consume_analysis"), undefined);
   assertEquals(inputs.length, 0);
 });
@@ -227,7 +231,7 @@ Deno.test("analysis POST: у Pro 10×10 дозволено, ліміт 10 на �
   assertEquals(res.status, 200);
   assertEquals(json.data.area.size_label, "10×10 км");
   assertEquals((find(d, "rpc.consume_analysis")!.args[0] as Record<string, unknown>).p_limit, 10);
-  const created = find(d, "rpc.create_analysis_area")!.args[0] as Record<string, unknown>;
+  const created = find(d, "rpc.create_analysis_area_guarded")!.args[0] as Record<string, unknown>;
   assertEquals([created.p_size_km, created.p_max_slots], [10, 3]);
 });
 
@@ -264,7 +268,7 @@ Deno.test("analysis POST: ділянку не пересувають — пов�
   assertEquals([json.data.area.id, json.data.area.lat, json.data.area.lng], [AREA, 50.4, 30.5]);
   assertEquals([inputs[0].lat, inputs[0].lng], [50.4, 30.5]);
   assertEquals(json.data.usage, { used: 4, limit: 5, label: "Сьогодні: 4 з 5 аналізів" });
-  assertEquals(find(d, "rpc.create_analysis_area"), undefined);
+  assertEquals(find(d, "rpc.create_analysis_area_guarded"), undefined);
   assertEquals(find(d, "rpc.consume_analysis")!.args[0], { p_user_id: USER, p_slot: 1, p_limit: 5 });
   assertEquals(find(d, "rpc.analyze_area_forest")!.args[0], { p_region_id: 10, p_lat: 50.4, p_lng: 30.5, p_size_km: 5 });
 
@@ -281,13 +285,13 @@ Deno.test("analysis POST: безкоштовно вже є ділянка → н
   const { res, json, inputs } = await run(d, req("POST", URL_, body()));
   assertEquals([res.status, json.error], [409, "area_limit_reached"]);
   assert(json.message.includes("видаліть стару"));
-  assertEquals([find(d, "rpc.consume_analysis"), find(d, "rpc.create_analysis_area"), inputs.length], [undefined, undefined, 0]);
+  assertEquals([find(d, "rpc.consume_analysis"), find(d, "rpc.create_analysis_area_guarded"), inputs.length], [undefined, undefined, 0]);
 });
 
 Deno.test("analysis POST: Pro — друга ділянка займає слот 2 (ліміт рахується на слот 2)", async () => {
   const d = db({
     "analysis_areas.select": { data: [{ id: AREA, slot: 1, size_km: 5, center: EWKB }], error: null },
-    "rpc.create_analysis_area": { data: [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", slot: 2 }], error: null },
+    "rpc.create_analysis_area_guarded": { data: [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", slot: 2 }], error: null },
   });
   const { res, json } = await run(d, req("POST", URL_, body({ size_km: 10 })), { pro: true });
   assertEquals(res.status, 200);
@@ -296,7 +300,7 @@ Deno.test("analysis POST: Pro — друга ділянка займає сло�
 });
 
 Deno.test("analysis POST: паралельний запит зайняв слот → 409 і списаний аналіз повернуто", async () => {
-  const d = db({ "rpc.create_analysis_area": { data: [], error: null } });
+  const d = db({ "rpc.create_analysis_area_guarded": { data: [], error: null } });
   const { res, json } = await run(d, req("POST", URL_, body()));
   assertEquals([res.status, json.error], [409, "area_limit_reached"]);
   assertEquals(find(d, "rpc.refund_analysis")!.args[0], { p_user_id: USER, p_slot: 1 });
@@ -459,7 +463,7 @@ Deno.test("analysis POST: погоди немає → 503 без списанн�
   assertEquals([res.status, json.error, res.headers.get("retry-after")], [503, "weather_unavailable", "300"]);
   assertEquals(find(d, "rpc.refund_analysis")!.args[0], { p_user_id: USER, p_slot: 1 });
   assertEquals(find(d, "rpc.delete_analysis_area")!.args[0], { p_user_id: USER, p_area_id: AREA });
-  assertEquals(find(d, "rpc.save_analysis_result"), undefined);
+  assertEquals(find(d, "rpc.save_analysis_result_guarded"), undefined);
 
   // наявна ділянка й безкоштовне оновлення: ділянка і збережений прогноз лишаються, повертати нічого
   const mine = { id: AREA, slot: 1, size_km: 5, center: EWKB, last_analyzed_at: "2026-11-10T18:00:00Z", last_result: { result_version: 6 } };
@@ -468,7 +472,7 @@ Deno.test("analysis POST: погоди немає → 503 без списанн�
     const r = await run(own, req("POST", URL_, refresh ? { area_id: AREA, refresh } : { area_id: AREA, date: "2026-11-11" }), { forecast });
     assertEquals([r.res.status, r.json.error], [503, "weather_unavailable"], String(refresh));
     assertEquals(find(own, "rpc.refund_analysis") !== undefined, refresh === undefined);
-    assertEquals([find(own, "rpc.delete_analysis_area"), find(own, "rpc.save_analysis_result")], [undefined, undefined]);
+    assertEquals([find(own, "rpc.delete_analysis_area"), find(own, "rpc.save_analysis_result_guarded")], [undefined, undefined]);
   }
 });
 
@@ -617,7 +621,7 @@ Deno.test("analysis PUT forest: породи замість типів з кар
   assertEquals(json.data.forest_edit, { used: 1, limit: 2, can_edit: true, label: "Уточнити ліс сьогодні можна ще 1 раз" });
   assertEquals(find(d, "rpc.consume_forest_edit")!.args[0], { p_user_id: USER, p_area_id: AREA, p_limit: 2 });
   // уточнення і результат зберігаються разом з ділянкою
-  const saved = find(d, "rpc.save_forest_override")!.args[0] as Record<string, unknown>;
+  const saved = find(d, "rpc.save_forest_override_guarded")!.args[0] as Record<string, unknown>;
   assertEquals([saved.p_user_id, saved.p_area_id, saved.p_override], [USER, AREA, override]);
   assertEquals((saved.p_result as { forest: { refined: boolean } }).forest.refined, true);
 });
@@ -636,7 +640,7 @@ Deno.test("analysis PUT forest: «переважає» — першою; null �
   assertEquals(r2.res.status, 200);
   assertEquals(r2.inputs.map((i) => i.forestType), ["coniferous", "deciduous"]);
   assertEquals(r2.json.data.forest.refined, false);
-  assertEquals((find(reset, "rpc.save_forest_override")!.args[0] as Record<string, unknown>).p_override, null);
+  assertEquals((find(reset, "rpc.save_forest_override_guarded")!.args[0] as Record<string, unknown>).p_override, null);
 });
 
 Deno.test("analysis PUT forest: третє уточнення за добу → 429, без розрахунку", async () => {
@@ -647,7 +651,7 @@ Deno.test("analysis PUT forest: третє уточнення за добу → 
   assertEquals([res.status, json.error], [429, "forest_edit_limit_reached"]);
   assert(Number(res.headers.get("Retry-After")) > 0);
   assertEquals(inputs.length, 0);
-  assertEquals(find(d, "rpc.save_forest_override"), undefined);
+  assertEquals(find(d, "rpc.save_forest_override_guarded"), undefined);
 });
 
 Deno.test("analysis PUT forest: лише породи зі списку, 1–2 на тип; некоректне → 422 без списання", async () => {
@@ -831,7 +835,7 @@ Deno.test("analysis POST refresh=weather: лише погода раз на 3 г
   assertEquals(json.data.days[0].level, "high");
   assertEquals(json.data.days[0].weather.sprouts, "many");
   assertEquals(json.data.weather_fresh_until, new Date(NOW.getTime() + 3 * 3600_000).toISOString());
-  assert(find(d, "rpc.save_analysis_result"));
+  assert(find(d, "rpc.save_analysis_result_guarded"));
 
   // Минуло менше 3 годин → 409
   const recent = db({
@@ -953,7 +957,9 @@ Deno.test("analysis POST (Pro): дні 5–7 — діапазон погоди �
     called++;
     return Promise.resolve({ "2026-11-16": { rainMin: 2, rainMax: 11, tMin: 3, tMax: 10 } });
   };
-  const { json } = await run(db(), req("POST", URL_, body()), { forecast, pro: true, deps: { ensemble } });
+  const grid = parseGrid(Array.from({length:9},weatherFixture),9,NOW)!;
+  const gridWeather = async () => ({ grid, center: { series: grid.points[4].series, cached: false }, terrain: null, cached: false });
+  const { json } = await run(db(), req("POST", URL_, body()), { forecast, pro: true, deps: { ensemble, gridWeather } });
   assertEquals(called, 1);
   const days = json.data.days as Array<{ date: string; weather: { range_label: string | null } }>;
   assertEquals(days.find((d) => d.date === "2026-11-16")!.weather.range_label, "Різні моделі: опади 2–11 мм, 3…10°");
@@ -1009,4 +1015,131 @@ Deno.test("analysis: «інші гриби» — пояснення з лісу,
   ]);
   assertEquals(seasonReason(["03-20 outside season [04-15..06-30]"], "2026-03-20"), "Сезон з 15.04 — ще не почався");
   assertEquals(seasonReason(["temp 3 < min 10"], "2026-11-15"), null);
+});
+
+const AREA2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const COMPARE = URL_+"/compare";
+const compareBody={area_ids:[AREA,AREA2],date:"2026-11-11",request_id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc"};
+const compareOptions={deps:{hasCompareAreas:()=>Promise.resolve(true)}};
+const compareDb=(extra:Results={})=>db({
+  "analysis_areas.select":{data:[{id:AREA,slot:1,size_km:5,center:EWKB},{id:AREA2,slot:2,size_km:5,center:EWKB}],error:null},
+  "rpc.reserve_area_compare":{data:{lease:"lease"},error:null},
+  "rpc.finish_area_compare":c=>({data:(c.args[0] as {p_result:unknown}).p_result,error:null}),
+  ...extra,
+});
+Deno.test("comparison rejects free and guest without reserving quota",async()=>{
+  const d=compareDb();
+  assertEquals((await run(d,req("POST",COMPARE,compareBody))).res.status,403);
+  assertEquals((await run(d,req("POST",COMPARE,compareBody),{...compareOptions,isAnonymous:true})).res.status,403);
+  assertEquals(find(d,"rpc.reserve_area_compare"),undefined);
+});
+Deno.test("comparison rejects duplicate/invalid date and quota atomically before forecast",async()=>{
+  const d=compareDb();
+  assertEquals((await run(d,req("POST",COMPARE,{...compareBody,area_ids:[AREA,AREA]}),compareOptions)).res.status,422);
+  assertEquals((await run(d,req("POST",COMPARE,{...compareBody,date:"2026-11-30"}),compareOptions)).res.status,422);
+  assertEquals(find(d,"rpc.reserve_area_compare"),undefined);
+  const exhausted=compareDb({"rpc.reserve_area_compare":{data:null,error:{message:"analysis_limit_reached"}}});
+  const r=await run(exhausted,req("POST",COMPARE,compareBody),compareOptions);
+  assertEquals(r.res.status,429);
+  assertEquals(r.inputs.length,0);
+});
+Deno.test("comparison ranks only server results, commits once and does not disclose score",async()=>{
+  const d=compareDb();
+  const r=await run(d,req("POST",COMPARE,compareBody),compareOptions);
+  assertEquals(r.res.status,200);
+  assertEquals(r.json.data.ranking.length,2);
+  assertEquals(r.json.data.ranking[0].rank,1);
+  assert(!("score" in r.json.data.ranking[0]));
+  assertEquals(d.calls.filter(c=>c.key==="rpc.reserve_area_compare").length,1);
+  assertEquals(d.calls.filter(c=>c.key==="rpc.finish_area_compare").length,1);
+  assertEquals(find(d,"rpc.consume_analysis"),undefined);
+  assertEquals(find(d,"rpc.abort_area_compare"),undefined);
+});
+Deno.test("comparison refunds all on failed forecast or expired access at completion",async()=>{
+  const d=compareDb();
+  const r=await run(d,req("POST",COMPARE,compareBody),{...compareOptions,forecast:async()=>{throw new Error("fixture");}});
+  assertEquals(r.res.status,500);
+  assert(find(d,"rpc.abort_area_compare"));
+  const expired=compareDb({"rpc.finish_area_compare":{data:null,error:{message:"pro_required"}}});
+  assertEquals((await run(expired,req("POST",COMPARE,compareBody),compareOptions)).res.status,403);
+  assert(find(expired,"rpc.abort_area_compare"));
+});
+Deno.test("comparison successful replay uses stored result without forecast",async()=>{
+  const replay={date:"2026-11-11",ranking:[],summary_label:"fixture"};
+  const d=compareDb({"rpc.reserve_area_compare":{data:{result:replay},error:null}});
+  const r=await run(d,req("POST",COMPARE,compareBody),compareOptions);
+  assertEquals(r.json.data,replay);
+  assertEquals(r.inputs.length,0);
+});
+Deno.test("comparison rejects oversized bodies before quota",async()=>{
+  const d=compareDb();
+  const r=await run(d,req("POST",COMPARE,{...compareBody,padding:"x".repeat(17000)}),compareOptions);
+  assertEquals(r.res.status,422);
+  assertEquals(find(d,"rpc.reserve_area_compare"),undefined);
+});
+
+Deno.test("server ranks levels then internal confidence; no false recommendation without data",()=>{
+  const a={area_id:AREA,title:"Ділянка 1",level:"medium" as const,score:0.6,species_label:"Білий гриб"};
+  const b={...a,area_id:AREA2,title:"Ділянка 2",level:"high" as const,score:0.8};
+  const ranked=compareRanking([a,b]);
+  assertEquals(ranked.ranking.map(r=>r.area_id),[AREA2,AREA]);
+  assert(ranked.summary_label.includes(b.title));
+  assert(!("score" in ranked.ranking[0]));
+  assertEquals(compareRanking([{...a,level:"no_data",score:null},{...b,level:"no_data",score:null}]).summary_label,
+    "Немає достатньо сприятливого прогнозу для рекомендації.");
+});
+
+function weatherFixture():OpenMeteoResponse {
+  const days=Array.from({length:37},(_,i)=>new Date(Date.UTC(2026,10,11)+(i-30)*86400000).toISOString().slice(0,10));
+  return {
+    daily:{time:days,temperature_2m_max:days.map(()=>8),temperature_2m_min:days.map(()=>1),precipitation_sum:days.map(()=>2)},
+    hourly:{time:[],temperature_2m:[],relative_humidity_2m:[],precipitation:[],pressure_msl:[],soil_moisture_0_to_7cm:[]},
+  };
+}
+Deno.test("Pro weather result reused by each forest run without second terrain request; ensemble once",async()=>{
+  let grids=0,pointCalls=0,oldTerrain=0,ensemble=0;
+  const d=db();
+  const series=buildSeries(weatherFixture(),30,NOW)!;
+  const r=await run(d,req("POST",URL_,body()),{pro:true,
+    forecast:async(input)=>result({weather:weatherForDate(input.providedWeather!,input.date.toISOString().slice(0,10))}),
+    deps:{
+      gridWeather:(lat:number,lng:number,size:number,bbox:Bbox,now:Date,allowFetch:boolean)=>loadGrid(d,lat,lng,size,bbox,now,{
+        allowFetch,fetcher:async()=>{grids++;return null;},centerFetcher:async()=>{pointCalls++;return series;},
+      }),
+      terrain:async()=>{oldTerrain++;throw Error("must not call");},
+      ensemble:async()=>{ensemble++;return {};},
+    }});
+  assertEquals(r.res.status,200);
+  assertEquals(grids,1);
+  assertEquals(pointCalls,1);
+  assertEquals(oldTerrain,0);
+  assertEquals(ensemble,1);
+  assert(r.inputs.length>=2);
+  assert(r.inputs.every(x=>x.providedWeather?.series===series));
+  assertEquals(r.json.data.days.length,7);
+  assert(r.json.data.days.every((day:{weather:unknown})=>day.weather!==null));
+});
+Deno.test("extended weather route denies guest/Free before any grid work and rechecks expiry",async()=>{
+  const url=URL_+"/areas/"+AREA+"/extended-weather";
+  const d=db();
+  assertEquals((await run(d,req("GET",url))).res.status,403);
+  assertEquals((await run(d,req("GET",url),{isAnonymous:true,deps:{hasWeatherMaps:async()=>true}})).res.status,403);
+  assertEquals(find(d,"rpc.get_analysis_forest_grid"),undefined);
+  const missing=await run(d,req("GET",url),{deps:{hasWeatherMaps:async()=>true}});
+  assertEquals(missing.res.status,404);
+  const own=db({
+    "analysis_areas.select":{data:[{id:AREA,slot:1,center:EWKB,size_km:5}],error:null},
+    "rpc.get_analysis_forest_grid":{data:{bbox:FOREST.bbox,forest:[]},error:null},
+  });
+  let reads=0;
+  const cacheMissing=await run(own,req("GET",url),{deps:{hasWeatherMaps:async()=>true,
+    gridWeather:async(_lat:number,_lng:number,_size:number,_bbox:unknown,_now:unknown,allowFetch:boolean)=>{
+      assertEquals(allowFetch,false);reads++;return {grid:null};
+    }}});
+  assertEquals(cacheMissing.res.status,409);assertEquals(reads,1);
+  let checks=0;
+  const revoked=await run(own,req("GET",url),{deps:{hasWeatherMaps:async()=>++checks===1,
+    gridWeather:async()=>({grid:{}})}});
+  assertEquals(revoked.res.status,403);
+  assertEquals(checks,2);
 });

@@ -272,3 +272,36 @@ class GuardianOverview {
 
   List<GuardianPerson> get acceptedGuardians => guardians.where((g) => g.accepted).toList();
 }
+
+
+/// Закриті походи власника, лише за серверною перевіркою Pro.
+class HikeArchiveItem {
+  const HikeArchiveItem({required this.id,required this.startedAt,required this.closedAt,
+    required this.hasTrack,this.walkedM});
+  factory HikeArchiveItem.fromJson(Map<String,dynamic> json)=>HikeArchiveItem(
+    id:req<String>(json,'id'),startedAt:DateTime.parse(req<String>(json,'started_at')),
+    closedAt:DateTime.parse(req<String>(json,'closed_at')),hasTrack:req<bool>(json,'has_track'),
+    walkedM:opt<num>(json,'walked_m')?.toInt());
+  final String id;
+  final DateTime startedAt,closedAt;
+  final bool hasTrack;
+  final int? walkedM;
+}
+
+class HikeArchivePage {
+  const HikeArchivePage(this.items,this.nextCursor);
+  factory HikeArchivePage.fromJson(Map<String,dynamic> json)=>HikeArchivePage(
+    req<List<dynamic>>(json,'items').map((e)=>HikeArchiveItem.fromJson(e as Map<String,dynamic>)).toList(),
+    opt<Map<String,dynamic>>(json,'next_cursor'));
+  final List<HikeArchiveItem> items;
+  final Map<String,dynamic>? nextCursor;
+}
+
+class HikeGpxFile {
+  const HikeGpxFile({required this.filename,required this.gpx,required this.pointCount,required this.omittedPoints});
+  factory HikeGpxFile.fromJson(Map<String,dynamic> json)=>HikeGpxFile(
+    filename:req<String>(json,'filename'),gpx:req<String>(json,'gpx'),
+    pointCount:req<num>(json,'point_count').toInt(),omittedPoints:req<num>(json,'omitted_points').toInt());
+  final String filename,gpx;
+  final int pointCount,omittedPoints;
+}

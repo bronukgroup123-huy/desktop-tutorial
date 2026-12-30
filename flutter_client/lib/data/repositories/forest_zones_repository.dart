@@ -147,6 +147,8 @@ class ForestZonesRepository {
     GeoBounds regionBounds, {
     RegionForestFiles? files,
     bool forceRefresh = false,
+    int? regionId,
+    Set<String> retainSlugs = const {},
   }) async* {
     if (files != null) {
       // Файл на телефоні старший за добу — показуємо його ОДРАЗУ, а версію перевіряємо
@@ -154,7 +156,7 @@ class ForestZonesRepository {
       final stale = forceRefresh ? null : await _staleLocal(slug);
       if (stale != null) {
         yield stale.load;
-        final updated = await _loadFile(slug, files, forceRefresh: true, shownVersion: stale.version);
+        final updated = await _loadFile(slug, files, forceRefresh: true, shownVersion: stale.version, retainSlugs: retainSlugs);
         if (identical(updated, _offlineMarker)) {
           // Перевірити версію не вдалося — показане лишається, з позначкою «без інтернету».
           final l = stale.load;
@@ -164,13 +166,13 @@ class ForestZonesRepository {
         }
         return;
       }
-      final fromFile = await _loadFile(slug, files, forceRefresh: forceRefresh);
+      final fromFile = await _loadFile(slug, files, forceRefresh: forceRefresh, retainSlugs: retainSlugs);
       if (fromFile != null) {
         yield fromFile;
         return;
       }
     }
-    yield* _loadTiles(slug, regionBounds, forceRefresh: forceRefresh);
+    yield* _loadTiles(slug, regionBounds, forceRefresh: forceRefresh, regionId: regionId, retainSlugs: retainSlugs);
   }
 
   /// Повертає [_loadFile], коли версію вже показаного файлу не вдалося перевірити (немає мережі).
@@ -206,9 +208,10 @@ class ForestZonesRepository {
     RegionForestFiles files, {
     required bool forceRefresh,
     String? shownVersion,
+    Set<String> retainSlugs = const {},
   }) async {
     // Файл іншої області більше не потрібен (ADR-016).
-    await _store.deleteByPrefix('forestsfile_', keepPrefix: 'forestsfile_$slug.');
+    await _store.deleteByPrefixRetaining('forestsfile_', keepPrefix: 'forestsfile_$slug.', keepPrefixes: retainSlugs.map((s) => 'forestsfile_$s.').toSet());
 
     final stored = await _store.read(fileMetaKey(slug));
     ForestFileMeta? storedMeta;
@@ -262,7 +265,7 @@ class ForestZonesRepository {
       await _store.writeBytes(fileDataKey(slug), bytes);
       await _store.write(fileMetaKey(slug), meta.toJson(), savedAt: _now());
       // Плитки з v1-forest-zones більше не потрібні — є повний файл.
-      await _store.deleteByPrefix('forests_');
+      await _store.deleteByPrefix(ForestTile.prefix(slug));
       debugPrint('[forests] $slug: ${parsed.zones.length} forests from file ${meta.version}');
       return ForestLoad(zones: parsed.zones, lod: parsed.lod, done: 1, total: 1, failed: 0, offline: false);
     } on DioException catch (e) {
@@ -301,10 +304,10 @@ class ForestZonesRepository {
         }
       });
 
-  Stream<ForestLoad> _loadTiles(String slug, GeoBounds regionBounds, {required bool forceRefresh}) async* {
+  Stream<ForestLoad> _loadTiles(String slug, GeoBounds regionBounds, {required bool forceRefresh, int? regionId, Set<String> retainSlugs = const {}}) async* {
     final tiles = ForestTile.cover(regionBounds);
     // Плитки іншої області та старих версій кешу більше не потрібні (ADR-016).
-    await _store.deleteByPrefix('forests_', keepPrefix: ForestTile.prefix(slug));
+    await _store.deleteByPrefixRetaining('forests_', keepPrefix: ForestTile.prefix(slug), keepPrefixes: retainSlugs.map(ForestTile.prefix).toSet());
 
     final byId = <String, ForestZone>{};
     var done = 0;
@@ -337,7 +340,7 @@ class ForestZonesRepository {
     // 2. Решта — з мережі, по кілька паралельно.
     for (var i = 0; i < pending.length; i += parallel) {
       final batch = pending.skip(i).take(parallel);
-      final results = await Future.wait(batch.map((t) => _loadTile(slug, t)));
+      final results = await Future.wait(batch.map((t) => _loadTile(slug, t, regionId)));
       for (final r in results) {
         done++;
         if (r.data != null) _addAll(byId, r.data);
@@ -349,12 +352,12 @@ class ForestZonesRepository {
     debugPrint('[forests] $slug: done, ${byId.length} forests, failed tiles: $failed, offline: $offline');
   }
 
-  Future<({Object? data, bool offline, bool failed})> _loadTile(String slug, ForestTile t) async {
+  Future<({Object? data, bool offline, bool failed})> _loadTile(String slug, ForestTile t, int? regionId) async {
     final cached = await _store.read(t.key(slug));
     try {
       final res = await _api.getConditional(
         '/v1-forest-zones',
-        query: {'bbox': t.bounds.toQuery(), 'z': downloadZoom, 'limit': maxFeaturesPerTile},
+        query: {'bbox': t.bounds.toQuery(), 'z': downloadZoom, 'limit': maxFeaturesPerTile, 'region_id': ?regionId},
         etag: cached?.etag,
       );
       final now = _now();
@@ -369,7 +372,7 @@ class ForestZonesRepository {
       return (data: res.data, offline: false, failed: false);
     } on ApiException catch (e) {
       debugPrint('[forests] tile ${t.row}_${t.col}: ${e.code} (HTTP ${e.statusCode}) ${e.serverMessage ?? ''}');
-      if (cached != null) return (data: cached.data, offline: e.isNetworkError, failed: false);
+      if (cached != null && e.isNetworkError) return (data: cached.data, offline: true, failed: false);
       return (data: null, offline: e.isNetworkError, failed: true);
     } on FormatException catch (e) {
       debugPrint('[forests] tile ${t.row}_${t.col}: bad data — $e');
@@ -387,8 +390,8 @@ class ForestZonesRepository {
   Future<List<ForestZone>> fetchForestZones({GeoBounds? bounds, int? zoom, int? limit}) async {
     final data = await _api.get('/v1-forest-zones', query: {
       if (bounds != null) 'bbox': bounds.toQuery(),
-      if (zoom != null) 'z': zoom,
-      if (limit != null) 'limit': limit,
+      'z': ?zoom,
+      'limit': ?limit,
     });
     return ForestZone.listFromFeatureCollection(data as Map<String, dynamic>);
   }

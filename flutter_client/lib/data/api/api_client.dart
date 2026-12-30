@@ -95,7 +95,12 @@ class ApiClient {
     };
   }
 
-  void dispose() => _mutations.close();
+  final _proRequired = StreamController<(String, void Function())>.broadcast();
+  Stream<(String, void Function())> get proRequired => _proRequired.stream;
+  void dispose() {
+    _mutations.close();
+    _proRequired.close();
+  }
 
   /// GET, повертає вміст поля `data`.
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
@@ -146,7 +151,7 @@ class ApiClient {
     final options = Options(headers: {
       'apikey': _publishableKey,
       'Authorization': authorization,
-      if (etag != null) 'If-None-Match': etag,
+      'If-None-Match': ?etag,
     });
 
     void requireCurrentSession() {
@@ -201,6 +206,9 @@ class ApiClient {
     }
 
     if (body is Map<String, dynamic> && body['error'] is String) {
+      if (status == 403 && body['error'] == 'pro_required' && !_proRequired.isClosed) {
+        _proRequired.add((body['message'] is String ? body['message'] as String : 'Ця функція доступна у Pro', captureSessionGuard()));
+      }
       throw ApiException(
         code: body['error'] as String,
         statusCode: status,

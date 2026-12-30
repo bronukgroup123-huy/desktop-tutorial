@@ -182,3 +182,21 @@ jobs:
             TEXTBEE_DEVICE_ID="$TEXTBEE_DEVICE_ID" \
             WAVE_ALERTS_FOR_ALL="$WAVE_ALERTS_FOR_ALL" \
             --project-ref "$PROJECT_ID"
+
+      - name: Set optional RevenueCat server configuration
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          OPEN_METEO_API_KEY: ${{ secrets.OPEN_METEO_API_KEY }}
+          REVENUECAT_WEBHOOK_AUTH: ${{ secrets.REVENUECAT_WEBHOOK_AUTH }}
+          REVENUECAT_WEBHOOK_SIGNING_SECRET: ${{ secrets.REVENUECAT_WEBHOOK_SIGNING_SECRET }}
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_API_KEY }}
+          REVENUECAT_PROJECT_ID: ${{ secrets.REVENUECAT_PROJECT_ID }}
+          REVENUECAT_ENTITLEMENT_ID: ${{ secrets.REVENUECAT_ENTITLEMENT_ID }}
+          REVENUECAT_PRODUCT_IDS: ${{ secrets.REVENUECAT_PRODUCT_IDS }}
+        run: |
+          for key in OPEN_METEO_API_KEY REVENUECAT_WEBHOOK_AUTH REVENUECAT_WEBHOOK_SIGNING_SECRET REVENUECAT_API_KEY REVENUECAT_PROJECT_ID REVENUECAT_ENTITLEMENT_ID REVENUECAT_PRODUCT_IDS; do
+            if [ -n "${!key}" ]; then
+              supabase secrets set "$key=${!key}" --project-ref "$PROJECT_ID"
+            fi
+          done

@@ -1,3 +1,4 @@
+import { requestedRegion, pointRegion } from "./region-access.ts";
 // ============================================================================
 // v1-picks — «Тук-тук» (BACKEND_PLAN B3.0 + B3.1; ADR-002, ADR-018)
 //
@@ -383,19 +384,6 @@ async function findExistingPick(db: PicksDb, userId: string, clientId: string): 
   return (data as PickRow | null) ?? null;
 }
 
-async function assertInHomeRegion(db: PicksDb, userId: string, lat: number, lng: number): Promise<void> {
-  const regionId = requireHomeRegion(await loadHomeRegionId(db, userId));
-  const { data, error } = await db.rpc("point_in_region", { lat, lng, region_id: regionId });
-  if (error) dbFail("point_in_region", error);
-  if (data !== true) {
-    throw new HttpError(
-      403,
-      "outside_home_region",
-      "Точка поза вашою областю. Тук-тук можна створити лише у своїй області.",
-    );
-  }
-}
-
 async function assertSpecies(db: PicksDb, input: CreatePickInput): Promise<void> {
   if (input.speciesId === null) {
     if (input.visibility === "public") {
@@ -529,7 +517,7 @@ async function createPick(
   if (existing) return ok(pickResponse(existing), req, 200);
 
   // 5. Тільки у своїй області (ADR-015 §15.2).
-  await assertInHomeRegion(deps.db, user.id, input.lat, input.lng);
+  await pointRegion(deps.db, user.id, input.lat, input.lng);
 
   // 6. Вид: «Не знаю» — лише приватна точка; id має бути в довіднику.
   await assertSpecies(deps.db, input);
@@ -583,7 +571,7 @@ async function createPick(
   };
   let inserted: { data: unknown; error: unknown };
   try {
-    inserted = await deps.db.rpc("create_pick", {
+    inserted = await deps.db.rpc("create_pick_guarded", {
       p_id: id,
       p_user_id: user.id,
       p_client_id: input.clientId,
@@ -608,7 +596,7 @@ async function createPick(
     | null;
   if (error || !result) {
     await removeQuietly(deps.storage, finalPath);
-    dbFail("create_pick", error ?? "empty result");
+    dbFail("create_pick_guarded", error ?? "empty result");
   }
   if (result.allowed !== true) { // ліміт вичерпав паралельний запит
     await removeQuietly(deps.storage, finalPath);
@@ -616,7 +604,7 @@ async function createPick(
   }
   if (!result.pick) {
     await removeQuietly(deps.storage, finalPath);
-    dbFail("create_pick", "no pick in result");
+    dbFail("create_pick_guarded", "no pick in result");
   }
   if (result.created !== true) { // цю точку щойно створив паралельний повтор запиту
     await removeQuietly(deps.storage, finalPath);
@@ -798,8 +786,8 @@ async function updatePick(req: Request, pickId: string, user: AuthUser, deps: Pi
   let display: { lat: number; lng: number } | null = null;
   if (input.visibility === "public") {
     const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
-    const { data, error } = await deps.db.rpc("get_pick_card", { p_user_id: user.id, p_region_id: regionId, p_pick_id: pickId });
-    if (error) dbFail("get_pick_card", error);
+    const { data, error } = await deps.db.rpc("get_pick_card_guarded", { p_user_id: user.id, p_region_id: regionId, p_pick_id: pickId });
+    if (error) { if ((error as {message?:string}).message==="outside_home_region") throw new HttpError(403,"outside_home_region","Область більше не доступна"); dbFail("get_pick_card_guarded",error); }
     const card = data as { is_mine?: boolean; lat?: number; lng?: number } | null;
     if (!card || card.is_mine !== true || typeof card.lat !== "number" || typeof card.lng !== "number") {
       throw new HttpError(404, "pick_not_found", "Точку не знайдено");
@@ -807,7 +795,7 @@ async function updatePick(req: Request, pickId: string, user: AuthUser, deps: Pi
     display = await displayPoint(deps, user.id, card.lat, card.lng);
   }
 
-  const { data, error } = await deps.db.rpc("update_pick", {
+  const { data, error } = await deps.db.rpc("update_pick_guarded", {
     p_user_id: user.id,
     p_pick_id: pickId,
     p_visibility: input.visibility,
@@ -817,9 +805,9 @@ async function updatePick(req: Request, pickId: string, user: AuthUser, deps: Pi
     p_display_lng: display?.lng ?? null,
     p_ai_check: input.aiCheck,
   });
-  if (error) dbFail("update_pick", error);
+  if (error) dbFail("update_pick_guarded", error);
   const res = data as { ok?: boolean; code?: string; message?: string; pick?: PickRow & { description?: string | null } } | null;
-  if (!res) dbFail("update_pick", "empty result");
+  if (!res) dbFail("update_pick_guarded", "empty result");
   if (res.ok !== true || !res.pick) throw limitError(res.code, res.message);
   return ok({ ...pickResponse(res.pick), description: res.pick.description ?? null }, req);
 }
@@ -838,16 +826,16 @@ async function reportPhoto(req: Request, pickId: string, user: AuthUser, deps: P
   const body = asObject(await readJson(req));
   const reason = PHOTO_REPORT_REASONS.find((r) => r.id === body.reason);
   if (!reason) throw validationError(`reason — ${PHOTO_REPORT_REASONS.map((r) => r.id).join(", ")}`);
-  const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
-  const { data, error } = await deps.db.rpc("report_pick_photo", {
+  const regionId = await requestedRegion(deps.db, user.id, new URL(req.url));
+  const { data, error } = await deps.db.rpc("report_pick_photo_guarded", {
     p_user_id: user.id,
     p_region_id: regionId,
     p_pick_id: pickId,
     p_reason: reason.id,
   });
-  if (error) dbFail("report_pick_photo", error);
+  if (error) { if ((error as {message?:string}).message==="outside_home_region") throw new HttpError(403,"outside_home_region","Область більше не доступна"); dbFail("report_pick_photo_guarded",error); }
   const res = data as { ok?: boolean; hidden?: boolean; code?: string; message?: string } | null;
-  if (!res) dbFail("report_pick_photo", "empty result");
+  if (!res) dbFail("report_pick_photo_guarded", "empty result");
   if (res.ok !== true) throw limitError(res.code, res.message);
   return ok({
     photo_hidden: res.hidden === true,

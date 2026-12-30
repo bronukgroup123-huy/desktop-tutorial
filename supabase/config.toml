@@ -72,10 +72,17 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.v1-regions]
+# Mixed: individual onboarding bounds public; country aggregate verifies JWT and Pro in handler.
 verify_jwt = false
 
 [functions.v1-telegram-webhook]
 verify_jwt = false
 
 [functions.v1-wave-alerts]
+verify_jwt = false
+
+[functions.v1-billing-reconcile]
+verify_jwt = false
+
+[functions.v1-revenuecat-webhook]
 verify_jwt = false

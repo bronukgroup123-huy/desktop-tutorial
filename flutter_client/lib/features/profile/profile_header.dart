@@ -364,6 +364,14 @@ class _PhotoWithBackgrounds extends ConsumerWidget {
           ),
         ),
       ),
+      // The golden badge reflects a fresh server profile, not rank, a store SDK
+      // response or a saved entitlement. Leave the avatar tap target intact.
+      if (me.showProBadge)
+        Positioned(
+          left: cx - avatar * 0.37,
+          top: cy + avatar * 0.26,
+          child: const IgnorePointer(child: ProfileProBadge()),
+        ),
       // куплених фонів ще немає — одна маленька картка «＋», що веде до фонів у магазині (замість порожнечі)
       if (quick.isEmpty)
         Positioned(
@@ -401,6 +409,33 @@ class _PhotoWithBackgrounds extends ConsumerWidget {
         ),
     ]);
   }
+}
+
+/// A decorative status marker; no local authorization decision.
+class ProfileProBadge extends StatelessWidget {
+  const ProfileProBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    key: const ValueKey('profile-pro-badge'),
+    label: 'Активний Pro',
+    excludeSemantics: true,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xFFFFE3A0), Color(0xFFD4A245)]),
+        border: Border.all(color: const Color(0xFF80571D)),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: kCrispShadow,
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text('PRO', style: TextStyle(
+          fontFamily: AppTheme.serif, fontSize: 12, fontWeight: FontWeight.w800,
+          color: Color(0xFF35210D), letterSpacing: 0.7,
+        )),
+      ),
+    ),
+  );
 }
 
 /// Які куплені фони показати біля фото: до [kProfileBgQuick], вибраний — завжди серед них.

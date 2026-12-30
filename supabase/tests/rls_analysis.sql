@@ -46,6 +46,7 @@ BEGIN
     RAISE EXCEPTION 'Test 1c failed: existing area was moved';
   END IF;
   -- Pro: другий слот
+  INSERT INTO public.entitlements(user_id,source,state,valid_until,environment) VALUES (owner,'support','active',clock_timestamp() + interval '1 hour','production');
   SELECT a.id, a.slot INTO area2, n FROM public.create_analysis_area(owner, 3, la + 0.01, lo, 10, rid) a;
   IF area2 IS NULL OR n <> 2 THEN RAISE EXCEPTION 'Test 1d failed: Pro area not in slot 2 (%)', n; END IF;
   BEGIN
@@ -53,6 +54,7 @@ BEGIN
     RAISE EXCEPTION 'Test 1e failed: size 7 km accepted';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
+  DELETE FROM public.entitlements WHERE user_id = owner;
   IF NOT public.delete_analysis_area(owner, area2) OR public.delete_analysis_area(owner, area2) THEN
     RAISE EXCEPTION 'Test 1f failed: delete did not report correctly';
   END IF;

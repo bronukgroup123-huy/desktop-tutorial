@@ -83,3 +83,26 @@ class RegionForestFiles {
   final String metaUrl;
   final String dataUrl;
 }
+
+/// Огляд України не має полів для лісів, точок, офлайн підкладок чи запису.
+class UkraineOverview {
+  const UkraineOverview({required this.bounds,required this.regions,required this.sourceLabel});
+  factory UkraineOverview.fromJson(Map<String,dynamic> json)=>UkraineOverview(
+    bounds:GeoBounds.fromBbox(req<List<dynamic>>(json,'bbox')),
+    regions:req<List<dynamic>>(json,'regions').map((r)=>UkraineBoundary.fromJson(r as Map<String,dynamic>)).toList(growable:false),
+    sourceLabel:req<String>(json,'source_label'),
+  );
+  final GeoBounds bounds;
+  final List<UkraineBoundary> regions;
+  final String sourceLabel;
+}
+class UkraineBoundary {
+  const UkraineBoundary({required this.id,required this.slug,required this.name,required this.polygons});
+  factory UkraineBoundary.fromJson(Map<String,dynamic> json)=>UkraineBoundary(
+    id:req<int>(json,'id'),slug:req<String>(json,'slug'),name:req<String>(json,'name'),
+    polygons:parseGeoPolygons(req<Map<String,dynamic>>(json,'geometry')),
+  );
+  final int id;
+  final String slug,name;
+  final List<GeoPolygon> polygons;
+}

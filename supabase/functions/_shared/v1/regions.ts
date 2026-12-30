@@ -6,7 +6,7 @@
 // 200 { data: { id, slug, name, bbox, center, zoom, geometry } } · 304 · 400 · 404 · 429
 // ============================================================================
 
-import { assertMethod, enforceRateLimit, HttpError, ok } from "../http.ts";
+import { assertMethod, enforceRateLimit, requireLimitedUser, HttpError, ok, type TokenVerifier } from "../http.ts";
 import { buildCorsHeaders } from "../cors.ts";
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9_-]{1,31}$/;
@@ -91,11 +91,48 @@ export interface RegionsDb {
   rpc(fn: string, params: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
 }
 
+const MAX_OVERVIEW_BYTES=300000;
+async function allUkraine(req:Request,db:RegionsDb,verify:TokenVerifier|undefined):Promise<Response> {
+  const url=new URL(req.url),q=url.searchParams;
+  if (q.getAll("all").length!==1||q.get("all")!=="true"||q.getAll("level").length!==1||
+      q.get("level")!=="low"||[...q.keys()].some(k=>k!=="all"&&k!=="level")) {
+    throw new HttpError(400,"invalid_overview","Очікується all=true&level=low");
+  }
+  // deno-lint-ignore no-explicit-any
+  const user=await requireLimitedUser(db as any,req,verify??(()=>Promise.resolve(null)),"v1-regions");
+  if(user.isAnonymous) throw new HttpError(403,"pro_required","Перегляд усієї України доступний у Pro.");
+  const {data,error}=await db.rpc("get_ukraine_overview",{p_user_id:user.id});
+  if(error){
+    if((error as {message?:string}).message==="pro_required")
+      throw new HttpError(403,"pro_required","Перегляд усієї України доступний у Pro.");
+    throw new HttpError(503,"overview_unavailable","Не вдалося завантажити межі України.");
+  }
+  if(!data||typeof data!=="object"||Array.isArray(data))throw new HttpError(503,"overview_unavailable","Межі України недоступні.");
+  const r=data as {bbox:unknown;regions?:Array<{id:number;slug:string;name:string;geometry:unknown}>;source_label:unknown};
+  if(!Array.isArray(r.bbox)||r.bbox.length!==4||!r.bbox.every(x=>typeof x==="number"&&Number.isFinite(x))||
+      !Array.isArray(r.regions)||!r.regions.length||typeof r.source_label!=="string")
+    throw new HttpError(503,"overview_unavailable","Межі України недоступні.");
+  // Strict response shaping: no URLs, forest zones, picks, forecasts, or profile data.
+  const regions=r.regions.map(({id,slug,name,geometry})=>{
+    const g=geometry as {type?:unknown;coordinates?:unknown}|null;
+    if(!Number.isInteger(id)||typeof slug!=="string"||!SLUG_RE.test(slug)||typeof name!=="string"||
+        !g||!(g.type==="Polygon"||g.type==="MultiPolygon")||!Array.isArray(g.coordinates)) {
+      throw new HttpError(503,"overview_unavailable","Некоректні межі області.");
+    }
+    return {id,slug,name,geometry:{type:g.type,coordinates:g.coordinates}};
+  });
+  const payload={bbox:r.bbox,regions,source_label:r.source_label};
+  if(new TextEncoder().encode(JSON.stringify({data:payload})).length>MAX_OVERVIEW_BYTES)
+    throw new HttpError(503,"overview_unavailable","Межі України тимчасово недоступні.");
+  return ok(payload,req,200,{"Cache-Control":"no-store"});
+}
+
 export async function handleRegionGeometry(
   req: Request,
-  deps: { db: RegionsDb; forestsBaseUrl?: string; basemapBaseUrl?: string },
+  deps: { db: RegionsDb; forestsBaseUrl?: string; basemapBaseUrl?: string; verify?:TokenVerifier },
 ): Promise<Response> {
   assertMethod(req, ["GET"]);
+  if (/\/v1-regions\/geometry\/?$/.test(new URL(req.url).pathname)&&new URL(req.url).searchParams.has("all")) return await allUkraine(req,deps.db,deps.verify);
   // deno-lint-ignore no-explicit-any
   await enforceRateLimit(deps.db as any, req, "v1-regions");
 

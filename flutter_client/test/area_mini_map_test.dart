@@ -17,6 +17,7 @@ import 'package:flutter_client/features/analysis/mushroom_stickers.dart';
 import 'package:flutter_client/features/map/region_camera.dart';
 
 import 'analysis_days_test.dart' show daysJson;
+import 'pro_route_fixture.dart';
 
 const bounds = GeoBounds(southWest: LatLng(50.20, 28.60), northEast: LatLng(50.245, 28.67));
 
@@ -265,8 +266,8 @@ void main() {
       'week_animation': {'allowed': false, 'locked_label': 'Анімація тижня — у Pro або з рівня «Слідопит»'},
     };
     final seen = <List<String>>[];
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
+    await tester.pumpWidget(withProRoute(
+      Scaffold(
         body: AnalysisResultView(
           result: AnalysisResult.fromJson(json),
           miniMapBuilder: (species) {
@@ -286,7 +287,8 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('play-days')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('play-days')));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-route')), findsOneWidget);
     expect(find.text('Анімація тижня — у Pro або з рівня «Слідопит»'), findsOneWidget);
     expect(find.byTooltip('Пауза'), findsNothing);
   });

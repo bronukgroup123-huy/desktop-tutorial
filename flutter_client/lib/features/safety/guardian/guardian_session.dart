@@ -128,12 +128,12 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
     _timer = Timer.periodic(syncEvery, (_) => sync());
   }
 
-  /// Почати похід з Наглядачем (після того, як похід на телефоні почався).
+  /// Почати похід з Наглядачем після дозволу на GPS, перед локальним стартом.
   /// [checklistDone] — перед стартом пройдено чек-лист (трофей «Готовий до лісу»).
   Future<OwnerHike> start({required DateTime expectedReturn, required List<String> guardianIds, bool checklistDone = false}) async {
     final store = _store;
     final hike = ref.read(hikeProvider);
-    final clientId = '${hike.startedAt?.millisecondsSinceEpoch ?? 0}-${Random().nextInt(1 << 30)}';
+    final clientId = '${hike.startedAt?.millisecondsSinceEpoch ?? clock.now().millisecondsSinceEpoch}-${Random().nextInt(1 << 30)}';
     final view = await ref.read(guardianRepositoryProvider).start(
           route: [for (final p in hike.route) (lat: p.lat, lng: p.lng, label: p.label)],
           expectedReturn: expectedReturn,

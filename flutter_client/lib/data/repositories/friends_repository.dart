@@ -37,7 +37,7 @@ class FriendsRepository {
     final data = await _api.post('/v1-friends', body: {
       'action': action,
       'user_id': userId,
-      if (reason != null) 'reason': reason,
+      'reason': ?reason,
       if (comment != null && comment.trim().isNotEmpty) 'comment': comment.trim(),
       if (action == 'report' && block) 'block': true,
     }) as Map<String, dynamic>;

@@ -106,7 +106,11 @@ class LocalStore {
 
   /// Видаляє всі ключі з префіксом, крім [except] (стара область після зміни Home Region).
   /// [keepPrefix] — не видаляти ключі, що починаються з нього (плитки поточної області).
-  Future<void> deleteByPrefix(String prefix, {String? except, String? keepPrefix}) async {
+  Future<void> deleteByPrefix(String prefix, {String? except, String? keepPrefix}) =>
+      deleteByPrefixRetaining(prefix, except: except, keepPrefix: keepPrefix);
+
+  /// Retain files/keys for both selected regions, without modifying unrelated cache callers.
+  Future<void> deleteByPrefixRetaining(String prefix, {String? except, String? keepPrefix, Set<String> keepKeys = const {}, Set<String> keepPrefixes = const {}}) async {
     if (!await dir.exists()) return;
     await for (final e in dir.list()) {
       final key = _keyOf(e.uri.pathSegments.last);
@@ -114,6 +118,8 @@ class LocalStore {
           key != null &&
           key.startsWith(prefix) &&
           key != except &&
+          !keepKeys.contains(key) &&
+          !keepPrefixes.any(key.startsWith) &&
           (keepPrefix == null || !key.startsWith(keepPrefix))) {
         await e.delete();
       }

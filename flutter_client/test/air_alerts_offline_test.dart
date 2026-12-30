@@ -54,7 +54,7 @@ void main() {
     online = true;
     final c = container();
     addTearDown(c.dispose);
-    final sub = c.listen(airAlertsProvider, (_, __) {});
+    final sub = c.listen(airAlertsProvider, (_, _) {});
     addTearDown(sub.close);
     final first = await next(c, (s) => s.available && !s.offline);
     expect(first.alerts.single.slug, 'zhytomyrska');
@@ -69,7 +69,7 @@ void main() {
     alarm = false;
     updatedAt = clock.now().toUtc().subtract(const Duration(days: 7));
     final c1 = container();
-    final s1 = c1.listen(airAlertsProvider, (_, __) {});
+    final s1 = c1.listen(airAlertsProvider, (_, _) {});
     await next(c1, (_) => store.data.isNotEmpty);
     s1.close();
     c1.dispose();
@@ -77,7 +77,7 @@ void main() {
     online = false;
     final c2 = container();
     addTearDown(c2.dispose);
-    final s2 = c2.listen(airAlertsProvider, (_, __) {});
+    final s2 = c2.listen(airAlertsProvider, (_, _) {});
     addTearDown(s2.close);
     final s = await next(c2, (_) => true);
     expect(s.available, isFalse);
@@ -100,7 +100,7 @@ void main() {
   test('Запуск без інтернету — одразу останні збережені дані', () async {
     online = true;
     final c1 = container();
-    final s1 = c1.listen(airAlertsProvider, (_, __) {});
+    final s1 = c1.listen(airAlertsProvider, (_, _) {});
     await next(c1, (s) => s.available && !s.offline);
     s1.close();
     c1.dispose();
@@ -108,7 +108,7 @@ void main() {
     online = false;
     final c2 = container();
     addTearDown(c2.dispose);
-    final s2 = c2.listen(airAlertsProvider, (_, __) {});
+    final s2 = c2.listen(airAlertsProvider, (_, _) {});
     addTearDown(s2.close);
     final saved = await next(c2, (s) => s.available);
     expect(saved.offline, isTrue);
