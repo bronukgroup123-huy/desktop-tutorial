@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -51,14 +52,26 @@ val ortAndroidAar = configurations.create("ortAndroidAar") {
     isTransitive = false
 }
 dependencies.add(ortAndroidAar.name, "com.microsoft.onnxruntime:onnxruntime-android:$ortAndroidVersion@aar")
-val ortNativeDir = layout.buildDirectory.dir("generated/ort-native")
-val prepareOrtNative = tasks.register<Sync>("prepareOrtNative") {
-    inputs.files(ortAndroidAar)
-    val expectedSha256 = "82048d1f462218adae4ba76477089ab0ba76093d84f733540066db1a8ba6b827"
-    inputs.property("expectedSha256", expectedSha256)
-    doFirst {
+
+// AGP 9.1 distinguishes generated and static sources. Wire an annotated task
+// output to each variant's JNI source collection; never pass a Provider to
+// the legacy SourceSet API or depend on a merge-task name.
+abstract class PrepareOrtNative : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val aar: RegularFileProperty
+
+    @get:Input
+    abstract val expectedSha256: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun extractNativeLibraries() {
+        val inputFile = aar.get().asFile
         val digest = MessageDigest.getInstance("SHA-256")
-        ortAndroidAar.singleFile.inputStream().use { input ->
+        inputFile.inputStream().use { input ->
             val buffer = ByteArray(65536)
             while (true) {
                 val count = input.read(buffer)
@@ -67,29 +80,39 @@ val prepareOrtNative = tasks.register<Sync>("prepareOrtNative") {
             }
         }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        check(actual == expectedSha256) { "ONNX Runtime AAR SHA-256 mismatch" }
-    }
-    from({ zipTree(ortAndroidAar.singleFile) }) {
-        include("jni/arm64-v8a/libonnxruntime.so", "jni/armeabi-v7a/libonnxruntime.so",
-                "jni/x86_64/libonnxruntime.so", "jni/x86/libonnxruntime.so")
-        eachFile { path = path.removePrefix("jni/") }
-        includeEmptyDirs = false
-    }
-    into(ortNativeDir)
-    doLast {
-        for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {
-            check(ortNativeDir.get().file("$abi/libonnxruntime.so").asFile.isFile) {
-                "Official ONNX Runtime missing $abi"
+        check(actual == expectedSha256.get()) { "ONNX Runtime AAR SHA-256 mismatch" }
+        val out = outputDir.get().asFile
+        if (out.exists()) check(out.deleteRecursively()) { "Could not clear generated JNI directory" }
+        check(out.mkdirs()) { "Could not create generated JNI directory" }
+        ZipFile(inputFile).use { zip ->
+            for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {
+                val member = "jni/$abi/libonnxruntime.so"
+                val entry = checkNotNull(zip.getEntry(member)) { "Official ONNX Runtime missing $abi" }
+                check(!entry.isDirectory && entry.size > 0) { "Invalid official ONNX Runtime $abi" }
+                val target = out.resolve("$abi/libonnxruntime.so")
+                check(target.parentFile.mkdirs()) { "Could not create ABI directory" }
+                zip.getInputStream(entry).use { source ->
+                    target.outputStream().use { destination -> source.copyTo(destination) }
+                }
+                check(target.length() == entry.size) { "Incomplete official ONNX Runtime $abi" }
             }
         }
     }
+}
+
+androidComponents.onVariants { variant ->
+    val prepare = tasks.register<PrepareOrtNative>("prepare${variant.name.replaceFirstChar { it.uppercaseChar() }}OrtNative") {
+        aar.set(layout.file(ortAndroidAar.elements.map { it.single().asFile }))
+        expectedSha256.set("82048d1f462218adae4ba76477089ab0ba76093d84f733540066db1a8ba6b827")
+    }
+    checkNotNull(variant.sources.jniLibs) { "Android JNI source API unavailable" }
+        .addGeneratedSourceDirectory(prepare, PrepareOrtNative::outputDir)
 }
 
 android {
     namespace = "ua.mushroomradar.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
-    sourceSets.getByName("main").jniLibs.srcDir(ortNativeDir)
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -133,7 +156,6 @@ android {
     }
 }
 
-tasks.named("preBuild") { dependsOn(prepareOrtNative) }
 
 kotlin {
     compilerOptions {

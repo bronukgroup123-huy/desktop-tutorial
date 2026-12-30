@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   checkRepository,
   validateAiModelPublisherIsolation,
+  validateNativeBundleIsolation,
   pinsAsMajors,
   validateActionPins,
   validateContainerPins,
@@ -41,9 +42,22 @@ const workflow = (file) => pinsAsMajors(readFileSync(resolve(root, ".github/work
 
 test("all repository workflows declare reviewed top-level permissions", () => {
   assert.deepEqual(checkRepository(root), {
-    workflows: 18,
+    workflows: 19,
     writeScoped: [],
   });
+});
+
+test("isolated Android native bundle cannot receive secrets or publish", () => {
+  const source = workflow("android-native-bundle.yml");
+  assert.doesNotThrow(() => validateNativeBundleIsolation(source));
+  for (const altered of [
+    source.replace("  contents: read", "  contents: write"),
+    source.replace("  pull_request:", "  pull_request_target:"),
+    source + "\n# secrets.SUPABASE_URL\n",
+    source + "\n      - uses: actions/upload-artifact@v7\n",
+    source.replace("requireReleaseSigning: 'false'", "requireReleaseSigning: 'true'"),
+    source.replace("check-android-bundle-pages.sh", "skip-native-check.sh"),
+  ]) assert.throws(() => validateNativeBundleIsolation(altered));
 });
 
 for (const file of [

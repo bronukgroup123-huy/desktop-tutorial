@@ -2440,3 +2440,5 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Local published BioCLIP encoder comparison 1.15.1 vs 1.23.2: 11/11
   vectors bit-identical; new CI APK/AAB/zipalign gates and prior signing
   separation maintained. Details in [ANDROID_NATIVE_RUNTIME.md](../ANDROID_NATIVE_RUNTIME.md).
+
+- First candidate `8a9bdf7`: Flutter, SQL, Security and Integration passed; APK/AAB failed because AGP 9.1 rejects Provider in legacy SourceSet API, Tests guard expected 18 rather than 19 workflows. Replaced SourceSet path with annotated per-variant generated JNI task, extended isolation guard and mutation test for new read-only PR AAB check. Full CI rerun required.
