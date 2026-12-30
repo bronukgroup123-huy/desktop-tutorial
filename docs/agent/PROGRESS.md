@@ -2432,3 +2432,12 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   records UNVERIFIED (not inferred from mocks), separate owner staging setup.
 - #385 is a separate dependent photo fix verified on previous #384; revalidate
   with new candidate before release. No merge authority.
+
+## 2026-12-30 — all of Pro in one PR
+- #368 merged and deployed (7 migrations, all functions). On `main` the Security workflow turned red afterwards: new
+  advisories for `node-forge` 1.4.5 (transitive, `firebase-admin`); the Pro lockfile already has 1.6.0.
+- Merged #384 into a branch from the current `main`, no conflicts. #386–#389 are fully contained (only formatting differs).
+- Re-read the post-review commit `d0c1c9b` and re-ran the independent scenarios: archive survives a late renewal, is
+  removed 7 days after Pro ends and after 24 h without Pro history; a pending purchase after a refund grants nothing.
+- Local: 128 migrations on an empty database, SQL 58/58, Deno 722/722, script tests 135/135, Flutter 1102/1102, analyzer clean.
+- Not verified: real store payments, a physical phone, staging.
