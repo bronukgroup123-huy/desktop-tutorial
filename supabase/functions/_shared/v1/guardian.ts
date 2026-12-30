@@ -31,6 +31,7 @@ import {
   type AuthUser,
   type TokenVerifier,
 } from "../http.ts";
+import {handleArchive,isArchivePath} from "./guardian-archive.ts";
 import { publicAvatar } from "./avatars.ts";
 
 export interface GuardianDb {
@@ -517,7 +518,13 @@ async function overview(deps: GuardianDeps, me: UserRow, now: Date) {
     ...watchedHikes.map((h) => h.owner_id),
   ]);
 
-  const max = (await deps.hasGuardians3?.(me.id)) ? PRO_GUARDIANS : FREE_GUARDIANS;
+  // The safety dashboard must remain available if the optional billing check fails.
+  let max = FREE_GUARDIANS;
+  try {
+    if (await deps.hasGuardians3?.(me.id)) max = PRO_GUARDIANS;
+  } catch {
+    // Fail closed for new paid capacity, not for viewing an existing hike.
+  }
   let telegram = { available: false, linked: false };
   if (deps.telegramBot) {
     const { data, error } = await db.from("guardian_telegram").select("user_id").eq("user_id", me.id).maybeSingle();
@@ -596,9 +603,9 @@ const TRACK_PAGES = 20;
 
 async function hikeDetail(deps: GuardianDeps, me: UserRow, hikeId: string, sinceRaw: string | null, now: Date) {
   if (!UUID_RE.test(hikeId)) throw bad("hike — ідентифікатор походу");
-  const h = await loadHike(deps.db, hikeId);
+  let h = await loadHike(deps.db, hikeId);
   // Не власник і не Наглядач незакритого походу — для нього походу немає (B4.9).
-  const guards = h ? await hikeGuardianIds(deps.db, h.id) : [];
+  let guards = h ? await hikeGuardianIds(deps.db, h.id) : [];
   const isOwner = h?.owner_id === me.id;
   if (!h || (!isOwner && (h.status === "closed" || !guards.includes(me.id)))) {
     throw new HttpError(404, "hike_not_found", "Похід не знайдено або вже завершено");
@@ -611,7 +618,7 @@ async function hikeDetail(deps: GuardianDeps, me: UserRow, hikeId: string, since
   // PostgREST віддає щонайбільше 1000 рядків за запит — читаємо сторінками до найсвіжішої точки.
   const points: TrackRow[] = [];
   let after = since?.toISOString() ?? null;
-  for (let page = 0; page < TRACK_PAGES; page++) {
+  for (let page = 0; h.status !== "closed" && page < TRACK_PAGES; page++) {
     let q = deps.db.from("hike_points").select("lat, lng, accuracy, low_accuracy, recorded_at").eq("hike_id", h.id);
     if (after) q = q.gt("recorded_at", after);
     const { data, error } = await q.order("recorded_at").limit(TRACK_PAGE);
@@ -620,6 +627,19 @@ async function hikeDetail(deps: GuardianDeps, me: UserRow, hikeId: string, since
     points.push(...rows);
     if (rows.length < TRACK_PAGE) break;
     after = rows[rows.length - 1].recorded_at;
+  }
+  // If the hike closed or the Guardian was removed while paging live points, do
+  // not return an already closed track or stale location after the authorization changed.
+  if (h.status !== "closed") {
+    const fresh = await loadHike(deps.db,h.id);
+    if (!fresh || fresh.owner_id !== h.owner_id) throw new HttpError(404,"hike_not_found","Похід не знайдено або вже завершено");
+    if (!isOwner) {
+      guards=await hikeGuardianIds(deps.db,h.id);
+      if (fresh.status==="closed"||!guards.includes(me.id)) throw new HttpError(404,"hike_not_found","Похід не знайдено або вже завершено");
+    } else if (fresh.status==="closed") {
+      points.length=0;
+    }
+    h=fresh;
   }
   const users = await loadUsers(deps.db, [h.owner_id, ...guards]);
   const owner = users.get(h.owner_id);
@@ -740,11 +760,6 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   const ids = Array.isArray(b.guardian_ids) ? [...new Set(b.guardian_ids.map(String).map((s) => s.toLowerCase()))] : [];
   if (ids.length === 0) throw new HttpError(422, "guardian_required", "Оберіть Наглядача з друзів");
   if (ids.some((id) => !UUID_RE.test(id))) throw bad("guardian_ids — ідентифікатори друзів");
-  const max = (await deps.hasGuardians3?.(me.id)) ? PRO_GUARDIANS : FREE_GUARDIANS;
-  if (ids.length > max) {
-    throw new HttpError(403, "pro_required", `Безкоштовно — ${FREE_GUARDIANS} Наглядач у поході. До ${PRO_GUARDIANS} — у Pro`);
-  }
-
   const open = await openHikeOf(deps.db, me.id);
   if (open) {
     if (clientId && open.client_id === clientId) {
@@ -752,6 +767,11 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
       return { hike: ownerView(open, await loadUsers(deps.db, guards), guards, now) };
     }
     throw new HttpError(409, "hike_already_active", "Попередній похід ще не завершено — натисніть «Я вдома»");
+  }
+
+  if (ids.length > FREE_GUARDIANS &&
+      (ids.length > PRO_GUARDIANS || !(await deps.hasGuardians3?.(me.id)))) {
+    throw new HttpError(403, "pro_required", `Безкоштовно — ${FREE_GUARDIANS} Наглядач у поході. До ${PRO_GUARDIANS} — у Pro`);
   }
 
   const { data: links, error } = await deps.db.from("guardian_links").select("guardian_id, status").eq("owner_id", me.id).in("guardian_id", ids);
@@ -777,6 +797,7 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
     throw new HttpError(409, "hike_already_active", "Попередній похід ще не завершено — натисніть «Я вдома»");
   }
   if (failure?.message?.includes("guardian_not_accepted")) throw guardianNotAccepted();
+  if (failure?.message === "pro_required") throw new HttpError(403, "pro_required", "До 3 Наглядачів доступно у Pro.");
   if (e2 || !created) dbFail("hike_start", e2);
   const hike = created as HikeRow;
   await notifyGuardians(deps, hike, me, "start");
@@ -969,6 +990,7 @@ export async function handleGuardian(req: Request, deps: GuardianDeps): Promise<
   assertMethod(req, ["GET", "POST"]);
   // deno-lint-ignore no-explicit-any
   const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-guardian");
+  if (isArchivePath(new URL(req.url).pathname)) return await handleArchive(req,user,deps.db);
   const me = await requireMe(deps.db, user);
   const now = deps.now ? deps.now() : new Date();
 

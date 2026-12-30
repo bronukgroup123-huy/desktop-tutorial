@@ -9,6 +9,7 @@
 // плодоношення — без нових таблиць правил.
 // ============================================================================
 
+import {openMeteoUrl} from "./open-meteo.ts";
 import type { FruitingParams } from "./fruiting.ts";
 
 export type Relief = "valley" | "hill" | "flat";
@@ -61,7 +62,7 @@ const TERRAIN_TIMEOUT_MS = 5_000;
 
 async function getJson(fetchFn: Fetch, url: string): Promise<unknown | null> {
   try {
-    const res = await fetchFn(url, { signal: AbortSignal.timeout(TERRAIN_TIMEOUT_MS) });
+    const res = await fetchFn(url, { signal: AbortSignal.timeout(TERRAIN_TIMEOUT_MS), redirect: "error" });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -92,13 +93,23 @@ export function parseSoilGrids(json: unknown): { sand: number | null; clay: numb
   return { sand: pick("sand"), clay: pick("clay") };
 }
 
+/** SoilGrids only; for Pro the elevation already arrived with the batched weather response. */
+export async function fetchSoilTexture(lat:number,lng:number,fetchFn:Fetch=fetch):Promise<Pick<Terrain,"sand"|"clay"|"soil">> {
+  const soilUrl = "https://rest.isric.org/soilgrids/v2.0/properties/query?" + new URLSearchParams([
+    ["lon", lng.toFixed(4)], ["lat", lat.toFixed(4)],
+    ["property", "sand"], ["property", "clay"], ["depth", "0-5cm"], ["value", "mean"],
+  ]);
+  const s=parseSoilGrids(await getJson(fetchFn,soilUrl));
+  return {...s,soil:soilOf(s.sand,s.clay)};
+}
+
 /** Рельєф і ґрунт ділянки; частина недоступна — відповідні поля null. */
 export async function fetchTerrain(lat: number, lng: number, sizeKm: number, fetchFn: Fetch = fetch): Promise<Terrain> {
   const pts = samplePoints(lat, lng, sizeKm);
-  const elevUrl = "https://api.open-meteo.com/v1/elevation?" + new URLSearchParams({
+  const elevUrl = openMeteoUrl("elevation",new URLSearchParams({
     latitude: pts.map((p) => p[0].toFixed(4)).join(","),
     longitude: pts.map((p) => p[1].toFixed(4)).join(","),
-  });
+  }));
   const soilUrl = "https://rest.isric.org/soilgrids/v2.0/properties/query?" + new URLSearchParams([
     ["lon", lng.toFixed(4)], ["lat", lat.toFixed(4)],
     ["property", "sand"], ["property", "clay"], ["depth", "0-5cm"], ["value", "mean"],

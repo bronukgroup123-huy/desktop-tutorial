@@ -56,7 +56,7 @@ class MeRepository {
     try {
       final data = await _readOwned(cacheKey, scope);
       if (!scope.isCurrent() || data?['me'] is! Map) return null;
-      return Me.fromJson(Map<String, dynamic>.from(data!['me'] as Map));
+      return Me.fromJson(Map<String, dynamic>.from(data!['me'] as Map), fromCache: true);
     } catch (_) {
       return null;
     }
@@ -98,6 +98,7 @@ class MeRepository {
   /// Перший вибір або зміна області (ADR-016). Дозвіл — у `me.regionChange.allowed`;
   /// інакше сервер відповість `403 region_change_not_allowed`.
   Future<Me> changeRegion(String regionSlug) => _patch({'home_region_slug': regionSlug});
+  Future<Me> chooseExtraRegion(String slug) => _patch({'extra_region_slug': slug});
 
   Future<Me> updateName(String name) => _patch({'name': name});
 
@@ -228,7 +229,7 @@ class MeRepository {
     return scope.run(() async {
       final onDevice = await _deviceHasMap();
       scope.requireCurrent();
-      return _save(await _api.patch('/v1-me', body: {...body, if (onDevice != null) 'map_on_device': onDevice}), scope);
+      return _save(await _api.patch('/v1-me', body: {...body, 'map_on_device': ?onDevice}), scope);
     });
   }
 

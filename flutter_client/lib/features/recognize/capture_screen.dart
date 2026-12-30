@@ -192,7 +192,7 @@ class _CaptureScreenState extends State<CaptureScreen> with TickerProviderStateM
                                     image: coverDecoded(MemoryImage(_shots[i]), const Size(58, 58), context),
                                     fit: BoxFit.cover,
                                     gaplessPlayback: true,
-                                    errorBuilder: (_, __, ___) => const SizedBox(),
+                                    errorBuilder: (_, _, _) => const SizedBox(),
                                   ),
                                   const Align(
                                     alignment: Alignment.bottomRight,

@@ -324,6 +324,10 @@ class MeNotifier extends AsyncNotifier<Me?> {
     state = AsyncData(await ref.read(meRepositoryProvider).changeRegion(slug));
   }
 
+  Future<void> chooseExtraRegion(String slug) async {
+    state = AsyncData(await ref.read(meRepositoryProvider).chooseExtraRegion(slug));
+  }
+
   /// Ім'я й нік — крок онбордингу «profile» і редагування в «Профілі».
   Future<void> updateIdentity({required String name, required String handle}) async {
     state = AsyncData(await ref.read(meRepositoryProvider).updateIdentity(name: name, handle: handle));
@@ -367,14 +371,18 @@ final regionsProvider = FutureProvider<List<RegionSummary>>(
 
 /// Кордон області (маска «острова»).
 final regionGeometryProvider = FutureProvider.family<RegionGeometry, String>(
-  (ref, slug) => ref.watch(regionsRepositoryProvider).fetchGeometry(slug),
+  (ref, slug) => ref.watch(regionsRepositoryProvider).fetchGeometry(slug, retainSlugs: ref.watch(meProvider).valueOrNull?.retainedRegionSlugs ?? const {}),
 );
 
 /// Ліси всієї Home Region — файлом області (один раз, далі з телефону), а якщо
 /// файлу ще немає — плитками з сервера. Кожна подія — усі ліси, що вже є.
 final regionForestsProvider = StreamProvider.family<ForestLoad, String>((ref, slug) async* {
   final geometry = await ref.watch(regionGeometryProvider(slug).future);
-  yield* ref.watch(forestZonesRepositoryProvider).loadRegion(slug, geometry.bounds, files: geometry.forests);
+  final me = ref.watch(meProvider).valueOrNull;
+  final extra = me?.extraRegion?.slug == slug;
+  if (extra && me?.extraRegionActive != true) return;
+  yield* ref.watch(forestZonesRepositoryProvider).loadRegion(slug, geometry.bounds, files: geometry.forests,
+    regionId: extra ? geometry.id : null, retainSlugs: me?.retainedRegionSlugs ?? const {});
 });
 
 // ─── Прогноз ────────────────────────────────────────────────────────────────
@@ -424,18 +432,33 @@ final forecastProvider = FutureProvider.autoDispose.family<OfflineResult<Forecas
 /// Перемикач «Приватні точки» на карті (ADR-018 §18.2).
 final showPrivatePicksProvider = StateProvider<bool>((ref) => false);
 
+/// Explicit per-account UI selection; denied/expired extra region always falls back home.
+final selectedMapRegionProvider = StateProvider.family<String?, String>((ref, uid) => null);
+final mapRegionProvider = Provider<HomeRegion?>((ref) {
+  final me = ref.watch(meProvider).valueOrNull;
+  if (me == null) return null;
+  final selected = ref.watch(selectedMapRegionProvider(me.id));
+  if (me.extraRegionActive && me.extraRegion?.slug == selected) return me.extraRegion;
+  return me.homeRegion;
+});
+
 /// Точки на карті Home Region: публічні інших людей + власні.
 /// Перезавантажується при зміні області, перемикача або після створення точки.
 final picksMapProvider = FutureProvider.autoDispose<PicksMap>((ref) {
-  final region = ref.watch(meProvider.select((me) => me.valueOrNull?.homeRegion?.slug));
+  final region = ref.watch(mapRegionProvider);
   if (region == null) return PicksMap.empty;
+  final home = ref.watch(meProvider.select((me) => me.valueOrNull?.homeRegion?.id));
   final mine = ref.watch(showPrivatePicksProvider);
-  return ref.watch(picksRepositoryProvider).fetchMap(mine: mine);
+  return ref.watch(picksRepositoryProvider).fetchMap(mine: mine, regionId: region.id == home ? null : region.id, cacheRegionId: region.id);
 });
 
 /// Картка точки (тап по маркеру).
 final pickCardProvider = FutureProvider.autoDispose.family<PickCard, String>(
-  (ref, id) => ref.watch(picksRepositoryProvider).fetchCard(id),
+  (ref, id) {
+    final region = ref.watch(mapRegionProvider);
+    final home = ref.watch(meProvider.select((m) => m.valueOrNull?.homeRegion?.id));
+    return ref.watch(picksRepositoryProvider).fetchCard(id, regionId: region?.id == home ? null : region?.id);
+  },
 );
 
 /// Точки, якими з вами поділилися друзі (B9.4) — список у Профілі.

@@ -29,6 +29,12 @@ class _Me extends MeNotifier {
   }
 
   @override
+  Future<void> chooseExtraRegion(String slug) async {
+    calls.add('extra:$slug');
+    if (fail != null) throw fail!;
+  }
+
+  @override
   Future<void> acceptTerms() async => calls.add('terms');
 }
 
@@ -59,7 +65,7 @@ void main() {
     expect(find.textContaining('Завантажити'), findsNothing);
     // Чітко: одна область, дві — у Pro.
     expect(find.textContaining('лише одна область'), findsOneWidget);
-    expect(find.textContaining('Дві області — у Pro'), findsOneWidget);
+    expect(find.textContaining('Дві області — у Pro'), findsOneWidget, reason: 'друга область реалізована окремим етапом');
     // До першого завантаження карти область можна змінити; після — один раз за добу (ADR-016 §16.4.5).
     expect(find.textContaining('Поки офлайн карту не завантажено, область можна змінити'), findsOneWidget);
     expect(find.textContaining('один раз протягом доби'), findsOneWidget);
@@ -118,6 +124,39 @@ void main() {
     expect(find.text('Змінити область'), findsOneWidget);
     expect(find.text('Київська область'), findsNothing);
     expect(find.text('Житомирська область'), findsOneWidget);
+  });
+
+  testWidgets('додаткову область обираємо окремим запитом, не змінюючи основну', (tester) async {
+    final fake = await _pump(tester, const Scaffold(body: RegionPicker(currentSlug:'kyivska', extra:true)));
+    expect(find.text('Київська область'), findsNothing);
+    await tester.tap(find.text('Житомирська область'));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('region-choose')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('лише через підтримку'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('region-confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(fake.calls, ['extra:zhytomyrska']);
+  });
+
+  test('map selection is scoped to the account and falls back on expiry', () async {
+    final json = meJson(region: {'id':2,'slug':'kyivska','name':'Київська'})
+      ..['is_guest'] = false
+      ..['is_pro'] = true
+      ..['extra_region'] = {'id':1,'slug':'zhytomyrska','name':'Житомирська'}
+      ..['extra_region_active'] = true
+      ..['features'] = ['second_region'];
+    final original = Me.fromJson(json);
+    final fake = _Me(original);
+    final c = ProviderContainer(overrides: [meProvider.overrideWith(() => fake)]);
+    addTearDown(c.dispose);
+    await c.read(meProvider.future);
+    c.read(selectedMapRegionProvider(original.id).notifier).state = 'zhytomyrska';
+    expect(c.read(mapRegionProvider)?.slug, 'zhytomyrska');
+    fake.replace(Me.fromJson({...json, 'is_pro':false,'extra_region_active':false}));
+    expect(c.read(mapRegionProvider)?.slug, 'kyivska');
+    fake.replace(Me.fromJson({...json, 'id':'other-account'}));
+    expect(c.read(mapRegionProvider)?.slug, 'kyivska');
   });
 
   testWidgets('«Прогноз» без області веде на карту', (tester) async {

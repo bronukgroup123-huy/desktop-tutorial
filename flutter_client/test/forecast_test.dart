@@ -19,6 +19,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'data/analysis_test.dart' show resultJson;
 import 'data/fake_adapter.dart';
+import 'pro_route_fixture.dart';
+import 'profile_test.dart' show FakeMe, registered;
+import 'package:flutter_client/data/models/me.dart';
 
 Map<String, dynamic> forecastJson({bool withWeather = true}) => {
       'regionName': 'Житомирська',
@@ -244,13 +247,16 @@ void main() {
         }),
         analysisRepositoryProvider.overrideWithValue(AnalysisRepository(api)),
       ],
-      child: const MaterialApp(home: ForecastScreen()),
+      child: withProRoute(const ForecastScreen()),
     ));
     await tester.pump();
 
     await tester.tap(find.byKey(const ValueKey('slot-2')));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-route')), findsOneWidget);
     expect(find.text('Ще 2 ділянки — у Pro'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('play-days')));
     await tester.pump();
@@ -317,6 +323,23 @@ void main() {
     expect(find.text('Аналізи на сьогодні закінчились'), findsOneWidget);
     expect(find.byKey(const ValueKey('reanalyze-confirm')), findsNothing);
     expect(_manual(adapter), isEmpty);
+  });
+
+  testWidgets('Expired Pro: saved plot remains visible without automatic analysis', (tester) async {
+    final (api, adapter) = makeClient((req) => FakeResponse(403, {'error': 'pro_required'}));
+    final a = {...areaJson(withResult: true), 'slot': 2};
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
+        analysisOverviewProvider.overrideWith((ref) => overview(areas: [a])),
+        analysisRepositoryProvider.overrideWithValue(AnalysisRepository(api)),
+      ],
+      child: const MaterialApp(home: ForecastScreen()),
+    ));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(adapter.requests, isEmpty);
+    expect(find.textContaining('Збережений прогноз'), findsWidgets);
   });
 
   testWidgets('Щоденне оновлення: старий аналіз оновлюється сам, без списання ліміту', (tester) async {
@@ -482,7 +505,7 @@ AnalysisOverview overview({
   List<Map<String, dynamic>>? slots,
 }) =>
     AnalysisOverview.fromJson({
-      if (slots != null) 'slots': slots,
+      'slots': ?slots,
       'sizes': [
         {'size_km': 5, 'label': '5×5 км', 'available': true, 'lock_label': null},
       ],

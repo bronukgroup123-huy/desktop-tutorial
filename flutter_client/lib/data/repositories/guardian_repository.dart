@@ -17,6 +17,11 @@ class GuardianRepository {
     return HikeDetail.fromJson(data['hike'] as Map<String, dynamic>);
   }
 
+  Future<HikeArchivePage> archive({Map<String,dynamic>? cursor}) async =>
+      HikeArchivePage.fromJson(await _api.get('/v1-guardian/archive',query:cursor) as Map<String,dynamic>);
+  Future<HikeGpxFile> gpx(String hikeId) async =>
+      HikeGpxFile.fromJson(await _api.get('/v1-guardian/archive/$hikeId/gpx') as Map<String,dynamic>);
+
   Future<Map<String, dynamic>> _post(Map<String, dynamic> body) async => await _api.post('/v1-guardian', body: body) as Map<String, dynamic>;
 
   /// invite | accept_invite | decline_invite | remove | resign → текст для підказки.
@@ -46,7 +51,7 @@ class GuardianRepository {
       'action': 'track',
       'hike_id': hikeId,
       'points': [for (final p in points) {'lat': p.lat, 'lng': p.lng, 't': p.t.toUtc().toIso8601String(), 'acc': p.acc}],
-      if (battery != null) 'battery': battery,
+      'battery': ?battery,
     });
     return OwnerHike.fromJson(data['hike'] as Map<String, dynamic>);
   }
@@ -57,8 +62,8 @@ class GuardianRepository {
     final data = await _post({
       'action': action,
       'hike_id': hikeId,
-      if (usedHomeNav != null) 'used_home_nav': usedHomeNav,
-      if (sosRevision != null) 'sos_revision': sosRevision,
+      'used_home_nav': ?usedHomeNav,
+      'sos_revision': ?sosRevision,
     });
     final h = data['hike'];
     return (hike: h == null ? null : OwnerHike.fromJson(h as Map<String, dynamic>), done: data['done_label'] as String?);

@@ -868,7 +868,7 @@ class _Passport extends StatelessWidget {
                           width: 64,
                           height: 64,
                           cacheWidth: (64 * MediaQuery.devicePixelRatioOf(context)).round(),
-                          errorBuilder: (_, __, ___) => const SizedBox(width: 64, height: 64),
+                          errorBuilder: (_, _, _) => const SizedBox(width: 64, height: 64),
                         ),
                       ),
                     )
@@ -1235,7 +1235,7 @@ class _TwinFlip extends StatelessWidget {
                           style: const TextStyle(
                               color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800, height: 1.15)),
                     ),
-                    if (action != null) action,
+                    ?action,
                   ],
                 ),
               ),

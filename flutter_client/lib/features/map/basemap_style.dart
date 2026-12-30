@@ -100,7 +100,7 @@ Map<String, dynamic> _line(
       'paint': {
         'line-color': color,
         'line-width': width,
-        if (dash != null) 'line-dasharray': dash,
+        'line-dasharray': ?dash,
       },
     };
 

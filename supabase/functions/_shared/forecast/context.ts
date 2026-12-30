@@ -10,7 +10,7 @@ import type {
   ForestZoneData,
   CrowdData,
 } from "./types.ts";
-import { fetchWeatherSeriesCached, weatherForDate } from "./weather-cache.ts";
+import { fetchWeatherSeriesCached, weatherForDate, type CachedSeries } from "./weather-cache.ts";
 import { detectWave } from "./wave.ts";
 
 // Реекспорт для зручності
@@ -129,7 +129,8 @@ export class ContextBuilder {
   static async build(
     input: ForecastInput,
     db: ForecastDbClient,
-    config: FeatureFlags
+    config: FeatureFlags,
+    providedWeather?: CachedSeries,
   ): Promise<ForecastContext> {
     // 1. Forest zone (stand_age, relief, light)
     const forestZone = await findForestZone(db, input.lat, input.lng);
@@ -148,7 +149,7 @@ export class ContextBuilder {
     // 2. Weather (паралельно з crowd)
     const [weatherSeries, crowd] = await Promise.all([
       // B2.6: погода з кешу по сітці (≤ 1 запит до Open-Meteo на клітинку за 3 год)
-      fetchWeatherSeriesCached(db, input.lat, input.lng),
+      providedWeather ?? fetchWeatherSeriesCached(db, input.lat, input.lng),
       fetchCrowd(db, input),
     ]);
 

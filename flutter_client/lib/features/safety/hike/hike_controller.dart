@@ -357,9 +357,15 @@ class HikeController extends Notifier<HikeState> {
   // ─── Похід ───────────────────────────────────────────────────────────────
 
   /// Почати похід: без маршруту — не можна (ADR-022 §22.5 п.4). `false` — немає маршруту чи дозволу.
-  Future<bool> start() async {
+  Future<bool> start({Future<bool> Function()? beforeStart}) async {
     if (!state.hasRoute || state.active) return false;
+    final store = _store;
     if (!await _device.ensureLocation()) return false;
+    if (!identical(store, _store) || state.active || !state.hasRoute) return false;
+    // Do not mark the local hike active before the chosen Guardian is accepted
+    // or the owner has explicitly confirmed a local-only hike.
+    if (beforeStart != null && !await beforeStart()) return false;
+    if (!identical(store, _store) || state.active || !state.hasRoute) return false;
     _jumps = const [];
     state = state.copyWith(status: HikeStatus.active, startedAt: now(), track: const [], rejected: 0, clearReturn: true, sunsetWarned: false, batteryWarned: false, economy: false);
     _save(now: true);
@@ -559,7 +565,7 @@ final trailsSyncProvider = FutureProvider.family<bool, String>((ref, slug) async
   try {
     final geo = await ref.read(regionGeometryProvider(slug).future);
     final before = await repo.localMeta(slug);
-    final ok = await repo.download(slug, trailsFilesFor(geo));
+    final ok = await repo.download(slug, trailsFilesFor(geo), retainSlugs: ref.read(meProvider).valueOrNull?.retainedRegionSlugs ?? const {});
     if (ok && (await repo.localMeta(slug))?.version != before?.version) ref.invalidate(trailGraphProvider(slug));
     return ok;
   } catch (_) {

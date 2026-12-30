@@ -152,7 +152,7 @@ void main() {
         overrides: [
           meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
           recognizerProvider.overrideWith((ref) async => null),
-          pickPhotoCheckerProvider.overrideWithValue((_, __) async => const PickPhotoCheck(subject: PhotoSubject.mushroom, aiCheck: {'subject': 'mushroom'})),
+          pickPhotoCheckerProvider.overrideWithValue((_, _) async => const PickPhotoCheck(subject: PhotoSubject.mushroom, aiCheck: {'subject': 'mushroom'})),
           picksRepositoryProvider.overrideWithValue(repo),
         ],
         child: MaterialApp(

@@ -8,7 +8,7 @@ import type { WeatherData, PressureTrend, SoilMoistureState } from "./types.ts";
 // Open-Meteo API
 // ────────────────────────────────────────────────────────────────────
 
-const OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast";
+import {openMeteoUrl} from "./open-meteo.ts";
 
 export interface OpenMeteoResponse {
   hourly: {
@@ -80,7 +80,7 @@ async function fetchOpenMeteo(
     timezone: "Europe/Kyiv",
   });
 
-  const url = `${OPEN_METEO_URL}?${params}`;
+  const url = openMeteoUrl("forecast",params);
 
   // До 3 спроб з exponential backoff (§15.3), але разом не довше totalMs
   const deadline = Date.now() + limits.totalMs;
@@ -88,12 +88,12 @@ async function fetchOpenMeteo(
     const left = deadline - Date.now();
     if (left <= 0) break;
     try {
-      const resp = await fetchFn(url, { signal: AbortSignal.timeout(Math.min(limits.attemptMs, left)) });
+      const resp = await fetchFn(url, { signal: AbortSignal.timeout(Math.min(limits.attemptMs, left)), redirect: "error" });
       if (resp.ok) return (await resp.json()) as OpenMeteoResponse;
       await resp.body?.cancel();
       console.warn(`Open-Meteo HTTP ${resp.status}, attempt ${attempt + 1}`);
-    } catch (e) {
-      console.warn(`Open-Meteo fetch error attempt ${attempt + 1}:`, e);
+    } catch {
+      console.warn(`Open-Meteo fetch error attempt ${attempt + 1}`);
     }
     const pause = 2 ** attempt * 500;
     if (attempt === 2 || Date.now() + pause >= deadline) break;

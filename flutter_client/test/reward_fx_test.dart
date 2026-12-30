@@ -174,7 +174,7 @@ void main() {
     final show = ValueNotifier(false);
     await pump(tester,
         user: me(rating: 45),
-        targets: [ValueListenableBuilder<bool>(valueListenable: show, builder: (_, s, __) => s ? levelBar() : const SizedBox())],
+        targets: [ValueListenableBuilder<bool>(valueListenable: show, builder: (_, s, _) => s ? levelBar() : const SizedBox())],
         onTap: (c) => showReward(c, RewardCurrency.points, 10));
     await tester.pump();
     await start(tester);

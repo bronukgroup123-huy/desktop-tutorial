@@ -33,7 +33,7 @@ void main() {
             positions: positions,
             map: CustomPaint(painter: painter),
             history: const [],
-            onMove: (_, __) {},
+            onMove: (_, _) {},
             onRemove: (_) {},
           ),
         ]),

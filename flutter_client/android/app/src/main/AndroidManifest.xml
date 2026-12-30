@@ -1,6 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <!-- Мережа: Supabase, тайли карти -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- No advertising identifier from billing or transitive analytics SDKs. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
     <!-- ШІ-розпізнавання: знімок гриба у 3 кроки (камера в застосунку, фото не залишають телефон). -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <!-- «Моє місцезнаходження» на карті (geolocator) -->

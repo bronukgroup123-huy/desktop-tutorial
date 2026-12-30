@@ -87,6 +87,20 @@ void main() {
     expect(adapter.requests.length, before);
   });
 
+  test('Pro retains both selected offline maps while pruning unrelated maps', () async {
+    final (dio, _) = makeFilesDio(server);
+    final r = repo(dio);
+    final maps = Directory('${dir.path}/basemaps')..createSync(recursive: true);
+    final old = File('${maps.path}/basemap-kyivska.pmtiles')..writeAsBytesSync([1, 2, 3]);
+    final unrelated = File('${maps.path}/basemap-other.pmtiles')..writeAsBytesSync([1, 2, 3]);
+    await store.write(BasemapRepository.metaKey('kyivska'), {'kept': true});
+    await r.download('lvivska', files, retainSlugs: {'lvivska', 'kyivska'}).toList();
+    expect(old.existsSync(), isTrue);
+    expect(unrelated.existsSync(), isFalse);
+    expect(await store.read(BasemapRepository.metaKey('kyivska')), isNotNull);
+    expect(await r.local('lvivska'), isNotNull);
+  });
+
   test('пошкоджений файл (sha256) не зберігається; карти для області ще немає (404) → null', () async {
     corruptSha = '0' * 64;
     final (dio, _) = makeFilesDio(server);

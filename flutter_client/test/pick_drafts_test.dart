@@ -135,7 +135,7 @@ void main() {
           accountOwnerProvider.overrideWith(TestOwner.new),
           meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
           recognizerProvider.overrideWith((ref) async => null),
-          pickPhotoCheckerProvider.overrideWithValue((_, __) async => const PickPhotoCheck(subject: PhotoSubject.mushroom, aiCheck: {'subject': 'mushroom'})),
+          pickPhotoCheckerProvider.overrideWithValue((_, _) async => const PickPhotoCheck(subject: PhotoSubject.mushroom, aiCheck: {'subject': 'mushroom'})),
           picksRepositoryProvider.overrideWithValue(repo),
           pickPhotoTakerProvider.overrideWithValue(() async => photo('retake.jpg', 5)),
           pickFixProvider.overrideWithValue(() async => nextFix ?? (throw const PickLocationException('Не вдалося визначити місцезнаходження'))),

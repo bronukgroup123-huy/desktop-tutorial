@@ -144,6 +144,24 @@ void main() {
     expect((adapter.requests[2].data as Map)['forest'], {'forest_km2': 3.2, 'types': []});
   });
 
+  test('Comparison preserves server ranking and request id', () async {
+    final (api, adapter) = makeClient((req) => FakeResponse(200, {'data': {
+      'date': '2026-11-11', 'summary_label': 'Серверний прогноз',
+      'ranking': [
+        {'area_id': 'b', 'title': 'Ділянка Б', 'rank': 1, 'level_label': 'Висока', 'species_label': 'Білий гриб'},
+        {'area_id': 'a', 'title': 'Ділянка А', 'rank': 2, 'level_label': 'Низька', 'species_label': null},
+      ],
+    }}));
+    final repo = AnalysisRepository(api);
+    final comparison = await repo.compareAreas(['a', 'b'], '2026-11-11', 'request-id');
+    expect(comparison.ranking.map((r) => r.areaId), ['b', 'a']);
+    expect(comparison.summaryLabel, 'Серверний прогноз');
+    expect(adapter.requests.single.path, '/v1-analysis/compare');
+    expect(adapter.requests.single.data, {'area_ids': ['a', 'b'], 'date': '2026-11-11', 'request_id': 'request-id'});
+    expect(AnalysisOverview.fromJson(overviewJson()).compareDates, isEmpty);
+    expect(AnalysisOverview.fromJson({...overviewJson(), 'compare_dates': ['2026-11-11']}).compareDates, ['2026-11-11']);
+  });
+
   test('AnalysisRepository: повторний аналіз за area_id і видалення ділянки', () async {
     final (api, adapter) = makeClient(
       (req) => FakeResponse(200, {

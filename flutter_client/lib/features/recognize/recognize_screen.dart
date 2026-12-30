@@ -122,7 +122,7 @@ class _HistoryTile extends ConsumerWidget {
             child: SizedBox(
               width: 52,
               height: 52,
-              child: file == null ? Container(color: const Color(0xfff1ece0)) : Image(image: thumb, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: const Color(0xfff1ece0))),
+              child: file == null ? Container(color: const Color(0xfff1ece0)) : Image(image: thumb, fit: BoxFit.cover, errorBuilder: (_, _, _) => Container(color: const Color(0xfff1ece0))),
             ),
           ),
           title: Text(r.notMushroom ? 'Не схоже на гриб' : (top?.label.name ?? 'Не вдалося визначити'), style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.darkGreen)),

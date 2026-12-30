@@ -380,6 +380,28 @@ void main() {
     expect(find.text('Версія локальна'), findsOneWidget);
   });
 
+  testWidgets('Офлайн дані: обидві області залишаються в налаштуваннях після завершення Pro', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(const ProfileSettingsScreen(), {
+      ...registered(),
+      'is_pro': false,
+      'extra_region': {'id':2,'slug':'kyivska','name':'Київська область'},
+      'extra_region_active': false,
+    }));
+    await frames(tester);
+    expect(find.textContaining('з 6 на телефоні'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('profile-offline')));
+    await frames(tester);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('data-extra-map')), 180, scrollable: settingsScroll);
+    expect(find.byKey(const ValueKey('data-extra-map')), findsOneWidget);
+    expect(find.text('Офлайн карта: Київська область'), findsOneWidget);
+    expect(find.text('Доступна з Pro'), findsOneWidget);
+    expect(find.byKey(const ValueKey('data-extra-trails')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Гість: Google уже має свій профіль — пропонуємо увійти в нього, а не мовчимо', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;

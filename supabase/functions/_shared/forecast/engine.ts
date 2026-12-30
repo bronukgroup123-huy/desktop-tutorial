@@ -31,7 +31,7 @@ import { buildFallback } from "./fallback.ts";
 import { buildWarnings } from "./warnings.ts";
 import { pointInRegion } from "./regions.ts";
 import { detectWave } from "./wave.ts";
-import { weatherForDate } from "./weather-cache.ts";
+import { weatherForDate, type CachedSeries } from "./weather-cache.ts";
 import type { ForecastContext } from "./types.ts";
 
 /** Rule 5 anti-double-counting (§12.5): якщо топ — лисичка, білий гірше */
@@ -70,13 +70,14 @@ export class ForecastEngine {
     input: ForecastInput,
     dates: string[],
     db: ForecastDbClient & DbClient,
-    config: FeatureFlags
+    config: FeatureFlags,
+    providedWeather?: CachedSeries,
   ): Promise<ForecastResult[]> {
     const guard = await ForecastEngine.regionGuard(input, db, config);
     if (guard.blocked) return dates.map((date) => ({ ...guard.blocked!, date }));
 
     // ─── 2. Контекст: погода, crowd, wave, forest_zone ───
-    const ctx = await ContextBuilder.build(input, db, config);
+    const ctx = await ContextBuilder.build(input, db, config, providedWeather);
 
     // ─── 3. Rules ───
     const rules = await findAllRules(db);

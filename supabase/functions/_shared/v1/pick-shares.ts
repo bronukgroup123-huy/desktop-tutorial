@@ -23,6 +23,7 @@ const STATUS: Record<string, number> = {
   pick_not_found: 404,
   not_private: 409,
   not_friend: 403,
+  outside_home_region: 403,
   share_limit: 409,
   validation_error: 400,
 };
@@ -68,12 +69,12 @@ export function parseFriendIds(body: unknown): string[] {
 export async function sharePick(req: Request, pickId: string, user: AuthUser, deps: PicksDeps): Promise<Response> {
   assertRegistered(user);
   const friendIds = parseFriendIds(await readJson(req));
-  const { data, error } = await deps.db.rpc("share_pick", {
+  const { data, error } = await deps.db.rpc("share_pick_guarded", {
     p_user_id: user.id,
     p_pick_id: pickId,
     p_recipient_ids: friendIds,
   });
-  if (error) dbFail("share_pick", error);
+  if (error) dbFail("share_pick_guarded", error);
   const r = (data ?? {}) as Record<string, unknown>;
   if (r.ok !== true) refuse(r);
   const recipients = Number(r.recipients ?? 0);

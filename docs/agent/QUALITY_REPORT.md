@@ -909,3 +909,115 @@ SOS, push, Telegram or emergency calls. Device delivery remains a separate relea
 | Model bundle tests repeated 25 times | pass |
 | Update of the real 306 MB model on a phone | not checked, needs a device |
 | Threshold on independent field photos | not done, needs the owner |
+
+## 2026-12-28 — B6.3 stage 1
+
+Server-only Pro foundation with synthetic regression coverage. Local PostgreSQL 17/PostGIS single-user migration run:
+111 applied, 41/50 SQL tests passed; nine role-sensitive tests fail identically on baseline in this restricted
+standalone mode. Normal CI remains the role/RLS and HTTP integration gate. New entitlement regression red before,
+green after; 140 targeted Deno tests passed with a temporary exact-version import map; targeted type checks passed.
+No purchase flow, live credentials, production changes or real handset verification.
+
+### Pro stage 4 candidate — 2026-12-28
+| Check | Result |
+|---|---|
+| Flutter analyzer | clean |
+| Flutter tests | 1057/1057 |
+| Deno tests (exact dependency imports, TZ=UTC) | 701/701 (includes shared billing tests) |
+| Targeted Deno type checks | passed |
+| Flutter/OpenAPI models and script tests | 18 models, 5/5 |
+| Local Supabase/PostGIS, integration smoke, Android APK | pending GitHub CI |
+| Real handset, isolated store/staging | pending; no production changes |
+- Follow-up settings change: analyzer clean, profile/gallery stress 194/194; focused retention regression 1/1.
+
+### Pro stage 5a candidate
+| Check | Result |
+|---|---|
+| Flutter analyzer / full tests | clean / 1061/1061 |
+| Profile and cache focused tests | 14/14 |
+| Billing Deno fixtures / targeted type check | 14/14 / passed |
+| PGlite migration fixture | active, Free, guest, Master, refund, expiry, RPC grants passed |
+| OpenAPI model contract / script tests | 18 models / 5/5 |
+| GitHub full CI and device/store QA | pending |
+
+### Pro stage 5b candidate
+| Check | Result |
+|---|---|
+| Dart analyzer | clean |
+| Flutter full suite (before two added widget tests) | 1062/1062 |
+| Focused comparison Flutter widgets/repository | 19/19 |
+| Deno full suite / targeted type checks | 709/709 / passed |
+| PGlite minimal migration fixture | atomic quota, guest/free/foreign, replay, refund, privileges passed |
+| OpenAPI model contract and tests | 18 models, 5/5 |
+| Full Supabase/PostGIS and real HTTP concurrent test, APK | pending GitHub CI |
+| Actual store, device and staging | not verified |
+
+### Pro stage 5c candidate
+| Check | Result |
+|---|---|
+| Dart analyzer / final complete Flutter suite | clean / 1066/1066 |
+| Forecast layout and weather maps focused after fix | 8/8 |
+| Deno complete suite / targeted type checks | 718/718 / passed |
+| Batched provider and cache fixtures | 9/25 points, one HTTP miss, zero hit, no fallback fanout, engine reuses injected weather |
+| PGlite minimal SQL fixture with stubbed geometry | grid sizes and region separation, access, role grants passed |
+| OpenAPI model contract / script tests | 18 models / 5/5 |
+| GitHub CI: actual PostGIS, role/RLS, real HTTP handlers and APK | pending |
+| Commercial Open-Meteo, real device, provider load | not verified |
+
+### Pro stage 5d candidate
+| Check | Result |
+|---|---|
+| Dart analyzer, complete Flutter | clean / 1069/1069 |
+| GPX client focused widgets | 3/3 |
+| Full Deno and targeted type checks | 724/724 / passed |
+| GPX 1.1 official XSD | synthetic GPX valid |
+| PGlite SQL fixture (minimal schema) | archive move/recovery, access, 24h/720h, downgrade, SOS passed |
+| OpenAPI contract and checks | 18 models, 5/5 |
+| Real Supabase SQL/RLS/HTTP and Android native APK | pending CI |
+| Physical Android document picker and cron staging | not verified |
+
+### Pro stage 5e candidate
+| Check | Result |
+|---|---|
+| Dart analyzer | clean |
+| Full Flutter / focused Ukraine widgets | 1072/1072 / 3/3 |
+| Full Deno suite and full type check | 726/726 / passed |
+| PGlite SQL fixture (stub geometry) | 27 boundaries, cache, invalidation, role grants, denied Free/guest/refund, Master passed |
+| OpenAPI and auth matrix | 18 models, 5/5 script tests; 20 Edge endpoints |
+| Actual PostGIS size, SQL, HTTP and Android APK | pending GitHub CI |
+| Physical Android and staging | not verified |
+
+### Pro staging billing acceptance candidate
+| Check | Result |
+|---|---|
+| Deno billing suite and targeted typecheck | 20/20, passed (exact npm lock integrity) |
+| PGlite minimal schema | default-off, registered tester, dual-switch denial, revocation and grants |
+| Python Android bundle and staging configuration fixtures | 10/10 |
+| OpenAPI model contract / Edge auth matrix | 18 models, 5/5 script; 20 endpoints |
+| GitHub actual DB/HTTP / Android APK | pending |
+| Google Play sandbox, closed track, staging and physical phones | owner acceptance; not verified |
+
+Final Dart analyzer: clean; focused billing/paywall 15/15; whole Flutter 1074/1074.
+
+### Combined CI remediation candidate
+| Check | Result |
+|---|---|
+| Dart analyzer / full Flutter after lint 6 corrections | clean / 1085/1085 |
+| node-forge 1.6.0 exact package | SHA512 verified, standalone npm audit and direct OSV query zero |
+| Firebase Admin synthetic initialization | passed; no Google/push or real key |
+| Node lock/contract/auth/workflow checks | 111/111 |
+| Python billing bundle/build | 10/10 |
+| Full frozen Deno and expanded OSV on corrected tree | pending CI |
+| Actual staging, Google Play, Android physical acceptance | not verified |
+
+### Independent Pro review 2026-12-29 — exact updated combined draft #384
+| Check | Result |
+|---|---|
+| Regression reproduction | red Flutter, SQL, Deno, Node; linked evidence in PRO_RELEASE_GATE |
+| Flutter focused / watcher + clock guard / analyzer | 56/56, 5/5, clean |
+| Deno targeted local typecheck + tests | 91/91; separate forecast sweep 269/269 |
+| Documentation / Node governance / workflow permissions | 2/2, 82/82, 18 checks |
+| New add-only DB migrations | 20261229133500, 20261229133600 |
+| Full frozen GitHub CI (exact new #384) | required |
+| Actual RevenueCat/Google Play sandbox/physical Android | unverified; see PRO_SETUP §9.4 |
+| Production, sales | not changed; OFF / NO-GO |

@@ -1,3 +1,4 @@
+import { requestedRegion } from "./region-access.ts";
 // ============================================================================
 // GET v1-forest-zones — полігони лісів тільки в межах Home Region
 // (BACKEND_PLAN B1.2, ADR-015 §15.2)
@@ -10,9 +11,7 @@
 import {
   assertMethod,
   HttpError,
-  loadHomeRegionId,
   ok,
-  requireHomeRegion,
   requireLimitedUser,
   type TokenVerifier,
   type UsersReadDb,
@@ -124,10 +123,11 @@ export async function handleForestZones(
   assertMethod(req, ["GET"]);
   // deno-lint-ignore no-explicit-any
   const user = await requireLimitedUser(deps.db as any, req, deps.verify, "v1-forest-zones");
-  const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
+  const regionId = await requestedRegion(deps.db, user.id, new URL(req.url));
   const q = parseForestZonesQuery(new URL(req.url));
 
-  const { data, error } = await deps.db.rpc("get_forest_zones_geojson_region", {
+  const { data, error } = await deps.db.rpc("get_forest_zones_geojson_region_guarded", {
+    p_user_id: user.id,
     p_region_id: regionId,
     p_min_lng: q.bbox?.[0] ?? null,
     p_min_lat: q.bbox?.[1] ?? null,
@@ -137,6 +137,7 @@ export async function handleForestZones(
     p_tolerance: toleranceForZoom(q.zoom),
   });
   if (error) {
+    if ((error as { message?: string }).message === "outside_home_region") throw new HttpError(403,"outside_home_region","Область більше не доступна");
     console.error("[v1-forest-zones] rpc failed:", error);
     throw new HttpError(500, "db_error", "Не вдалося завантажити ліси");
   }

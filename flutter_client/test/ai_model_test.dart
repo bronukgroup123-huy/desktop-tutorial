@@ -209,7 +209,7 @@ void main() {
     await ctrl.start();
     nextRelease().install();
     final full = AiModelIo.stream;
-    AiModelIo.stream = (_, __, ___, ____) async => throw const FileSystemException('No space left on device');
+    AiModelIo.stream = (_, _, _, _) async => throw const FileSystemException('No space left on device');
     await ctrl.start();
     final s = c.read(aiModelProvider);
     expect(s.downloading, isFalse);

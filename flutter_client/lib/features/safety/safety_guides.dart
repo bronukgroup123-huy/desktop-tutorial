@@ -330,7 +330,7 @@ class DangerousMushrooms extends ConsumerWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: list.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (context, i) {
           final s = list[i];
           final deadlyOne = s.edibility == 'deadly_poisonous';

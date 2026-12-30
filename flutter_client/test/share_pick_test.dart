@@ -290,7 +290,7 @@ void main() {
           },
         }));
     final router = GoRouter(routes: [
-      GoRoute(path: '/', builder: (_, __) => const SharedPicksScreen()),
+      GoRoute(path: '/', builder: (_, _) => const SharedPicksScreen()),
       GoRoute(
         path: '/map',
         builder: (context, _) => Scaffold(

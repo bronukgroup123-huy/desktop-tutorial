@@ -69,7 +69,7 @@ Future<void> warmRoomArt(BuildContext context,
     mossTile(mq.devicePixelRatio),
     mossFringe(mq.devicePixelRatio, mq.size.width),
     mossSide(mq.devicePixelRatio, kMossSideWidth),
-    for (final a in <String>{for (final a in first) if (a != null) a, ...kMainRoomArt}) AssetImage(a),
+    for (final a in <String>{for (final a in first) ?a, ...kMainRoomArt}) AssetImage(a),
   ]);
 }
 

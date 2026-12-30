@@ -77,7 +77,7 @@ function outbox(kind: "sos" | "alert" | "guardian_left", over: { recipient?: str
 
 type Sent = Array<{ token: string; msg: PushMessage; urgent: boolean }>;
 
-function run(d: ReturnType<typeof mockDb>, r: Request, as = OLENA, opts: { anon?: boolean; sent?: Sent; tg?: string[]; pro?: boolean } = {}) {
+function run(d: ReturnType<typeof mockDb>, r: Request, as = OLENA, opts: { anon?: boolean; sent?: Sent; tg?: string[]; pro?: boolean; proLookup?: () => Promise<boolean> } = {}) {
   return handle((x) =>
     handleGuardian(x, {
       db: d,
@@ -92,7 +92,7 @@ function run(d: ReturnType<typeof mockDb>, r: Request, as = OLENA, opts: { anon?
         return Promise.resolve(true);
       },
       telegramBot: "GrybRadarBot",
-      hasGuardians3: () => Promise.resolve(opts.pro ?? false),
+      hasGuardians3: opts.proLookup ?? (() => Promise.resolve(opts.pro ?? false)),
       randomCode: () => "CODE_abcdefghijklmnop",
     })
   )(r);
@@ -642,4 +642,22 @@ Deno.test("v1-guardian огляд: сповіщення вимкнені на с
   const { data } = await (await bare(req("GET", URL))).json();
   assertEquals(data.guardians[0].alerts_label, "Тривога не дійде: сервіс сповіщень зараз не працює");
   assertEquals((await bare(req("POST", URL, { action: "test_alert" }))).status, 503);
+});
+
+
+Deno.test("v1-guardian: one Guardian works even if entitlement lookup is unavailable", async () => {
+  const d = db({
+    "hikes.select": { data: null, error: null },
+    "guardian_links.select": { data: [{ guardian_id: PETRO, status: "accepted" }], error: null },
+    "rpc.hike_start": { data: hike(), error: null },
+    "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+  });
+  const body = { action: "start", expected_return: "2026-11-20T15:00:00Z", client_id: "c1",
+    route: [{ lat: 50.4, lng: 28.6 }], guardian_ids: [PETRO] };
+  let lookedUp = false;
+  const res = await run(d, req("POST", URL, body), OLENA, { proLookup: () => {
+    lookedUp = true; return Promise.reject(new Error("billing unavailable"));
+  } });
+  assertEquals(res.status, 200);
+  assertEquals(lookedUp, false);
 });

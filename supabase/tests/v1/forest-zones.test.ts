@@ -22,7 +22,7 @@ function run(db: ReturnType<typeof mockDb>, url: string, user = verifyAs("u1")) 
 }
 
 Deno.test("forest-zones: полігони тільки Home Region користувача + підписи типів", async () => {
-  const db = mockDb({ ...RL_OK, "users.select": { data: { home_region_id: 10 }, error: null }, "rpc.get_forest_zones_geojson_region": { data: FC, error: null } });
+  const db = mockDb({ ...RL_OK, "users.select": { data: { home_region_id: 10 }, error: null }, "rpc.get_forest_zones_geojson_region_guarded": { data: FC, error: null } });
   const res = await run(db, `${URL_BASE}?bbox=30,50,31,51&z=10`);
   assertEquals(res.status, 200);
   const body = await res.json();
@@ -31,7 +31,7 @@ Deno.test("forest-zones: полігони тільки Home Region корист�
   assertEquals(body.data.features[0].properties.type_color, "#81c784");
   assertEquals(body.data.features[1].properties.type_label, "Ліс");
 
-  const rpc = db.calls.find((c) => c.key === "rpc.get_forest_zones_geojson_region")!;
+  const rpc = db.calls.find((c) => c.key === "rpc.get_forest_zones_geojson_region_guarded")!;
   const p = rpc.args[0] as Record<string, unknown>;
   assertEquals(p.p_region_id, 10); // регіон з профілю, а не з запиту
   assertEquals([p.p_min_lng, p.p_min_lat, p.p_max_lng, p.p_max_lat], [30, 50, 31, 51]);
@@ -39,9 +39,9 @@ Deno.test("forest-zones: полігони тільки Home Region корист�
 });
 
 Deno.test("forest-zones: без bbox — уся область (bbox = null)", async () => {
-  const db = mockDb({ ...RL_OK, "users.select": { data: { home_region_id: 3 }, error: null }, "rpc.get_forest_zones_geojson_region": { data: FC, error: null } });
+  const db = mockDb({ ...RL_OK, "users.select": { data: { home_region_id: 3 }, error: null }, "rpc.get_forest_zones_geojson_region_guarded": { data: FC, error: null } });
   await run(db, URL_BASE);
-  const p = db.calls.find((c) => c.key === "rpc.get_forest_zones_geojson_region")!.args[0] as Record<string, unknown>;
+  const p = db.calls.find((c) => c.key === "rpc.get_forest_zones_geojson_region_guarded")!.args[0] as Record<string, unknown>;
   assertEquals(p.p_min_lng, null);
   assertEquals(p.p_region_id, 3);
 });
@@ -98,7 +98,7 @@ Deno.test("forest-zones: parse — z і limit", () => {
 });
 
 Deno.test("forest-zones: ETag → 304 без тіла, якщо ліси не змінились", async () => {
-  const results = { ...RL_OK, "users.select": { data: { home_region_id: 3 }, error: null }, "rpc.get_forest_zones_geojson_region": { data: FC, error: null } };
+  const results = { ...RL_OK, "users.select": { data: { home_region_id: 3 }, error: null }, "rpc.get_forest_zones_geojson_region_guarded": { data: FC, error: null } };
   const first = await run(mockDb(results), URL_BASE);
   const etag = first.headers.get("ETag")!;
   assertEquals(typeof etag, "string");

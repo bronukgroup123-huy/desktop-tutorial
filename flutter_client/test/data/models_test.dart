@@ -40,6 +40,48 @@ void main() {
       expect(me.onboarding.isComplete, isTrue);
     });
 
+    test('Me: old server/cache without Pro fields is compatible and grants nothing', () {
+      final me = Me.fromJson(meJson()..['is_guest'] = false);
+      expect(me.isPro, isFalse);
+      expect(me.features, isEmpty);
+    });
+
+    test('Me: preserve extra region after expiry without granting actions', () {
+      final json = meJson(region: {'id': 1, 'slug': 'kyivska', 'name': 'Київська'})
+        ..['is_guest'] = false
+        ..['is_pro'] = true
+        ..['features'] = ['second_region']
+        ..['extra_region'] = {'id': 2, 'slug': 'lvivska', 'name': 'Львівська'}
+        ..['extra_region_active'] = true;
+      final active = Me.fromJson(json);
+      expect(active.extraRegionActive, isTrue);
+      expect(active.retainedRegionSlugs, {'kyivska', 'lvivska'});
+      json['is_pro'] = false;
+      final expired = Me.fromJson(json);
+      expect(expired.extraRegionActive, isFalse);
+      expect(expired.extraRegion?.slug, 'lvivska');
+    });
+
+    test('Me: reads server Pro fields without creating client-side rights', () {
+      final json = meJson()
+        ..['is_guest'] = false
+        ..['is_pro'] = true
+        ..['features'] = ['analysis_pro', 'picks_pro_limit'];
+      final me = Me.fromJson(json);
+      expect(me.isPro, isTrue);
+      expect(me.features, ['analysis_pro', 'picks_pro_limit']);
+      expect(() => me.features.add('guardians_3'), throwsUnsupportedError);
+      json['is_pro'] = false;
+      final free = Me.fromJson(json);
+      expect(free.isPro, isFalse);
+      expect(free.features, isEmpty);
+      json['is_guest'] = true;
+      json['is_pro'] = true;
+      final guest = Me.fromJson(json);
+      expect(guest.isPro, isFalse);
+      expect(guest.features, isEmpty);
+    });
+
     test('невідомий next_step → unknown (не пропускаємо онбординг)', () {
       final me = Me.fromJson(meJson(nextStep: 'verify_phone'));
       expect(me.onboarding.nextStep, OnboardingStep.unknown);

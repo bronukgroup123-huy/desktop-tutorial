@@ -2097,3 +2097,347 @@ Second reading, this time of the merged batches #362–#365 (72 app and server f
 Migration `20261228142000`, still older than `20261228142340` from PR #367. Each SQL and app test fails on the old code. Local:
 clean reset with 117 migrations, SQL 50/50, Deno 660/660, smoke 79/79, Flutter 1048/1048, analyze clean, `scripts/ci` 132/132.
 Not verified: camera, torch and the real model on a phone (`PHONE_CHECKS.md`).
+
+## 2026-12-28 — B6.3, stage 1: server-authoritative Pro (Codex)
+
+Base: `f46180e54232d9b013a5471a05b681d0004701a7`, branch `codex/pro-stage-1-server-entitlements`.
+Added the server-only entitlement and billing event tables, the single DB feature function, additive profile fields and
+existing analysis/forecast/wave, Guardian, region and private-pick gates. Existing free limits and public-point rules
+stay unchanged; the rating master is an independent source. Existing data is retained at expiry. No RevenueCat
+credentials, webhook, checkout, SDK or purchase activation in this stage. `docs/PRO_SETUP.md` is preparatory only.
+
+Evidence (local, synthetic, no production access):
+- Supabase CLI 2.1.4: `supabase migration new pro_entitlements`, timestamp later than all baseline migrations.
+- PostgreSQL 17.12 + PostGIS 3.5.2, repository local bootstrap, isolated single-user backend (regular socket start
+  unavailable): all 111 migrations applied. New `pro_entitlements.sql` failed before the migration (missing feature
+  function) and passed after upgrade from the 110-migration baseline. Full standalone SQL pass: 41/50, 9 RLS-role
+  tests fail identically on original main due to the single-user environment; no claim of real role enforcement
+  until normal PostgreSQL CI. Repeated final entitlement regression passed including independent sources, expiry,
+  quota, region, Guardian and account export/delete. Existing test expectations not skipped or weakened.
+- Deno 2.5.6: ordinary frozen network dependency resolution unavailable. Downloaded official JSR source versions
+  matching the lock, checked source checksums against manifests, used exact npm package versions and a temporary
+  import map (not committed). `deno test --no-lock --node-modules-dir=manual --import-map=<temporary> --no-check -A
+  supabase/tests/v1/{me,analysis,guardian,forecast,wave-alerts}.test.ts`: 140/140 passed.
+- `deno check --no-lock --node-modules-dir=manual --import-map=<temporary types> supabase/functions/_shared/v1/{pro,me,guardian,analysis}.ts scripts/ci/integration/v1-smoke.ts`: passed.
+- `git diff --check`: passed. New real-handler smoke cases for own/foreign/guest/expired access, plus concurrent
+  private-pick capacity at both limits, await GitHub Integration CI. No local Supabase HTTP stack or physical phone.
+- Next: review CI results, then stage 2 only after previous CI green. Sales stay disabled.
+
+### Stage 1 CI follow-up
+
+PR #367 first run: Security, real-handler Integration and fresh-database migrations passed. The Tests workflow
+stopped at the Flutter/OpenAPI model contract: the existing Me DTO did not parse the two new required fields.
+Added additive parsing with safe defaults for old API/cache responses (no local authorization) and Flutter model
+regressions. Reproduced exact failure locally before change; `node scripts/ci/check-flutter-openapi-models.mjs`
+now passes for all 18 models; `node --test scripts/ci/check-flutter-openapi-models.test.mjs` passes 5/5.
+Flutter regression execution awaits CI; no Flutter SDK is installed in the local scratch environment.
+
+PR #367 second run: Flutter, migrations, Android APK, Integration and Security green; three referral tests failed in
+Deno because their older fixtures did not provide the new entitlement RPC. Adjusted the fixture to explicitly
+represent Free, moved request validation before the entitlement query, and added a test that an unavailable
+entitlement check neither masks malformed input nor mutates valid profile state. The complete Deno suite
+(`TZ=UTC deno test --no-lock --node-modules-dir=manual --import-map=<temporary exact-version map> --no-check -A
+supabase/tests/ supabase/functions/_shared/`) passed 683/683 locally. The first local run in EET had one
+unrelated existing EXIF timezone-sensitive test failure; matching CI's UTC resolves it. Re-run standard CI.
+
+## 2026-12-28 — B6.3 stage 2: RevenueCat server, stage-dependent PR
+
+Stage 1 PR #367: exact head c90335e, four workflows green. Owner requested no merging until all stages are complete.
+Stage 2 is prepared on a separate dependent branch; live sales remain off. RevenueCat v2 read-only subscription
+API is the authority, with explicit product/entitlement, original/current profile, store/environment and confirmed
+expiry checks. Webhook uses exact Authorization plus raw-body HMAC, durable event dispatch and per-profile lease.
+Server billing status/sync routes use JWT, rate limits, and no client purchase fields. Cron reconciliation uses
+server authentication, aggregate health metrics and the DB clock. No actual subscription or production configuration.
+
+Local evidence: 13/13 focused Deno tests using temporary exact-version import map; Deno check of new entrypoints
+and tests plus integration smoke typecheck passed. PGlite 0.3.14 minimal PostgreSQL schema migration + SQL test passed
+(not a full Supabase/PostGIS run). Added integration checks for disabled sales, guest refusal and independent support.
+Workflow permissions passed. No tests disabled. Full frozen GitHub CI and actual Supabase stack remain required;
+physical purchases and provider grace-period behavior require separate isolated store acceptance.
+
+## 2026-12-28 — B6.3 stage 3: Flutter purchase path
+
+Base #369 (ca1ca28), all 3 CI green. Stage 3 separate dependent draft; no merge or deployment. Verified
+purchases_flutter 12.6.1 official pub.dev archive SHA-256 and exact SDK source; Flutter 3.47.9/Dart 3.13.7.
+Maven official package metadata: hybrid common 22.2.1 → native SDK 11.10.1 → Billing Client 9.1.0;
+actual Android artifact verification remains required. Native source confirms close disconnects and
+clears shared singleton; Blockstore only stores/aliases anonymous user IDs. App uses registered UUID, no logout
+call, closes when unregistered after the operation settles, manual-only identifier collection, no attributes.
+Android minSdk 24 and singleTop already in place; RevenueCat prefs excluded in legacy/cloud/device transfer,
+AD_ID removed. Store build configuration requires public goog_ key + HTTPS terms/privacy; test APK is unconfigured
+and store disabled. Artifact scan checks key-shaped material and Billing metadata before upload.
+
+Paywall uses the server profile/benefits. Store base-plan price and period are drawn from the SDK;
+purchase locks to initiating logical session, persists a per-account pending marker before SDK call,
+does not apply SDK CustomerInfo as rights, confirms from v1-billing/sync only. Session changes, failures,
+duplicate presses, restore/no purchase, disabled sales, guest and prior paid access get explicit tests.
+Appwide Pro route handles locks and server 403 scoped to originating session; premature region promise removed.
+After server confirmation invalidate profile/analysis/forecast/points/Guardian; pending polling on resume and startup.
+
+Local commands/evidence: downloaded official Flutter release archive with verified hash, used official locked
+pub.dev archives verified SHA-256, flutter pub get --offline, flutter analyze --no-pub (clean);
+first full UTC Flutter run found four expected UI regressions from old toast/region-promise assumptions.
+Tests now assert the actual route and unadvertised future feature; full re-run 1052/1052 and latest
+focused billing/API/UI run 34/34. Python backup and billing-bundle fixtures plus workflow checks passed.
+Independent code/test audit of authority boundary: no client grant, no duplicate purchase while pending, wrong
+account cannot apply old result, expiry/revocation server-owned; no live payment or handset QA verified. Real
+Google Play sandbox, process kill, asynchronous pending cancellation, account switching while pending,
+restore across devices, grace/hold/refund/renewal, actual signed AAB and accessibility TalkBack remain release gates.
+
+### Stage 3 Android CI follow-up
+
+PR #370 Tests, Security, Integration passed. Android built the release test APK but the key-shaped
+artifact scanner failed. Reproduced against the checksum-verified Flutter 3.47.9 official Android
+release engine: all three ABIs contain the public SkSL builtin shader declaration
+`layout(builtin=29)in uint sk_LocalInvocationIndex;`. Old scanner rejects the official engine archive;
+new scanner admits only that exact declaration in libflutter.so and still rejects every other
+candidate, including a second candidate in the same library. Red/green regression fixtures and the
+three actual engine archives passed locally, rerunning full Android CI. No APK was published.
+
+### 2026-12-28 — Pro stage 4: two regions
+- Base: stage 3 PR #370, 4/4 CI green. No merges, no production, sales remain off.
+- Additive migration: `20261228183319_pro_second_region.sql`. One extra selection, service-only
+  RPCs, fresh database-clock access, same quota across regions, no deletion on expiry; existing
+  location/privacy and quota RPCs remain the underlying implementation.
+- Edge APIs accept an optional authorized region for maps/forests/cards/reports; coordinate-based
+  actions resolve the region on the server. DB guarded entry points recheck before writes.
+- Flutter: account-scoped map selection, separate region-scoped caches, retained offline files for
+  both choices, expiry fallback to main region, retained analysis history. Settings count both region maps
+  and trail files and allow deletion even after expiry. No payment configuration.
+- Tests: official Flutter 3.47.9/Dart 3.13.7 archive and locked dependency hashes verified;
+  `dart pub get --offline`, `dart analyze` (clean), `TZ=UTC flutter --no-version-check test --no-pub --reporter expanded`
+  **1057/1057**. `TZ=UTC deno test` with exact pinned npm and checksum-verified JSR source via temporary
+  import map: **688/688** in the test directory; including shared billing tests: **701/701**, targeted `deno check` passed. The ordinary JSR resolver was unavailable
+  locally; CI still uses the unchanged frozen lock. Flutter/OpenAPI check: 18 models, 5/5 regression tests.
+- New SQL and real Edge smoke cases cover selection, guest/Free, expiry, retention, maps and shared
+  area slots. Real PostGIS/Supabase SQL and Android APK are pending GitHub CI; physical phone/offline
+  map sizes, purchases, refund/renewal and staging remain separate release gates.
+- Claude #368 remains unmerged. Local merge-tree preview against 0a00bea: only the progress-log
+  append conflict; code auto-merges. Full composite CI remains a final release gate.
+- Follow-up before release: both maps and trail packs show storage usage and can be removed separately
+  in Settings, including retained packs after expiry. Analyzer clean; profile/gallery stress **194/194**,
+  focused expiry/retention widget regression **1/1**. Full CI reruns on the updated head.
+
+### 2026-12-28 — Pro stage 5a: profile badge
+- Stage 4 PR #371 at 176785d: all four GitHub checks passed.
+- Added `badge_premium` to existing server authority with new migration
+  `20261228193506_pro_profile_badge.sql`; same paid/support/Master/guest/expiry rules,
+  no new grant source or sales setting. Billing benefit is advertised only with implemented UI.
+- Golden PRO marker on profile avatar uses fresh profile `is_pro` and `features`.
+  Cached profile is tagged locally and never constitutes fresh badge confirmation. The badge
+  disappears on server-confirmed expiry/refund refresh; no device clock or SDK can issue rights.
+- Verification: official Flutter 3.47.9 and exact app/tools package SHA256s checked;
+  `dart pub get --offline`, `dart analyze` clean; `TZ=UTC flutter --no-version-check test --no-pub
+  --reporter expanded`: **1061/1061**; focused profile/cache 14/14. Small screen 320×640
+  with 2× text scaling, active→expired and cached UI covered.
+- `deno test` with exact-version local npm import map, billing fixtures **14/14**;
+  targeted `deno check` passed. PGlite isolated schema fixture verifies migration, Free/active/guest/
+  Master/refund/expiry and RPC privileges. Real Supabase/PostGIS and Android APK are CI gates.
+  Flutter/OpenAPI 18 models and script 5/5. No real purchase, production change or merge.
+
+### 2026-12-28 — Pro stage 5b: compare analysis areas
+- Stage 5a PR #372 at 369c583: all 4 GitHub checks green, after retry of Android Maven 429.
+- Additive migration `20261228203600_pro_area_compare.sql`: feature `compare_areas`;
+  service-only short-lived comparison reservation, per-user lock, first/last rights and area ownership
+  checks, all selected slot debits in one transaction, idempotent replay and lease-bound refund.
+  Existing slot quotas shared across regions. Deleted accounts cascade; completed comparison result
+  included in own data export; old records cleaned up. No sales configuration modified.
+- POST /v1-analysis/compare: bounded body, 2–3 distinct saved areas, server-side horizon and ranking
+  with existing forecast engine, no internal numeric score in result; no result claimed if rights
+  or calculation fail. Optional forest hints follow existing analysis contract.
+- Flutter: one compare screen, server dates, selection of 2–3 areas, honest debit notice, server order,
+  same request ID on retry, account/session switch isolation, usage refresh; Free opens Pro.
+- Verification: locked Flutter SDK and pub archive hashes verified, dart analyze clean,
+  focused Flutter widget/repository **19/19** (including two new widgets); full Flutter suite **1062/1062** before addition of those widget tests, then both passed in focused run.
+  TZ=UTC exact-version Deno test suite with temporary checksum-verified local import map **709/709**,
+  type checks of v1-analysis and integration smoke passed. PGlite isolated migration fixture:
+  free/guest/foreign denial, atomic cap, replay, revoked-before-commit, exactly-once refund, grants passed.
+  OpenAPI contract 18 models and 5/5. Actual full role/RLS/PostGIS and concurrent HTTP tests in CI,
+  including simultaneous final quota, direct API reject, retry and expiry. Device tests pending.
+- Owner handoff before final integration: separate billing-capable staging artifact and staging-only
+  tester purchase gate (no production sales/keys); official Google license-test and signed track evidence
+  separate. #368 at 0a00bea contains seven migrations all before the stage 1 migration.
+
+### 2026-12-28 — Pro stage 5c: extended weather and analysis maps
+- PR #378 at 871e5a3: all 4 CI green. New migration `20261228210400_pro_weather_maps.sql`; benefit `weather_maps`.
+- One batched HTTP Forecast API request for 3×3/5×5 points on a cache miss, zero on cache hit, bounded timeout, no extra provider retries or per-cell fanout. The engine receives the same center series for every forest type and date (including comparison); existing Free flow unchanged. For Pro grid, elevation from response and SoilGrids texture preserve terrain input without a second Open-Meteo call. Separate ensemble request omitted to honor one-call rule; still label days 4–7 approximate, never label spatial variation as an ensemble. Source: [official Forecast API](https://open-meteo.com/en/docs), multi-coordinate list, past_days, elevation and weather fields.
+- Server-only grid cache: 3-hour Kyiv-day TTL, cleanup after 48 hours, fresh ordinary point-cache fallback on provider failure, never another provider request. No new paid details in directly readable `analysis_areas.last_result`; authenticated GET uses current entitlement + stored owner/region at start and just before response, no-store.
+- 30 past complete model days, rain, soil moisture/temp, GDD (5°C base), pressure trend and days after rain; 3 GeoJSON layers, server labels/colors/legend. Missing fields stay unknown; forest layer shows only available database type/age, no invented forest details. No mushroom probability numbers.
+- Flutter: weather/compare actions share one existing header row (map stays above navigation); separate session-bound screen, grid/legend/temperature/rain chart + daily readings; no local persistent Pro-data cache. Small/large-text and session checks, existing layout regression corrected and re-run.
+- Optional `OPEN_METEO_API_KEY` uses fixed commercial endpoint only; no client key, log or redirect leakage. Existing deploy workflow passes only nonempty secret; no production changes. Commercial provider budget remains BLK-009: [official pricing](https://open-meteo.com/en/pricing) distinguishes one HTTP request from billable volume determined by locations, variables and duration. New local tests use synthetic provider fixtures; real provider/staging commercial performance and cost remain unverified. No purchase.
+- Verification: local PGlite fixture (PostGIS geometry functions stubbed) validates SQL compilation, grid sizes, region separation, foreign/Free/refund/privileges; real PostGIS and HTTP integration still required in CI. Deno with exact checksum-verified dependencies (TZ=UTC) and targeted type checks; Flutter official SDK and locked app/tool package hashes verified. Run details in QUALITY_REPORT.
+- Exact local checks: `dart analyze` clean; `TZ=UTC flutter --no-version-check test --no-pub --reporter expanded` final **1066/1066** after fixing two initial regressions (test scroll and header layout). Focused 8/8. `TZ=UTC deno test` exact-version checksum-verified local import map **718/718**; targeted `deno check` v1-analysis, weather-grid, engine tests, smoke passed. OpenAPI 18/5. Normal GitHub CI keeps pinned dependencies/lock unchanged.
+
+### 2026-12-28 — Pro stage 5d: GPX and 30-day hike archive
+- PR #379 at cbf6427: all 5 CI green, including Season replay. Additive migration
+  `20261228213400_pro_hike_archive.sql`, feature `gpx_tracks`.
+- At hike close, existing live points move transactionally into a separate service-only archive,
+  preserving existing distance/trophy summaries, clearing last location, and never consulting billing
+  on the safety path. If the move fails, close still succeeds and points stay private for recovery.
+  Closed live data cannot be read through the old endpoint or client RLS; a late packet cannot
+  repopulate closed location. In-flight Guardian reads recheck the current hike/authorization.
+- Owner list is keyset-paginated, days since close by DB clock, GPX 1.1 generated server-side only
+  for own completed hike with current Pro. No public URL/storage, no names or account data in GPX;
+  inaccurate GPS omitted and gaps split. No silent truncation (20,000-point bound).
+- Exact logical access windows: Pro 720h, Free 24h; bounded cleanup every 5 min, user-lock recheck
+  before entitlement-dependent deletion. Legal own-account export includes only retained own points;
+  delete account cascades. Hike summaries and trophy stats remain. Open SOS/Guardian track untouched.
+- Flutter archive entry in Safety and session-bound screen; explicit GPS privacy warning, Android
+  ACTION_CREATE_DOCUMENT writes only to user-selected file (no broad storage permission or private
+  persistent GPX cache). Cancellation/failure and session change handled; native file-picker acceptance
+  on phone is still required. GPX schema validated against [official GPX 1.1 XSD](https://www.topografix.com/GPX/1/1/).
+- Parallel #368 applies older late-track migration; this stage keeps the same guards and route-fallback
+  feedback fixture (identical test file), additionally uses own recent archive points for feedback.
+  Does not change #368 branch. Full composite CI remains required.
+- Exact local tests: Flutter official SDK/dependency SHA verified, analyzer clean (removed redundant
+  import), full `TZ=UTC flutter --no-version-check test --no-pub --reporter expanded` **1069/1069**,
+  focused GPX 3/3; Deno full exact-version/JSR checksum fixture **724/724**, targeted type checks
+  guardian, archive tests, smoke passed. PGlite local SQL fixture actual move/recovery, access,
+  windows and SOS passed; full PostGIS/export/RLS/real HTTP integration and native APK are CI gates.
+  OpenAPI 18 models, 5/5. No production, billing changes, merge or real live SOS.
+
+### 2026-12-28 — Pro stage 5e: boundary-only Ukraine overview
+
+- Added `20261228223400_pro_ukraine_overview.sql` (append-only) and the server feature
+  `map_all_ukraine`. Mixed-auth `v1-regions` retains public single-region geometry;
+  national GET requires a registered JWT and current database rights before data is returned.
+- PostGIS topology-preserving simplification of all 27 units at bounded server-selected
+  tolerances; cache ceiling 290 KB in DB, wire ceiling 300 KB, no dropped units.
+  Cache is service-only, invalidated on source changes. The aggregate contains only
+  bbox, IDs, slugs, names, geometry and attribution; no forests, finds, forecasts, signed
+  URLs or user data. It does not expand accessible-region permissions.
+- Flutter replaces the region screen (does not mount hidden working map layers), uses an
+  in-memory, session-bound overview, pan/zoom, accessible list and return to chosen
+  region. Server-based fresh rights hide the view after downgrade; no offline copy.
+- Checks: `dart analyze`; `flutter test --no-pub --reporter expanded`; focused overview
+  3/3; full Flutter 1072/1072; Deno full 726/726, full type check; OpenAPI contract 18 models and script 5/5;
+  Edge auth matrix 20 endpoints. PGlite fixture used stub geometry for cache, grant and
+  invalidation behavior; actual PostGIS/seed size, RLS, HTTP and APK await GitHub CI.
+- Added actual-local-Supabase SQL and integration tests covering grant, guest/Free/refund,
+  cached denial, 27 boundaries and size, and no access widening to other areas. Physical
+  Android accessibility and real device view only after isolated staging. Sales stay off.
+
+### 2026-12-29 — Pro stage 6: group trips plan only
+
+- Stage 5e exact head e7331c9: Tests, Security, real v1 Integration, Android APK all green.
+- Reviewed ADR-017 §17.1–17.7, later ADR-021/022, B8.1–B8.6, actual regional PMTiles,
+  friends, private-point and Guardian code. Added `docs/PRO_GROUP_TRIPS_PLAN.md`:
+  six incremental PRs, server auth, member invitations without URLs, offline/conflict,
+  private shares, retention/expiry, independent safety, acceptance and 29–47
+  person-day working estimate. Updated B8.2 to newer in-app friends decision.
+- Stage 6 intentionally documentation only: no `group_trips` entitlement, tables,
+  API, sales or production change. Owner decisions remain prior to implementation.
+  Next: isolated staged billing acceptance path and exact combined CI with current
+  Claude changes. Do not merge any PR or deploy.
+- Commands: `git diff --check`; verify relative plan link and feature not added.
+
+### 2026-12-29 — isolated billing acceptance candidate
+
+- #382 exact 15cac57: Tests, Integration, Security green; docs-only stage 6, no group
+  trips feature or implementation. #381 Android green.
+- Append-only `20261228233400_pro_staging_billing.sql`: sandbox_sales_enabled defaults
+  false; only registered owner-managed tester, separate project-bound Edge marker,
+  nonempty RevenueCat config/secrets, and normal sales false can buy in staging.
+  Internal settings remain server-only; scope is not an entitlement source.
+- Explicit staging sync queries only sandbox, rejects production snapshots, filters
+  event targets, ignores authenticated production event signal in staging. Revoked
+  tester cannot sync or start native store. Existing production sales/rights unchanged.
+- Native store checks mutually exclusive build flags and exact staging backend; client
+  requires matching server test mode/test allowance for offer, buy, restore and
+  confirmation. Normal test APK stays unconfigured; production AAB workflow unchanged.
+  Owner-run `scripts/ci/build-staging-billing.py` validates separate project refs/IDs,
+  public defines, signing mode and Firebase package, scans artifact; no publication.
+- Official Google Play and RevenueCat sandbox docs linked in PRO_SETUP §9. License
+  tester sideload and signed closed track are distinct acceptance evidence;
+  real provider, device purchases and staging deployment remain owner-controlled.
+- Local: Deno 20/20 billing tests + targeted typecheck using exact lock-verified npm
+  dependencies (direct Deno resolver network reset; manual local cache, CI lock unchanged).
+  PGlite minimal SQL fixture tested gate, revocation and grants; Python 10/10 combined
+  bundle/build validation; OpenAPI 18 models/5 script tests; Edge auth matrix 20.
+- No production, purchases, products, secrets or deploy performed. Full actual DB/HTTP,
+  Android CI and final combined candidate still required.
+- Final Dart analyzer clean, focused billing/paywall 15/15, complete Flutter **1074/1074**
+  after returning an explicit unavailable result on build/server-mode mismatch
+  (initial focused regression was corrected; full rerun on final code).
+  Verified 260 hosted dependency archives against SDK/app lock SHA256, Flutter 3.47.9
+  official SDK SHA256. `dart analyze`; `flutter test --no-pub --reporter expanded`.
+
+### 2026-12-29 — combined Pro / parallel audit validation
+
+- #383 exact d4c5948: Tests, Security, real Integration, Android APK all green.
+- Combined validation branch (not main/deploy) combines exact #383 parent with
+  Claude #368 0a00bea1; main f46180e is ancestor of both. Only append conflict in
+  PROGRESS.md, preserved both complete append blocks. New merged blobs and
+  Claude existing blobs will be verified against local git tree.
+- 16 new ordered, unique migration versions, no edits to old migrations.
+  Reviewed overlapping hike guards/feedback: later Pro archive retains Claude
+  late point guard/route fallback. Actual real migrated PostgreSQL + edge
+  HTTP, Flutter/Android and expanded security checks required on exact tree.
+- Local commands: git merge-tree, git diff --cached --check, migration version
+  uniqueness; OpenAPI 18 models, Edge matrix 20 functions, Android signing,
+  Python bundle/build 10/10 and backup 2/2, Deno lock fixture 2/2, workflow/
+  API/signing/auth Node script tests 108/108, workflow permissions 18 explicit.
+- Added `docs/PRO_RELEASE_GATE.md`: exact branches, previous CI, owner staging,
+  physical device, provider/legal/deployment, controlled merge order; NO-GO
+  for production and sales off. No merge of any PR, deploy, purchase or secret.
+
+### 2026-12-29 — combined CI remediation
+
+- First #384 exact e022928: 4/6 workflow conclusions green (real Integration
+  on migrated PostgreSQL 17, Android, forest type, Season replay). Tests unit
+  Deno/migrations/dependency jobs green, Flutter analyzer failed at 95 new
+  flutter_lints 6 diagnostics; Security Gitleaks/Semgrep green, OSV failed on
+  one transitive node-forge version (7 advisories, including 2 high).
+- Local `dart fix --dry-run` and `dart fix --apply --code=unnecessary_underscores,use_null_aware_elements`:
+  95 fixes across 41 files, reviewed exact diff (unused wildcard parameters and
+  equivalent omission of null collection entries only). No lint rules, test
+  expectations, or security scanners disabled. Analyzer: no issues.
+- Root Deno lock node-forge 1.4.5→1.6.0, compatible with Firebase Admin 12.7.0
+  manifest range ^1.3.1. Downloaded npm exact tarball, verified SHA512 integrity
+  from registry metadata, standalone npm audit zero; local installed SDK
+  dedupes to 1.6.0 and initializes synthetic certificate + messaging without
+  contacting Google/push. Regression in OSV lock input checks patched version.
+  Direct local frozen Deno cache network reset; full frozen Deno + OSV CI required
+  on corrected head. Production's transitive resolution remains staging/owner
+  acceptance (repo lock alone is not proof of a deployed runtime).
+- Local Node checks 111/111; OpenAPI 18 models, auth matrix 20, workflow
+  permissions 18; Python billing bundle/build 10/10. No changes to migrations,
+  billing settings, product, production, or branch #368.
+- Direct OSV package query (public metadata, 2026-12-29) returned zero
+  advisories for node-forge 1.6.0. Existing documented scanner exceptions remain
+  unchanged; the uuid advisory is rated moderate. No claim about external
+  deployment or unscanned code.
+- Final local corrected full Flutter suite **1085/1085**, Dart analyzer clean;
+  exact Flutter SDK archive SHA256, 260 hosted archives SHA256 verified from
+  SDK/app locks. Full CI including Security must rerun on corrected exact head.
+
+## 2026-12-29 — Pro post-review (combined draft #384)
+- Scope: eight independent review requirements in PRO_RELEASE_GATE.md; no merge,
+  deploy, production requests, actual purchases or sales activation.
+- First red evidence: isolated draft #386 SQL 52532618462; #387 Flutter
+  52532757663; #388 Deno and SQL 52532774961; #389 local Deno targeted
+  regressions; local baseline Flutter 42 passed / 6 failed. Documentation
+  retention check 2 red on original text. Stable paid watcher actual baseline
+  10 reads in five minutes vs 1 in corrected watcher.
+- Add-only SQL migrations 20261229133500 and 20261229133600; archive ownership
+  and API access remain separate from retention. Keep the prior main unchanged.
+- Commands: pinned Flutter 3.47.9 `dart analyze` (clean), `flutter test --no-pub`
+  targeted billing/navigation/guardian/forecast (56/56); watcher + clock guards
+  (5/5), Deno 2.9.10 targeted billing/weather-grid/analysis with local package
+  cache and strict typecheck (91/91), Node governance (82/82 and 18 workflow
+  checks), docs-only Node retention (2/2).
+- Full exact GitHub CI on updated #384 required, including real database
+  SQL/RLS, HTTP integration, Android APK build, security and replay.
+- Sandbox actual responses unavailable: PRO_SETUP §9.4 acceptance matrix
+  records UNVERIFIED (not inferred from mocks), separate owner staging setup.
+- #385 is a separate dependent photo fix verified on previous #384; revalidate
+  with new candidate before release. No merge authority.
+
+## 2026-12-30 — all of Pro in one PR
+- #368 merged and deployed (7 migrations, all functions). On `main` the Security workflow turned red afterwards: new
+  advisories for `node-forge` 1.4.5 (transitive, `firebase-admin`); the Pro lockfile already has 1.6.0.
+- Merged #384 into a branch from the current `main`, no conflicts. #386–#389 are fully contained (only formatting differs).
+- Re-read the post-review commit `d0c1c9b` and re-ran the independent scenarios: archive survives a late renewal, is
+  removed 7 days after Pro ends and after 24 h without Pro history; a pending purchase after a refund grants nothing.
+- Local: 128 migrations on an empty database, SQL 58/58, Deno 722/722, script tests 135/135, Flutter 1102/1102, analyzer clean.
+- Not verified: real store payments, a physical phone, staging.

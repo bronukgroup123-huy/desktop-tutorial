@@ -34,7 +34,7 @@ class ForecastRepository {
         'lat': lat,
         'lng': lng,
         'date': _ymd(date),
-        if (forestType != null) 'forestType': forestType,
+        'forestType': ?forestType,
       });
       final now = _now();
       await _store.write(key, data, savedAt: now);
