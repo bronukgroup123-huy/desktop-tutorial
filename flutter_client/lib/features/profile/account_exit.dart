@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/forecast/home_widget_sync.dart';
@@ -48,6 +49,7 @@ final deleteAccountProvider = Provider<Future<void> Function()>((ref) => () asyn
       final history = ref.read(recognitionStoreProvider);
       final drafts = ref.read(pickDraftStoreProvider);
       await ref.read(meProvider.notifier).deleteAccount();
+      await PushService.forget();
       await ref.read(hikeProvider.notifier).finish();
       ref.read(accountOwnerProvider.notifier).release();
       await data.wipe();

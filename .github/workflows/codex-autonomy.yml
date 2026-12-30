@@ -116,7 +116,7 @@ jobs:
 
       - name: Reject generated secrets
         run: |
-          docker run --rm -v "$RUNNER_TEMP/codex-autonomy:/patch:ro" ghcr.io/gitleaks/gitleaks:v8.21.2 \
+          docker run --rm -v "$RUNNER_TEMP/codex-autonomy:/patch:ro" ghcr.io/gitleaks/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46 \
             dir /patch/autonomy.patch --no-banner --redact --verbose
 
       - name: Commit reviewed patch

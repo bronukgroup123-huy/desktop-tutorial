@@ -50,7 +50,7 @@ const MAX_CHOSEN = 8;
 
 /** ADR-023 §23.2: тест навчає, але не дозволяє їсти знайдене. */
 export const DISCLAIMER_LABEL = "Тест навчає, але не дає дозволу їсти знайдені гриби";
-export const GUEST_LABEL = "Бали за тести й сертифікат — після входу через Google або Apple. Тренуватися можна й так";
+export const GUEST_LABEL = "Бали за тести й сертифікат — після входу через Google. Тренуватися можна й так";
 
 /** Код SQL → HTTP-статус. */
 const STATUS: Record<string, number> = {

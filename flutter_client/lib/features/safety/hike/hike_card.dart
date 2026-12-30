@@ -176,9 +176,31 @@ class _HikeCardState extends ConsumerState<HikeCard> {
     await finishHike(ref, Navigator.of(context));
   }
 
+  Future<void> _finishForgotten(String id) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ви вдома?'),
+        content: const Text('Попередній похід закриється. Наглядач дізнається, що ви вдома, і більше не бачитиме вашого місця.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ні')),
+          TextButton(key: const ValueKey('hike-forgotten-confirm'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Я вдома')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    try {
+      await ref.read(guardianSessionProvider.notifier).finishForgotten(id);
+      if (mounted) _snack('Попередній похід завершено');
+    } on ApiException catch (e) {
+      if (mounted) _snack(e.userMessage);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final hike = ref.watch(hikeProvider);
+    final overview = ref.watch(guardianProvider);
     final ctrl = ref.read(hikeProvider.notifier);
     final session = ref.watch(guardianSessionProvider);
     final dim = AppTheme.textMuted;
@@ -321,6 +343,29 @@ class _HikeCardState extends ConsumerState<HikeCard> {
         padding: const EdgeInsets.only(top: 8),
         child: Text('Повідомимо Наглядача, що ви вдома, щойно з\'явиться інтернет',
             key: const ValueKey('hike-pending-finish'), style: TextStyle(color: dim, fontSize: 13)),
+      ));
+    }
+
+    // Відкритий на сервері похід, якого цей телефон не веде. Лише зі свіжої відповіді, не з попередньої.
+    final open = overview.isLoading || overview.hasError ? null : overview.valueOrNull?.hike;
+    if (open != null && session.pendingFinish == null && (session.hikeId == null || !hike.active)) {
+      children.add(Container(
+        key: const ValueKey('hike-forgotten'),
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: const Color(0xfffdecea), borderRadius: BorderRadius.circular(12)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(open.sos ? 'Ваш SOS ще активний' : 'Попередній похід не завершено',
+                style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.danger)),
+            const SizedBox(height: 4),
+            const Text('Цей телефон його не веде, але Наглядач бачить похід і ваше останнє місце. Новий похід із Наглядачем можна почати після «Я вдома».',
+                style: TextStyle(color: AppTheme.darkGreen, fontSize: 13)),
+            const SizedBox(height: 8),
+            OutlinedButton(key: const ValueKey('hike-forgotten-finish'), onPressed: () => _finishForgotten(open.id), child: const Text('Я вдома')),
+          ],
+        ),
       ));
     }
 

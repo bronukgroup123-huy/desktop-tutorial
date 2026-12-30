@@ -74,7 +74,7 @@ Map<String, dynamic> shopJson({int balance = 40, bool guest = false, List<Map<St
       'balance': guest ? 0 : balance,
       'balance_label': '${guest ? 0 : balance} спор',
       'can_buy': !guest,
-      'guest_label': guest ? 'Купувати й вибирати — після входу через Google або Apple. Спори заробляються в акаунті' : null,
+      'guest_label': guest ? 'Купувати й вибирати — після входу через Google. Спори заробляються в акаунті' : null,
       'note': 'Куплене — назавжди. Спори не купуються за гроші й не дають переваг — лише вигляд',
       'groups': groups ??
           [
@@ -484,7 +484,7 @@ void main() {
 
   testWidgets('«Спори» для гостя: пояснення сервера (403)', (tester) async {
     final (api, _) = makeClient(
-        (_) => const FakeResponse(403, {'error': 'registration_required', 'message': 'Спори — після входу через Google або Apple'}));
+        (_) => const FakeResponse(403, {'error': 'registration_required', 'message': 'Спори — після входу через Google'}));
     await tester.pumpWidget(ProviderScope(
       overrides: [shopRepositoryProvider.overrideWithValue(ShopRepository(api))],
       child: const MaterialApp(home: SporesScreen()),

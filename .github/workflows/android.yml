@@ -12,10 +12,12 @@ on:
     paths:
       - 'flutter_client/**'
       - '.github/workflows/android.yml'
+      - 'scripts/ci/app-version.sh'
   pull_request:
     paths:
       - 'flutter_client/**'
       - '.github/workflows/android.yml'
+      - 'scripts/ci/app-version.sh'
   workflow_dispatch:
 
 permissions:
@@ -29,6 +31,8 @@ jobs:
   build:
     name: Build test APK
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.label }}
     defaults:
       run:
         working-directory: flutter_client
@@ -44,8 +48,11 @@ jobs:
           problem-matcher: true
           # Кеш Gradle (~/.gradle/caches, wrapper): бібліотеки не качаються з Maven Central
           # щоразу — інакше збірки впираються в його ліміт (HTTP 429 Too Many Requests).
+          # pubspec.lock у ключі: плагіни Flutter приносять свої Android-бібліотеки; без нього нові
+          # бібліотеки не потрапляли б у вже збережений кеш і качалися б щоразу.
           cache: gradle
           cache-dependency-path: |
+            flutter_client/pubspec.lock
             flutter_client/android/*.gradle*
             flutter_client/android/app/*.gradle*
             flutter_client/android/gradle/wrapper/gradle-wrapper.properties
@@ -92,14 +99,22 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
+      - name: App version
+        id: version
+        run: ../scripts/ci/app-version.sh "$GITHUB_RUN_NUMBER" test >> "$GITHUB_OUTPUT"
+
       - name: Build test APK
         env:
+          APP_VERSION: ${{ steps.version.outputs.label }}
+          BUILD_NAME: ${{ steps.version.outputs.name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.number }}
           ORG_GRADLE_PROJECT_requireReleaseSigning: 'false'
         run: |
           build() {
             flutter build apk --release \
               --dart-define-from-file=.env \
-              --build-number=${{ github.run_number }}
+              --dart-define="APP_VERSION=$APP_VERSION" \
+              --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
           }
           # Maven Central інколи тимчасово відмовляє (HTTP 429) — одна повторна спроба за 2 хв.
           if ! build; then
@@ -132,10 +147,11 @@ jobs:
       - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           tag_name: android-latest
-          name: Грибний Радар — остання збірка Android
+          name: Грибний Радар ${{ needs.build.outputs.version }} — остання збірка Android
           prerelease: true
           make_latest: false
           body: |
+            Версія ${{ needs.build.outputs.version }} — та сама, що внизу «Налаштувань» у застосунку.
             Тестова автоматична збірка з `main` (${{ github.sha }}).
             Підписана публічним тестовим ключем і не призначена для Google Play.
             Встановлення: завантажте `mushroom-radar-test.apk` і відкрийте файл на телефоні.

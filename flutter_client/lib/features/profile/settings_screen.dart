@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/core/app_version.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/catalog/catalog_offline.dart';
@@ -117,6 +118,13 @@ class ProfileSettingsScreen extends ConsumerWidget {
                   },
                 ),
               ],
+              const SizedBox(height: 18),
+              const Text(
+                appVersionLabel,
+                key: ValueKey('settings-version'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
+              ),
             ],
           ),
         ),

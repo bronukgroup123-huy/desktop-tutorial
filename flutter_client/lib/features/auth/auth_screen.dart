@@ -135,13 +135,6 @@ class AuthScreen extends StatelessWidget {
           label: 'Увійти через Google',
           onPressed: () => _signInWithGoogle(context),
         ),
-        const SizedBox(height: 12),
-        _buildSocialButton(
-          icon: Icons.apple_rounded,
-          label: 'Увійти через Apple',
-          // Провайдер Apple ще не налаштований у Supabase (BACKEND_PLAN B1.5).
-          onPressed: () => showToast(context, 'Вхід через Apple — скоро'),
-        ),
       ],
     );
   }

@@ -55,7 +55,7 @@ Deno.test("feedback GET: похід із Наглядачем — перевір
   const d = db({ "rpc.trip_feedback_context": { data: [{ source: "hike", area_id: null, hike_id: "h1", title: null }], error: null } });
   const { data } = await (await run(d, req("GET", `${URL_}?lat=50&lng=30&day=2026-11-26`), true)).json();
   assertEquals(data.subtitle, "Похід із Наглядачем");
-  assertEquals(data.points_label, "Бали за відгуки — після входу через Google або Apple");
+  assertEquals(data.points_label, "Бали за відгуки — після входу через Google");
   assertEquals(find(d, "trip_feedback.select")!.filters.filter(([k]) => k !== "limit"), [["user_id", "u1"], ["source", "hike"], ["hike_id", "h1"]]);
 });
 

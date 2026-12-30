@@ -360,6 +360,7 @@ class AiModelController extends Notifier<AiModelState> {
 
   static Map<String, dynamic> _manifestJson(AiModelManifest m) => {
         'version': m.version,
+        'model': m.model,
         'image_size': m.imageSize,
         'mean': m.mean,
         'std': m.std,

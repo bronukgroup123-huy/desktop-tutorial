@@ -2032,3 +2032,68 @@ old test fails 3 of 7, the new one passes 7 of 7; full suite 1037/1037. Test onl
 Next run: `supabase db start` failed with «bind host port 0.0.0.0:54322: address already in use» before any migration ran.
 54322 is inside the Linux ephemeral range, so an outgoing connection can hold it. Both workflows now reserve 54320-54329
 first; reproduced in a separate network namespace (bind fails without the reservation, works with it).
+
+## 2026-12-28 — Remaining audit tasks
+
+- SOS never closes by itself; the last place and track stay until someone closes it. Labels and the text for 112 carry the
+  date when it is not today (`20261228100000`, ADR-022 §22.8).
+- Spores: a debit below zero is an error instead of a hidden debt (`20261228110000`). The map download bonus stays as is:
+  accounts only, +10 once per item (at most +30), cosmetics only (`docs/REWARD_CHAINS.md`).
+- Dropped `mushroom_picks.is_negative` (`20261228120000`, stops if any row is true) and the unused `picks-list.ts`.
+- «Вхід через Apple — скоро» removed, texts say Google only (`20261228130000`).
+- Owner can list and restore hidden photos (`20261228140000`, `HIDDEN_PHOTOS.md`).
+- An email address no longer becomes the profile name (`20261228141000`, also clears existing ones).
+- One version number in the app, the file and the release (`scripts/ci/app-version.sh`).
+- Tests run on Postgres 17 like production; `config.toml` matches production Auth. The deploy CLI is still 2.1.4.
+- Docker images pinned by digest (enforced in CI). OSV and Semgrep run in the Security workflow; real findings fixed
+  (database certificate check, zod 4.6.7, Dependabot cooldown), exceptions in `osv-scanner.toml` have a reason and an end date.
+- Two overflows with large text: the hike link in «Безпека» and the wave alerts card. The second was hidden because the
+  gallery kept push state between tests; it now has its own screen in the stress test, which fails on the old card.
+- Dependabot: 11 obsolete PRs closed, supabase-js and flutter_lints updated here, big upgrades left until after release.
+
+Local, Postgres 17.11: SQL 50/50 on a clean reset, Deno 657/657, smoke 79/79 (45/45 operations), Flutter 1040/1040,
+analyze clean, `scripts/ci` 132/132. Second pass on the same database (rights, foreign objects, SOS, photos, rewards and
+limits under parallel requests): the email name was the only new finding.
+
+AI model build with pinned Python versions (run 52316680268, no publish): benchmark equals the current model (int8 top-1
+80%, top-3 93%, 135 photos) and it starts on onnxruntime 1.15.1. Not done: a photo-by-photo comparison, the artifact host
+is blocked in this session.
+
+Migration order: all six are older than `20261228142340` from PR #367, so this branch has to be merged first, otherwise the
+deploy history guard stops. Both branches together: clean reset with 117 migrations, SQL 51/51.
+
+CI on PR #368: one of the two APK builds failed with HTTP 429 from Maven Central. The Gradle cache key ignored
+`pubspec.lock`, so libraries of plugins added after the cache was saved (`tink-android`) were downloaded on every build.
+The lock file is now part of the key; the first build with the new key downloads everything once.
+
+Next run: port 54322 was busy again although it is reserved. The reservation only stops new connections; one opened before
+that step keeps the port (reproduced in a separate network namespace). Both workflows now move the Supabase ports to 2432x,
+below the ephemeral range, and check that all five changed. The stack starts on them locally.
+
+Review of the whole diff after the owner asked whether every task was checked. Found and fixed before the merge:
+- SOS no longer closes by itself, so a phone that lost the hike (reinstall, new phone) could not start a new one and had no
+  button to close the old. The hike card now shows an open server hike this phone does not lead, with «Я вдома».
+- The name clean-up missed an old address after an email change; it now clears any name with «@».
+- Revoking a reward with no ledger rows failed instead of taking nothing (`least()` ignores NULL).
+Both SQL checks fail on the previous functions. Local: 116 migrations on Postgres 17.11, SQL 50/50, Deno 657/657, Flutter full
+suite and analyze clean, API smoke 79/79. The lost-SOS path was replayed against the real handler and database.
+
+Second reading, this time of the merged batches #362–#365 (72 app and server files, 13 migrations, CI). Found and fixed here:
+- **The mushroom check was off on phones.** The manifest saved after the download had no model name, so the trained gate did
+  not fit and the app fell back to comparing with «не гриб» texts. The name is saved now, and phones that already have the
+  model are recognised by the encoder's SHA-256. The unit tests had built the manifest by hand and never saved it.
+- Recognition runs one photo at a time (the runtime hands one answer to every waiting call), and an updated or deleted model
+  is released only after the photos in progress.
+- «Знайшли?» was never asked because of a Guardian hike: the server looked for the track, which «Я вдома» deletes. It now
+  uses the route. The old SQL test added points to a closed hike, so it passed.
+- A track batch that arrived together with «Я вдома» stayed on the server. Points of a closed hike are now refused under a row
+  lock; leftovers of closed hikes are removed by the migration.
+- One failing or hanging event in `v1-guardian-tick` no longer loses «Все добре?» for other hikers.
+- An empty weather value is no longer read as 0 °C without rain.
+- A public pick that was hidden and published again keeps its shown place (`pick_shifts`, server only).
+- SOS light: leaving while the camera was opening left the torch on; the camera is released now, the screen stays awake in SOS.
+- Deleting the account also stops the push token listener.
+
+Migration `20261228142000`, still older than `20261228142340` from PR #367. Each SQL and app test fails on the old code. Local:
+clean reset with 117 migrations, SQL 50/50, Deno 660/660, smoke 79/79, Flutter 1048/1048, analyze clean, `scripts/ci` 132/132.
+Not verified: camera, torch and the real model on a phone (`PHONE_CHECKS.md`).

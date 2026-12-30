@@ -412,6 +412,47 @@ Deno.test("v1-guardian-tick: лише service_role; «Все добре?» гр�
   assertEquals(sent[2].msg.title, "Тривога активна");
 });
 
+Deno.test("v1-guardian-tick: збій чи зависання в одному поході не забирає «Все добре?» в інших", async () => {
+  const sent: Sent = [];
+  const d = db({
+    "users.select": { data: null, error: { message: "db down" } },
+    "hikes.select": { data: null, error: { message: "db down" } },
+    "rpc.hike_tick": {
+      data: [
+        { hike_id: HIKE, kind: "autoclose", owner_id: OLENA },
+        { hike_id: HIKE, kind: "check", owner_id: PETRO },
+        { hike_id: HIKE, kind: "check", owner_id: IRA },
+      ],
+      error: null,
+    },
+  });
+  let free = () => {};
+  const res = await handle((x) =>
+    handleGuardianTick(x, {
+      db: d, serviceKey: "svc", now: () => NOW,
+      // Перший телефон «висить», доки не надіслано другому.
+      send: async (token, msg, urgent) => {
+        if (sent.length === 0 && token === "tok-2222") await new Promise<void>((r) => free = r);
+        sent.push({ token, msg, urgent });
+        free();
+        return { ok: true };
+      },
+    })
+  )(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+  assertEquals(res.status, 200);
+  assertEquals(sent.map((s) => [s.token, s.msg.data.type]), [["tok-3333", "hike_check"], ["tok-2222", "hike_check"]]);
+});
+
+Deno.test("v1-guardian track: похід завершили, поки йшов запит, — 409, місце не дописано", async () => {
+  let reads = 0;
+  const d = db({
+    "hikes.select": () => ({ data: hike({ status: reads++ === 0 ? "active" : "closed" }), error: null }),
+    "hikes.update": { data: null, error: null },
+  });
+  const res = await run(d, req("POST", URL, { action: "track", hike_id: HIKE, points: [{ lat: 50.42, lng: 28.62, t: "2026-11-20T09:58:00Z", acc: 9 }] }));
+  assertEquals([res.status, (await res.json()).error], [409, "hike_closed"]);
+});
+
 Deno.test("v1-guardian telegram_link → посилання на бота з кодом; webhook прив'язує чат лише з секретом", async () => {
   const d = db();
   const { data } = await (await run(d, req("POST", URL, { action: "telegram_link" }))).json();
@@ -434,6 +475,21 @@ Deno.test("v1-guardian telegram_link → посилання на бота з к�
 
   const d3 = db({ "telegram_link_codes.select": { data: { user_id: PETRO, expires_at: "2026-11-20T09:00:00Z" }, error: null } });
   assertEquals((await (await hook(d3, "s3")).json()).data.linked, false);
+});
+
+Deno.test("v1-guardian ?hike: SOS триває не перший день — у тексті для 112 є дата", async () => {
+  const d = db({
+    "hikes.select": {
+      data: hike({ status: "sos", sos_at: "2026-11-18T13:30:00Z", expected_return: "2026-11-18T14:00:00Z", last_at: "2026-11-18T13:00:00Z" }),
+      error: null,
+    },
+    "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+    "hike_points.select": { data: [], error: null },
+  });
+  const { data } = await (await run(d, req("GET", `${URL}?hike=${HIKE}`), PETRO)).json();
+  assertEquals(data.hike.rescue.at_label, "Останнє місце о 18.11 15:00");
+  assert(data.hike.rescue.sms_text.includes("о 18.11 15:00"), data.hike.rescue.sms_text);
+  assert(data.hike.rescue.sms_text.includes("повернутися о 18.11 16:00"), data.hike.rescue.sms_text);
 });
 
 Deno.test("guardianMessage: жодних координат у текстах Наглядачу; validatePoints сортує й відкидає точки до старту", () => {

@@ -48,7 +48,7 @@ jobs:
       # тож перевірка — у контейнері зі старішим Debian (bullseye).
       - name: Check with mobile runtime (onnxruntime 1.15.1)
         run: |
-          docker run --rm -v "$PWD":/w -w /w python:3.11-slim-bullseye bash -c \
+          docker run --rm -v "$PWD":/w -w /w python:3.11-slim-bullseye@sha256:9e25f400253a5fa3191813d6a67eb801ca1e6f012b3bd2588fa6920b59e3eba6 bash -c \
             'pip install -q onnxruntime==1.15.1 numpy==1.26.4 && python scripts/ai_model/check_mobile_runtime.py dist/ai'
 
       - name: Upload validated model

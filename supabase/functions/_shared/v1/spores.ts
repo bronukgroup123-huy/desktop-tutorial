@@ -231,7 +231,7 @@ interface SporesDb {
 
 export async function mySpores(db: SporesDb, user: { id: string; isAnonymous: boolean }): Promise<Record<string, unknown>> {
   if (user.isAnonymous) {
-    throw new HttpError(403, "registration_required", "Спори — після входу через Google або Apple");
+    throw new HttpError(403, "registration_required", "Спори — після входу через Google");
   }
   const { data, error } = await db.rpc("my_spores", { p_user_id: user.id, p_limit: 20 });
   if (error) {
@@ -268,7 +268,7 @@ async function catRpc(db: SporesDb, user: { id: string }, claim: boolean): Promi
 function catGuest(user: { isAnonymous: boolean }) {
   // у гостя немає профілю — ні спор, ні подарунків (ADR-001); у базу не йдемо
   if (user.isAnonymous) {
-    throw new HttpError(403, "registration_required", "Подарунки від кота — після входу через Google або Apple");
+    throw new HttpError(403, "registration_required", "Подарунки від кота — після входу через Google");
   }
 }
 

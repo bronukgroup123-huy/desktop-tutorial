@@ -8,7 +8,7 @@ import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/providers.dart';
 
-/// Крок онбордингу після входу через Google / Apple (ADR-021 §21.2.1): ім'я й нік.
+/// Крок онбордингу після входу через Google (ADR-021 §21.2.1): ім'я й нік.
 /// Аватар вибирається вже в «Профілі».
 class ProfileSetupScreen extends StatelessWidget {
   const ProfileSetupScreen({super.key});

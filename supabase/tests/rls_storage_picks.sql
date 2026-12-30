@@ -95,6 +95,8 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT;
   IF n <> 0 THEN RAISE EXCEPTION 'Test 2e failed: user updated a foreign draft'; END IF;
 
+  -- Нове сховище й так забороняє DELETE у SQL; вимикаємо його запобіжник, щоб перевірити саме RLS.
+  PERFORM set_config('storage.allow_delete_query', 'true', true);
   DELETE FROM storage.objects
   WHERE bucket_id = 'mushroom-photos'
     AND name = 'picks/33333333-3333-4333-8333-333333333333.jpg';

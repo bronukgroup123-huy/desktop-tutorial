@@ -174,6 +174,7 @@ typedef GalleryScreen = (String, Widget Function(), List<Override> Function());
 
 /// Без мережі й диска для фото довідника — перед кожним екраном вітрини.
 void gallerySetUp() {
+  PushService.availableForTest = false; // окремі екрани вмикають самі; інакше вигляд залежить від порядку тестів
   CatalogPhotoCache.clear();
   CatalogPhotoCache.fetcher = (_) async => null;
   CatalogPhotoCache.directory = () async => null;
@@ -217,6 +218,10 @@ List<GalleryScreen> galleryScreens() {
         () => [analysisOverviewProvider.overrideWith((ref) => overview(areas: [areaJson(withResult: true)]))]),
     ('02b_forecast_full', () => const ForecastScreen(),
         () => [localStoreProvider.overrideWithValue(MemoryStore()), analysisOverviewProvider.overrideWith((ref) => overview(areas: [{...areaJson(withResult: true), 'last_result': _richDays()}]))]),
+    ('02c_forecast_wave_alerts', () {
+      PushService.availableForTest = true;
+      return const ForecastScreen();
+    }, () => [localStoreProvider.overrideWithValue(MemoryStore()), analysisOverviewProvider.overrideWith((ref) => overview(areas: [areaJson(withResult: true)]))]),
     ('03_catalog', () => const RecognizeScreen(),
         () => [catalogProvider.overrideWith((ref) => catalog), aiModelProvider.overrideWith(_NotDownloadedAi.new)]),
     ('04_species', () => CatalogDetailScreen(speciesId: species.id), () => [catalogProvider.overrideWith((ref) => catalog)]),

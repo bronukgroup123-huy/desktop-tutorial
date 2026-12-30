@@ -251,6 +251,7 @@ void main() {
     late bool askOk;
     late bool offline;
     late bool noGuardian;
+    late bool forgotten;
 
     Widget app(Widget home) {
       // Пристрій — у зоні тесту (інакше скасування потоку GPS завершиться поза fake-часом).
@@ -259,12 +260,16 @@ void main() {
       askOk = false;
       offline = false;
       noGuardian = false;
+      forgotten = false;
       final (api, _) = makeClient((RequestOptions r) {
         if (r.method == 'POST') {
           final body = (r.data is String ? jsonDecode(r.data as String) : r.data) as Map<String, dynamic>;
           if (offline) return const FakeResponse.offline();
           posted.add(body);
-          if (body['action'] == 'finish') return const FakeResponse(200, {'data': {'hike': null, 'done_label': 'Гарного відпочинку!'}});
+          if (body['action'] == 'finish') {
+            forgotten = false;
+            return const FakeResponse(200, {'data': {'hike': null, 'done_label': 'Гарного відпочинку!'}});
+          }
           if (body['action'] == 'ok') {
             askOk = false;
             return FakeResponse(200, {'data': {'hike': ownerHike(), 'done_label': 'Добре! Спитаємо ще раз о 17:30'}});
@@ -276,7 +281,7 @@ void main() {
             'guardians': [person(petro, 'Петро', status: 'accepted')],
             'invites': [],
             'watching': [],
-            'hike': null,
+            'hike': forgotten ? {...ownerHike(), 'status': 'sos'} : null,
             'watched': [],
             'limits': {'max_guardians_per_hike': 1, 'label': '1 Наглядач у поході · до 3 — у Pro'},
             'telegram': {'available': false, 'linked': false},
@@ -411,6 +416,30 @@ void main() {
       unawaited(hike.finish());
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('SOS відкритий на сервері, а телефон про нього не знає: «Я вдома» закриває його', (tester) async {
+      final view = app(const HikeCard());
+      forgotten = true;
+      await tester.pumpWidget(view);
+      await frames(tester);
+      expect(find.text('Ваш SOS ще активний'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('hike-forgotten-finish')));
+      await frames(tester);
+      expect(posted, isEmpty, reason: 'спершу підтвердження');
+      offline = true;
+      await tester.tap(find.byKey(const ValueKey('hike-forgotten-confirm')));
+      await frames(tester);
+      expect(find.byKey(const ValueKey('hike-forgotten')), findsOneWidget, reason: 'без мережі похід лишається відкритим');
+
+      offline = false;
+      await tester.tap(find.byKey(const ValueKey('hike-forgotten-finish')));
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('hike-forgotten-confirm')));
+      await frames(tester);
+      expect(posted.single, {'action': 'finish', 'hike_id': hikeId});
+      expect(find.byKey(const ValueKey('hike-forgotten')), findsNothing);
     });
 
     testWidgets('«Без Наглядача» — похід лише на телефоні, на сервер нічого', (tester) async {
