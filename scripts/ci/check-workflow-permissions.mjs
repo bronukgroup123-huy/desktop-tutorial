@@ -66,9 +66,13 @@ export function validateNativeBundleIsolation(source) {
     "android-native-bundle.yml: must not publish or upload artifacts");
   expect(errors, source.includes("ORG_GRADLE_PROJECT_requireReleaseSigning: 'false'") &&
     source.includes("flutter build appbundle --release --no-pub") &&
-    source.includes("check-android-bundle-pages.sh") &&
-    source.includes("check-billing-bundle.py --test-apk"),
+    /^\s+bash \.\.\/scripts\/ci\/check-android-bundle-pages\.sh build\/app\/outputs\/bundle\/release\/app-release\.aab\s*$/m.test(source) &&
+    /^\s+python \.\.\/scripts\/ci\/check-billing-bundle\.py --test-apk build\/app\/outputs\/bundle\/release\/app-release\.aab\s*$/m.test(source),
     "android-native-bundle.yml: requires isolated test build and both artifact gates");
+  expect(errors, !/^ {4,}permissions\s*:/m.test(source) && !/^\s+[a-z-]+:\s*write\s*$/m.test(source),
+    "android-native-bundle.yml: job-level permission overrides are forbidden");
+  expect(errors, !/^\s+environment\s*:/m.test(source) && source.includes("persist-credentials: false"),
+    "android-native-bundle.yml: no deployment environment or persisted checkout credential");
   if (errors.length) throw new Error(errors.join("\n"));
 }
 

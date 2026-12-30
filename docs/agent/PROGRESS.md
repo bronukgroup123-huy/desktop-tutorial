@@ -2442,3 +2442,5 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   separation maintained. Details in [ANDROID_NATIVE_RUNTIME.md](../ANDROID_NATIVE_RUNTIME.md).
 
 - First candidate `8a9bdf7`: Flutter, SQL, Security and Integration passed; APK/AAB failed because AGP 9.1 rejects Provider in legacy SourceSet API, Tests guard expected 18 rather than 19 workflows. Replaced SourceSet path with annotated per-variant generated JNI task, extended isolation guard and mutation test for new read-only PR AAB check. Full CI rerun required.
+
+- Candidate `ff37d7c`: real APK and isolated AAB both built; each contained 16/16 aligned 64-bit libraries, including ONNX Runtime for arm64 and x86_64. Bundle-generated APK passed the native gate and SDK zipalign. Security and Integration passed. Tests failed on the new isolation mutation (the first filename occurrence was a path filter rather than the command). Hardened command matching and job permission/environment/checkout isolation; 10 labeled mutations rejected, including four previously accepted cases. Full CI rerun required.
