@@ -1,5 +1,11 @@
 # Engineering progress
 
+> **2026-12-31 — друга взаємна перевірка (зауваження Codex до #403):** похід із Наглядачем (скасований старт, свіже місце, черга
+> тривог), аналізи ділянок (списання й повернення за той самий день), сповіщення про хвилі, повтор знахідки, перевірка файлів моделі,
+> отруйний вид на одному з кадрів, «Перевірити сповіщення» саме цього телефона, стани покупки Pro, повна доба погоди, перевірки CI.
+> Міграція `20261231160000` лише додає. Тести: Deno 799, SQL 62 файли на локальній базі, Flutter 1197. Не перевірено: справжні
+> телефони, sandbox оплати, staging.
+
 > 2026-12-31: #401 diagnostic follow-up: native error type, bounded provider code and redacted source location; Guardian claim/result causes. 55/55 targeted and 93/93 broader Deno tests. [Evidence](SECURITY_CODE_AUDIT_2026-12-31.md).
 
 > **2026-12-31 — security code audit:** [coverage and test evidence](SECURITY_CODE_AUDIT_2026-12-31.md), [isolated owner acceptance](SECURITY_ACCEPTANCE_STRIX.md). Code/CI only; no production access.
