@@ -45,10 +45,11 @@ class PicksRepository {
   /// Ліміти, правила видимості й зсув місця вирішує сервер; відмову повертає як [ApiException].
   /// [aiCheck] — перевірка фото на телефоні, коли точку публікують ([PickCard.photoCheckNeeded]).
   Future<void> updatePick(String id,
-      {String? visibility, String? description, bool clearDescription = false, Map<String, dynamic>? aiCheck}) async {
+      {String? visibility, String? description, bool clearDescription = false, Map<String, dynamic>? aiCheck, List<List<List<double>>>? forestContour}) async {
     await _api.patch('/v1-picks/$id', body: {
       'visibility': ?visibility,
       'ai_check': ?aiCheck,
+      'forest_contour': ?forestContour,
       if (clearDescription) 'description': null else 'description': ?description,
     });
   }
@@ -72,6 +73,12 @@ class PicksRepository {
   /// Видалити свою точку (B3.4, soft delete на сервері).
   Future<void> deletePick(String id) async {
     await _api.delete('/v1-picks/$id');
+  }
+
+  /// Які з власних точок [ids] видалено — з будь-якого телефона. Помилка — виняток, а не порожній список.
+  Future<Set<String>> fetchDeleted(List<String> ids) async {
+    final data = await _api.post('/v1-picks/deleted', body: {'ids': ids}) as Map<String, dynamic>;
+    return (data['deleted'] as List<dynamic>).cast<String>().map((id) => id.toLowerCase()).toSet();
   }
 
   /// Поділитися своєю приватною точкою з друзями (B9.4). Повертає підпис «Бачать N друзів».
@@ -147,6 +154,7 @@ class PicksRepository {
       if (pick.replyTo != null) 'reply_to': pick.replyTo,
       if (pick.locationMocked != null) 'location_mocked': pick.locationMocked,
       if (pick.retainLocalPhoto) 'retain_local_photo': true,
+      'forest_contour': ?pick.forestContour,
     });
     return CreatedPick.fromJson(created as Map<String, dynamic>);
   }

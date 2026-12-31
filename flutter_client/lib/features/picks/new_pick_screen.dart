@@ -18,6 +18,7 @@ import 'package:flutter_client/data/models/pick.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/picks/photo_validation.dart';
 import 'package:flutter_client/features/picks/pick_drafts.dart';
+import 'package:flutter_client/features/picks/pick_forest.dart';
 import 'package:flutter_client/features/picks/species_picker.dart';
 import 'package:flutter_client/features/picks/pick_photo_check.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart' show aiModelProvider;
@@ -304,6 +305,9 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
       final retained = await kept;
       if (!mounted) return;
       requireSession();
+      final contour = visibility == PickVisibility.public ? await ref.read(pickForestContourProvider)(_point) : null;
+      if (!mounted) return;
+      requireSession();
       final created = await repository.createPick(
             NewPick(
               clientId: _clientId,
@@ -316,6 +320,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
               replyTo: widget.replyTo?.pickId,
               locationMocked: _locationMocked,
               retainLocalPhoto: retained,
+              forestContour: contour,
             ),
             PickPhoto(
               openRead: _photo.openRead,
@@ -521,7 +526,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
             const SizedBox(height: 8),
             Text(
               visibility == PickVisibility.public
-                  ? 'Публічну точку бачать усі в області — приблизно, з похибкою 300–500 м. '
+                  ? 'Публічну точку бачать усі в області — приблизно, з похибкою 300–500 м (у малому лісі — менше). '
                       'Спершу її перевірить спільнота.'
                   : 'Приватну точку з точним місцем бачите лише ви. Оригінал фото лишається на цьому телефоні, у хмарі лише мініатюра.',
               style: TextStyle(fontSize: 12, color: muted),

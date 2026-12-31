@@ -49,7 +49,11 @@ Deno.serve(handle((req) => {
     },
     send: async (token, msg) => {
       const r = await sendPush({ token, title: msg.title, body: msg.body, data: msg.data, priority: "normal" });
-      return { ok: r.success, unregistered: /registration-token-not-registered|not.?registered|invalid-registration/i.test(r.errorMessage ?? "") };
+      return {
+        ok: r.success,
+        unregistered: /registration-token-not-registered|not.?registered|invalid-registration/i.test(r.errorMessage ?? ""),
+        disabled: r.errorMessage === "firebase_disabled",
+      };
     },
   });
 }));

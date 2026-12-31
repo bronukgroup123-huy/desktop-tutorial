@@ -70,6 +70,72 @@ ForestAreaSummary forestInSquare(List<ForestZone> zones, List<LatLng> square) {
   return ForestAreaSummary(forestKm2: math.min(total, squareKm2), byType: byType);
 }
 
+/// Контур лісу навколо [at] в межах ±600 м: зовнішнє кільце, далі галявини, точка — `[lng, lat]`
+/// (ADR-019 §19.1). `null` — лісу тут на карті немає (допуск 30 м: похибка GPS і спрощення контурів).
+List<List<List<double>>>? forestContourAround(List<ForestZone> zones, LatLng at) {
+  const half = 0.6, tolerance = 0.03, maxRings = 60, maxPoints = 4000;
+  final kmPerDegLng = _kmPerDegLat * math.cos(at.latitude * math.pi / 180);
+  final dLat = half / _kmPerDegLat, dLng = half / kmPerDegLng;
+  final south = at.latitude - dLat, west = at.longitude - dLng;
+  math.Point<double> km(LatLng p) =>
+      math.Point((p.longitude - west) * kmPerDegLng, (p.latitude - south) * _kmPerDegLat);
+  const centre = math.Point<double>(half, half);
+
+  List<List<math.Point<double>>>? best;
+  var bestAway = double.infinity, bestArea = 0.0;
+  for (final z in zones) {
+    for (final poly in z.polygons) {
+      if (!_overlaps(poly.outer, south, at.latitude + dLat, west, at.longitude + dLng)) continue;
+      final outer = _clip(poly.outer.map(km).toList(), half * 2, half * 2);
+      if (outer.length < 3) continue;
+      final rings = [
+        outer,
+        for (final h in poly.holes)
+          if (_overlaps(h, south, at.latitude + dLat, west, at.longitude + dLng)) _clip(h.map(km).toList(), half * 2, half * 2),
+      ].where((r) => r.length >= 3).toList();
+      final inside = _inside(outer, centre) && !rings.skip(1).any((h) => _inside(h, centre));
+      final away = inside ? 0.0 : rings.map((r) => _distance(r, centre)).reduce(math.min);
+      final area = _area(outer).abs();
+      // Полігони OSM інколи перекриваються — береться більший.
+      if (away > tolerance || away > bestAway || (away == bestAway && area <= bestArea)) continue;
+      best = rings;
+      bestAway = away;
+      bestArea = area;
+    }
+  }
+  if (best == null) return null;
+  final holes = best.sublist(1)..sort((a, b) => _area(b).abs().compareTo(_area(a).abs()));
+  final out = [best.first, ...holes.take(maxRings - 1)];
+  if (out.fold<int>(0, (n, r) => n + r.length) > maxPoints) return null;
+  double deg(double v) => double.parse(v.toStringAsFixed(6));
+  return [
+    for (final r in out)
+      [
+        for (final p in r) [deg(west + p.x / kmPerDegLng), deg(south + p.y / _kmPerDegLat)],
+      ],
+  ];
+}
+
+bool _inside(List<math.Point<double>> ring, math.Point<double> p) {
+  var inside = false;
+  for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    final a = ring[i], b = ring[j];
+    if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+double _distance(List<math.Point<double>> ring, math.Point<double> p) {
+  var best = double.infinity;
+  for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    final a = ring[j], d = ring[i] - a;
+    final len = d.x * d.x + d.y * d.y;
+    final t = len == 0 ? 0.0 : (((p.x - a.x) * d.x + (p.y - a.y) * d.y) / len).clamp(0.0, 1.0);
+    best = math.min(best, math.Point(a.x + d.x * t, a.y + d.y * t).distanceTo(p));
+  }
+  return best;
+}
+
 bool _overlaps(List<LatLng> ring, double minLat, double maxLat, double minLng, double maxLng) {
   var lo = double.infinity, hi = -double.infinity, lw = double.infinity, le = -double.infinity;
   for (final p in ring) {

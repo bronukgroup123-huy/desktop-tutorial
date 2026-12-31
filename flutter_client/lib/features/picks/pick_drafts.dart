@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/models/pick.dart';
+import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/picks/species_picker.dart' show SpeciesChoice;
 
 /// Знахідка, яку ще не надіслано: фото, місце й час — на телефоні, доки сервер її не прийме
@@ -223,6 +225,20 @@ class PickDraftStore {
         } catch (_) {}
       });
 
+  /// Точки, чиї оригінали лежать на цьому телефоні.
+  Future<List<String>> originalIds() => _enqueue(() async {
+        final out = <String>[];
+        try {
+          final dir = await _dir();
+          if (_wiped || dir == null || !await dir.exists()) return out;
+          await for (final f in dir.list()) {
+            final id = RegExp(r'^original-(.+)\.photo$').firstMatch(f.uri.pathSegments.last)?.group(1);
+            if (f is File && id != null && _pickIdPattern.hasMatch(id)) out.add(id);
+          }
+        } catch (_) {}
+        return out;
+      });
+
   /// Від найновішої.
   Future<List<PickDraft>> load() => _enqueue(() async {
         final out = <PickDraft>[];
@@ -255,9 +271,32 @@ class PickDraftStore {
 
 final pickDraftStoreProvider = Provider<PickDraftStore>((ref) => PickDraftStore(ref.watch(accountOwnerProvider)));
 
+/// Раз за запуск застосунку: прибрати оригінали точок, які видалено з іншого телефона. Лише за відповіддю сервера
+/// цьому ж акаунту «точку видалено»; без зв'язку чи з помилкою файли лишаються до наступного запуску.
+final originalsCleanupProvider = FutureProvider<void>((ref) async {
+  final store = ref.watch(pickDraftStoreProvider);
+  final ids = await store.originalIds();
+  if (ids.isEmpty) return;
+  final repository = ref.read(picksRepositoryProvider);
+  final requireSession = repository.captureSessionGuard();
+  try {
+    for (var i = 0; i < ids.length; i += 100) {
+      final asked = ids.sublist(i, math.min(i + 100, ids.length));
+      final deleted = await repository.fetchDeleted(asked);
+      requireSession();
+      for (final id in asked.where(deleted.contains)) {
+        await store.deleteOriginal(id);
+      }
+    }
+  } catch (_) {
+    // наступного запуску
+  }
+});
+
 /// Ненадіслані знахідки цього акаунта.
 final pickDraftsProvider = FutureProvider<List<PickDraft>>((ref) {
   final store = ref.watch(pickDraftStoreProvider);
+  ref.listen(originalsCleanupProvider, (_, _) {});
   store.changes.addListener(ref.invalidateSelf);
   ref.onDispose(() => store.changes.removeListener(ref.invalidateSelf));
   return store.load();

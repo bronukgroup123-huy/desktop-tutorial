@@ -17,6 +17,7 @@ import 'package:flutter_client/features/forecast/forecast_view.dart';
 import 'package:flutter_client/features/map/map_focus.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart' show replyFindStarterProvider;
 import 'package:flutter_client/features/picks/pick_photo_check.dart';
+import 'package:flutter_client/features/picks/pick_forest.dart';
 import 'package:flutter_client/features/picks/pick_drafts.dart';
 import 'package:flutter_client/features/safety/guardian/watched_hikes.dart' show mapFocusPointProvider;
 
@@ -432,9 +433,11 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
       }
       aiCheck = check.aiCheck;
     }
-    await _run(() {
+    final contourOf = ref.read(pickForestContourProvider);
+    await _run(() async {
+      final contour = await contourOf(card.pick.point);
       requireSession();
-      return repo.updatePick(_id, visibility: 'public', aiCheck: aiCheck);
+      await repo.updatePick(_id, visibility: 'public', aiCheck: aiCheck, forestContour: contour);
     }, 'Точку опубліковано');
   }
 

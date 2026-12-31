@@ -31,11 +31,16 @@ Deno.test("waveStartAlert: 1–2-й день хвилі, рівень від с�
   assertEquals(waveStartAlert(saved({ phase: "maturing" }), "Б", "2026-11-15"), null);
 });
 
-function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unknown; sendOk?: boolean; slot?: number; size?: number; pro?: boolean } = {}) {
+function deps(o: { known?: boolean; send?: { ok: boolean; unregistered?: boolean; disabled?: boolean }; tokens?: string[]; clock?: () => number; rating?: number; lastAt?: string; wave?: unknown; slot?: number; size?: number; pro?: boolean } = {}) {
   const sent: Array<{ token: string; title: string }> = [];
+  const person = { user_id: USER, tokens: o.tokens ?? ["tok-aaaaaaaaaaaaaaaaaaaaaaaa"], attempt: 1 };
+  const groups = [[person], [person]].slice(0, o.clock ? 2 : 1);
   const db = mockDb({
     ...RL_OK,
-    "rpc.wave_alert_targets": { data: [{ user_id: USER, tokens: ["tok-aaaaaaaaaaaaaaaaaaaaaaaa"] }], error: null },
+    "rpc.wave_alert_lease": () => ({ data: groups.shift() ?? [], error: null }),
+    "rpc.wave_alert_finish": { data: null, error: null },
+    "rpc.wave_alert_remaining": { data: { waiting: 0, failed: 0 }, error: null },
+    "rpc.wave_alert_sent": { data: o.known ?? false, error: null },
     "analysis_areas.select": {
       data: [{
         id: AREA, slot: o.slot ?? 1, size_km: o.size ?? 5, center: EWKB, label: "Броники",
@@ -46,7 +51,7 @@ function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unk
     },
     "users.select": { data: { home_region_id: 10, rating: o.rating ?? 60 }, error: null },
     "rpc.point_in_region": { data: true, error: null },
-    "rpc.claim_wave_alert": { data: o.claim ?? true, error: null },
+    "rpc.claim_wave_alert": { data: true, error: null },
   });
   return {
     db,
@@ -56,12 +61,13 @@ function deps(o: { claim?: boolean; rating?: number; lastAt?: string; wave?: unk
       hasAnalysisPro: () => Promise.resolve(o.pro ?? false),
       verify: () => Promise.resolve(null),
       now: () => NOW,
+      clock: o.clock,
       serviceKeys: ["svc"],
       verifyScheduleToken: (token: string) => Promise.resolve(token === "oidc-valid"),
       forecast: () => Promise.reject(new Error("not expected")),
       send: (token: string, msg: { title: string }) => {
         sent.push({ token, title: msg.title });
-        return Promise.resolve(o.sendOk === false ? { ok: false, unregistered: true } : { ok: true });
+        return Promise.resolve(token.startsWith("bad-") ? { ok: false } : o.send ?? { ok: true });
       },
     },
   };
@@ -80,12 +86,12 @@ Deno.test("v1-wave-alerts: «Слідопит» — одне сповіщенн�
   const res = await handle((r) => handleWaveAlerts(r, d.deps as never))(post());
   const json = await res.json();
   assertEquals(res.status, 200);
-  assertEquals(json.data, { users: 1, areas: 1, sent: 1, skipped: 0 });
+  assertEquals(json.data, { users: 1, areas: 1, sent: 1, skipped: 0, remaining: 0, failed: 0 });
   assertEquals(d.sent[0].title, "Броники: зимовий опеньок — хвиля почалась");
   const claim = d.db.calls.find((c) => c.key === "rpc.claim_wave_alert")!.args[0] as Record<string, unknown>;
   assertEquals([claim.p_species, claim.p_wave_start], ["flammulina_velutipes", "2026-11-15"]);
 
-  const again = deps({ claim: false });
+  const again = deps({ known: true });
   const r2 = await (await handle((r) => handleWaveAlerts(r, again.deps as never))(post())).json();
   assertEquals(r2.data.sent, 0);
   assertEquals(again.sent.length, 0);
@@ -96,7 +102,7 @@ Deno.test("v1-wave-alerts: без доступу (не Pro, рейтинг < 51)
   const r = await (await handle((x) => handleWaveAlerts(x, low.deps as never))(post())).json();
   assertEquals([r.data.sent, r.data.skipped], [0, 1]);
 
-  const bad = deps({ sendOk: false });
+  const bad = deps({ send: { ok: false, unregistered: true } });
   await handle((x) => handleWaveAlerts(x, bad.deps as never))(post());
   assert(bad.db.calls.some((c) => c.key === "rpc.drop_push_device"));
 });
@@ -143,4 +149,41 @@ Deno.test("v1-wave-alerts: expired Pro preserves areas but does not refresh or n
   const active = deps({ slot: 2, size: 10, pro: true, rating: 0 });
   const p = await (await handle((x) => handleWaveAlerts(x, active.deps as never))(post())).json();
   assertEquals(p.data.sent, 1);
+});
+
+const call = async (d: ReturnType<typeof deps>) => await (await handle((x) => handleWaveAlerts(x, d.deps as never))(post())).json();
+const rpcArgs = (d: ReturnType<typeof deps>, name: string) =>
+  d.db.calls.filter((c) => c.key === `rpc.${name}`).map((c) => c.args[0] as Record<string, unknown>);
+
+Deno.test("v1-wave-alerts: збій push — хвилю не позначено надісланою, людину перевірять ще раз", async () => {
+  const d = deps({ send: { ok: false } });
+  assertEquals((await call(d)).data.sent, 0);
+  assertEquals(rpcArgs(d, "claim_wave_alert"), []);
+  assertEquals(rpcArgs(d, "wave_alert_finish"), [{ p_user_id: USER, p_day: "2026-11-15", p_attempt: 1, p_ok: false }]);
+
+  // один із двох телефонів сповіщено — без повтору, щоб не було дубля
+  const half = deps({ tokens: ["bad-token", "tok-b"] });
+  assertEquals((await call(half)).data.sent, 1);
+  assertEquals(rpcArgs(half, "claim_wave_alert").length, 1);
+  assertEquals(rpcArgs(half, "wave_alert_finish")[0].p_ok, true);
+
+  // push вимкнено на сервері: не надіслано, але й повторювати нема сенсу
+  const off = deps({ send: { ok: false, disabled: true } });
+  await call(off);
+  assertEquals([rpcArgs(off, "claim_wave_alert").length, rpcArgs(off, "wave_alert_finish")[0].p_ok], [0, true]);
+});
+
+Deno.test("v1-wave-alerts: аналіз не вдався — ще раз, а не «перевірено»", async () => {
+  const d = deps({ lastAt: "2026-11-13T05:00:00Z" }); // старий результат: потрібен новий прогноз, а він падає
+  assertEquals((await call(d)).data.skipped, 1);
+  assertEquals(rpcArgs(d, "wave_alert_finish")[0].p_ok, false);
+});
+
+Deno.test("v1-wave-alerts: після ліміту часу нових людей не бере", async () => {
+  let t = 0;
+  const quick = deps({ clock: () => t += 1000 });
+  assertEquals((await call(quick)).data.users, 2);
+  t = 0;
+  const slow = deps({ clock: () => t += 60_000 });
+  assertEquals((await call(slow)).data.users, 1);
 });

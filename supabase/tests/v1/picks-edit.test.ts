@@ -23,6 +23,7 @@ function db(extra: Results = {}) {
       error: null,
     },
     "rpc.delete_pick": { data: true, error: null },
+    "rpc.pick_neighbour_displays": { data: [], error: null },
     ...extra,
   });
 }
@@ -45,6 +46,21 @@ Deno.test("PATCH: публікація — зсунуте місце рахує 
   assertEquals(a.p_visibility, "public");
   assertEquals(a.p_set_description, true);
   assertEquals(String(a.p_description).includes("0671234567"), false);
+});
+
+Deno.test("PATCH: публікація знову — те саме показане місце; контур лісу з телефону враховано", async () => {
+  const shown = { lat: 50.4531, lng: 30.5211 };
+  const again = db({ "rpc.pick_neighbour_displays": { data: [{ ...shown, label_lat: 1, label_lng: 1, shift_m: 380, own: true }], error: null } });
+  await run(again, req("PATCH", URL_, { visibility: "public" }));
+  assertEquals(args(again, "rpc.pick_neighbour_displays"), { p_user_id: USER, p_lat: EXACT.lat, p_lng: EXACT.lng, p_pick_id: PICK });
+  assertEquals([args(again, "rpc.update_pick_guarded").p_display_lat, args(again, "rpc.update_pick_guarded").p_display_lng], [shown.lat, shown.lng]);
+
+  const { lat, lng } = EXACT;
+  const forest_contour = [[[lng - 0.0005, lat - 0.0005], [lng + 0.009, lat - 0.0005], [lng + 0.009, lat + 0.0005], [lng - 0.0005, lat + 0.0005]]];
+  const d = db();
+  assertEquals((await run(d, req("PATCH", URL_, { visibility: "public", forest_contour }))).res.status, 200);
+  const a = args(d, "rpc.update_pick_guarded");
+  assertEquals((a.p_display_lng as number) > lng + 0.003 && Math.abs((a.p_display_lat as number) - lat) <= 0.0005, true);
 });
 
 Deno.test("PATCH: лише опис — без зсуву й без запиту картки; null прибирає опис", async () => {
@@ -95,7 +111,7 @@ Deno.test("DELETE: своя — 200; чужа, видалена чи неісн�
 });
 
 Deno.test("validateUpdateBody: visibility, description і перевірка фото разом із публікацією", () => {
-  assertEquals(validateUpdateBody({ visibility: "private" }), { visibility: "private", description: undefined, aiCheck: null });
+  assertEquals(validateUpdateBody({ visibility: "private" }), { visibility: "private", description: undefined, aiCheck: null, forestContour: undefined });
   assertEquals(validateUpdateBody({ description: "  " }).description, null);
 });
 
@@ -143,5 +159,19 @@ Deno.test("POST photo-report: гість, інша причина, метод, �
     const d = db({ "rpc.report_pick_photo_guarded": { data: { ok: false, code, message: "текст" }, error: null } });
     const { res, json } = await run(d, req("POST", REPORT, { reason: "offensive" }));
     assertEquals([res.status, json.error], [status, code]);
+  }
+});
+
+Deno.test("POST deleted: лише власні видалені точки; збій бази — помилка, а не порожня чи повна відповідь", async () => {
+  const live = "22222222-2222-4222-8222-222222222222";
+  const URL_D = "http://localhost/v1-picks/deleted";
+  const d = db({ "mushroom_picks.select": { data: [{ id: PICK, deleted_at: "2026-12-30T10:00:00Z" }, { id: live, deleted_at: null }], error: null } });
+  const { res, json } = await run(d, req("POST", URL_D, { ids: [PICK, live] }));
+  assertEquals([res.status, json.data], [200, { deleted: [PICK] }]);
+  assertEquals(d.calls.find((c) => c.key === "mushroom_picks.select")?.filters, [["user_id", USER], ["id", [PICK, live]]]);
+
+  assertEquals((await run(db({ "mushroom_picks.select": { data: null, error: { message: "x" } } }), req("POST", URL_D, { ids: [PICK] }))).res.status, 500);
+  for (const ids of [undefined, [], "x", ["not-an-id"], [1], Array(101).fill(PICK)]) {
+    assertEquals((await run(db(), req("POST", URL_D, { ids }))).res.status, 422);
   }
 });
