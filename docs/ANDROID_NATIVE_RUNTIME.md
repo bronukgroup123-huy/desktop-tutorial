@@ -63,6 +63,10 @@ retains compatibility check for previously installed APKs and adds a
 matching Python runtime smoke; no model build/publish is triggered by
 these workflow-only changes.
 
+Independent repeat 2026-12-31: AAR SHA-256 and ELF alignment re-checked from Maven Central; 24 catalog photos
+(poisonous, lookalikes, top 20) plus three synthetic inputs, 27/27 vectors identical. Test APK grows from 161 to
+193 MB, 23 MB of it is x86_64 (emulators), where recognition had no library before.
+
 ## CI and device acceptance
 
 - APK workflow scans the actual built test APK: every 64-bit ELF LOAD,

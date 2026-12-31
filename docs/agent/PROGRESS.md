@@ -2479,3 +2479,13 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - First candidate `8a9bdf7`: Flutter, SQL, Security and Integration passed; APK/AAB failed because AGP 9.1 rejects Provider in legacy SourceSet API, Tests guard expected 18 rather than 19 workflows. Replaced SourceSet path with annotated per-variant generated JNI task, extended isolation guard and mutation test for new read-only PR AAB check. Full CI rerun required.
 
 - Candidate `ff37d7c`: real APK and isolated AAB both built; each contained 16/16 aligned 64-bit libraries, including ONNX Runtime for arm64 and x86_64. Bundle-generated APK passed the native gate and SDK zipalign. Security and Integration passed. Tests failed on the new isolation mutation (the first filename occurrence was a path filter rather than the command). Hardened command matching and job permission/environment/checkout isolation; 10 labeled mutations rejected, including four previously accepted cases. Full CI rerun required.
+
+## 2026-12-31 — #385 and #392 reviewed and combined on top of `main`
+- #393 (all of Pro) merged and deployed: 11 migrations, 20 functions, every workflow on `main` green.
+- #385, found and fixed: when the phone could not store the original, a private find could not be saved at all. It is now
+  saved with the full photo on the server, as before, and the person is told. Regression test failed first.
+- #385, production packaging: `v1-picks` bundled with the deploy's own edge runtime (1.65.6) grows from 1.0 to 11.1 MB
+  compressed (limit 20 MB). Under the 2 s CPU / 256 MB limits a 1600 px photo takes 0.2-0.5 s in a new worker and
+  0.12 s in a warm one; a cold start of the function is about 20 ms slower. Local container, not production.
+- #392: library hash, alignment and `minSdk` checked against Maven Central; model output identical on 27/27 inputs.
+- Local: Deno 731, Flutter 1107, script tests 136, analyzer clean. Not verified: a physical phone.

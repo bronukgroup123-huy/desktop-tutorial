@@ -133,6 +133,13 @@ void main() {
       expect([repo.sent.single.visibility, repo.sent.single.aiCheck!['subject']], [PickVisibility.public, 'mushroom']);
     });
 
+    testWidgets('телефон не зберіг оригінал — точка не губиться, повне фото лишається на сервері', (tester) async {
+      PickDraftStore.directory = () async => null;
+      await openAndSave(tester, null);
+      expect([repo.sent.single.visibility, repo.sent.single.retainLocalPhoto], [PickVisibility.private, false]);
+      expect(find.textContaining('повне фото — на сервері'), findsOneWidget);
+    });
+
     testWidgets('моделі немає — приватна, з поясненням', (tester) async {
       await openAndSave(tester, null);
       expect(repo.sent.single.visibility, PickVisibility.private);
