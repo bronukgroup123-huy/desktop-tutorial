@@ -1,6 +1,7 @@
 import '../pro/pro_screen.dart';
 import 'dart:async';
 
+import 'package:flutter_client/core/hollow_decoration.dart';
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter/material.dart';
 
@@ -1384,14 +1385,20 @@ class _VerdictNoteState extends State<_VerdictNote> {
           key: const ValueKey('weather-card'),
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(14, 16, 12, 4),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFFFFF4C4), Color(0xFFF8E7A6)],
+          decoration: const HollowDecoration(
+            BoxDecoration(
+              borderRadius: BorderRadius.all(Radius.circular(3)),
+              boxShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(1, 4))],
             ),
-            borderRadius: BorderRadius.circular(3),
-            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(1, 4))],
+            edge: 4,
+            fill: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFFF4C4), Color(0xFFF8E7A6)],
+              ),
+              borderRadius: BorderRadius.all(Radius.circular(3)),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

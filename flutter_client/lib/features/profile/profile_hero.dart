@@ -483,7 +483,8 @@ class TrophyShowcase extends StatelessWidget {
           image: DecorationImage(
             image: AssetImage(style.plank),
             fit: BoxFit.cover,
-            colorFilter: const ColorFilter.mode(Color(0x99140A03), BlendMode.darken),
+            // srcATop, а не darken: на око те саме, але без окремого проміжного малювання щокадру
+            colorFilter: const ColorFilter.mode(Color(0x99140A03), BlendMode.srcATop),
           ),
           boxShadow: [BoxShadow(color: const Color(0xFF1E1208).withValues(alpha: 0.45), blurRadius: 16, offset: const Offset(0, 6))],
         ),
@@ -535,7 +536,7 @@ class OakShelfPlank extends StatelessWidget {
               image: DecorationImage(
                 image: AssetImage(plank),
                 fit: BoxFit.cover,
-                colorFilter: const ColorFilter.mode(Color(0x40F2C48A), BlendMode.lighten),
+                colorFilter: const ColorFilter.mode(Color(0x40F2C48A), BlendMode.srcATop),
               ),
             ),
           ),

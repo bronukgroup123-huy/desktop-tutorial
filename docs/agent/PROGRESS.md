@@ -2570,3 +2570,12 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Two regressions fixed, both with fail-first tests: weekly playback froze on «Пауза» with reduced motion; region border and
   forests that failed offline no longer recovered with the next fresh profile (now retried only while incomplete).
 - Flutter 1154 tests, analyzer clean. FPS on a phone is still not measured.
+
+## 2026-12-31 — Forecast tab smoothness
+
+- Weather and sticker animations share one clock (they could request frames out of step before).
+- Map frame no longer uses an advanced blend; shadows and wood hidden under opaque content are not drawn
+  (`lib/core/hollow_decoration.dart`). Look verified by pixel comparison on Impeller and Skia.
+- Flutter 1158 tests, analyzer clean. Relative software measurements only; FPS on a phone is still not measured.
+- Left for the owner: nav bar blur (RELEASE_TODO, PHONE_CHECKS 33). Owner decision: the weather mushroom never freezes,
+  neither at rest nor while scrolling.

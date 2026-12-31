@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/hollow_decoration.dart';
 import 'package:flutter_client/core/perf_lab.dart';
 
 /// «Планшет лісника» — оформлення вкладки «Прогноз» (UI-048, PO 2026-12-22): лісова підстилка з мохом,
@@ -112,7 +113,19 @@ const List<_Tuft> _pattern = [
 const kPlanshetArt = [...ForecastBackdrop.assets, _moss, _grass1, _grass2, _grass3, _corner];
 
 /// Папір аркуша: кремовий з легкою віньєткою і тінню на планшеті.
-const kPlanshetPaperDecoration = BoxDecoration(
+///
+/// Тінь — лише вздовж країв ([HollowDecoration]): суцільна рахувалась на весь екран у кожному кадрі гортання.
+const kPlanshetPaperDecoration = HollowDecoration(
+  BoxDecoration(
+    borderRadius: BorderRadius.all(Radius.circular(6)),
+    boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6))],
+  ),
+  edge: 7,
+  fill: kPlanshetPaperFill,
+);
+
+/// Сам папір без тіні.
+const kPlanshetPaperFill = BoxDecoration(
   color: kPlanshetPaper,
   borderRadius: BorderRadius.all(Radius.circular(6)),
   border: Border.fromBorderSide(BorderSide(color: Color(0xFFE6D6B4))),
@@ -122,7 +135,6 @@ const kPlanshetPaperDecoration = BoxDecoration(
     colors: [Color(0xFFFAF3E2), kPlanshetPaper, Color(0xFFEFE2C6)],
     stops: [0, 0.6, 1],
   ),
-  boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6))],
 );
 
 /// Затискач виступає над папером.
@@ -396,16 +408,22 @@ class WoodFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         key: const ValueKey('map-frame'),
-        decoration: BoxDecoration(
-          color: const Color(0xFF6E4524),
-          image: const DecorationImage(
-            image: AssetImage('assets/textures/oak_plank.webp'),
-            fit: BoxFit.cover,
-            colorFilter: ColorFilter.mode(Color(0x33000000), BlendMode.darken),
+        decoration: HollowDecoration(
+          const BoxDecoration(
+            color: Color(0xFF6E4524),
+            image: DecorationImage(
+              image: AssetImage('assets/textures/oak_plank.webp'),
+              fit: BoxFit.cover,
+              // srcATop, а не darken: для чорного поверх непрозорої картинки колір той самий, але darken
+              // Імпелер робить окремим проміжним малюванням — це був найдорожчий шар усієї вкладки.
+              colorFilter: ColorFilter.mode(Color(0x33000000), BlendMode.srcATop),
+            ),
+            borderRadius: BorderRadius.all(Radius.circular(3)),
+            border: Border.fromBorderSide(BorderSide(color: Color(0xFF402814))),
+            boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 6, offset: Offset(0, 3))],
           ),
-          borderRadius: BorderRadius.circular(3),
-          border: Border.all(color: const Color(0xFF402814)),
-          boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 6, offset: Offset(0, 3))],
+          // під мапою дошки не видно: дошка + заокруглення кутів мапи (16) із запасом
+          edge: width + 20,
         ),
         padding: EdgeInsets.all(width),
         child: Stack(
