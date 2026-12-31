@@ -29,6 +29,7 @@ class FakeHikeDevice implements HikeDevice {
   final notes = <(int, String, String)>[];
   final spoken = <String>[];
   int? batteryLevel = 80;
+  Completer<void>? batteryGate;
   bool allowLocation = true;
 
   @override
@@ -41,7 +42,10 @@ class FakeHikeDevice implements HikeDevice {
   Stream<double?> heading() => headingCtl.stream;
 
   @override
-  Future<int?> battery() async => batteryLevel;
+  Future<int?> battery() async {
+    await batteryGate?.future;
+    return batteryLevel;
+  }
 
   @override
   Future<void> notify(int id, String title, String body) async => notes.add((id, title, body));

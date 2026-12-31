@@ -178,7 +178,8 @@ class OnScreenPhase extends ChangeNotifier implements ValueListenable<double> {
   }
 
   void _tick() {
-    if (_done) return;
+    // Поки не видно — ані кадру; цикли, що скінчилися за цей час, завершимо, щойно річ знову на екрані.
+    if (_done || !_onScreen()) return;
     final elapsed = clock.value - _start;
     if (cycles != null && elapsed >= cycles! * _periodS) {
       _done = true;
@@ -186,7 +187,6 @@ class OnScreenPhase extends ChangeNotifier implements ValueListenable<double> {
       notifyListeners();
       return;
     }
-    if (!_onScreen()) return;
     _value = (elapsed / _periodS + rest) % 1;
     notifyListeners();
   }

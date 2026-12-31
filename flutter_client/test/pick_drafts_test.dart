@@ -37,11 +37,14 @@ class _Repo extends PicksRepository {
   /// Точка вже є: відповідь на першу спробу не дійшла.
   DateTime? savedAt;
 
+  /// Сервер порівняв файли.
+  bool? photoMatches;
+
   @override
   Future<CreatedPick> createPick(NewPick pick, PickPhoto photo) async {
     sent.add(pick);
     if (!online) throw const ApiException(code: ApiException.networkError);
-    return CreatedPick.fromJson({'id': '11111111-1111-4111-8111-111111111111', 'visibility': 'private', 'status_label': 'Лише ви', 'marker_color': '#9e9e9e', 'captured_at': ?savedAt?.toUtc().toIso8601String()});
+    return CreatedPick.fromJson({'id': '11111111-1111-4111-8111-111111111111', 'visibility': 'private', 'status_label': 'Лише ви', 'marker_color': '#9e9e9e', 'captured_at': ?savedAt?.toUtc().toIso8601String(), 'photo_matches': ?photoMatches});
   }
 }
 
@@ -58,6 +61,16 @@ Future<void> settle(WidgetTester tester, [bool Function()? done]) async {
 bool present(Finder f) => f.evaluate().isNotEmpty;
 
 void main() {
+  test('повтор: чи те саме фото — за порівнянням файлів, а без нього — за часом зйомки', () {
+    final at = DateTime.utc(2026, 11, 26, 10);
+    bool other({DateTime? saved, bool? matches}) => CreatedPick.fromJson({
+          'id': 'x', 'visibility': 'private', 'status_label': '', 'marker_color': '#9e9e9e',
+          'captured_at': ?saved?.toIso8601String(), 'photo_matches': ?matches,
+        }).hasOtherPhoto(at);
+    expect([other(saved: at, matches: false), other(saved: at.add(const Duration(minutes: 1)), matches: true)], [true, false]);
+    expect([other(saved: at), other(saved: at.add(const Duration(minutes: 1))), other()], [false, true, false]);
+  });
+
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
   late Directory tmp;

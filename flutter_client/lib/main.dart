@@ -193,8 +193,7 @@ Future<void> main() async {
 
   final support = (await getApplicationSupportDirectory()).path;
   final store = LocalStore(Directory('$support/offline_cache'));
-  await adoptLegacyPrivateData(store, Directory('$support/recognitions'),
-      sessionUserId: Supabase.instance.client.auth.currentSession?.user.id);
+  await adoptLegacyPrivateData(store, Directory('$support/recognitions'));
 
   runApp(ProviderScope(
     overrides: [localStoreProvider.overrideWithValue(store)],

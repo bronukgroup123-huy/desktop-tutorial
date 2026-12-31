@@ -149,6 +149,72 @@ void main() {
     expect(find.text('Pro'), findsNothing);
   });
 
+  group('Екран, з якого показали підказку, вже закрито', () {
+    late GoRouter router;
+    late BuildContext source;
+    final branch = GlobalKey<NavigatorState>();
+
+    /// Підказку показано з аркуша, аркуш закрито; повертає кнопку підказки, яку людина ще може торкнутися.
+    Future<SnackBarAction> hintFromClosedSheet(WidgetTester tester) async {
+      router = GoRouter(routes: [
+        ShellRoute(
+          navigatorKey: branch,
+          builder: (_, _, child) => child,
+          routes: [GoRoute(path: '/', builder: (_, _) => const Scaffold(body: Text('home')))],
+        ),
+        GoRoute(path: '/pro', builder: (_, _) => const Scaffold(body: Text('Pro'))),
+      ]);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      showModalBottomSheet<void>(
+        context: branch.currentContext!,
+        useRootNavigator: true,
+        builder: (c) {
+          source = c;
+          return const SizedBox(height: 100, child: Text('аркуш'));
+        },
+      );
+      await tester.pumpAndSettle();
+      showProHint(source, 'Доступно в Pro');
+      await tester.pump();
+      router.routerDelegate.navigatorKey.currentState!.pop();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(source.mounted, isFalse);
+      return tester.widget<SnackBarAction>(find.byType(SnackBarAction));
+    }
+
+    testWidgets('нічого не відкрито — «Докладніше» працює', (tester) async {
+      (await hintFromClosedSheet(tester)).onPressed();
+      await tester.pumpAndSettle();
+      expect(find.text('Pro'), findsOneWidget);
+    });
+
+    for (final (name, root) in [('у вкладці', false), ('поверх застосунку', true)]) {
+      testWidgets('відкрито SOS $name — на оплату не веде', (tester) async {
+        final action = await hintFromClosedSheet(tester);
+        (root ? router.routerDelegate.navigatorKey : branch)
+            .currentState!
+            .push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => const Scaffold(body: Text('SOS'))));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        action.onPressed();
+        await tester.pumpAndSettle();
+        expect(find.text('SOS'), findsOneWidget);
+        expect(find.text('Pro'), findsNothing);
+      });
+    }
+
+    testWidgets('відкрито діалог — на оплату не веде', (tester) async {
+      final action = await hintFromClosedSheet(tester);
+      showDialog<void>(context: branch.currentContext!, builder: (_) => const AlertDialog(title: Text('SOS')));
+      await tester.pump(const Duration(milliseconds: 300));
+      action.onPressed();
+      await tester.pumpAndSettle();
+      expect(find.text('Pro'), findsNothing);
+    });
+  });
+
   testWidgets('SOS відкрився, поки висіла підказка про Pro: підказки немає, на оплату не веде', (tester) async {
     late BuildContext home;
     final router = GoRouter(routes: [

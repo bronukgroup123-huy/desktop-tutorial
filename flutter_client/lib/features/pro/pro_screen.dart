@@ -33,6 +33,32 @@ bool _isForeground(BuildContext context) {
   }
 }
 
+/// Екран, з якого показали підказку, вже закрито. На оплату ведемо, лише якщо на всіх видимих рівнях відкрито
+/// звичайні сторінки застосунку: діалог, аркуш, SOS чи «Додому», відкриті зверху, важливіші.
+bool _onlyPagesOpen(GoRouter router) {
+  final root = router.routerDelegate.navigatorKey.currentState;
+  if (root == null || !root.mounted) return false;
+  var clear = true;
+  void check(NavigatorState navigator) {
+    if (!TickerMode.valuesOf(navigator.context).enabled) return; // вкладка, якої не видно
+    Route<dynamic>? top;
+    navigator.popUntil((route) {
+      top = route;
+      return true; // лише дивимось, нічого не закриваємо
+    });
+    if (top?.settings is! Page) clear = false;
+  }
+
+  void visit(Element e) {
+    if (!clear) return;
+    if (e is StatefulElement && e.state is NavigatorState) check(e.state as NavigatorState);
+    e.visitChildElements(visit);
+  }
+
+  visit(root.context as Element);
+  return clear;
+}
+
 /// Закрита функція: коротке повідомлення, а не екран зі списком (рішення власника 2026-12-31).
 /// Повний список — лише в «Профіль → Підписка Pro» або за власним натисканням «Докладніше».
 void showProHint(BuildContext context, String message) {
@@ -57,7 +83,7 @@ void showProHint(BuildContext context, String message) {
                 textColor: Colors.white,
                 // Поки повідомлення висіло, поверх могли відкрити інше (зокрема SOS) — тоді не заважаємо.
                 onPressed: () {
-                  if (!context.mounted || _isForeground(context)) _pushPro(router);
+                  if (context.mounted ? _isForeground(context) : _onlyPagesOpen(router)) _pushPro(router);
                 },
               ),
       ),

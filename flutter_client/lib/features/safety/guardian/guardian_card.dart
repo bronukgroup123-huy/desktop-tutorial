@@ -9,10 +9,12 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/device_permissions.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
+import 'package:flutter_client/data/local/account_store.dart' show accountOwnerProvider;
 import 'package:flutter_client/data/models/friends.dart';
 import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/friends/friends_screen.dart';
+import 'package:flutter_client/features/profile/app_prefs.dart';
 import 'package:flutter_client/features/profile/user_avatar.dart';
 import 'package:flutter_client/features/safety/guardian/watched_hikes.dart';
 
@@ -184,15 +186,25 @@ class GuardianCard extends ConsumerWidget {
   }
 
   Future<void> _testAlert(BuildContext context, WidgetRef ref) async {
+    final owner = ref.read(accountOwnerProvider);
+    // Поки чекали, увійшов інший акаунт: від його імені не надсилаємо й чужого результату не показуємо.
+    bool same() => context.mounted && ref.read(accountOwnerProvider) == owner;
     try {
-      final token = await ref.read(devicePermissionsProvider).pushToken().timeout(const Duration(seconds: 5), onTimeout: () => null);
-      if (!context.mounted) return;
-      final done = await ref.read(guardianRepositoryProvider).testAlert(token);
-      if (context.mounted && done != null) showToast(context, done);
+      // Сповіщення тут вимкнені або токена немає — порожній рядок: сервер відповість про цей телефон,
+      // а не перевірить замість нього інші пристрої акаунта.
+      String? token;
+      if (ref.read(pushOnProvider)) {
+        try {
+          token = await ref.read(devicePermissionsProvider).pushToken().timeout(const Duration(seconds: 5), onTimeout: () => null);
+        } catch (_) {}
+      }
+      if (!same()) return;
+      final done = await ref.read(guardianRepositoryProvider).testAlert(token ?? '');
+      if (same() && done != null && context.mounted) showToast(context, done);
     } on ApiException catch (e) {
-      if (context.mounted) showToast(context, e.userMessage, isError: true);
+      if (same() && context.mounted) showToast(context, e.userMessage, isError: true);
     }
-    ref.invalidate(guardianProvider);
+    if (context.mounted) ref.invalidate(guardianProvider);
   }
 
   Future<void> _telegram(BuildContext context, WidgetRef ref, bool linked) async {

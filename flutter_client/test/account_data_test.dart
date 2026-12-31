@@ -201,29 +201,30 @@ void main() {
 
     Future<Object?> cardOf(String id) async => (await AccountStore(files, id).read(AccountStore.rescueCard))?.data;
 
-    test('дістаються тому, хто ввійшов', () async {
-      await adoptLegacyPrivateData(files, photos, sessionUserId: a);
+    test('дістаються тому, чий профіль збережено на телефоні', () async {
+      await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
+      await adoptLegacyPrivateData(files, photos);
       expect(await cardOf(a), {'name': 'Олена'});
       expect(await cardOf(b), isNull);
       expect(await files.read(AccountStore.rescueCard), isNull);
       expect([await photos.exists(), await Directory(recognitionsDir(photos.path, a)).exists()], [false, true]);
     });
 
-    test('ніхто не ввійшов — тому, чий профіль збережено; невідомо чиї — видаляються', () async {
+    test('профілю немає — невідомо чиї: видаляються, а не дістаються тому, хто ввійшов зараз', () async {
       await files.write('me_profile', {'user_id': b, 'me': <String, dynamic>{}});
-      await adoptLegacyPrivateData(files, photos, sessionUserId: null);
+      await adoptLegacyPrivateData(files, photos);
       expect(await cardOf(b), {'name': 'Олена'});
 
       await files.delete('me_profile');
       await files.write(AccountStore.rescueCard, {'name': 'Хтось'});
       await photos.create();
-      await adoptLegacyPrivateData(files, photos, sessionUserId: null);
+      await adoptLegacyPrivateData(files, photos);
       expect([await files.read(AccountStore.rescueCard), await photos.exists()], [null, false]);
     });
 
     test('увійшов інший акаунт, ніж був на телефоні, — чужого не бачить', () async {
       await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
-      await adoptLegacyPrivateData(files, photos, sessionUserId: b);
+      await adoptLegacyPrivateData(files, photos);
       expect(await cardOf(b), isNull);
       expect(await cardOf(a), {'name': 'Олена'}, reason: 'і не втрачено: повернеться власнику');
       expect(await Directory(recognitionsDir(photos.path, b)).exists(), isFalse);

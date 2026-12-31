@@ -1,5 +1,7 @@
 // Старт походу з Наглядачем, коли відповідь сервера загубилась: похід на сервері не лишається без телефону
 // (інакше Наглядач отримає хибну тривогу), а Наглядач — без походу.
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/local/account_store.dart';
@@ -23,6 +25,7 @@ class _Server {
   var starts = 0;
   final actions = <String>[];
   final tracks = <Map<String, dynamic>>[];
+  final cancelled = <String>[];
 
   /// Запит виконано, а відповідь не дійшла.
   bool loseReply = false;
@@ -49,9 +52,14 @@ class _Server {
       case 'start':
         if (refuse != null) return FakeResponse(refuse!, const {'error': 'guardian_not_accepted', 'message': 'Наглядач не погодився'});
         if (open != null && open != b['client_id']) return const FakeResponse(409, {'error': 'hike_already_active'});
+        if (cancelled.contains(b['client_id'])) return const FakeResponse(409, {'error': 'start_cancelled'});
         if (open == null) starts++;
         open = b['client_id'] as String;
         return FakeResponse(200, {'data': {'hike': _hike}});
+      case 'cancel_start':
+        if (open == b['client_id']) open = null;
+        cancelled.add(b['client_id'] as String);
+        return const FakeResponse(200, {'data': {'hike': null}});
       case 'finish':
         open = null;
         return const FakeResponse(200, {'data': {'hike': null}});
@@ -124,7 +132,7 @@ void main() {
     await session().restored;
     await session().sync();
     expect(server.open, isNull);
-    expect(server.actions, ['start', 'finish']);
+    expect(server.actions, ['start', 'cancel_start']);
     expect(state().abandoned, isEmpty);
   });
 
@@ -155,7 +163,7 @@ void main() {
       ..loseReply = false;
     await begin();
     expect(state().active, isTrue);
-    expect(server.actions.take(3), ['start', 'finish', 'start']);
+    expect(server.actions.take(3), ['start', 'cancel_start', 'start']);
   });
 
   test('чужий або попередній похід на сервері не закриваємо', () async {
@@ -167,7 +175,9 @@ void main() {
       ..open = 'other-phone';
     await session().sync();
     expect(server.open, 'other-phone');
-    expect(server.actions, isEmpty);
+    expect(server.actions, ['cancel_start']);
+    expect(server.cancelled, hasLength(1), reason: 'запит на старт міг бути ще в дорозі — він уже не створить похід');
+    expect(state().abandoned, isEmpty);
   });
 
   test('сервер відмовив уже в поході — людина бачить, що Наглядача немає, і повторів немає', () async {
@@ -188,6 +198,67 @@ void main() {
     await expectLater(begin(), throwsA(isA<ApiException>()));
     expect(state().pendingStart, isNull);
     expect(state().abandoned, isEmpty);
+  });
+
+  test('телефон не зберіг старт — на сервері походу немає, людина бачить причину', () async {
+    store.full = true;
+    await expectLater(begin(), throwsA(isA<ApiException>().having((e) => e.userMessage, 'текст', contains('не зберіг'))));
+    expect(server.actions, isEmpty);
+    expect(state().pendingStart, isNull);
+  });
+
+  test('під час запису на диск увійшов інший акаунт — від його імені похід не починається', () async {
+    await session().restored;
+    store.gate = Completer<void>();
+    final starting = expectLater(begin(), throwsA(isA<ApiException>()));
+    await pumpEventQueue();
+    (c.read(accountOwnerProvider.notifier) as TestOwner).become('another-account');
+    c.read(guardianSessionProvider);
+    store.gate!.complete();
+    await starting;
+    expect(server.actions, isEmpty);
+    expect(state().pendingStart, isNull);
+  });
+
+  test('під час читання батареї увійшов інший акаунт — точки попереднього не надсилаються', () async {
+    final device = c.read(hikeDeviceProvider) as FakeHikeDevice;
+    c.read(hikeProvider.notifier).addPoint(50.45, 30.52);
+    await c.read(hikeProvider.notifier).start(beforeStart: () async {
+      await begin();
+      return true;
+    });
+    await session().sync();
+    final before = server.tracks.length;
+    device.batteryGate = Completer<void>();
+    final syncing = session().sync();
+    await pumpEventQueue();
+    (c.read(accountOwnerProvider.notifier) as TestOwner).become('another-account');
+    c.read(guardianSessionProvider);
+    device.batteryGate!.complete();
+    await syncing;
+    expect(server.tracks, hasLength(before));
+  });
+
+  test('людина стоїть на місці: нових точок треку немає, а місце — свіже', () async {
+    addTearDown(() => HikeController.now = _realNow);
+    var now = DateTime(2026, 11, 20, 10);
+    HikeController.now = () => now;
+    c.read(hikeProvider.notifier).addPoint(50.45, 30.52);
+    await c.read(hikeProvider.notifier).start(beforeStart: () async {
+      await begin();
+      return true;
+    });
+    c.read(hikeProvider.notifier).debugPosition((lat: 50.45, lng: 30.52, t: now, acc: 8));
+    await session().sync(); // та, що почалася разом із походом
+    await session().sync();
+    now = now.add(const Duration(minutes: 40));
+    c.read(hikeProvider.notifier).debugPosition((lat: 50.45001, lng: 30.52, t: now, acc: 6));
+    now = now.add(const Duration(seconds: 30));
+    // неточний вимір свіжим місцем не стає
+    c.read(hikeProvider.notifier).debugPosition((lat: 50.46, lng: 30.52, t: now, acc: 500));
+    await session().sync();
+    expect(server.tracks.last['points'], isEmpty);
+    expect(server.tracks.last['here'], {'lat': 50.45001, 'lng': 30.52, 'acc': 6.0, 'age_s': 30});
   });
 
   test('трек: з останньою точкою йде її вік, після перезапуску — ні', () async {

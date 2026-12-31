@@ -240,9 +240,19 @@ class HikeController extends Notifier<HikeState> {
   /// Коли телефон отримав останню точку треку (за його годинником); після перезапуску — невідомо.
   DateTime? _newestAt;
 
+  /// Коли телефон востаннє підтвердив місце — і тоді, коли людина не рухалась і в трек точка не пішла.
+  DateTime? _hereAt;
+
   /// Скільки тому це було. Час самої точки — від супутника чи мережі, з годинником телефону він не збігається.
-  Duration? get newestAge {
-    final at = _newestAt;
+  Duration? get newestAge => _age(_newestAt);
+
+  /// Останній точний вимір місця і його вік; після перезапуску — невідомо.
+  ({double lat, double lng, double acc, Duration age})? get currentFix {
+    final p = state.here, age = _age(_hereAt);
+    return p == null || age == null ? null : (lat: p.lat, lng: p.lng, acc: p.acc, age: age);
+  }
+
+  static Duration? _age(DateTime? at) {
     final age = at == null ? null : now().difference(at);
     return age == null || age.isNegative ? null : age;
   }
@@ -266,7 +276,7 @@ class HikeController extends Notifier<HikeState> {
       _unsaved = null;
       if (left != null) unawaited(_write(store, left));
     });
-    _newestAt = null;
+    _newestAt = _hereAt = null;
     restored = Future.microtask(_restore);
     return const HikeState();
   }
@@ -412,10 +422,11 @@ class HikeController extends Notifier<HikeState> {
     if (reject == null && last == null && !nearRoute(geoOf(p), _routeGeo)) reject = TrackReject.jump;
     if (reject == null) {
       _jumps = const [];
-      _newestAt = now();
+      _newestAt = _hereAt = now();
       state = state.copyWith(track: [...state.track, p], here: p);
     } else if (reject == TrackReject.tooClose) {
       _jumps = const [];
+      _hereAt = now();
       state = state.copyWith(here: p);
     } else {
       state = state.copyWith(rejected: state.rejected + 1);
@@ -436,7 +447,7 @@ class HikeController extends Notifier<HikeState> {
     final keep = resyncTrack(state.track, _jumps, _routeGeo);
     if (keep == null) return;
     final from = state.returnFrom;
-    _newestAt = now();
+    _newestAt = _hereAt = now();
     state = state.copyWith(
       track: [...state.track.sublist(0, keep), ..._jumps],
       here: p,
