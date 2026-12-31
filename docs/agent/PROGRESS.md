@@ -2497,3 +2497,7 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Pro-only buttons are hidden without the server feature on the forecast, map and safety tabs, and appear at once after a
   purchase. Three old tests asserted the pop-up and were changed; the new ones fail on the old screens.
 - Local: Flutter 1115, analyzer clean. Client only: no migrations or server functions. Not verified on a phone.
+- Same PR, owner's request: the forecast map is always full width. It used to shrink to end above the nav bar, so the Pro
+  buttons and a long cold-weather advice cut it to 238 of 355 dp on the owner's phone (reproduced in a test at 411x917).
+  `FitAboveBar` removed; the frame is capped at the map size on tablets.
+- Same PR: the test APK ships ARM libraries only. Flutter 1116, script tests 136, native-page tests 4.

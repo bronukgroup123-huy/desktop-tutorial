@@ -88,3 +88,8 @@ Independent repeat 2026-12-31: AAR SHA-256 and ELF alignment re-checked from Mav
 - Real device/Play Console acceptance not observed yet. CI artifacts cannot
   replace that evidence. Do not enable sales or merge/deploy this PR
   automatically.
+
+Since 2026-12-31 the GitHub test APK is ARM only (`phoneAbisOnly`, `--target-platform android-arm,android-arm64`): the
+whole file goes to the phone. `check-android-native-pages.py --phones` fails on any x86 library or a missing ARM one. The
+store AAB keeps every ABI (Gradle refuses the flag there) and the pull-request bundle job still checks x86_64.
+The test APK therefore no longer starts on x86_64 emulators; use a local debug build for those.
