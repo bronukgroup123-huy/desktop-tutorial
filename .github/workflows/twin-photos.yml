@@ -80,7 +80,10 @@ jobs:
           path: ${{ runner.temp }}/twin-photos
 
       - name: Apply patch without executing generated code
-        run: git apply --index --binary "$RUNNER_TEMP/twin-photos/twin-photos.patch"
+        run: git apply --cached --binary "$RUNNER_TEMP/twin-photos/twin-photos.patch"
+
+      - name: Validate staged publication scope
+        run: node scripts/ci/check-generated-patch.mjs photos "$GITHUB_SHA"
 
       - name: Reject generated secrets
         run: |

@@ -28,6 +28,7 @@ import { requestedRegion, pointRegion } from "./region-access.ts";
 // Залежності (db, storage, verify, now) інжектуються — логіка тестується без мережі.
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import {
   assertMethod,
   assertRegistered,
@@ -134,12 +135,12 @@ function validationError(message: string): HttpError {
 }
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-picks] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-picks] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 
 function storageFail(what: string, error: unknown): never {
-  console.error(`[v1-picks] storage ${what} failed:`, error);
+  logProviderFailure("error", `[v1-picks] storage ${what} failed:`, error);
   throw new HttpError(500, "storage_error", "Не вдалося обробити фото. Спробуйте ще раз.");
 }
 
@@ -649,7 +650,7 @@ async function createPick(
 
   await removeQuietly(deps.storage, input.path); // чернетка більше не потрібна
   console.log(
-    `[v1-picks] created ${id} visibility=${input.visibility} exif=${
+    `[v1-picks] created visibility=${input.visibility} exif=${
       photo.exif.verified ? "ok" : photo.exif.reason ?? "none"
     }`,
   );
@@ -774,7 +775,7 @@ async function confirmByReply(
         : CONFIRM_REASON_LABEL[r.reason ?? ""] ?? "Точку збережено, але не підтверджено",
     };
   } catch (err) {
-    console.error("[v1-picks] confirm_pick failed:", err);
+    logProviderFailure("error", "[v1-picks] confirm_pick failed:", err);
     return { counted: false, label: "Точку збережено, але підтвердження не вдалося — спробуйте пізніше" };
   }
 }

@@ -29,7 +29,7 @@ class _AuthScreenState extends State<AuthScreen> {
         redirectTo: kIsWeb ? Uri.base.origin : SupabaseConfig.authRedirectUrl,
       );
     } catch (e) {
-      debugPrint('Google sign-in failed: $e');
+      debugPrint('Google sign-in failed');
       if (context.mounted) showToast(context, authErrorMessage(e, action: 'увійти через Google'), isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -44,7 +44,7 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       await _auth(context).signInAsGuest();
     } catch (e) {
-      debugPrint('Anonymous sign-in failed: $e');
+      debugPrint('Anonymous sign-in failed');
       if (context.mounted) {
         showToast(context, authErrorMessage(e, action: 'продовжити без реєстрації'), isError: true);
       }

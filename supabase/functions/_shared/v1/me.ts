@@ -21,6 +21,7 @@
 // сервер віддає onboarding.next_step і region_change.allowed (Thin Client).
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import {
   assertMethod,
   HttpError,
@@ -379,7 +380,7 @@ async function removeAccountPhotos(
 }
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-me] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-me] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 
@@ -430,7 +431,7 @@ async function hasDownloadedMap(db: MeDb, userId: string): Promise<boolean> {
     .eq("item", "basemap")
     .maybeSingle();
   if (error) {
-    console.error("[v1-me] download_events select failed:", error);
+    logProviderFailure("error", "[v1-me] download_events select failed:", error);
     return true;
   }
   return data !== null && data !== undefined;
@@ -562,7 +563,7 @@ async function pickPermissions(ctx: MeContext): Promise<PickPermissions | null> 
       private_hint_label: priv.allowed ? null : priv.message,
     };
   } catch (e) {
-    console.error("[v1-me] can_create_pick failed:", e);
+    logProviderFailure("error", "[v1-me] can_create_pick failed:", e);
     return null;
   }
 }
@@ -701,7 +702,7 @@ export async function updateProfile(ctx: MeContext, input: UpdateMeInput): Promi
 export async function redeemReferral(ctx: MeContext, code: string): Promise<{ applied: boolean; label: string }> {
   const { data, error } = await ctx.db.rpc("redeem_referral", { p_invitee_id: ctx.user.id, p_code: code });
   if (error) {
-    console.error("[v1-me] redeem_referral failed:", error);
+    logProviderFailure("error", "[v1-me] redeem_referral failed:", error);
     return { applied: false, label: "Не вдалося прийняти запрошення — спробуйте пізніше" };
   }
   const r = (data ?? {}) as Record<string, unknown>;
@@ -725,7 +726,7 @@ export async function recordDownload(
 ): Promise<{ awarded: boolean; amount: number | null; label: string | null }> {
   const { data, error } = await ctx.db.rpc("record_download", { p_user_id: ctx.user.id, p_item: item });
   if (error) {
-    console.error("[v1-me] record_download failed:", error);
+    logProviderFailure("error", "[v1-me] record_download failed:", error);
     return { awarded: false, amount: null, label: null };
   }
   const r = (data ?? {}) as Record<string, unknown>;

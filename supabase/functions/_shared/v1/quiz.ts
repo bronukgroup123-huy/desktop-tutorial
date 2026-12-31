@@ -21,6 +21,7 @@
 // Перевірка, бали й сертифікат — у SQL (quiz_start / quiz_submit); тут — валідація і тексти.
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import {
   assertMethod,
   type AuthUser,
@@ -71,7 +72,7 @@ const STATUS: Record<string, number> = {
 };
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-quiz] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-quiz] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 

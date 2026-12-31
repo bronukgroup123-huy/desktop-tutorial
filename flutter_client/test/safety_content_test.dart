@@ -75,6 +75,31 @@ void main() {
     expect(find.text('Офіційна інформація — ДСНС'), findsOneWidget);
   });
 
+  testWidgets('Оголошення безпеки: текст лишається текстом, посилання лише HTTPS', (tester) async {
+    const label = 'Офіційна інформація';
+    const body = '<b>Текст попередження</b>';
+    for (final url in [
+      'http://example.test/',
+      'mailto:info@example.test',
+      'https:example.test',
+      'https://info@example.test/',
+      'https://[invalid',
+    ]) {
+      await tester.pumpWidget(app(const SizedBox()));
+      await tester.pumpWidget(app(Scaffold(body: SafetyNoticeBanner(
+        notice: SafetyNotice(id: 'test', title: 'Увага', body: body, linkLabel: label, linkUrl: url),
+      ))));
+      expect(find.text(body), findsOneWidget);
+      expect(find.text(label), findsNothing);
+    }
+    await tester.pumpWidget(app(const SizedBox()));
+    await tester.pumpWidget(app(const Scaffold(body: SafetyNoticeBanner(
+      notice: SafetyNotice(id: 'test', title: 'Увага', body: body, linkLabel: label, linkUrl: 'https://dsns.gov.ua/'),
+    ))));
+    expect(find.text(body), findsOneWidget);
+    expect(find.text(label), findsOneWidget);
+  });
+
   testWidgets('Повітряна тривога: банер лише для своєї області, з порадами; тривоги немає — рядок «немає» з назвою області', (tester) async {
     final now = clock.now();
     String two(int v) => v.toString().padLeft(2, '0');

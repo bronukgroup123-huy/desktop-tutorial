@@ -25,35 +25,55 @@ const kThumbsBundle = 'thumbs-c.tar';
 class CatalogPhotoCache {
   CatalogPhotoCache._();
 
+  // Published USTAR bundles are flat, regular photo files. The observed
+  // largest bundle was under 4 MB; allow substantial growth but bound memory.
+  static const _maxBundleBytes = 16 * 1024 * 1024;
+  static const _maxManifestBytes = 1024 * 1024;
+  static final _photoName = RegExp(r'^[a-z0-9_]+-\d+(?:-[ct])?\.webp$');
+  static final _bundleName = RegExp(r'^(?:[a-z0-9_]+|thumbs-c)\.tar$');
   static final Map<String, Future<Uint8List?>> _memory = {};
   static final Map<String, Future<Map<String, Uint8List>?>> _bundles = {};
 
   /// Архів, у якому лежить фото.
-  static String bundleOf(String name) => name.endsWith('-c.webp') ? kThumbsBundle : '${name.replaceFirst(RegExp(r'-\d+\.webp$'), '')}.tar';
+  static String bundleOf(String name) => name.endsWith('-c.webp') ? kThumbsBundle : name.endsWith('-t.webp') ? 'thumbs.tar' : '${name.replaceFirst(RegExp(r'-\d+\.webp$'), '')}.tar';
 
   /// Розпакувати tar (ustar): ім'я файлу → вміст.
   static Map<String, Uint8List> untar(Uint8List b) {
+    if (b.length > _maxBundleBytes || b.length % 512 != 0) return {};
     final out = <String, Uint8List>{};
     String field(int off, int len) {
       final raw = b.sublist(off, off + len);
       final end = raw.indexOf(0);
-      return String.fromCharCodes(end < 0 ? raw : raw.sublist(0, end)).trim();
+      return String.fromCharCodes(end < 0 ? raw : raw.sublist(0, end));
     }
 
     var off = 0;
     while (off + 512 <= b.length) {
-      if (b[off] == 0) break; // кінець архіву — порожні блоки
-      final name = field(off, 100);
-      final size = int.tryParse(field(off + 124, 12), radix: 8) ?? 0;
-      final type = b[off + 156];
-      off += 512;
-      if (off + size > b.length) break; // обірваний архів
-      if ((type == 0x30 || type == 0) && name.isNotEmpty) {
-        out[name.split('/').last] = Uint8List.fromList(b.sublist(off, off + size));
+      if (b[off] == 0) {
+        // Standard USTAR terminator: at least two empty blocks, then padding.
+        return b.length - off >= 1024 && b.skip(off).every((v) => v == 0) ? out : {};
       }
-      off += (size + 511) ~/ 512 * 512;
+      final name = field(off, 100);
+      final length = field(off + 124, 12).trim();
+      final size = RegExp(r'^[0-7]+$').hasMatch(length)
+          ? int.tryParse(length, radix: 8)
+          : null;
+      final type = b[off + 156];
+      if (!_photoName.hasMatch(name) ||
+          field(off + 345, 155).isNotEmpty ||
+          out.containsKey(name) ||
+          (type != 0x30 && type != 0) ||
+          size == null ||
+          size <= 0) {
+        return {};
+      }
+      off += 512;
+      final padded = (size + 511) ~/ 512 * 512;
+      if (padded > b.length - off) return {};
+      out[name] = Uint8List.fromList(b.sublist(off, off + size));
+      off += padded;
     }
-    return out;
+    return {}; // malformed/truncated archive: never write a partial bundle
   }
 
   /// Завантаження з мережі (у тестах підміняється).
@@ -78,15 +98,18 @@ class CatalogPhotoCache {
       final req = await client.getUrl(Uri.parse(url));
       final res = await req.close();
       if (res.statusCode != 200) return null;
+      final limit = url.endsWith('/manifest.json') ? _maxManifestBytes : _maxBundleBytes;
+      if (res.contentLength > limit) return null;
       final b = BytesBuilder(copy: false);
       await for (final chunk in res) {
+        if (chunk.length > limit - b.length) return null;
         b.add(chunk);
       }
       return b.takeBytes();
     } catch (_) {
       return null;
     } finally {
-      client.close();
+      client.close(force: true);
     }
   }
 
@@ -95,7 +118,7 @@ class CatalogPhotoCache {
 
   static Uint8List? peek(String name) => _ready[name];
 
-  static Future<Uint8List?> get(String name) => _memory.putIfAbsent(
+  static Future<Uint8List?> get(String name) => !_photoName.hasMatch(name) ? Future.value(null) : _memory.putIfAbsent(
         name,
         () => _load(name).then((b) {
           if (b != null) _ready[name] = b;
@@ -119,6 +142,7 @@ class CatalogPhotoCache {
 
   /// Завантажити архів і розпакувати на телефон.
   static Future<Map<String, Uint8List>?> _fetchBundle(String bundle, Directory? dir) async {
+    if (!_bundleName.hasMatch(bundle)) return null;
     final raw = await fetcher('$kCatalogPhotosBase/$bundle');
     if (raw == null) return null;
     final files = untar(raw);
@@ -177,7 +201,7 @@ class CatalogPhotoCache {
   /// Розміри архівів у релізі (manifest.json); немає мережі / старий реліз — `null`.
   static Future<Map<String, int>?> manifest() async {
     final raw = await fetcher('$kCatalogPhotosBase/manifest.json');
-    if (raw == null) return null;
+    if (raw == null || raw.length > _maxManifestBytes) return null;
     try {
       final j = jsonDecode(utf8.decode(raw)) as Map<String, dynamic>;
       return {for (final e in (j['bundles'] as Map<String, dynamic>).entries) e.key: (e.value as num).toInt()};

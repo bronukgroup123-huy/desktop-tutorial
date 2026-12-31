@@ -17,6 +17,7 @@ import { requestedRegion } from "./region-access.ts";
 // точки немає ні імені, ні id автора, ні точного часу зйомки — лише дата.
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { type AuthUser, HttpError, ok } from "../http.ts";
 import { pickPresentation, speciesLabel, UNKNOWN_SPECIES_LABEL } from "../picks/presentation.ts";
 import type { PicksDeps } from "./picks.ts";
@@ -122,7 +123,7 @@ export function mapMarkerItem(row: MapRow): string | null {
 }
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-picks] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-picks] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 
@@ -151,7 +152,7 @@ export async function handlePicksMap(
   return ok({
     points: rows.slice(0, MAP_LIMIT).map((r) => ({ ...shapeMapPoint(r), marker_item: mapMarkerItem(r) })),
     truncated: rows.length > MAP_LIMIT,
-  }, req);
+  }, req, 200, { "Cache-Control": "private, no-store" });
 }
 
 // ─── Список видів для вибору назви (ADR-018 §18.3: назва — тільки з довідника) ──
@@ -248,7 +249,7 @@ async function foreignPickActions(deps: PicksDeps, user: AuthUser, row: CardRow)
     const canCreate = !create.error && (limit as { allowed?: boolean } | null)?.allowed === true;
     return canConfirm && canCreate ? ["reply_found"] : [];
   } catch (err) {
-    console.warn("[v1-picks] reply_found check failed:", err);
+    logProviderFailure("warn", "[v1-picks] reply_found check failed:", err);
     return [];
   }
 }
@@ -280,7 +281,7 @@ export async function handlePickCard(
   if (row.photo_path) {
     const signed = await deps.storage.createSignedUrl(row.photo_path, PHOTO_URL_TTL_S);
     if (signed.error || !signed.data) {
-      console.warn("[v1-picks] could not sign photo url:", signed.error);
+      logProviderFailure("warn", "[v1-picks] could not sign photo url:", signed.error);
     } else {
       photoUrl = signed.data.signedUrl;
     }

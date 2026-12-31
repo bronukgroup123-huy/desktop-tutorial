@@ -661,3 +661,147 @@ Deno.test("v1-guardian: one Guardian works even if entitlement lookup is unavail
   assertEquals(res.status, 200);
   assertEquals(lookedUp, false);
 });
+
+Deno.test("guardian tick: queue storage failure is observable without private provider details", async () => {
+  const privateMarker = "synthetic-private-provider-detail";
+  const logs: string[] = [];
+  const previous = console.error;
+  console.error = (...args: unknown[]) => logs.push(JSON.stringify(args));
+  try {
+    const d = db({
+      "rpc.guardian_outbox_claim": { data: null, error: { message: privateMarker, code: "53300" } },
+      "rpc.hike_tick": { data: [{ hike_id: HIKE, kind: "check", owner_id: OLENA }], error: null },
+    });
+    const sent: Sent = [];
+    const response = await handle((x) => handleGuardianTick(x, {
+      db: d, serviceKey: "svc", now: () => NOW,
+      send: (token, msg, urgent) => {
+        sent.push({ token, msg, urgent });
+        return Promise.resolve({ ok: true });
+      },
+    }))(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+    assertEquals(response.status, 200);
+    assertEquals(sent.length, 1);
+    assertEquals((await response.json()).data.outbox, {
+      claimed: 0, accepted: 0, not_accepted: 0, claim_failed: true, result_failures: 0,
+    });
+    assert(logs.join(" ").includes("53300"));
+    assert(!logs.join(" ").includes(privateMarker));
+  } finally {
+    console.error = previous;
+  }
+});
+
+Deno.test("guardian tick: one outbox result failure does not stop other alerts or check events", async () => {
+  const queue = outbox("sos");
+  const attempted: number[] = [];
+  const sent: Sent = [];
+  const d = db({
+    ...queue.results,
+    "guardian_telegram.select": { data: [{ user_id: PETRO, chat_id: 777 }], error: null },
+    "rpc.hike_tick": { data: [{ hike_id: HIKE, kind: "check", owner_id: OLENA }], error: null },
+    "rpc.guardian_outbox_done": (call) => {
+      const id = (call.args[0] as { p_id: number }).p_id;
+      attempted.push(id);
+      if (id === 1) throw new Error("synthetic storage outage");
+      return { data: null, error: null };
+    },
+  });
+  const response = await handle((x) => handleGuardianTick(x, {
+    db: d, serviceKey: "svc", now: () => NOW,
+    send: (token, msg, urgent) => {
+      sent.push({ token, msg, urgent });
+      return Promise.resolve({ ok: true });
+    },
+    telegram: () => Promise.resolve(true),
+  }))(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+  assertEquals(response.status, 200);
+  assertEquals(attempted.sort(), [1, 2]);
+  assertEquals(sent.map((s) => s.msg.data.type), ["hike_sos", "hike_check"]);
+  assertEquals((await response.json()).data.outbox, {
+    claimed: 2, accepted: 2, not_accepted: 0, claim_failed: false, result_failures: 1,
+  });
+});
+
+Deno.test("guardian tick: database error keeps generic diagnostic only", async () => {
+  const logs: string[] = [];
+  const previous = console.error;
+  console.error = (...args: unknown[]) => logs.push(JSON.stringify(args));
+  try {
+    const result = await handle((x) => handleGuardianTick(x, {
+      db: db({ "rpc.hike_tick": { data: null, error: { message: "synthetic-sensitive-detail" } } }),
+      serviceKey: "svc", now: () => NOW,
+    }))(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+    assertEquals(result.status, 500);
+    assert(logs.join(" ").includes("hike_tick"));
+    assert(!logs.join(" ").includes("synthetic-sensitive-detail"));
+  } finally {
+    console.error = previous;
+  }
+});
+
+Deno.test("guardian tick: a rejected scheduler RPC still drains existing alert queue", async () => {
+  const queue = outbox("alert");
+  const sent: Sent = [];
+  const d = db({
+    ...queue.results,
+    "rpc.hike_tick": () => { throw new Error("synthetic scheduler transport failure"); },
+  });
+  const response = await handle((x) => handleGuardianTick(x, {
+    db: d, serviceKey: "svc", now: () => NOW,
+    send: (token, msg, urgent) => {
+      sent.push({ token, msg, urgent });
+      return Promise.resolve({ ok: true });
+    },
+  }))(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+  assertEquals(response.status, 500);
+  assertEquals(sent.map((s) => s.msg.data.type), ["hike_alert"]);
+  assertEquals(queue.rows.find((r) => r.channel === "push")?.status, "sent");
+});
+
+Deno.test("guardian tick: claim and result failures retain safe cause only", async () => {
+  const logs: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => logs.push(args);
+  const marker = "synthetic-private https://example.test/token 50.12345,30.12345";
+  try {
+    for (const cause of [
+      { code: "42703", message: marker, details: marker, hint: marker },
+      Object.assign(new TypeError(marker), { code: "PGRST301" }),
+    ]) {
+      const result = await handle((x) => handleGuardianTick(x, {
+        db: db({ "rpc.hike_tick": { data: [], error: null }, "rpc.guardian_outbox_claim": () => {
+          if (cause instanceof TypeError) throw cause;
+          return { data: null, error: cause };
+        } }), serviceKey: "svc", now: () => NOW,
+      }))(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+      assertEquals(result.status, 200);
+      assertEquals((await result.json()).data.outbox.claim_failed, true);
+    }
+    const queue = outbox("sos");
+    const response = await handle((x) => handleGuardianTick(x, {
+      db: db({
+        ...queue.results, "rpc.hike_tick": { data: [], error: null },
+        "rpc.guardian_outbox_done": (call) => {
+          if ((call.args[0] as { p_id: number }).p_id === 1) return { data: null, error: { code: "22P02", message: marker } };
+          throw Object.assign(new RangeError(marker), { code: "P0001" });
+        },
+      }), serviceKey: "svc", now: () => NOW,
+      send: () => Promise.resolve({ ok: true }),
+    }))(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+    assertEquals(response.status, 200);
+    assertEquals((await response.json()).data.outbox.result_failures, 2);
+  } finally {
+    console.error = original;
+  }
+  const serialized = JSON.stringify(logs);
+  for (const [event, code] of [
+    ["outbox claim failed", "42703"], ["outbox claim failed", "PGRST301"],
+    ["outbox result failed", "22P02"], ["outbox result failed", "P0001"],
+  ]) {
+    assert(logs.some((entry) => String(entry[0]).includes(event) && (entry[1] as { code?: string })?.code === code));
+  }
+  assert(serialized.includes("TypeError"));
+  assert(serialized.includes("RangeError"));
+  for (const value of ["synthetic-private", "https://", "50.12345", "30.12345", "token"]) assert(!serialized.includes(value));
+});

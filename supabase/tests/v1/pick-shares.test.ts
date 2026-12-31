@@ -96,6 +96,7 @@ Deno.test("shared: список точок, якими поділились зі
   });
   const { res, json } = await run(d, req("GET", `${BASE}/shared`));
   assertEquals(res.status, 200);
+  assertEquals(res.headers.get("Cache-Control"), "private, no-store");
   assertEquals(json.data.picks, [{
     id: PICK, ...EXACT, is_exact: true, species_id: "boletus_edulis", name_label: "Білий гриб",
     shared_from_label: "Від @Олена", date_label: "20 листопада 2026 р.",

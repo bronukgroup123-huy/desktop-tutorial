@@ -13,6 +13,7 @@
 // одне сповіщення на хвилю: «Броники: зимовий опеньок — хвиля почалась. Найкращий день: пт».
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { HttpError, ok } from "../http.ts";
 import { type AnalysisDeps, alertAnalysis, type AreaRow, kyivToday, loadUserAreas } from "./analysis.ts";
 
@@ -119,7 +120,7 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
         if (claim.error) console.warn("[v1-wave-alerts] claim failed");
       } else if (retry) good = false;
     } catch (err) {
-      console.warn("[v1-wave-alerts] area failed:", err);
+      logProviderFailure("warn", "[v1-wave-alerts] area failed:", err);
       n.skipped++;
       good = false;
     }
@@ -164,7 +165,7 @@ export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promi
       try {
         good = await alertUser(deps, t, now, today, n);
       } catch (err) {
-        console.warn("[v1-wave-alerts] user failed:", err);
+        logProviderFailure("warn", "[v1-wave-alerts] user failed:", err);
       }
       const done = await deps.db.rpc("wave_alert_finish", {
         p_user_id: t.user_id,

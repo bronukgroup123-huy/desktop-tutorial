@@ -733,3 +733,74 @@ test("server code imports only exact npm: and jsr: versions", () => {
     assert.throws(() => validateRemoteImports("x.ts", `const x = await import('${specifier}');`), /must be an exact npm: or jsr: version/, specifier);
   }
 });
+
+test("generated patch publishers stage only and validate the isolated index before commit", () => {
+  for (const [file, validate, mode] of [
+    ["codex-autonomy.yml", validateAutonomyCredentialIsolation, "autonomy"],
+    ["twin-photos.yml", validateTwinPhotosPublisherIsolation, "photos"],
+  ]) {
+    const source = workflow(file);
+    assert.match(source, /git apply --cached --binary/);
+    assert.match(source, new RegExp('node scripts/ci/check-generated-patch\\.mjs ' + mode + ' "\\$GITHUB_SHA"'));
+    assert.doesNotThrow(() => validate(source));
+    assert.throws(() => validate(source.replace("git apply --cached --binary", "git apply --index --binary")));
+    assert.throws(() => validate(source.replace("node scripts/ci/check-generated-patch.mjs", "node scripts/ci/skip-check.mjs")));
+  }
+});
+
+test("generated publication scope accepts actual staged photo data without changing the checkout", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const { validateIndex } = await import("./check-generated-patch.mjs");
+  const repo = mkdtempSync(resolve(tmpdir(), "mr-publication-"));
+  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    git("init", "-q");
+    git("config", "user.name", "Fixture");
+    git("config", "user.email", "fixture@example.invalid");
+    writeFileSync(resolve(repo, "mushroom_catalog.json"), "{}\n");
+    writeFileSync(resolve(repo, "README.md"), "fixture\n");
+    git("add", ".");
+    git("commit", "-qm", "fixture");
+    const base = git("rev-parse", "HEAD").trim();
+    const raw = () => git("diff", "--cached", "--raw", "-z", "--no-renames", "--no-ext-diff", base, "--");
+    writeFileSync(resolve(repo, "mushroom_catalog.json"), '{"a":1}\n');
+    git("add", "mushroom_catalog.json");
+    mkdirSync(resolve(repo, "фото двійників (webp)/Зразок"), { recursive: true });
+    writeFileSync(resolve(repo, "фото двійників (webp)/Зразок/large.webp"), Buffer.from([0, 1, 2, 255]));
+    writeFileSync(resolve(repo, "фото двійників (webp)/Зразок/ліцензія.txt"), "synthetic");
+    git("add", ".");
+    const patch = git("diff", "--cached", "--binary", "--full-index", base);
+    assert.doesNotThrow(() => validateIndex("photos", raw()));
+    git("reset", "--hard", base);
+    writeFileSync(resolve(repo, "candidate.patch"), patch);
+    git("apply", "--cached", "--binary", "candidate.patch");
+    assert.equal(readFileSync(resolve(repo, "mushroom_catalog.json"), "utf8"), "{}\n");
+    assert.doesNotThrow(() => validateIndex("photos", raw()));
+    writeFileSync(resolve(repo, "README.md"), "review only\n");
+    git("add", "README.md");
+    assert.throws(() => validateIndex("photos", raw()), /manual|outside reviewed/);
+    assert.doesNotThrow(() => validateIndex("autonomy", raw()));
+    git("reset", "--hard", base);
+    mkdirSync(resolve(repo, ".github/workflows"), { recursive: true });
+    writeFileSync(resolve(repo, ".github/workflows/check.yml"), "name: fixture\n");
+    git("add", ".github");
+    assert.throws(() => validateIndex("autonomy", raw()), /manual policy review/);
+    git("reset", "--hard", base);
+    symlinkSync("README.md", resolve(repo, "synthetic-link"));
+    git("add", "synthetic-link");
+    assert.throws(() => validateIndex("autonomy", raw()), /file type or path/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("all checkouts explicitly avoid retaining repository credentials", async () => {
+  const { validateCheckoutCredentialIsolation } = await import("./check-workflow-permissions.mjs");
+  for (const file of ["test.yml", "integration.yml", "trails.yml", "forests.yml", "forest-type-pilot.yml"]) {
+    assert.doesNotThrow(() => validateCheckoutCredentialIsolation(file, workflow(file)));
+  }
+  assert.throws(() => validateCheckoutCredentialIsolation("fixture.yml", "      - uses: actions/checkout@v7\n      - uses: other/action@v1\n        with:\n          persist-credentials: false\n"));
+  assert.throws(() => validateCheckoutCredentialIsolation("fixture.yml", "      - uses: actions/checkout@v7\n        env:\n          persist-credentials: false\n"));
+});

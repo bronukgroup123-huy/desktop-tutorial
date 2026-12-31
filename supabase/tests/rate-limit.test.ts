@@ -187,3 +187,15 @@ Deno.test("ліміт зі входом: людина не платить за �
   assertEquals((await assertRejects(() => call("c"), HttpError) as HttpError).status, 429);
   assertEquals(verified, before);
 });
+
+Deno.test("rate limit: malformed count types or multiple rows fail closed", async () => {
+  for (const data of [
+    [{ count: true }], [{ count: "1" }], [{ count: [1] }],
+    [{ count: 1 }, { count: 2 }], { count: {} },
+  ]) {
+    const db = rateLimitDb({ data, error: null });
+    await assertRejects(() => checkAndIncrementIpRateLimit(
+      asRateLimitDb(db), "192.0.2.1", "regions", 60,
+    ), RateLimitUnavailableError);
+  }
+});

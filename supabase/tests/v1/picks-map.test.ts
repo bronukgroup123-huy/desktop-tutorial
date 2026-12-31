@@ -439,3 +439,33 @@ Deno.test("card: thumbnail marker is returned without changing authorization or 
   assertEquals(signed, [[`picks/${PICK}-thumb.jpg`, 600]]);
   assertEquals(res.headers.get("Cache-Control"), "private, no-store");
 });
+
+Deno.test("card: provider diagnostic is not logged and a failed photo still permits reading the card", async () => {
+  const st = storage(true);
+  const marker = "synthetic-private-storage-detail";
+  st.s.createSignedUrl = () => Promise.resolve({ data: null, error: { message: marker, details: marker, status: 503 } });
+  const calls: unknown[][] = [];
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => calls.push(args);
+  try {
+    const { res, json } = await run(db({ "rpc.get_pick_card_guarded": {
+      data: own({ photo_path: `picks/${PICK}.jpg` }), error: null,
+    } }), req("GET", CARD), st);
+    assertEquals(res.status, 200);
+    assertEquals(json.data.photo_url, null);
+    assertEquals(res.headers.get("Cache-Control"), "private, no-store");
+  } finally {
+    console.warn = original;
+  }
+  assertEquals(calls.length, 1);
+  assertEquals(Deno.inspect(calls).includes(marker), false);
+});
+
+Deno.test("map: private map responses must not be stored by HTTP caches", async () => {
+  const { res, json } = await run(db({ "rpc.get_picks_map_guarded": {
+    data: [own({ pick_type: "private" })], error: null,
+  } }), req("GET", MAP));
+  assertEquals(res.status, 200);
+  assertEquals(json.data.points.length, 1);
+  assertEquals(res.headers.get("Cache-Control"), "private, no-store");
+});

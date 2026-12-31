@@ -58,4 +58,32 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+  testWidgets('sign-in diagnostics omit raw provider error details', (tester) async {
+    final auth = _Auth();
+    final logs = <String>[];
+    final previous = debugPrint;
+    debugPrint = (message, {wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [authRepositoryProvider.overrideWithValue(auth)],
+        child: const MaterialApp(home: AuthScreen()),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Продовжити без реєстрації'));
+      auth.operation.completeError(StateError('private-fixture-value'));
+      await tester.pumpAndSettle();
+      auth.operation = Completer<void>();
+      await tester.tap(find.text('Увійти через Google'));
+      auth.operation.completeError(StateError('private-fixture-value'));
+      await tester.pumpAndSettle();
+      expect(logs.any((line) => line.contains('private-fixture-value')), isFalse);
+      expect(logs.any((line) => line.contains('Anonymous sign-in failed')), isTrue);
+      expect(logs.any((line) => line.contains('Google sign-in failed')), isTrue);
+    } finally {
+      debugPrint = previous;
+    }
+  });
+
 }

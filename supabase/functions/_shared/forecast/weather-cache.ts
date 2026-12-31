@@ -9,6 +9,7 @@
 // Open-Meteo: кеш не може зламати прогноз.
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import type { WeatherData } from "./types.ts";
 import { fetchWeatherSeries, isWeatherSeries, unavailableWeather, type WeatherSeries, weatherAsOf } from "./weather.ts";
 
@@ -84,7 +85,7 @@ export async function fetchWeatherSeriesCached(
       }
     }
   } catch (e) {
-    console.warn("[weather-cache] read failed, falling back to Open-Meteo:", e);
+    logProviderFailure("warn", "[weather-cache] read failed, falling back to Open-Meteo:", e);
   }
 
   const fresh = await fetcher(cell.lat, cell.lng);
@@ -94,9 +95,9 @@ export async function fetchWeatherSeriesCached(
     const { error } = await db
       .from("weather_cache")
       .upsert({ cell_key: cell.key, payload: fresh, fetched_at: now.toISOString() }, { onConflict: "cell_key" });
-    if (error) console.warn("[weather-cache] write failed:", error);
+    if (error) logProviderFailure("warn", "[weather-cache] write failed:", error);
   } catch (e) {
-    console.warn("[weather-cache] write failed:", e);
+    logProviderFailure("warn", "[weather-cache] write failed:", e);
   }
   return { series: fresh, cached: false };
 }

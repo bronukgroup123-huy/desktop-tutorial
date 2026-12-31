@@ -82,6 +82,15 @@ class SafetyNoticeBanner extends StatelessWidget {
     };
     // Текст на підфарбованому тлі банера — темніший відтінок, щоб контраст лишався ≥ 4,5 (UI-004).
     final ink = color == kSosRed ? AppTheme.errorRed : color;
+    // Announcement text stays plain Flutter text, and only a valid HTTPS
+    // destination is offered to the user (including cached/server content).
+    final uri = Uri.tryParse(notice.linkUrl ?? '');
+    final link = uri != null &&
+            uri.scheme == 'https' &&
+            uri.host.isNotEmpty &&
+            !uri.authority.contains('@')
+        ? uri
+        : null;
     // Як справжня табличка-попередження (UI-046): біле поле, рамка кольору важливості, знак.
     return Container(
       key: ValueKey('notice-${notice.id}'),
@@ -107,11 +116,11 @@ class SafetyNoticeBanner extends StatelessWidget {
                 Text(notice.title, style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 16)),
                 const SizedBox(height: 4),
                 Text(notice.body, style: const TextStyle(color: AppTheme.darkGreen, fontSize: 14, height: 1.3)),
-                if (notice.linkUrl != null)
+                if (link != null)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      onPressed: () => launchUrl(Uri.parse(notice.linkUrl!), mode: LaunchMode.externalApplication),
+                      onPressed: () => launchUrl(link, mode: LaunchMode.externalApplication),
                       style: TextButton.styleFrom(foregroundColor: ink, padding: EdgeInsets.zero),
                       icon: const Icon(Icons.open_in_new_rounded, size: 16),
                       label: Text(notice.linkLabel ?? notice.linkUrl!),

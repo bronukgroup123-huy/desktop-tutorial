@@ -6,6 +6,7 @@
 // 200 { data: { id, slug, name, bbox, center, zoom, geometry } } · 304 · 400 · 404 · 429
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { assertMethod, enforceRateLimit, requireLimitedUser, HttpError, ok, type TokenVerifier } from "../http.ts";
 import { buildCorsHeaders } from "../cors.ts";
 
@@ -20,7 +21,12 @@ export const DETAIL_TOLERANCE: Record<string, number> = {
 /** slug з шляху `/v1-regions/{slug}/geometry` або з `?slug=`. */
 export function parseGeometryRequest(url: URL): { slug: string; tolerance: number } {
   const m = url.pathname.match(/\/v1-regions\/([^/]+)\/geometry\/?$/);
-  const slug = m ? decodeURIComponent(m[1]) : url.searchParams.get("slug");
+  let slug: string | null;
+  try {
+    slug = m ? decodeURIComponent(m[1]) : url.searchParams.get("slug");
+  } catch {
+    throw new HttpError(400, "invalid_region_slug", "Некоректний slug області");
+  }
   if (!slug) {
     throw new HttpError(404, "not_found", "Очікується /v1-regions/{slug}/geometry");
   }
@@ -28,11 +34,10 @@ export function parseGeometryRequest(url: URL): { slug: string; tolerance: numbe
     throw new HttpError(400, "invalid_region_slug", "Некоректний slug області");
   }
   const detail = url.searchParams.get("detail") ?? "medium";
-  const tolerance = DETAIL_TOLERANCE[detail];
-  if (tolerance === undefined) {
+  if (!Object.hasOwn(DETAIL_TOLERANCE, detail)) {
     throw new HttpError(400, "invalid_detail", "detail: low | medium | high");
   }
-  return { slug, tolerance };
+  return { slug, tolerance: DETAIL_TOLERANCE[detail] };
 }
 
 /** Де лежать файли лісів областей (GitHub Releases; змінюється без релізу застосунку). */
@@ -142,7 +147,7 @@ export async function handleRegionGeometry(
     p_tolerance: tolerance,
   });
   if (error) {
-    console.error("[v1-regions] rpc failed:", error);
+    logProviderFailure("error", "[v1-regions] rpc failed:", error);
     throw new HttpError(500, "db_error", "Не вдалося завантажити кордон області");
   }
   if (!data) {

@@ -111,8 +111,11 @@ jobs:
         run: |
           branch="codex/auto-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git switch -c "$branch"
-          git apply --index --binary "$RUNNER_TEMP/codex-autonomy/autonomy.patch"
+          git apply --cached --binary "$RUNNER_TEMP/codex-autonomy/autonomy.patch"
           echo "AUTONOMY_BRANCH=$branch" >> "$GITHUB_ENV"
+
+      - name: Validate staged publication scope
+        run: node scripts/ci/check-generated-patch.mjs autonomy "$GITHUB_SHA"
 
       - name: Reject generated secrets
         run: |

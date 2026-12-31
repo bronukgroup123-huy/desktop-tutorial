@@ -10,6 +10,7 @@
 // Логіка, що не залежить від мережі, тестується з мок-клієнтами.
 // ============================================================================
 
+import { logProviderFailure } from "./log-safe.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import { buildCorsHeaders } from "./cors.ts";
 import {
@@ -93,7 +94,7 @@ function errorToResponse(err: unknown, req: Request): Response {
       err.headers,
     );
   }
-  console.error("[v1] unhandled error:", err);
+  logProviderFailure("error", "[v1] unhandled error:", err, true);
   return fail("internal_error", 500, req, "Внутрішня помилка сервера");
 }
 
@@ -105,11 +106,49 @@ export function assertMethod(req: Request, allowed: string[]): void {
   }
 }
 
+// Photo binaries use signed Storage uploads, not JSON. 512 KiB accommodates
+// the largest supported JSON shapes (4,000 forest vertices or 500 track points)
+// with ample room for metadata, without buffering an unbounded request.
+const MAX_JSON_BYTES = 512 * 1024;
+
+function payloadTooLarge(): HttpError {
+  return new HttpError(413, "payload_too_large", "Тіло запиту завелике");
+}
+
 export async function readJson(req: Request): Promise<unknown> {
+  const declaredLength = req.headers.get("Content-Length");
+  if (declaredLength !== null && /^[0-9]+$/.test(declaredLength) &&
+      Number(declaredLength) > MAX_JSON_BYTES) {
+    throw payloadTooLarge();
+  }
+
+  // Count actual bytes too: Content-Length may be missing or incorrect.
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
   try {
-    return await req.json();
-  } catch {
+    reader = req.body?.getReader();
+    if (reader) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > MAX_JSON_BYTES) {
+          // Do not wait on an untrusted stream's cancellation before replying.
+          void reader.cancel().catch(() => {});
+          throw payloadTooLarge();
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
+    }
+    return JSON.parse(text);
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
     throw new HttpError(400, "invalid_json", "Тіло запиту має бути JSON");
+  } finally {
+    reader?.releaseLock();
   }
 }
 
@@ -264,7 +303,7 @@ export async function loadHomeRegionId(
     .eq("id", userId)
     .maybeSingle();
   if (error) {
-    console.error("[v1] users query failed:", error);
+    logProviderFailure("error", "[v1] users query failed:", error);
     throw new HttpError(500, "db_error", "Помилка бази даних");
   }
   if (!data) {

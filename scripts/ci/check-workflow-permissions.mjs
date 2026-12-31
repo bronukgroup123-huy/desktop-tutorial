@@ -203,9 +203,12 @@ export function validateAutonomyCredentialIsolation(source) {
   );
   expect(errors, maintain.includes("actions/upload-artifact@v7"), "codex-autonomy.yml: maintain job must upload the patch artifact");
   expect(errors, publish.includes("actions/download-artifact@v8"), "codex-autonomy.yml: publish job must download the patch artifact");
-  expect(errors, publish.includes("git apply --index --binary"), "codex-autonomy.yml: publish job must apply the patch without executing it");
+  expect(errors, publish.includes("git apply --cached --binary"), "codex-autonomy.yml: publish job must stage the patch without changing the worktree");
   const secretScan = publish.indexOf("dir /patch/autonomy.patch --no-banner --redact --verbose");
   const push = publish.indexOf("git push");
+  const publicationCheck = publish.indexOf('node scripts/ci/check-generated-patch.mjs autonomy "$GITHUB_SHA"');
+  expect(errors, publicationCheck > publish.indexOf("git apply --cached --binary") &&
+    publicationCheck < publish.indexOf("git commit"), "codex-autonomy.yml: staged publication policy must run before commit");
   expect(errors, secretScan >= 0, "codex-autonomy.yml: generated patch must be scanned for secrets");
   expect(errors, push >= 0 && secretScan < push, "codex-autonomy.yml: secret scan must complete before push");
   expect(errors, !maintain.includes("git push"), "codex-autonomy.yml: maintain job cannot push branches");
@@ -268,9 +271,12 @@ export function validateTwinPhotosPublisherIsolation(source) {
   expect(errors, publish.includes("contents: write"), "twin-photos.yml: publish job needs scoped contents write");
   expect(errors, publish.includes("persist-credentials: false"), "twin-photos.yml: publish checkout cannot persist credentials");
   expect(errors, publish.includes("actions/download-artifact@v8"), "twin-photos.yml: publish job must download the patch artifact");
-  expect(errors, publish.includes("git apply --index --binary"), "twin-photos.yml: publisher must apply the patch without executing it");
+  expect(errors, publish.includes("git apply --cached --binary"), "twin-photos.yml: publisher must stage the patch without changing the worktree");
   const secretScan = publish.indexOf("dir /patch/twin-photos.patch --no-banner --redact --verbose");
   const push = publish.indexOf("git push");
+  const publicationCheck = publish.indexOf('node scripts/ci/check-generated-patch.mjs photos "$GITHUB_SHA"');
+  expect(errors, publicationCheck > publish.indexOf("git apply --cached --binary") &&
+    publicationCheck < publish.indexOf("git commit"), "twin-photos.yml: staged publication policy must run before commit");
   expect(errors, secretScan >= 0, "twin-photos.yml: generated patch must be scanned for secrets");
   expect(errors, push >= 0 && secretScan < push, "twin-photos.yml: secret scan must complete before push");
   expect(errors, publish.includes("GH_TOKEN: ${{ github.token }}"), "twin-photos.yml: publisher token must be step-scoped");
@@ -749,6 +755,30 @@ export function validateBasemapToolchain(source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+export function validateCheckoutCredentialIsolation(name, source) {
+  const lines = source.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*(?:-\s*)?uses:\s*actions\/checkout@/.test(lines[i])) continue;
+    const indent = lines[i].search(/\S/) - (/^\s*-/.test(lines[i]) ? 0 : 2);
+    const block = [];
+    for (let j = i + 1; j < lines.length; j++) {
+      if (lines[j].trim() && lines[j].search(/\S/) <= indent) break;
+      block.push(lines[j]);
+    }
+    const withIndex = block.findIndex((line) => line.search(/\S/) === indent + 2 && line.trim() === "with:");
+    const inputs = [];
+    if (withIndex >= 0) {
+      for (const line of block.slice(withIndex + 1)) {
+        if (line.trim() && line.search(/\S/) <= indent + 2) break;
+        inputs.push(line);
+      }
+    }
+    if (!inputs.some((line) => line.search(/\S/) === indent + 4 && /^\s+persist-credentials:\s*false\s*$/.test(line))) {
+      throw new Error(name + ": checkout must disable persisted credentials");
+    }
+  }
+}
+
 export function checkRepository(root) {
   const workflowsRoot = resolve(root, ".github/workflows");
   const files = readdirSync(workflowsRoot)
@@ -776,6 +806,7 @@ export function checkRepository(root) {
     if (file === "basemap.yml") validateBasemapToolchain(source);
     validateCacheActionMajors(file, source);
     validateCheckoutActionMajor(file, source);
+    validateCheckoutCredentialIsolation(file, source);
     validateReleaseActionMajor(file, source);
     validateSetupDenoActionMajor(file, source);
     validateSupabaseSetupCliAction(file, source);
