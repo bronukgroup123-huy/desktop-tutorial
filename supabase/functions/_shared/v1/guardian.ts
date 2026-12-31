@@ -31,6 +31,7 @@ import {
   type AuthUser,
   type TokenVerifier,
 } from "../http.ts";
+import { logProviderFailure } from "../log-safe.ts";
 import {handleArchive,isArchivePath} from "./guardian-archive.ts";
 import { publicAvatar } from "./avatars.ts";
 
@@ -84,7 +85,7 @@ export type HikeStatus = "active" | "check" | "alert" | "sos" | "closed";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-guardian] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-guardian] ${what} failed`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 
@@ -306,26 +307,54 @@ const GUARDIAN_LEFT: PushMessage = {
  * Надіслати тривоги з черги. Рядок з'явився в БД разом зі зміною стану походу; невдала спроба
  * лишається в черзі для v1-guardian-tick. [hikeId] — лише цей похід, без паузи між спробами.
  */
-async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | null = null): Promise<void> {
-  const { data, error } = await deps.db.rpc("guardian_outbox_claim", { p_now: now.toISOString(), p_hike: hikeId });
-  if (error) {
-    console.error("[v1-guardian] outbox claim failed:", error);
-    return;
+interface OutboxHealth {
+  claimed: number;
+  accepted: number;
+  not_accepted: number;
+  claim_failed: boolean;
+  result_failures: number;
+}
+
+async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | null = null): Promise<OutboxHealth> {
+  const health: OutboxHealth = { claimed: 0, accepted: 0, not_accepted: 0, claim_failed: false, result_failures: 0 };
+  let rows: OutboxRow[];
+  try {
+    const { data, error } = await deps.db.rpc("guardian_outbox_claim", { p_now: now.toISOString(), p_hike: hikeId });
+    if (error) throw new Error("claim failed");
+    rows = (data ?? []) as OutboxRow[];
+    if (!Array.isArray(rows)) throw new Error("invalid claim result");
+  } catch {
+    health.claim_failed = true;
+    console.error("[v1-guardian] outbox claim failed");
+    return health;
   }
-  const rows = (data ?? []) as OutboxRow[];
-  if (rows.length === 0) return;
+  health.claimed = rows.length;
+  if (rows.length === 0) return health;
   // Без ніка тривога теж потрібна: збій читання профілю не зупиняє надсилання.
   const owners = await loadUsers(deps.db, rows.map((r) => r.owner_id)).catch(() => new Map<string, UserRow>());
   await Promise.all(rows.map(async (r) => {
-    const base = r.kind === "guardian_left" ? GUARDIAN_LEFT : guardianMessage(r.kind, at(owners.get(r.owner_id)), r.expected_return);
-    const msg: PushMessage = { title: base.title, body: base.body, data: { ...base.data, hike_id: r.hike_id } };
-    const sent = await inTime(
-      r.channel === "push" ? pushTo(deps, r.recipient_id, msg, true) : telegramTo(deps, [r.recipient_id], `${msg.title}\n${msg.body}`),
-    );
-    const { error: e } = await deps.db.rpc("guardian_outbox_done", { p_id: r.id, p_ok: sent, p_now: now.toISOString() });
-    // Результат не записано — рядок звільниться сам і піде ще раз: дубль кращий за втрачену тривогу.
-    if (e) console.error("[v1-guardian] outbox result failed:", e);
+    let sent = false;
+    try {
+      const base = r.kind === "guardian_left" ? GUARDIAN_LEFT : guardianMessage(r.kind, at(owners.get(r.owner_id)), r.expected_return);
+      const msg: PushMessage = { title: base.title, body: base.body, data: { ...base.data, hike_id: r.hike_id } };
+      sent = await inTime(
+        r.channel === "push" ? pushTo(deps, r.recipient_id, msg, true) : telegramTo(deps, [r.recipient_id], `${msg.title}\n${msg.body}`),
+      );
+    } catch {
+      // Необроблена помилка одного рядка не може зірвати надсилання решти.
+    }
+    if (sent) health.accepted += 1;
+    else health.not_accepted += 1;
+    try {
+      const { error } = await deps.db.rpc("guardian_outbox_done", { p_id: r.id, p_ok: sent, p_now: now.toISOString() });
+      if (error) throw new Error("result failed");
+    } catch {
+      // Рядок звільниться сам; дубль кращий за втрачену тривогу.
+      health.result_failures += 1;
+    }
   }));
+  if (health.result_failures) console.error("[v1-guardian] outbox result failures", { count: health.result_failures });
+  return health;
 }
 
 /** Чи прийняв хоч один сервіс SOS цього циклу — зараз або під час попередніх спроб. */
@@ -1048,9 +1077,16 @@ export async function handleGuardianTick(req: Request, deps: TickDeps): Promise<
   const auth = req.headers.get("Authorization") ?? "";
   if (!deps.serviceKey || auth !== `Bearer ${deps.serviceKey}`) throw new HttpError(401, "unauthorized", "Лише для розкладу");
   const now = deps.now ? deps.now() : new Date();
-  const { data, error } = await deps.db.rpc("hike_tick", { p_now: now.toISOString() });
+  let data: unknown;
+  let error: unknown;
+  try {
+    ({ data, error } = await deps.db.rpc("hike_tick", { p_now: now.toISOString() }));
+  } catch (failure) {
+    // Збій під час транспорту так само не має зупиняти вже заплановані тривоги.
+    error = failure || new Error("scheduler unavailable");
+  }
   // Тривоги з черги — найперше: ні збій розкладу, ні решта повідомлень їх не затримують.
-  await dispatchOutbox(deps as unknown as GuardianDeps, now);
+  const outbox = await dispatchOutbox(deps as unknown as GuardianDeps, now);
   if (error) dbFail("hike_tick", error);
   const events = (data ?? []) as Array<{ hike_id: string; kind: "check" | "alert" | "autoclose"; owner_id: string }>;
   const fullDeps = deps as unknown as GuardianDeps;
@@ -1074,11 +1110,11 @@ export async function handleGuardianTick(req: Request, deps: TickDeps): Promise<
         const h = await loadHike(deps.db, e.hike_id);
         if (h) await notifyGuardians(fullDeps, h, owners.get(e.owner_id), "autoclose");
       }
-    } catch (err) {
-      console.error(`[v1-guardian-tick] ${e.kind} failed:`, err instanceof Error ? err.message : "error");
+    } catch {
+      console.error(`[v1-guardian-tick] ${e.kind} failed`);
     }
   }));
-  return ok({ events: events.length }, req);
+  return ok({ events: events.length, outbox }, req);
 }
 
 // ─── Telegram webhook (v1-telegram-webhook) ────────────────────────────────

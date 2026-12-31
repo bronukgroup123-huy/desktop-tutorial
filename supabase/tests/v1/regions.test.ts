@@ -112,3 +112,20 @@ Deno.test("Ukraine overview rejects overly large aggregate rather than dropping 
    new Request("http://localhost/v1-regions/geometry?all=true&level=low",{headers:{Authorization:"Bearer fixture"}}));
  assertEquals(r.status,503);
 });
+
+Deno.test("regions: unsupported detail keys fail validation before geometry RPC", async () => {
+  const db = mockDb({ ...RL_OK, "rpc.get_region_geometry": { data: ROW, error: null } });
+  for (const url of [
+    "http://localhost/v1-regions/kyivska/geometry?detail=constructor",
+    "http://localhost/v1-regions/kyivska/geometry?detail=toString",
+  ]) {
+    assertEquals((await run(db, url)).status, 400);
+  }
+  assertEquals(db.calls.some(c => c.key === "rpc.get_region_geometry"), false);
+});
+
+Deno.test("regions: malformed path fails validation before geometry RPC", async () => {
+  const db = mockDb({ ...RL_OK, "rpc.get_region_geometry": { data: ROW, error: null } });
+  assertEquals((await run(db, "http://localhost/v1-regions/%E0%A4/geometry")).status, 400);
+  assertEquals(db.calls.some(c => c.key === "rpc.get_region_geometry"), false);
+});

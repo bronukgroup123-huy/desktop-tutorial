@@ -62,6 +62,7 @@ access_token** з Supabase Auth (див. [AUTH_FLOW.md](./AUTH_FLOW.md)).
 | 403 | RegionGuard: точка поза домашньою области | `outside_home_region` |
 | 404 | Ресурс не знайдено | `region_not_found`, `me_not_found` |
 | 405 | Неправильний HTTP-метод | `method_not_allowed` |
+| 413 | JSON-запит перевищує 512 КіБ у спільному HTTP-обробнику | `payload_too_large` |
 | 422 | Тіло запиту не проходить перевірку | `validation_error` (з `message`) |
 | 500 | Внутрішня помилка | `internal_error`, `storage_error`, `db_error` |
 

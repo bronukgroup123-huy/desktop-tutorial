@@ -8,6 +8,7 @@ import { requestedRegion } from "./region-access.ts";
 // invalid_limit · 401 · 404 me_not_found · 409 home_region_required · 429 · 500
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import {
   assertMethod,
   HttpError,
@@ -138,7 +139,7 @@ export async function handleForestZones(
   });
   if (error) {
     if ((error as { message?: string }).message === "outside_home_region") throw new HttpError(403,"outside_home_region","Область більше не доступна");
-    console.error("[v1-forest-zones] rpc failed:", error);
+    logProviderFailure("error", "[v1-forest-zones] rpc failed:", error);
     throw new HttpError(500, "db_error", "Не вдалося завантажити ліси");
   }
 

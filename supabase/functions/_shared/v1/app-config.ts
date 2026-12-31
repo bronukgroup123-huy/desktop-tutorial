@@ -8,6 +8,7 @@
 // Збій БД — типові тексти: безпека не може зламатися через налаштування.
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { assertMethod, enforceRateLimit, ok } from "../http.ts";
 import { buildCorsHeaders } from "../cors.ts";
 import { etagFor } from "./regions.ts";
@@ -37,7 +38,7 @@ export async function handleAppConfig(req: Request, deps: { db: AppConfigDb }): 
       if (row.enabled !== false) flags[row.key] = row.value;
     }
   } catch (err) {
-    console.warn("[v1-app-config] feature_flags unavailable, defaults:", err);
+    logProviderFailure("warn", "[v1-app-config] feature_flags unavailable, defaults:", err);
   }
 
   const payload = { safety: mergeSafetyContent(flags.safety_notices, flags.safety_content) };

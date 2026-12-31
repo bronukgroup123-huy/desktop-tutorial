@@ -16,6 +16,7 @@
 // Нараховує лише сервер — ланцюжками перевірок (process_reward_claims). Гостю — 403.
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { HttpError } from "../http.ts";
 import { dateLabel } from "./picks-map.ts";
 
@@ -235,7 +236,7 @@ export async function mySpores(db: SporesDb, user: { id: string; isAnonymous: bo
   }
   const { data, error } = await db.rpc("my_spores", { p_user_id: user.id, p_limit: 20 });
   if (error) {
-    console.error("[v1-me] my_spores failed:", error);
+    logProviderFailure("error", "[v1-me] my_spores failed:", error);
     throw new HttpError(500, "db_error", "Помилка бази даних");
   }
   return sporesView(data);
@@ -254,7 +255,7 @@ const CAT_STATUS: Record<string, number> = {
 async function catRpc(db: SporesDb, user: { id: string }, claim: boolean): Promise<Record<string, unknown>> {
   const { data, error } = await db.rpc("cat_gift", { p_user_id: user.id, p_claim: claim });
   if (error) {
-    console.error("[v1-me] cat_gift failed:", error);
+    logProviderFailure("error", "[v1-me] cat_gift failed:", error);
     throw new HttpError(500, "db_error", "Помилка бази даних");
   }
   const r = (data ?? {}) as Record<string, unknown>;
@@ -316,7 +317,7 @@ export async function rewardFeed(db: SporesDb, user: { id: string; isAnonymous: 
   if (user.isAnonymous) return { items: [], balance: 0 };
   const { data, error } = await db.rpc("reward_feed", { p_user_id: user.id, p_limit: 20 });
   if (error) {
-    console.error("[v1-me] reward_feed failed:", error);
+    logProviderFailure("error", "[v1-me] reward_feed failed:", error);
     throw new HttpError(500, "db_error", "Помилка бази даних");
   }
   const r = (data ?? {}) as { ok?: unknown; items?: Array<Record<string, unknown>>; balance?: unknown };
@@ -343,7 +344,7 @@ export async function rewardFeedSeen(
   if (user.isAnonymous) return { seen: null };
   const { data, error } = await db.rpc("reward_feed_seen", { p_user_id: user.id, p_upto: upto });
   if (error) {
-    console.error("[v1-me] reward_feed_seen failed:", error);
+    logProviderFailure("error", "[v1-me] reward_feed_seen failed:", error);
     throw new HttpError(500, "db_error", "Помилка бази даних");
   }
   const seen = (data as { seen?: unknown } | null)?.seen;
@@ -365,7 +366,7 @@ export async function recordMilestone(
   if (user.isAnonymous) return { recorded: false };
   const { data, error } = await db.rpc("record_milestone", { p_user_id: user.id, p_kind: event });
   if (error) {
-    console.error("[v1-me] record_milestone failed:", error);
+    logProviderFailure("error", "[v1-me] record_milestone failed:", error);
     throw new HttpError(500, "db_error", "Помилка бази даних");
   }
   return { recorded: (data as { recorded?: unknown } | null)?.recorded === true };

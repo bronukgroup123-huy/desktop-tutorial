@@ -98,3 +98,18 @@ Deno.test("http: без Home Region → 409 home_region_required", () => {
   assertEquals(err.status, 409);
   assertEquals(requireHomeRegion(7), 7);
 });
+
+Deno.test("http: unexpected provider diagnostic remains private", async () => {
+  const calls: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => calls.push(args);
+  const marker = "synthetic-private-provider-detail";
+  try {
+    const h = handle(() => Promise.reject(new Error(marker)));
+    assertEquals((await h(new Request("http://x/v1"))).status, 500);
+  } finally {
+    console.error = original;
+  }
+  assertEquals(calls.length, 1);
+  assertEquals(Deno.inspect(calls).includes(marker), false);
+});

@@ -1,5 +1,6 @@
 // Обробник POST v1-forecast (логіка; мережеві залежності — у `v1-forecast/index.ts`). Доступ — спільний
 // з аналізом ділянки (`takePointForecast`), щоб старий маршрут не обходив днів Pro й добового ліміту.
+import { logProviderFailure } from "../log-safe.ts";
 import type { ForecastInput, ForecastResult } from "../forecast/types.ts";
 import { assertMethod, HttpError, ok, readJson, requireLimitedUser, type TokenVerifier } from "../http.ts";
 import { type AnalysisDb, assertWeather, takePointForecast } from "./analysis.ts";
@@ -37,7 +38,7 @@ export async function handlePointForecast(req: Request, deps: PointForecastDeps)
   } catch (err) {
     await access.refund();
     if (err instanceof HttpError) throw err;
-    console.error("[v1-forecast] forecast failed:", err);
+    logProviderFailure("error", "[v1-forecast] forecast failed:", err);
     throw new HttpError(500, "internal_error", "Не вдалося порахувати прогноз. Спробуйте пізніше.");
   }
 

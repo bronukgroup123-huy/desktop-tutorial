@@ -1,5 +1,7 @@
 # Engineering progress
 
+> **2026-12-31 — security code audit:** [coverage and test evidence](SECURITY_CODE_AUDIT_2026-12-31.md), [isolated owner acceptance](SECURITY_ACCEPTANCE_STRIX.md). Code/CI only; no production access.
+
 ## Session 2026-11-22
 
 Date and commit: 2026-11-22, branch codex/security-guard-service-endpoints, security commit 072ed76185930c893e5a83ace8af68b58a9751a1, baseline c8f12f5e075bbc47ed78da17af1acaf87a1a3216.

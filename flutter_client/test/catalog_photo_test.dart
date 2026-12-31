@@ -44,6 +44,33 @@ void main() {
     expect(CatalogPhotoCache.untar(Uint8List(10)), isEmpty);
   });
 
+  test('Архів фото: відхиляє некоректні імена й розміри записів', () {
+    expect(CatalogPhotoCache.untar(tar({'notes.txt': [1]})), isEmpty);
+    expect(CatalogPhotoCache.untar(tar({'folder/a-0.webp': [1]})), isEmpty);
+    final malformed = tar({'a-0.webp': [1]});
+    malformed.setRange(124, 136, '-0000000001\x00'.codeUnits);
+    expect(CatalogPhotoCache.untar(malformed), isEmpty);
+    expect(CatalogPhotoCache.untar(tar({'a-0.webp': [1]}).sublist(0, 513)), isEmpty);
+    expect(CatalogPhotoCache.untar(tar({'a-0.webp': Uint8List(16 * 1024 * 1024)})), isEmpty);
+  });
+
+  test('Кеш фото: недопустимі імена не читають файли й не запускають завантаження', () async {
+    final root = await Directory.systemTemp.createTemp('catalog_name');
+    addTearDown(() => root.delete(recursive: true));
+    final dir = await Directory('${root.path}/cache').create();
+    await File('${root.path}/sample.webp').writeAsBytes([1]);
+    CatalogPhotoCache.clear();
+    CatalogPhotoCache.directory = () async => dir;
+    var calls = 0;
+    CatalogPhotoCache.fetcher = (_) async {
+      calls++;
+      return tar({'a-0.webp': [1]});
+    };
+    expect(await CatalogPhotoCache.get('../sample.webp'), isNull);
+    expect(await CatalogPhotoCache.downloadBundle('invalid.txt'), isFalse);
+    expect(calls, 0);
+  });
+
   test('Один архів на вид: завантажується раз, фото зберігаються на телефоні', () async {
     final dir = await Directory.systemTemp.createTemp('catalog_photos');
     addTearDown(() => dir.delete(recursive: true));

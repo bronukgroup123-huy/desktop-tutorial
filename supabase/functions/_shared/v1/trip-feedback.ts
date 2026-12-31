@@ -14,6 +14,7 @@
 // походу (сьогодні або вчора; за замовчуванням сьогодні). Бали й довіра — у SQL `submit_trip_feedback`.
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { type AuthUser, HttpError, ok, readJson } from "../http.ts";
 
 export interface FeedbackDb {
@@ -55,7 +56,7 @@ interface Ctx {
 }
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-analysis/feedback] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-analysis/feedback] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 

@@ -14,6 +14,7 @@
 // й видати однією транзакцією. Тут — валідація і тексти. Гість лише переглядає.
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { assertMethod, type AuthUser, HttpError, ok, readJson, requireLimitedUser, type TokenVerifier } from "../http.ts";
 import { sporesLabel } from "./spores.ts";
 
@@ -96,13 +97,13 @@ export async function loadEquipped(db: ShopDb, userId: string, kinds: readonly s
     }
     return out;
   } catch (e) {
-    console.error("[shop] user_equipped failed:", e);
+    logProviderFailure("error", "[shop] user_equipped failed:", e);
     return {};
   }
 }
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-shop] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-shop] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 

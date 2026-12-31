@@ -7,6 +7,7 @@
 // IP береться з заголовка x-forwarded-for (Supabase Edge Functions передають реальний IP клієнта там).
 // ============================================================================
 
+import { logProviderFailure } from "./log-safe.ts";
 import { buildCorsHeaders } from "./cors.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 
@@ -64,15 +65,12 @@ export async function checkAndIncrementIpRateLimit(
       },
     );
   } catch (error) {
-    console.error("[ip-rate-limit] RPC request failed:", error);
+    logProviderFailure("error", "[ip-rate-limit] RPC request failed:", error);
     throw new RateLimitUnavailableError();
   }
 
   if (result.error) {
-    console.error(
-      "[ip-rate-limit] RPC failed:",
-      result.error.message ?? "unknown database error",
-    );
+    logProviderFailure("error", "[ip-rate-limit] RPC failed:", result.error);
     throw new RateLimitUnavailableError();
   }
 
@@ -92,9 +90,13 @@ export async function checkAndIncrementIpRateLimit(
 
 /** PostgREST повертає RETURNS TABLE як масив; моки та старі шлюзи могли повертати об'єкт. */
 function readRateLimitCount(data: unknown): number {
+  if (Array.isArray(data) && data.length !== 1) return Number.NaN;
   const row = Array.isArray(data) ? data[0] : data;
   if (!row || typeof row !== "object" || !("count" in row)) return Number.NaN;
-  return Number((row as { count: unknown }).count);
+  const { count } = row as { count: unknown };
+  // The RPC returns INT, serialized as a JSON number. Do not coerce malformed
+  // strings, booleans or arrays into a permitted count.
+  return typeof count === "number" ? count : Number.NaN;
 }
 
 /** Початок поточної хвилинної вікна (truncate до хвилини у UTC). */

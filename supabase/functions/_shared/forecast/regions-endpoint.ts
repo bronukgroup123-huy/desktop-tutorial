@@ -7,6 +7,7 @@
 // service_role обходить RLS (policy regions_read тільки для authenticated).
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { buildCorsHeaders } from "../cors.ts";
 
 /** Мінімальний структурний тип Supabase-клієнта (як DbClient у db.ts).
@@ -64,13 +65,13 @@ export async function handleRegionsRequest(
       .order("name", { ascending: true });
 
     if (error) {
-      console.error("regions query failed:", error);
+      logProviderFailure("error", "regions query failed:", error);
       return jsonResponse({ error: "db_error" }, 500, req);
     }
 
     return jsonResponse({ data: (data as RegionListItem[]) ?? [] }, 200, req);
   } catch (err) {
-    console.error("regions error:", err);
+    logProviderFailure("error", "regions error:", err);
     return jsonResponse({ error: "internal_error" }, 500, req);
   }
 }

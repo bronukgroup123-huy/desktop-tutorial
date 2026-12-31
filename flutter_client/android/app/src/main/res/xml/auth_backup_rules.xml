@@ -3,6 +3,7 @@
     <!-- Точні місця, трек, картка для рятувальників, історія фото — лише на цьому телефоні. Карти й модель завантажуються знову. -->
     <exclude domain="file" path="."/>
     <exclude domain="sharedpref" path="HomeWidgetPreferences.xml"/>
+    <exclude domain="sharedpref" path="HomeWidgetPreferences.xml.bak"/>
     <!-- RevenueCat purchase identity/cache must never transfer between phones. -->
     <exclude domain="sharedpref" path="com_revenuecat_purchases_preferences.xml"/>
     <exclude domain="sharedpref" path="com_revenuecat_purchases_preferences.xml.bak"/>

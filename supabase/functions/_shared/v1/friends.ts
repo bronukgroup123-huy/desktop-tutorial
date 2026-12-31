@@ -18,6 +18,7 @@
 // Профіль ніколи не містить координат, телефону, email, точок і області (§21.2).
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { loadEquipped } from "./shop.ts";
 import {
   assertMethod,
@@ -145,7 +146,7 @@ export function userCard(row: UserRow, relation: Relation) {
 // ─── Допоміжне ─────────────────────────────────────────────────────────────
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-friends] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-friends] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 
@@ -309,7 +310,7 @@ async function notify(deps: FriendsDeps, to: string, msg: PushMessage): Promise<
     }
   } catch (e) {
     // Push — не головне: дія вже виконана, збій сповіщення її не скасовує.
-    console.error("[v1-friends] push failed:", e);
+    logProviderFailure("error", "[v1-friends] push failed:", e);
   }
 }
 

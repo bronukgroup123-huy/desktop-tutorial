@@ -13,6 +13,7 @@
 // Публічний: стан тривог — відкриті дані, без даних користувача (гостю теж).
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { assertMethod, enforceRateLimit, ok } from "../http.ts";
 
 export const ALERTS_URL = "https://api.alerts.in.ua/v1/alerts/active.json";
@@ -178,9 +179,9 @@ async function readRow(db: Db): Promise<CacheRow | null> {
 async function writeRow(db: Db, patch: Record<string, unknown>): Promise<void> {
   try {
     const { error } = await db.from("air_alerts_cache").update(patch).eq("id", 1);
-    if (error) console.warn("[v1-air-alerts] cache write failed:", error);
+    if (error) logProviderFailure("warn", "[v1-air-alerts] cache write failed:", error);
   } catch (err) {
-    console.warn("[v1-air-alerts] cache write failed:", err);
+    logProviderFailure("warn", "[v1-air-alerts] cache write failed:", err);
   }
 }
 
@@ -250,7 +251,7 @@ export async function handleAirAlerts(
         await writeRow(db, { refreshing_until: null });
       }
     } catch (err) {
-      console.warn("[v1-air-alerts] source unavailable:", err);
+      logProviderFailure("warn", "[v1-air-alerts] source unavailable:", err);
       await writeRow(db, { refreshing_until: null });
     }
   }

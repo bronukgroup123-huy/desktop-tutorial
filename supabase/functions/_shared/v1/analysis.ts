@@ -1,4 +1,5 @@
 import {gridCells,shapeExtendedWeather,type Bbox,type GridResult,type ForestCell} from "../forecast/weather-grid.ts";
+import { logProviderFailure } from "../log-safe.ts";
 import type {CachedSeries} from "../forecast/weather-cache.ts";
 import { pointRegion } from "./region-access.ts";
 // ============================================================================
@@ -302,7 +303,7 @@ function validationError(message: string): HttpError {
 }
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-analysis] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-analysis] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 
@@ -967,7 +968,7 @@ async function runAnalysis(
         data = mergeWeather(stored, fresh, now);
       } catch (err) {
         if (err instanceof HttpError) throw err;
-        console.error("[v1-analysis] weather refresh failed:", err);
+        logProviderFailure("error", "[v1-analysis] weather refresh failed:", err);
         throw new HttpError(500, "internal_error", "Не вдалося оновити погоду. Спробуйте пізніше.");
       }
       const saved = await deps.db.rpc("save_analysis_result_guarded", { p_user_id: user.id, p_area_id: row.id, p_result: data });
@@ -1046,7 +1047,7 @@ async function runAnalysis(
     // Нової ділянки без результату не лишаємо: інакше повторна спроба впреться в ліміт ділянок.
     if (isNew) await dropArea(deps, user.id, area.id);
     if (err instanceof HttpError) throw err;
-    console.error("[v1-analysis] analysis failed:", err);
+    logProviderFailure("error", "[v1-analysis] analysis failed:", err);
     throw new HttpError(500, "internal_error", "Не вдалося виконати аналіз. Спробуйте ще раз.");
   }
 }
@@ -1117,10 +1118,10 @@ async function analyzeArea(
       terrain = await deps.terrain(area.lat, area.lng, area.sizeKm);
       if (when.userId && (terrain.relief || terrain.soil)) {
         const saved = await deps.db.rpc("save_area_terrain", { p_user_id: when.userId, p_area_id: area.id, p_terrain: terrain });
-        if (saved.error) console.warn("[v1-analysis] save_area_terrain failed:", saved.error);
+        if (saved.error) logProviderFailure("warn", "[v1-analysis] save_area_terrain failed:", saved.error);
       }
     } catch (err) {
-      console.warn("[v1-analysis] terrain failed:", err);
+      logProviderFailure("warn", "[v1-analysis] terrain failed:", err);
       terrain = null;
     }
   }
@@ -1191,7 +1192,7 @@ async function analyzeArea(
       const saved = await deps.db.rpc("save_analysis_history", {
         p_user_id: when.userId, p_area_id: area.id, p_day: today, p_species: species,
       });
-      if (saved.error) console.warn("[v1-analysis] save_analysis_history failed:", saved.error);
+      if (saved.error) logProviderFailure("warn", "[v1-analysis] save_analysis_history failed:", saved.error);
     }
     data.finds = await areaFinds(deps, when.userId, area.id, today, dates.length);
   }
@@ -1317,7 +1318,7 @@ export async function areaFinds(
   const call = async (from: string, to: string): Promise<FindRow[]> => {
     const { data, error } = await deps.db.rpc("area_finds", { p_user_id: userId, p_area_id: areaId, p_from: from, p_to: to });
     if (error) {
-      console.warn("[v1-analysis] area_finds failed:", error);
+      logProviderFailure("warn", "[v1-analysis] area_finds failed:", error);
       return [];
     }
     return (Array.isArray(data) ? data : []) as FindRow[];
@@ -1560,12 +1561,12 @@ async function editForest(
     // Уточнення не збереглося — списане повертаємо.
     try {
       const r = await deps.db.rpc("refund_forest_edit", { p_user_id: user.id, p_area_id: area.id });
-      if (r.error) console.warn("[v1-analysis] refund_forest_edit failed:", r.error);
+      if (r.error) logProviderFailure("warn", "[v1-analysis] refund_forest_edit failed:", r.error);
     } catch (refundErr) {
-      console.warn("[v1-analysis] refund_forest_edit failed:", refundErr);
+      logProviderFailure("warn", "[v1-analysis] refund_forest_edit failed:", refundErr);
     }
     if (err instanceof HttpError) throw err;
-    console.error("[v1-analysis] forest edit failed:", err);
+    logProviderFailure("error", "[v1-analysis] forest edit failed:", err);
     throw new HttpError(500, "internal_error", "Не вдалося уточнити ліс. Спробуйте ще раз.");
   }
 }
@@ -1611,18 +1612,18 @@ export async function takePointForecast(
 async function refund(deps: AnalysisDeps, userId: string, slot: number): Promise<void> {
   try {
     const r = await deps.db.rpc("refund_analysis", { p_user_id: userId, p_slot: slot });
-    if (r.error) console.warn("[v1-analysis] refund failed:", r.error);
+    if (r.error) logProviderFailure("warn", "[v1-analysis] refund failed:", r.error);
   } catch (refundErr) {
-    console.warn("[v1-analysis] refund failed:", refundErr);
+    logProviderFailure("warn", "[v1-analysis] refund failed:", refundErr);
   }
 }
 
 async function dropArea(deps: AnalysisDeps, userId: string, areaId: string): Promise<void> {
   try {
     const r = await deps.db.rpc("delete_analysis_area", { p_user_id: userId, p_area_id: areaId });
-    if (r.error) console.warn("[v1-analysis] drop area failed:", r.error);
+    if (r.error) logProviderFailure("warn", "[v1-analysis] drop area failed:", r.error);
   } catch (err) {
-    console.warn("[v1-analysis] drop area failed:", err);
+    logProviderFailure("warn", "[v1-analysis] drop area failed:", err);
   }
 }
 

@@ -1076,3 +1076,35 @@ Deno.test("old APK without local-retention capability keeps full photo and exist
   assertEquals(store.has(FINAL), false);
   assertEquals((await run(db(), req("POST", CREATE, body({ retain_local_photo: "true" })))).res.status, 422);
 });
+
+Deno.test("upload-url: storage error details remain private, public error unchanged", async () => {
+  const s = mockStorage();
+  const marker = "synthetic-private-storage-detail";
+  s.storage.createSignedUploadUrl = () => Promise.resolve({ data: null, error: { message: marker, path: marker, status: 503 } });
+  const calls: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => calls.push(args);
+  try {
+    const { res, json } = await run(db(), req("POST", UPLOAD, uploadBody()), { storage: s });
+    assertEquals(res.status, 500);
+    assertEquals(json.error, "storage_error");
+  } finally {
+    console.error = original;
+  }
+  assertEquals(calls.length, 1);
+  assertEquals(Deno.inspect(calls).includes(marker), false);
+});
+
+Deno.test("create: success diagnostic has no individual pick identifier", async () => {
+  const calls: unknown[][] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => calls.push(args);
+  try {
+    const { res } = await run(db(), req("POST", CREATE, body()));
+    assertEquals(res.status, 201);
+  } finally {
+    console.log = original;
+  }
+  assert(calls.length > 0);
+  assertEquals(Deno.inspect(calls).includes(PICK_ID), false);
+});

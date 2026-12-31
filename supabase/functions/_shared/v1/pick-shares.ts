@@ -11,6 +11,7 @@
 // Усі правила (друзі, ліміт 20, кінець дружби) — у SQL `share_pick` / `revoke_pick_share`.
 // ============================================================================
 
+import { logProviderFailure } from "../log-safe.ts";
 import { assertRegistered, type AuthUser, HttpError, ok, readJson } from "../http.ts";
 import { speciesLabel } from "../picks/presentation.ts";
 import { dateLabel } from "./picks-map.ts";
@@ -29,7 +30,7 @@ const STATUS: Record<string, number> = {
 };
 
 function dbFail(what: string, error: unknown): never {
-  console.error(`[v1-picks] ${what} failed:`, error);
+  logProviderFailure("error", `[v1-picks] ${what} failed:`, error);
   throw new HttpError(500, "db_error", "Помилка бази даних");
 }
 
@@ -124,5 +125,5 @@ export async function listSharedWithMe(req: Request, user: AuthUser, deps: Picks
       shared_from_label: sharedFromLabel(row.from_handle ?? ""),
       date_label: dateLabel(row.shared_at),
     })),
-  }, req);
+  }, req, 200, { "Cache-Control": "private, no-store" });
 }
