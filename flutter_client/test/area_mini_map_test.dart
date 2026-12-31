@@ -287,6 +287,36 @@ void main() {
   });
 
 
+  testWidgets('«По днях» з «Менше анімації»: дні перемикаються, а не застигають на «Пауза»', (tester) async {
+    final result = AnalysisResult.fromJson({
+      ...daysJson(),
+      'week_animation': {'allowed': true, 'locked_label': null},
+    });
+    final seen = <List<String>>[];
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
+      home: Scaffold(
+        body: AnalysisResultView(
+          result: result,
+          miniMapBuilder: (species) {
+            seen.add([for (final s in species) s.name]);
+            return const SizedBox.square(dimension: 300);
+          },
+        ),
+      ),
+    ));
+    final play = find.byKey(const ValueKey('play-days'));
+    await tester.ensureVisible(play);
+    await tester.pump();
+    await tester.tap(play);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(seen.last, ['Лисичка']);
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(find.byTooltip('Хвиля по днях'), findsOneWidget, reason: 'дійшли до кінця й зупинились самі');
+  });
+
   testWidgets('week playback does not advance while another tab is visible', (tester) async {
     final result = AnalysisResult.fromJson({
       ...daysJson(),

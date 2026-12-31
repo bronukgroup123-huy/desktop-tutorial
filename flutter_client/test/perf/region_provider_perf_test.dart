@@ -21,6 +21,7 @@ class _Me extends MeNotifier {
 
 class _Regions implements RegionsRepository {
   final calls = <(String, Set<String>)>[];
+  bool offline = false;
 
   @override
   Future<RegionGeometry> fetchGeometry(
@@ -29,6 +30,7 @@ class _Regions implements RegionsRepository {
     Set<String> retainSlugs = const {},
   }) async {
     calls.add((slug, retainSlugs));
+    if (offline) throw StateError('no network');
     return RegionGeometry(
       id: slug == 'kyivska' ? 1 : 2,
       slug: slug,
@@ -49,6 +51,7 @@ class _Regions implements RegionsRepository {
 
 class _Forests implements ForestZonesRepository {
   final calls = <(String, int?, Set<String>)>[];
+  bool offline = false;
 
   @override
   Stream<ForestLoad> loadRegion(
@@ -60,12 +63,12 @@ class _Forests implements ForestZonesRepository {
     Set<String> retainSlugs = const {},
   }) async* {
     calls.add((slug, regionId, retainSlugs));
-    yield const ForestLoad(
-      zones: [],
+    yield ForestLoad(
+      zones: const [],
       done: 1,
       total: 1,
-      failed: 0,
-      offline: false,
+      failed: offline ? 1 : 0,
+      offline: offline,
     );
   }
 
@@ -177,4 +180,42 @@ void main() {
       expect(c.read(mapRegionProvider)?.slug, 'kyivska');
     },
   );
+
+  test('без інтернету: кордон і ліси самі повторюються зі свіжим профілем, далі — ні', () async {
+    final me = _Me(Me.fromJson(profile()));
+    final regions = _Regions()..offline = true;
+    final forests = _Forests()..offline = true;
+    final c = ProviderContainer(
+      overrides: [
+        meProvider.overrideWith(() => me),
+        regionsRepositoryProvider.overrideWithValue(regions),
+        forestZonesRepositoryProvider.overrideWithValue(forests),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(meProvider.future);
+    final p = regionForestsProvider('kyivska');
+    final sub = c.listen(p, (_, _) {}, onError: (_, _) {});
+    addTearDown(sub.close);
+    Future<void> refresh(int rating) async {
+      me.replace(Me.fromJson(profile(rating: rating)));
+      for (var i = 0; i < 5; i++) {
+        await c.pump();
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    await refresh(1);
+    expect(sub.read().hasError, isTrue);
+    regions.offline = false;
+    await refresh(2);
+    expect(sub.read().valueOrNull?.failed, 1, reason: 'кордон уже є, ліси ще без інтернету');
+    forests.offline = false;
+    await refresh(3);
+    expect(sub.read().valueOrNull?.failed, 0);
+    final n = (regions.calls.length, forests.calls.length);
+    await refresh(4);
+    await refresh(5);
+    expect((regions.calls.length, forests.calls.length), n, reason: 'усе завантажено — профіль більше нічого не перезапускає');
+  });
 }

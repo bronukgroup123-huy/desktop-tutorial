@@ -2560,3 +2560,13 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   Now «Налаштування → Сповіщення й дозволи» shows «Перевірити сповіщення» once notifications are on.
 - The app first registers this phone, so «sent» cannot refer only to another device. Client-only change.
 - Test APK contains the Firebase configuration since the 15:44 UTC rebuild of 1189; delivery itself is not verified yet.
+
+## 2026-12-31 — push confirmed on a phone; review of the performance PR (#397)
+
+- Owner, build 1193: «Пробна тривога» arrived twice, so server key, APK configuration and phone registration work.
+  Friend requests and real Guardian alarms between two phones are still unchecked.
+- #397 read in full. Kept: no reload of region data on every profile refresh, paused decorative timers, SOS hold stays 3 s
+  with system animations off.
+- Two regressions fixed, both with fail-first tests: weekly playback froze on «Пауза» with reduced motion; region border and
+  forests that failed offline no longer recovered with the next fresh profile (now retried only while incomplete).
+- Flutter 1154 tests, analyzer clean. FPS on a phone is still not measured.
