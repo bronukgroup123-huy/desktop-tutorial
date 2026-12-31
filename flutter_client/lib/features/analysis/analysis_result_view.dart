@@ -193,7 +193,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
         ? kWeekAnimationStaleLabel
         : (!w.allowed ? (w.lockedLabel ?? 'Анімація тижня недоступна') : null);
     if (message != null) {
-      if(w!=null&&!w.allowed){openPro(context,message);return;}
+      if(w!=null&&!w.allowed){showProHint(context, message);return;}
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
@@ -224,7 +224,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
   void _showLocked() {
     final label = widget.result.lockedLabel;
     if (label == null) return;
-    openPro(context,label);
+    showProHint(context, label);
   }
 
   @override

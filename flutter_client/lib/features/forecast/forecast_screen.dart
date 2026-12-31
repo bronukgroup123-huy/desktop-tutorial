@@ -245,7 +245,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
     if(res.allowed) {
       _snack('Готово: повідомимо, коли на ділянці почнеться хвиля.');
     } else {
-      openPro(context, res.lockedLabel ?? 'Сповіщення про хвилі — у Pro або з рівня «Слідопит»');
+      showProHint(context, res.lockedLabel ?? 'Сповіщення про хвилі — у Pro або з рівня «Слідопит»');
     }
   }
 
@@ -333,7 +333,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
       case AnalysisSlotState.empty:
         context.go('/map');
       case AnalysisSlotState.locked:
-        openPro(context,slot.lockedLabel ?? 'Додаткові ділянки доступні у Pro');
+        showProHint(context, slot.lockedLabel ?? 'Додаткові ділянки — у Pro');
     }
   }
 
@@ -400,13 +400,13 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   }
 
   Future<void> _reanalyze() async {
-    if (!_allowsNewAnalysis) { openPro(context, 'Новий аналіз цієї ділянки'); return; }
+    if (!_allowsNewAnalysis) { showProHint(context, 'Новий аналіз цієї ділянки — у Pro'); return; }
     setState(() => _busy = true);
     try {
       await ref.read(analysisRepositoryProvider).analyzeArea(_area.id, forest: _forestHint());
       ref.invalidate(analysisOverviewProvider);
     } on ApiException catch (e) {
-      if (mounted && e.code == 'pro_required') { openPro(context, e.userMessage); }
+      if (mounted && e.code == 'pro_required') { showProHint(context, e.userMessage); }
       else if (mounted) { showToast(context, e.userMessage, isError: true); }
     } catch (_) {
       if (mounted) showToast(context, 'Не вдалося виконати аналіз. Спробуйте ще раз.', isError: true);
@@ -450,7 +450,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
 
   /// «Уточнити ліс» (ADR-015 §15.6): породи зі списку → одразу переаналіз ділянки.
   Future<void> _refineForest(AnalysisResult result, ForestEditOptions options) async {
-    if (!_allowsNewAnalysis) { openPro(context, 'Новий аналіз цієї ділянки'); return; }
+    if (!_allowsNewAnalysis) { showProHint(context, 'Новий аналіз цієї ділянки — у Pro'); return; }
     final choice = await showForestRefineSheet(
       context,
       result: result,
@@ -459,7 +459,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
       usageLabel: _area.forestEdit?.label,
     );
     if (choice == null || !mounted) return;
-    if (!_allowsNewAnalysis) { openPro(context, 'Новий аналіз цієї ділянки'); return; }
+    if (!_allowsNewAnalysis) { showProHint(context, 'Новий аналіз цієї ділянки — у Pro'); return; }
     setState(() => _busy = true);
     try {
       await ref.read(analysisRepositoryProvider).refineForest(_area.id, choice.override, forest: _forestHint());
@@ -468,7 +468,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
         showToast(context, choice.override == null ? 'Ліс повернуто як на карті' : 'Ліс уточнено — прогноз оновлено');
       }
     } on ApiException catch (e) {
-      if (mounted && e.code == 'pro_required') { openPro(context, e.userMessage); }
+      if (mounted && e.code == 'pro_required') { showProHint(context, e.userMessage); }
       else if (mounted) { showToast(context, e.userMessage, isError: true); }
       if (e.code == 'forest_edit_limit_reached') ref.invalidate(analysisOverviewProvider);
     } catch (_) {
@@ -479,7 +479,7 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
   }
 
   void _showOnMap() {
-    if (!_regionAllowsNewActions) { openPro(context, 'Додаткова область'); return; }
+    if (!_regionAllowsNewActions) { showProHint(context, 'Додаткова область — у Pro'); return; }
     final me = ref.read(meProvider).valueOrNull;
     if (me != null && _area.regionId == me.extraRegion?.id && me.extraRegionActive) {
       ref.read(selectedMapRegionProvider(me.id).notifier).state = me.extraRegion?.slug;
@@ -495,8 +495,10 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
     final o = widget.overview;
     final offline = o.offlineSince != null;
     final result = _area.lastResult;
-    ref.watch(meProvider);
+    final me = ref.watch(meProvider).valueOrNull;
     final lockedArea = !_allowsNewAnalysis;
+    final canCompare = me?.features.contains('compare_areas') == true;
+    final canWeather = me?.features.contains('weather_maps') == true && !lockedArea;
     _maybeAutoRefresh(result, offline);
     // Віджет на головному екрані — свіжі підписи ділянки.
     if (result != null) {
@@ -525,48 +527,43 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                   if (a != null) _delete(a);
                 },
         ),
-        if (!offline)
+        // Без Pro цих кнопок немає: самі по собі вони нічого не роблять (рішення власника 2026-12-31).
+        if (!offline && (canCompare || canWeather))
           Row(children: [
-            Expanded(child: Tooltip(
-              message: 'Порівняти ділянки',
-              child: TextButton.icon(
-                key: const ValueKey('forecast-compare'),
-                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                icon: const Icon(Icons.compare_arrows, size: 18),
-                label: const Text('Порівняти', maxLines: 1, overflow: TextOverflow.ellipsis),
-                onPressed: _busy ? null : () {
-                  final me = ref.read(meProvider).valueOrNull;
-                  if (me?.features.contains('compare_areas') != true) {
-                    openPro(context, 'Порівняння ділянок'); return;
-                  }
-                  final areas = o.areas.where((a) => a.regionId == null || a.regionId == me?.homeRegion?.id ||
-                    (a.regionId == me?.extraRegion?.id && me?.extraRegionActive == true)).toList();
-                  if (areas.length < 2) {
-                    showToast(context, 'Для порівняння створіть дві або три ділянки.'); return;
-                  }
-                  final session = sessionKey(ref.read(authRepositoryProvider).accessToken);
-                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AreaCompareScreen(areas: areas, dates: o.compareDates, session: session)));
-                },
-              ),
-            )),
-            Expanded(child: Tooltip(
-              message: 'Розширена погода й карти',
-              child: TextButton.icon(
-                key: const ValueKey('forecast-extended-weather'),
-                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                icon: const Icon(Icons.layers_outlined, size: 18),
-                label: const Text('Погода й карти', maxLines: 1, overflow: TextOverflow.ellipsis),
-                onPressed: _busy ? null : () {
-                  final me=ref.read(meProvider).valueOrNull;
-                  if(me?.features.contains('weather_maps')!=true||lockedArea){
-                    openPro(context,'Розширена погода й карти'); return;
-                  }
-                  final session=sessionKey(ref.read(authRepositoryProvider).accessToken);
-                  final areaId=_area.id;
-                  Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ExtendedWeatherScreen(areaId:areaId,session:session)));
-                },
-              ),
-            )),
+            if (canCompare)
+              Expanded(child: Tooltip(
+                message: 'Порівняти ділянки',
+                child: TextButton.icon(
+                  key: const ValueKey('forecast-compare'),
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                  icon: const Icon(Icons.compare_arrows, size: 18),
+                  label: const Text('Порівняти', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onPressed: _busy ? null : () {
+                    final areas = o.areas.where((a) => a.regionId == null || a.regionId == me?.homeRegion?.id ||
+                      (a.regionId == me?.extraRegion?.id && me?.extraRegionActive == true)).toList();
+                    if (areas.length < 2) {
+                      showToast(context, 'Для порівняння створіть дві або три ділянки.'); return;
+                    }
+                    final session = sessionKey(ref.read(authRepositoryProvider).accessToken);
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AreaCompareScreen(areas: areas, dates: o.compareDates, session: session)));
+                  },
+                ),
+              )),
+            if (canWeather)
+              Expanded(child: Tooltip(
+                message: 'Розширена погода й карти',
+                child: TextButton.icon(
+                  key: const ValueKey('forecast-extended-weather'),
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                  icon: const Icon(Icons.layers_outlined, size: 18),
+                  label: const Text('Погода й карти', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onPressed: _busy ? null : () {
+                    final session = sessionKey(ref.read(authRepositoryProvider).accessToken);
+                    final areaId = _area.id;
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ExtendedWeatherScreen(areaId: areaId, session: session)));
+                  },
+                ),
+              )),
           ]),
         // Дії — там, де ними користуються (PO 2026-12-25, «ергономіка»): «Оновити» — у записці дня,
         // «По днях» і «На карті» — на мінікарті. Тут лишаються, лише поки аналізу ще немає.

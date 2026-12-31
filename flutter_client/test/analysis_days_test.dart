@@ -114,7 +114,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('locked-2026-11-14')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('pro-route')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pro-route')), findsNothing);
     expect(find.text('Ще 4 дні прогнозу — у Pro'), findsOneWidget);
   });
 

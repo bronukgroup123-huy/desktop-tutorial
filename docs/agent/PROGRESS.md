@@ -2489,3 +2489,11 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   0.12 s in a warm one; a cold start of the function is about 20 ms slower. Local container, not production.
 - #392: library hash, alignment and `minSdk` checked against Maven Central; model output identical on 27/27 inputs.
 - Local: Deno 731, Flutter 1107, script tests 136, analyzer clean. Not verified: a physical phone.
+
+## 2026-12-31 — Pro no longer pushes itself on free users (owner decision, ADR-005)
+- #394 merged and deployed: 20 functions (`v1-picks` 11.2 MB), all workflows on `main` green.
+- Every locked control used to open the full Pro screen. It now shows a short message that closes by itself; the list
+  opens only from the profile, the settings or «Докладніше».
+- Pro-only buttons are hidden without the server feature on the forecast, map and safety tabs, and appear at once after a
+  purchase. Three old tests asserted the pop-up and were changed; the new ones fail on the old screens.
+- Local: Flutter 1115, analyzer clean. Client only: no migrations or server functions. Not verified on a phone.

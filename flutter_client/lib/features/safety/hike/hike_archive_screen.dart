@@ -47,7 +47,7 @@ class _HikeArchiveScreenState extends ConsumerState<HikeArchiveScreen> {
     }on ApiException catch(e){
       if(!mounted||!_sameSession)return;
       setState(()=>_error=e.userMessage);
-      if(userInitiated&&e.code=='pro_required')openPro(context,'Архів походів і GPX');
+      if(userInitiated&&e.code=='pro_required')showProHint(context,e.userMessage);
     }catch(_){
       if(mounted&&_sameSession)setState(()=>_error='Не вдалося завантажити архів.');
     }finally{
@@ -79,8 +79,8 @@ class _HikeArchiveScreenState extends ConsumerState<HikeArchiveScreen> {
       if(saved)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('GPX збережено.')));
     }on ApiException catch(e){
       if(!mounted||!_sameSession)return;
+      if(e.code=='pro_required'){showProHint(context,e.userMessage);return;}
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.userMessage)));
-      if(e.code=='pro_required')openPro(context,'Архів походів і GPX');
     }catch(_){
       if(mounted&&_sameSession)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Не вдалося зберегти GPX. Спробуйте ще раз.')));
     }finally{

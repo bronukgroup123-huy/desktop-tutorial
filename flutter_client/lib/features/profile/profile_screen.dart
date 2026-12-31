@@ -45,7 +45,6 @@ class ProfileScreen extends ConsumerWidget {
     final certifiedAt = guest ? null : (certified!.hasValue ? certified.value : ref.watch(cachedCertifiedAtProvider).valueOrNull);
     void open(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
     final rest = <Widget>[
-      AppTile(leading: const Icon(Icons.workspace_premium_outlined),title: 'Pro',subtitle: 'Переглянути можливості',onTap: () => openPro(context, 'Можливості Pro')),
       const SectionTitle('Ще'),
       const ShopTile(),
       const SizedBox(height: 8),
@@ -87,8 +86,19 @@ class ProfileScreen extends ConsumerWidget {
         key: const ValueKey('profile-list'),
         slivers: [
           SliverPersistentHeader(pinned: true, delegate: ProfileHeaderDelegate(me: me, topPadding: MediaQuery.paddingOf(context).top)),
-          SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16,vertical: 8),child: FilledButton.tonalIcon(
-            onPressed:() => openPro(context,'Підписка Pro'),icon:const Icon(Icons.workspace_premium_outlined),label:const Text('Підписка Pro')))),
+          // Повний список можливостей Pro і купівля — тут; з чинним Pro — лише в «Налаштуваннях».
+          if (!me.isPro)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('profile-pro'),
+                  onPressed: () => openPro(context),
+                  icon: const Icon(Icons.workspace_premium_outlined),
+                  label: const Text('Підписка Pro'),
+                ),
+              ),
+            ),
           // «Хатинка грибника» (PO 2026-12-12): шафа трофеїв висить на стіні, кнопки — речі на столі
           SliverToBoxAdapter(
             child: CabinScene(

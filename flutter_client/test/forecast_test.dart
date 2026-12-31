@@ -253,8 +253,12 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('slot-2')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('pro-route')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pro-route')), findsNothing);
     expect(find.text('Ще 2 ділянки — у Pro'), findsOneWidget);
+    // «Докладніше» — людина сама відкриває «Підписку Pro»
+    await tester.tap(find.text('Докладніше'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-route')), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 

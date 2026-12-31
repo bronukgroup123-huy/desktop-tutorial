@@ -55,7 +55,7 @@ class _UkraineOverviewScreenState extends ConsumerState<UkraineOverviewScreen> {
     } on ApiException catch (e) {
       if (!mounted || !_sameSession) return;
       setState(() => _error = e.userMessage);
-      if (e.code == 'pro_required') openPro(context, 'Вся Україна');
+      if (e.code == 'pro_required') showProHint(context, e.userMessage);
     } catch (_) {
       if (mounted && _sameSession) {
         setState(() => _error = 'Не вдалося завантажити межі України.');

@@ -62,7 +62,7 @@ class _AreaCompareScreenState extends ConsumerState<AreaCompareScreen> {
       setState(() => _result = result);
     } on ApiException catch (e) {
       if (!mounted || !_sameSession) return;
-      if (e.code == 'pro_required') openPro(context, 'Порівняння ділянок');
+      if (e.code == 'pro_required') showProHint(context, e.userMessage);
       setState(() => _error = e.userMessage);
     } catch (_) {
       if (mounted && _sameSession) setState(() => _error = 'Не вдалося порівняти ділянки. Спробуйте ще раз.');

@@ -288,7 +288,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('play-days')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('pro-route')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pro-route')), findsNothing);
     expect(find.text('Анімація тижня — у Pro або з рівня «Слідопит»'), findsOneWidget);
     expect(find.byTooltip('Пауза'), findsNothing);
   });

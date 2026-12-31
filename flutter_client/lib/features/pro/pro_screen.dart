@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/app_theme.dart';
 import '../../core/supabase_config.dart';
 import '../../core/auth_errors.dart';
 import '../../data/providers.dart';
@@ -32,10 +33,42 @@ bool _isForeground(BuildContext context) {
   }
 }
 
-void openPro(BuildContext context, String reason) {
+/// Закрита функція: коротке повідомлення, а не екран зі списком (рішення власника 2026-12-31).
+/// Повний список — лише в «Профіль → Підписка Pro» або за власним натисканням «Докладніше».
+void showProHint(BuildContext context, String message) {
   if (!_isForeground(context)) return;
   final router = GoRouter.maybeOf(context);
-  if (router == null) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        key: const ValueKey('pro-hint'),
+        content: Text(message),
+        backgroundColor: AppTheme.darkGreen,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        duration: const Duration(seconds: 4),
+        persist: false, // з кнопкою Flutter інакше тримає повідомлення, доки його не закриють
+        action: router == null
+            ? null
+            : SnackBarAction(
+                label: 'Докладніше',
+                textColor: Colors.white,
+                onPressed: () => _pushPro(router),
+              ),
+      ),
+    );
+}
+
+/// Екран «Підписка Pro»: лише коли людина сама його відкрила.
+void openPro(BuildContext context, [String? reason]) {
+  if (!_isForeground(context)) return;
+  final router = GoRouter.maybeOf(context);
+  if (router != null) _pushPro(router, reason);
+}
+
+void _pushPro(GoRouter router, [String? reason]) {
   bool hasPaywall() => router.routerDelegate.currentConfiguration.matches
       .any((match) => match.matchedLocation == '/pro');
   if (_openPaywalls[router] != null || hasPaywall()) return;
@@ -59,7 +92,7 @@ void openPro(BuildContext context, String reason) {
   router.routerDelegate.addListener(routeChanged);
   try {
     unawaited(router.push<void>(
-      Uri(path: '/pro', queryParameters: {'reason': reason}).toString(),
+      Uri(path: '/pro', queryParameters: reason == null ? null : {'reason': reason}).toString(),
     ).whenComplete(release));
   } catch (_) {
     release();

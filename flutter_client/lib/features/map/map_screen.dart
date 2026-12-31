@@ -93,7 +93,10 @@ class MapScreen extends ConsumerWidget {
       data: (g) => _OfflineMapGate(key: ValueKey('${me.id}:${g.slug}'), geometry: g),
     );
     // The map always displays a single authorised region at a time; both offline files are retained.
-    if (!me.features.contains("second_region") && !me.features.contains("map_all_ukraine") && me.extraRegion == null && me.isPro) return content;
+    // Без Pro смуги з його кнопками немає (рішення власника 2026-12-31); замок — лише коли друга область уже була.
+    final canOverview = me.features.contains('map_all_ukraine');
+    final canAddRegion = me.extraRegion == null && me.features.contains('second_region');
+    if (!canOverview && !canAddRegion && me.extraRegion == null) return content;
     return Scaffold(
       appBar: AppBar(
         title: DropdownButton<String>(
@@ -107,25 +110,21 @@ class MapScreen extends ConsumerWidget {
           onChanged: (value) => ref.read(selectedMapRegionProvider(me.id).notifier).state = value,
         ),
         actions: [
-          IconButton(
+          if (canOverview) IconButton(
             key: const ValueKey('open-ukraine-overview'),
             tooltip:'Вся Україна',
             icon:const Icon(Icons.public),
             onPressed:(){
-              if(!me.features.contains('map_all_ukraine')){
-                openPro(context,'Вся Україна');return;
-              }
               final session=sessionKey(ref.read(authRepositoryProvider).accessToken);
               if(session==null){showToast(context,'Увійдіть, щоб переглянути карту.');return;}
               ref.read(ukraineOverviewModeProvider(me.id).notifier).state=session;
             },
           ),
-          if (me.extraRegion == null)
+          if (canAddRegion)
             IconButton(
               tooltip: 'Обрати додаткову область',
               icon: const Icon(Icons.add_location_alt_outlined),
               onPressed: () async {
-                if (!me.features.contains('second_region')) { openPro(context,'Друга область'); return; }
                 await Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(
                   appBar: AppBar(),
                   body: RegionPicker(currentSlug: me.homeRegion!.slug, extra: true, onDone: () {
@@ -138,7 +137,7 @@ class MapScreen extends ConsumerWidget {
             ),
           if (!me.extraRegionActive && me.extraRegion != null)
             IconButton(tooltip:'Додаткова область потребує Pro',icon:const Icon(Icons.lock_outline),
-              onPressed:()=>openPro(context,'Додаткова область')),
+              onPressed:()=>showProHint(context,'Друга область — у Pro. Її дані збережено.')),
         ],
       ),
       body: content,
@@ -855,7 +854,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
   void _setAnalysisSize(AnalysisSizeOption option) {
     if (!option.available) {
       // Чи доступний розмір — вирішує сервер; показуємо його пояснення.
-      openPro(context, '${option.label}: ${option.lockLabel ?? 'Недоступно'}');
+      showProHint(context, '${option.label}: ${option.lockLabel ?? 'Недоступно'}');
       return;
     }
     setState(() => _analysisSizeKm = option.sizeKm);
@@ -886,7 +885,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
       context.go('/forecast');
     } on ApiException catch (e) {
       if (!mounted) return;
-      if (e.code == 'pro_required') { openPro(context, e.userMessage); }
+      if (e.code == 'pro_required') { showProHint(context, e.userMessage); }
       else { showToast(context, e.userMessage, isError: true); }
       if (e.code == 'area_limit_reached') ref.invalidate(analysisOverviewProvider);
     } catch (_) {
