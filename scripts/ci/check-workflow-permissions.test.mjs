@@ -10,6 +10,8 @@ import {
   pinsAsMajors,
   validateActionPins,
   validateContainerPins,
+  validateContainerStructure,
+  parsePlainYaml,
   validatePythonPins,
   validateRemoteImports,
   validateAutonomyCredentialIsolation,
@@ -702,7 +704,7 @@ test("every action uses its reviewed immutable pin with the version next to it",
   for (const line of ["      - uses: example/unreviewed@v1", "        uses: 'example/unreviewed@v1'", '      - "uses": example/unreviewed@v1', "      - uses: docker://alpine:3"]) {
     assert.throws(() => validateActionPins("x.yml", `${source}\n${line}\n`), /unreviewed action/, line);
   }
-  assert.doesNotThrow(() => validateActionPins("x.yml", "      - uses: ./.github/actions/supabase-public-config\n      # uses: comment\n"));
+  assert.doesNotThrow(() => validateActionPins("x.yml", "steps:\n  - uses: ./.github/actions/supabase-public-config\n  # uses: comment\n"));
   // YAML приймає й інші записи того самого ключа — перевірка їх не пропускає мовчки.
   for (const line of ["      - { uses: example/unreviewed@v1 }", '      - {name: a, "uses": example/unreviewed@v1}', "      - ? uses", "      - !!str uses: example/unreviewed@v1", "      - &a uses: example/unreviewed@v1", '      - "\\x75ses": example/unreviewed@v1', "    steps: [{uses: example/unreviewed@v1}]"]) {
     assert.throws(() => validateActionPins("x.yml", `${source}\n${line}\n`), /plain "uses:" line/, line);
@@ -727,6 +729,38 @@ test("container images in workflows are pinned by content digest", () => {
     // хеш стоїть, але не в образу
     `docker run --rm alpine:3 echo x:1${digest}`, `docker run -e A=x:1${digest} alpine:3`, `docker run --unknown x:1${digest} alpine:3`, "docker container run alpine:3", "docker  run alpine:3", `docker run a${digest.slice(0, -1)}`]) {
     assert.throws(() => validateContainerPins("x.yml", `${line}\n`), /pinned by sha256 digest/, line);
+  }
+});
+
+test("workflow container rules read the parsed document", () => {
+  const digest = `@sha256:${"a".repeat(64)}`;
+  const step = (run) => `jobs:\n  a:\n    steps:\n      - run: |\n          ${run}\n`;
+  for (const ok of [
+    `jobs:\n  a:\n    container: node:22${digest}\n    services:\n      db:\n        image: postgres:15.8${digest}\n`,
+    `jobs:\n  a:\n    container:\n      image: node:22${digest}\n`,
+    "defaults:\n  run:\n    shell: bash\n",
+    step(`docker run --rm ghcr.io/a/b:v1${digest} detect`),
+    step("docker version"),
+    step("# docker run alpine:3\n          ls docker/files"),
+  ]) assert.doesNotThrow(() => validateContainerStructure("x.yml", ok), ok);
+  for (const bad of [
+    "jobs:\n  a:\n    container: node:22\n",
+    "jobs:\n  a:\n    container:\n      image: >-\n        node:22\n",
+    "jobs:\n  a:\n    container: ${{ matrix.image }}\n",
+    step("docker run alpine:3"),
+    step("docker --context default run alpine:3"),
+    step(`docker --log-level error pull a:1${digest}`),
+    step("docker build ."),
+    step("docker compose up"),
+    step("podman run alpine:3"),
+    'jobs:\n  a:\n    steps:\n      - run: "docker run alpine:3"\n',
+  ]) assert.throws(() => validateContainerStructure("x.yml", bad), /pinned by sha256 digest/, bad);
+});
+
+test("workflows use only the plain YAML that the line rules can read", () => {
+  assert.doesNotThrow(() => parsePlainYaml("x.yml", "on:\n  push:\n    branches: [main]\nenv: {}\n"));
+  for (const bad of ["a: {b: c}\n", '"a": b\n', "? a\n: b\n", "a: &x b\n", "a: &x b\nc: *x\n", "a: !x b\n", "a: !!str b\n", "a: !!map\n  b: c\n", "a: 1\na: 2\n", "a: [b\n", "- a\n", "base: &b\n  x: 1\nc:\n  <<: *b\n", '? "multi\n  line"\n: b\n']) {
+    assert.throws(() => parsePlainYaml("x.yml", bad), /x\.yml: /, bad);
   }
 });
 

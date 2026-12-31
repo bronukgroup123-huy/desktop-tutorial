@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMap, isScalar, isSeq, Lexer, parseDocument, visit } from "yaml";
 
 const REVIEWED_TOP_LEVEL_WRITE = new Map();
 
@@ -435,6 +436,40 @@ export function validateShiftedClockDeno(source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+/**
+ * Розібраний процес у звичайному вигляді. Правила нижче читають і структуру, і рядки файлу, тож форми, які YAML
+ * розуміє, а рядкові правила — ні, не вживаємо: ключ — просте слово в одному рядку, без повторів, тегів, якорів,
+ * посилань і відображень у фігурних дужках.
+ */
+export function parsePlainYaml(name, source) {
+  const doc = parseDocument(source, { uniqueKeys: true });
+  const errors = [...doc.errors, ...doc.warnings].map((error) => `${name}: ${error.message.split("\n")[0]}`);
+  if (errors.length) throw new Error(errors.join("\n"));
+  const reject = (what) => errors.push(`${name}: ${what} is not allowed in workflows`);
+  visit(doc, {
+    Pair(_, { key }) {
+      if (!isScalar(key) || key.type !== "PLAIN" || !/^[\w.$-]+$/.test(key.source ?? "") || key.source === "<<") reject("a key that is not one plain word");
+    },
+    Map(_, node) {
+      if (node.flow && node.items.length) reject("a mapping in braces");
+    },
+  });
+  // Знаки самого YAML; текст значень лексер віддає окремо, з власною позначкою попереду.
+  for (const token of new Lexer().lex(source)) {
+    if (/^[!&*]/.test(token) || token === "?") reject("a YAML tag, anchor, alias or explicit key");
+  }
+  if (!isMap(doc.contents)) reject("a document that is not a mapping");
+  if (errors.length) throw new Error([...new Set(errors)].join("\n"));
+  return doc;
+}
+
+/** Усі значення під ключем [key], де б він не стояв. */
+function valuesOf(doc, key) {
+  const found = [];
+  visit(doc, { Pair: (_, pair) => void (pair.key.value === key && found.push(pair.value)) });
+  return found;
+}
+
 /** Кожна дія GitHub — лише перевірений коміт; оновлення версії змінює SHA тут і в процесах разом. */
 const REVIEWED_ACTIONS = new Map([
   ["actions/checkout", ["3d3c42e5aac5ba805825da76410c181273ba90b1", "v7"]],
@@ -470,6 +505,17 @@ export function validateActionPins(name, source) {
     if (reviewed !== undefined) {
       expect(errors, match?.[2] === reviewed[0] && match?.[3] === reviewed[1], `${name}: ${value} must use its reviewed immutable pin`);
     }
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+  // Те саме значення, але прочитане як YAML: що побачив GitHub, те й перевіряємо.
+  const doc = parsePlainYaml(name, source);
+  for (const node of valuesOf(doc, "uses")) {
+    const value = isScalar(node) ? String(node.value) : "";
+    if (/^\.\/[\w./-]+$/.test(value) && !value.includes("..")) continue;
+    const [action, sha] = value.split("@");
+    const reviewed = REVIEWED_ACTIONS.get(action);
+    expect(errors, reviewed !== undefined, `${name}: unreviewed action ${value}`);
+    if (reviewed) expect(errors, node.type === "PLAIN" && value === `${action}@${reviewed[0]}` && sha === reviewed[0], `${name}: ${value} must use its reviewed immutable pin`);
   }
   if (errors.length) throw new Error(errors.join("\n"));
 }
@@ -511,17 +557,58 @@ function dockerImage(args) {
   return null;
 }
 
+/** Команди docker, які не завантажують образів. Решта — відмова: `build`, `compose` тощо тягнуть образи самі. */
+const DOCKER_LOCAL = new Set(["version", "info", "ps", "logs", "stop", "rm", "inspect"]);
+const PULLS = new Set(["run", "pull", "create"]);
+
+/** Скрипти кроків: кожна команда docker — з закріпленим образом або така, що образів не тягне. */
+function dockerProblems(script) {
+  const problems = [];
+  const text = script.replace(/\\\r?\n/g, " ").replace(/^\s*#.*$/gm, "");
+  if (/\b(?:podman|nerdctl|docker-compose)\b/.test(text)) problems.push("another container tool");
+  for (const [, args] of text.matchAll(/\bdocker["']?(?=\s|$)([^\n|;&]*)/g)) {
+    const words = args.trim().split(/\s+/);
+    if (["container", "image"].includes(words[0])) words.shift();
+    if (DOCKER_LOCAL.has(words[0])) continue;
+    // Параметр перед командою або невідома команда — не вгадуємо.
+    if (!PULLS.has(words[0]) || !PINNED_IMAGE.test(dockerImage(words.slice(1).join(" ")) ?? "")) problems.push(args.trim());
+  }
+  return problems;
+}
+
+const PINNED_IMAGE = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
+
+/** Контейнери процесу, прочитані як YAML: `container`, `services.*.image` і скрипти `run`. */
+export function validateContainerStructure(name, source) {
+  const errors = [];
+  const doc = parsePlainYaml(name, source);
+  const image = (node) => {
+    const value = isScalar(node) ? String(node.value) : isMap(node) ? String(node.get("image") ?? "") : "";
+    expect(errors, PINNED_IMAGE.test(value), `${name}: container image ${value} must be pinned by sha256 digest`);
+  };
+  valuesOf(doc, "container").forEach(image);
+  valuesOf(doc, "image").forEach(image);
+  for (const node of valuesOf(doc, "run")) {
+    if (!isScalar(node)) {
+      if (isMap(node) || isSeq(node)) continue; // defaults.run — параметри оболонки, а не команда
+      errors.push(`${name}: run must be a plain script`);
+      continue;
+    }
+    for (const problem of dockerProblems(String(node.value))) errors.push(`${name}: docker image must be pinned by sha256 digest: ${problem}`);
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 /** Образи `docker run` / `docker pull` і `image:` — лише з хешем вмісту: тег можуть переписати. */
 export function validateContainerPins(name, source) {
   const errors = [];
   const text = source.replace(/\\\r?\n/g, " ");
-  const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
   for (const [, args] of text.matchAll(/\bdocker\s+(?:container\s+|image\s+)?(?:run|pull|create)\b([^\n|;&]*)/g)) {
     // Саме образ, а не будь-яке слово команди: хеш в аргументах самої програми нічого не закріплює.
-    expect(errors, pinned.test(dockerImage(args) ?? ""), `${name}: docker image must be pinned by sha256 digest:${args}`);
+    expect(errors, PINNED_IMAGE.test(dockerImage(args) ?? ""), `${name}: docker image must be pinned by sha256 digest:${args}`);
   }
   for (const [, image] of text.matchAll(/^\s*(?:-\s+)?(?:image|container):[ \t]*["']?([^\s"'#]+)/gm)) {
-    expect(errors, pinned.test(image), `${name}: container image ${image} must be pinned by sha256 digest`);
+    expect(errors, PINNED_IMAGE.test(image), `${name}: container image ${image} must be pinned by sha256 digest`);
   }
   if (errors.length) throw new Error(errors.join("\n"));
 }
@@ -815,6 +902,7 @@ export function checkRepository(root) {
     validateActionPins(file, raw);
     validatePythonPins(file, raw);
     validateContainerPins(file, raw);
+    validateContainerStructure(file, raw);
     const source = pinsAsMajors(raw);
     const result = validateWorkflowPermissions(basename(file), source);
     if (result.writes.length) writeScoped.push(file);
@@ -853,7 +941,10 @@ export function checkRepository(root) {
   }
   const actionsRoot = resolve(root, ".github/actions");
   for (const file of readdirSync(actionsRoot, { recursive: true }).map(String).filter((path) => /\.ya?ml$/.test(path))) {
-    validateActionPins(`actions/${file}`, readFileSync(resolve(actionsRoot, file), "utf8"));
+    const raw = readFileSync(resolve(actionsRoot, file), "utf8");
+    validateActionPins(`actions/${file}`, raw);
+    validatePythonPins(`actions/${file}`, raw);
+    validateContainerStructure(`actions/${file}`, raw);
   }
   for (const directory of ["supabase", "scripts"]) {
     for (const file of readdirSync(resolve(root, directory), { recursive: true }).map(String).filter((path) => path.endsWith(".ts"))) {
