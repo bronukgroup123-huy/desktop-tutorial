@@ -2595,3 +2595,16 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   a damaged model file is replaced; history is not recreated after account deletion.
 - Old APKs keep working: every new request field is optional.
 - Deno 777, SQL 61 files, Flutter 1180 tests, analyzer clean. Not checked on phones.
+
+## 2026-12-31 — cross-review follow-up, wave 2: data integrity, Pro, CI
+
+- Finds: a lost database reply no longer removes the photo of a saved find; a confirmation that did not get recorded is
+  completed on retry; a photo retaken after a lost reply stays a separate draft.
+- Forecast: a few hourly values are not treated as a whole day; concurrent new areas charge the slot they really take; a
+  saved forecast is never dropped. Region data retried once when the fresh profile arrives mid-download.
+- Wave alerts: consent and account re-checked right before sending (migration `20261231150000`).
+- Pro: purchase on hold or paused is not hidden by an older finished one; the sync job drains a burst in one run.
+- CI: strict action and image pins, public-only store key, legacy privileged tokens in artifacts, real 32-bit ARM check,
+  model-training cache bound to the exact encoder file; NULL-safe SQL assertions.
+- Hidden animations pause while another screen covers them; the visible mushroom keeps moving (owner decision).
+- Deno 787, SQL 61 files, Flutter 1184, CI scripts 142 tests. Not checked: phones, real store purchases.

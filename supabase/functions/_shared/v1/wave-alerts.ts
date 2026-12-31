@@ -103,6 +103,10 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
       if (known.data === true) continue;
       let delivered = false, retry = false;
       for (const token of t.tokens) {
+        // Прогноз рахується секунди: за цей час сповіщення могли вимкнути або на телефоні ввійшов інший акаунт.
+        const still = await deps.db.rpc("wave_alert_device_ok", { p_user_id: t.user_id, p_token: token });
+        if (still.error) throw still.error;
+        if (still.data !== true) continue;
         const r = await deps.send(token, {
           title: alert.title,
           body: alert.body,
@@ -111,12 +115,14 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
         if (r.ok) {
           delivered = true;
           n.sent++;
-        } else if (r.unregistered) await deps.db.rpc("drop_push_device", { p_token: token });
+        } else if (r.unregistered) await deps.db.rpc("drop_push_device_of", { p_user_id: t.user_id, p_token: token });
         else if (!r.disabled) retry = true;
       }
       // Хоч один телефон сповіщено — повтор продублював би сповіщення на ньому.
       if (delivered) {
-        const claim = await deps.db.rpc("claim_wave_alert", wave);
+        // Не записали «надіслано» — завтра прийде те саме, тому пробуємо ще раз.
+        let claim = await deps.db.rpc("claim_wave_alert", wave);
+        if (claim.error) claim = await deps.db.rpc("claim_wave_alert", wave);
         if (claim.error) console.warn("[v1-wave-alerts] claim failed");
       } else if (retry) good = false;
     } catch (err) {

@@ -12,6 +12,7 @@
 """
 import argparse
 import base64
+import hashlib
 import json
 import urllib.request
 from multiprocessing import Pool
@@ -26,6 +27,8 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "flutter_client/assets/ai/mushroom_gate.json"
 BUCKET = "https://open-images-dataset.s3.amazonaws.com"
 L2 = 0.1  # найкращий AUC перехресної перевірки серед 0.003…1
+ENCODER = "bioclip2_vision_int8.onnx"
+PREPROCESSING = 1  # змінили embed() — збільшити
 session = manifest = None
 
 
@@ -34,7 +37,28 @@ def init(model_dir):
     manifest = json.loads((model_dir / "manifest.json").read_text())
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
-    session = ort.InferenceSession(str(model_dir / "bioclip2_vision_int8.onnx"), options, providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(str(model_dir / ENCODER), options, providers=["CPUExecutionProvider"])
+
+
+def encoder_sha256(model_dir):
+    """Відбиток самого файлу; маніфест, що каже інше, — помилка, а не джерело правди."""
+    digest = hashlib.sha256()
+    with (model_dir / ENCODER).open("rb") as source:
+        while block := source.read(1 << 20):
+            digest.update(block)
+    expected = json.loads((model_dir / "manifest.json").read_text())["files"][ENCODER]["sha256"]
+    if digest.hexdigest() != expected:
+        raise SystemExit("Файл кодувальника не збігається з manifest.json")
+    return expected
+
+
+def cache_key(model_dir, catalog):
+    """Кодувальник + перелік фото + підготовка зображення."""
+    m = json.loads((model_dir / "manifest.json").read_text())
+    parts = [encoder_sha256(model_dir), PREPROCESSING, [m["image_size"], m["mean"], m["std"]], (HERE / "images.json").read_text()]
+    if catalog:
+        parts.append([[str(p.relative_to(catalog)), hashlib.sha256(p.read_bytes()).hexdigest()] for p in sorted(catalog.rglob("*.webp"))])
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
 
 def embed(job):
@@ -83,7 +107,9 @@ def main():
     parser.add_argument("--catalog", type=Path)
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
-    cache = args.work / "embeddings.npz"
+    # Вектори придатні лише для того самого кодувальника, фото й підготовки: інша модель під тією ж назвою файлу
+    # отримає власний файл векторів, а не старі.
+    cache = args.work / f"embeddings-{cache_key(args.model, args.catalog)}.npz"
 
     if not cache.exists():
         jobs = []
@@ -123,7 +149,7 @@ def main():
 
     OUT.write_text(json.dumps({
         "model": "BioCLIP 2",
-        "encoder_sha256": json.loads((args.model / "manifest.json").read_text())["files"]["bioclip2_vision_int8.onnx"]["sha256"],
+        "encoder_sha256": encoder_sha256(args.model),
         "bias": round(float(b), 6), "not_below": round(not_below, 4), "sure_from": round(sure_from, 4),
         "weights_f32": base64.b64encode(w.astype("<f4").tobytes()).decode(),
     }, indent=1) + "\n")

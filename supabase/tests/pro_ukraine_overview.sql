@@ -17,8 +17,8 @@ BEGIN
  SELECT id INTO home FROM public.regions WHERE slug='lvivska';
  UPDATE public.users SET home_region_id=home WHERE id=a;
  original:=public.get_ukraine_overview(a);
- IF jsonb_array_length(original->'regions')<>27 OR octet_length(original::text)>290000
- OR jsonb_array_length(original->'bbox')<>4 THEN RAISE EXCEPTION 'FAIL geometry or size'; END IF;
+ IF jsonb_array_length(original->'regions') IS DISTINCT FROM 27 OR octet_length(original::text)>290000
+ OR jsonb_array_length(original->'bbox') IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'FAIL geometry or size'; END IF;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(original->'regions') r
    WHERE NOT (r ?& ARRAY['id','slug','name','geometry'])
     OR EXISTS(SELECT 1 FROM jsonb_object_keys(r) k WHERE k NOT IN('id','slug','name','geometry'))

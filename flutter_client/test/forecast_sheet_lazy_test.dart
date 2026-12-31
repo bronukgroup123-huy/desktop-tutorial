@@ -127,7 +127,7 @@ void main() {
               'is_pro': pro,
               'features': pro ? ['compare_areas', 'weather_maps'] : <String>[],
             }))),
-        analysisOverviewProvider.overrideWith((ref) => overview(areas: [{...areaJson(withResult: true), 'last_result': daysJson()}])),
+        analysisOverviewProvider.overrideWith((ref) => overview(areas: [{...areaJson(withResult: true), 'last_result': json}])),
       ],
       child: const MaterialApp(home: ForecastScreen()),
     ));

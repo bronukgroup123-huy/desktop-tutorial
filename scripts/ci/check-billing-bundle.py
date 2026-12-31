@@ -1,8 +1,21 @@
 #!/usr/bin/env python3
 """Reject server-only RevenueCat key material or a non-Play billing bundle."""
+import base64
+import json
 import re
 import sys
 import zipfile
+
+
+def privileged_jwt(token):
+    """A legacy Supabase key is public only with the anon role."""
+    try:
+        body = token.split(b".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(body + b"=" * (-len(body) % 4)))
+    except (ValueError, IndexError):
+        return False
+    return isinstance(claims, dict) and claims.get("role") not in (None, "anon")
+
 
 test_apk = "--test-apk" in sys.argv[1:]
 staging_apk = "--staging-apk" in sys.argv[1:]
@@ -44,6 +57,9 @@ with zipfile.ZipFile(path) as z:
                     continue
                 # Public CI diagnostics identify the member, never key values.
                 raise SystemExit(f"Unexpected secret/test key-shaped material in Android artifact member {name}")
+            for candidate in re.finditer(rb"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}", blob):
+                if privileged_jwt(candidate.group()):
+                    raise SystemExit(f"Unexpected privileged token in Android artifact member {name}")
             if test_apk and re.search(rb"(?<![A-Za-z0-9_])goog_[A-Za-z0-9]{20,}", blob):
                 raise SystemExit("Unexpected configured store SDK key in test APK")
 print("Play billing manifest and key-material checks passed")

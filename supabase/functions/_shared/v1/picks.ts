@@ -79,6 +79,8 @@ interface PickRow {
   id: string;
   pick_type: string;
   verification_status: string;
+  captured_at?: string | null;
+  reply_to?: string | null;
 }
 
 function pickResponse(row: PickRow): Record<string, unknown> {
@@ -392,12 +394,59 @@ export function validateCreateBody(body: unknown, now: Date): CreatePickInput {
 async function findExistingPick(db: PicksDb, userId: string, clientId: string): Promise<PickRow | null> {
   const { data, error } = await db
     .from("mushroom_picks")
-    .select("id, pick_type, verification_status")
+    .select("id, pick_type, verification_status, captured_at, reply_to")
     .eq("user_id", userId)
     .eq("client_id", clientId)
     .maybeSingle();
   if (error) dbFail("mushroom_picks select", error);
   return (data as PickRow | null) ?? null;
+}
+
+/** Точка з цим id уже в базі, хоч відповідь на запис не дійшла; невідомо — `null`. */
+async function createdDespiteError(db: PicksDb, userId: string, id: string): Promise<PickRow | null> {
+  try {
+    const { data, error } = await db
+      .from("mushroom_picks")
+      .select("id, pick_type, verification_status")
+      .eq("user_id", userId)
+      .eq("id", id)
+      .maybeSingle();
+    return error ? null : (data as PickRow | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** БД відповіла, що запису немає. Обрив зв'язку з нею (клас 08, PGRST0xx, без коду) цього не доводить. */
+function rejectedByDatabase(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && code !== "" && !code.startsWith("08") && !code.startsWith("PGRST0");
+}
+
+/**
+ * Повтор запиту, на який точку вже створено. `captured_at` — час зйомки збереженого фото: якщо людина встигла
+ * перезняти, застосунок бачить, що на сервері попередній знімок. Підтвердження, яке не встигло записатись
+ * (`reply_to` порожній), зараховуємо зараз.
+ */
+async function existingPick(
+  req: Request,
+  user: AuthUser,
+  deps: PicksDeps,
+  input: CreatePickInput,
+  row: PickRow,
+): Promise<Response> {
+  const confirmation = input.replyTo && row.pick_type === "public" && row.reply_to === null
+    ? await confirmByReply(deps.db, user.id, input.replyTo, row.id)
+    : undefined;
+  return ok(
+    {
+      ...pickResponse(row),
+      ...(row.captured_at ? { captured_at: row.captured_at } : {}),
+      ...(confirmation ? { confirmation } : {}),
+    },
+    req,
+    200,
+  );
 }
 
 async function assertSpecies(db: PicksDb, input: CreatePickInput): Promise<void> {
@@ -530,7 +579,7 @@ async function createPick(
 
   // 4. Ідемпотентність: повтор з офлайн-черги повертає ту саму точку.
   const existing = await findExistingPick(deps.db, user.id, input.clientId);
-  if (existing) return ok(pickResponse(existing), req, 200);
+  if (existing) return await existingPick(req, user, deps, input, existing);
 
   // 5. Тільки у своїй області (ADR-015 §15.2).
   await pointRegion(deps.db, user.id, input.lat, input.lng);
@@ -555,7 +604,7 @@ async function createPick(
   if (!photo) {
     // Чернетку міг уже прибрати паралельний запит, який створив цю саму точку.
     const created = await findExistingPick(deps.db, user.id, input.clientId);
-    if (created) return ok(pickResponse(created), req, 200);
+    if (created) return await existingPick(req, user, deps, input, created);
     throw new HttpError(
       422,
       "photo_not_uploaded",
@@ -628,11 +677,17 @@ async function createPick(
     inserted = { data: null, error: err };
   }
   const { data, error } = inserted;
-  const result = data as
+  let result = data as
     | { allowed?: boolean; created?: boolean; code?: string; message?: string; pick?: PickRow }
     | null;
   if (error || !result) {
-    await removeQuietly(deps.storage, finalPath);
+    // Збій відповіді — не доказ, що точки немає: запис міг завершитись. Фото прибираємо, лише коли БД прямо
+    // відмовила; інакше або знаходимо створену точку, або лишаємо файл плановому очищенню.
+    const row = await createdDespiteError(deps.db, user.id, id);
+    if (row) result = { allowed: true, created: true, pick: row };
+    else if (rejectedByDatabase(error)) await removeQuietly(deps.storage, finalPath);
+  }
+  if (!result) {
     dbFail("create_pick_guarded", error ?? "empty result");
   }
   if (result.allowed !== true) { // ліміт вичерпав паралельний запит
@@ -757,13 +812,27 @@ async function confirmByReply(
   replyId: string,
 ): Promise<Record<string, unknown>> {
   // Точку-відповідь уже створено — збій тут не скасовує її, лише лишає без підтвердження.
-  try {
+  const call = async () => {
     const { data, error } = await db.rpc("confirm_pick", {
       p_user_id: userId,
       p_target_id: targetId,
       p_reply_pick_id: replyId,
     });
     if (error) throw error;
+    return data;
+  };
+  try {
+    let data: unknown;
+    try {
+      data = await call();
+    } catch {
+      // Точку вже створено, вдруге людина не надішле — ще одна спроба. Якщо перша насправді записалась,
+      // друга нічого не додасть: `already_confirmed`.
+      data = await call();
+      if ((data as { code?: string } | null)?.code === "already_confirmed") {
+        data = { ok: true, counted: true };
+      }
+    }
     const r = (data ?? {}) as { ok?: boolean; counted?: boolean; reason?: string | null; message?: string };
     if (r.ok !== true) {
       return { counted: false, label: r.message ?? "Точку збережено, але не підтверджено" };

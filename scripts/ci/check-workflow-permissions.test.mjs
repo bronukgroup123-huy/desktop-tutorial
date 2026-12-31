@@ -702,7 +702,11 @@ test("every action uses its reviewed immutable pin with the version next to it",
   for (const line of ["      - uses: example/unreviewed@v1", "        uses: 'example/unreviewed@v1'", '      - "uses": example/unreviewed@v1', "      - uses: docker://alpine:3"]) {
     assert.throws(() => validateActionPins("x.yml", `${source}\n${line}\n`), /unreviewed action/, line);
   }
-  assert.doesNotThrow(() => validateActionPins("x.yml", "      - uses: ./.github/actions/supabase-public-config\n"));
+  assert.doesNotThrow(() => validateActionPins("x.yml", "      - uses: ./.github/actions/supabase-public-config\n      # uses: comment\n"));
+  // YAML приймає й інші записи того самого ключа — перевірка їх не пропускає мовчки.
+  for (const line of ["      - { uses: example/unreviewed@v1 }", '      - {name: a, "uses": example/unreviewed@v1}', "      - ? uses", "      - !!str uses: example/unreviewed@v1", "      - &a uses: example/unreviewed@v1", '      - "\\x75ses": example/unreviewed@v1', "    steps: [{uses: example/unreviewed@v1}]"]) {
+    assert.throws(() => validateActionPins("x.yml", `${source}\n${line}\n`), /plain "uses:" line/, line);
+  }
 });
 
 test("Python packages in workflows have exact versions", () => {
@@ -719,7 +723,9 @@ test("container images in workflows are pinned by content digest", () => {
   assert.doesNotThrow(() =>
     validateContainerPins("x.yml", `docker run --rm -v "$PWD:/repo" ghcr.io/a/b:v1${digest} \\\n  detect\n      image: postgres:15.8${digest}\n`)
   );
-  for (const line of ["docker run --rm alpine:3 true", 'docker run --rm -v "$PWD:/w" \\\n  ghcr.io/a/b:v1 detect', "docker pull python", "      image: postgres:15", "    container: node:22", `docker run a${digest.slice(0, -1)}`]) {
+  for (const line of ["docker run --rm alpine:3 true", 'docker run --rm -v "$PWD:/w" \\\n  ghcr.io/a/b:v1 detect', "docker pull python", "      image: postgres:15", "    container: node:22",
+    // хеш стоїть, але не в образу
+    `docker run --rm alpine:3 echo x:1${digest}`, `docker run -e A=x:1${digest} alpine:3`, `docker run --unknown x:1${digest} alpine:3`, "docker container run alpine:3", "docker  run alpine:3", `docker run a${digest.slice(0, -1)}`]) {
     assert.throws(() => validateContainerPins("x.yml", `${line}\n`), /pinned by sha256 digest/, line);
   }
 });

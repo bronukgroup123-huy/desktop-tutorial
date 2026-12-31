@@ -123,6 +123,31 @@ Deno.test("buildSeries: доба переходу на зимовий час (25
   assertEquals(s.tmean[30], 20);
 });
 
+Deno.test("buildSeries: кілька годин — не доба: день прогнозу без добових значень не показуємо", () => {
+  // Останній день без добових підсумків; [hours] — скільки його годин прийшло, [dup] — повторена та сама година.
+  const lastDay = (hours: number, dup = false) => {
+    const r = openMeteo();
+    const from = 36 * 24;
+    for (const k of ["temperature_2m_max", "temperature_2m_min", "precipitation_sum"] as const) (r.daily[k] as Array<number | null>)[36] = null;
+    r.hourly.time = dup
+      ? r.hourly.time.map((t, i) => (i >= from ? r.hourly.time[from] : t))
+      : r.hourly.time.slice(0, from + hours);
+    r.hourly.temperature_2m = r.hourly.temperature_2m.slice(0, r.hourly.time.length);
+    r.hourly.precipitation = r.hourly.precipitation.slice(0, r.hourly.time.length);
+    return buildSeries(r, 30, new Date())!.dates.length;
+  };
+  assertEquals([lastDay(1), lastDay(12), lastDay(24, true)], [36, 36, 36]);
+  assertEquals([lastDay(23), lastDay(24)], [37, 37]);
+});
+
+Deno.test("buildSeries: середня температура — не з однієї нічної години", () => {
+  const r = openMeteo();
+  const from = 30 * 24;
+  for (let i = from + 1; i < from + 24; i++) r.hourly.time[i] = "2027-01-01T00:00"; // лишилась одна година доби
+  r.hourly.temperature_2m[from] = 2;
+  assertEquals(buildSeries(r, 30, new Date())!.tmean[30], 16); // (22 + 10) / 2
+});
+
 Deno.test("parseEnsemble: діапазон 10–90 перцентилів учасників по днях", async () => {
   const { parseEnsemble } = await import("../../functions/_shared/forecast/weather.ts");
   const members = (base: number[]) => Object.fromEntries(base.map((v, i) => [`precipitation_sum_member${String(i + 1).padStart(2, "0")}`, [v]]));

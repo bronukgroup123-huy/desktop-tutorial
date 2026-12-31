@@ -453,6 +453,14 @@ const REVIEWED_ACTIONS = new Map([
 
 export function validateActionPins(name, source) {
   const errors = [];
+  // Кожна згадка ключа `uses`, а не лише звичний рядок: `- { uses: … }`, `? uses`, `!!str uses`, якір чи екранування
+  // YAML теж прочитає, а перевірка нижче — ні. Такі форми не вживаємо, тож просто відхиляємо.
+  for (const line of source.split(/\r?\n/)) {
+    if (/^\s*#/.test(line)) continue;
+    const plain = /^[ \t]*(?:-[ \t]+)?["']?uses["']?[ \t]*:/.test(line);
+    const hidden = /(?:^|[\s{,"'?&!-])uses["']?\s*:/.test(line) || /^\s*(?:-\s+)?\?\s/.test(line) || /"[^"]*\\[xuU][^"]*"\s*:/.test(line);
+    expect(errors, plain || !hidden, `${name}: write uses as a plain "uses:" line: ${line.trim()}`);
+  }
   for (const [line] of source.matchAll(/^[ \t]*(?:-[ \t]+)?["']?uses["']?[ \t]*:.*$/gm)) {
     const value = line.replace(/^.*?uses["']?[ \t]*:[ \t]*/, "").trim();
     if (/^["']?\.\//.test(value)) continue; // дія чи процес цього репозиторію
@@ -487,13 +495,30 @@ export function validatePythonPins(name, source) {
   if (errors.length) throw new Error(errors.join("\n"));
 }
 
+/** Параметри docker, після яких окремим словом іде значення. Невідомий параметр — відмова, а не здогад. */
+const DOCKER_VALUE_FLAGS = new Set(["-v", "--volume", "-w", "--workdir", "-e", "--env", "--env-file", "-u", "--user", "--name", "--network", "--entrypoint", "-p", "--publish", "--platform", "--mount"]);
+const DOCKER_SWITCHES = new Set(["--rm", "-i", "-t", "-it", "-d", "--detach", "--read-only", "--init", "-q", "--quiet"]);
+
+/** Образ у команді docker — перше слово, що не є параметром; `null` — не розібрали. */
+function dockerImage(args) {
+  const words = (args.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? []).map((word) => word.replace(/^(["'])(.*)\1$/, "$2"));
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index];
+    if (!word.startsWith("-")) return word;
+    if (DOCKER_VALUE_FLAGS.has(word)) index += 1;
+    else if (!DOCKER_SWITCHES.has(word) && !(word.startsWith("--") && word.includes("="))) return null;
+  }
+  return null;
+}
+
 /** Образи `docker run` / `docker pull` і `image:` — лише з хешем вмісту: тег можуть переписати. */
 export function validateContainerPins(name, source) {
   const errors = [];
   const text = source.replace(/\\\r?\n/g, " ");
   const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
-  for (const [, args] of text.matchAll(/\bdocker (?:run|pull|create)\b([^\n|;&]*)/g)) {
-    expect(errors, args.split(/\s+/).some((word) => pinned.test(word.replace(/^["']|["']$/g, ""))), `${name}: docker image must be pinned by sha256 digest:${args}`);
+  for (const [, args] of text.matchAll(/\bdocker\s+(?:container\s+|image\s+)?(?:run|pull|create)\b([^\n|;&]*)/g)) {
+    // Саме образ, а не будь-яке слово команди: хеш в аргументах самої програми нічого не закріплює.
+    expect(errors, pinned.test(dockerImage(args) ?? ""), `${name}: docker image must be pinned by sha256 digest:${args}`);
   }
   for (const [, image] of text.matchAll(/^\s*(?:-\s+)?(?:image|container):[ \t]*["']?([^\s"'#]+)/gm)) {
     expect(errors, pinned.test(image), `${name}: container image ${image} must be pinned by sha256 digest`);

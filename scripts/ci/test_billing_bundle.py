@@ -1,4 +1,6 @@
 """Regression fixtures; never inspect actual production credentials."""
+import base64
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -38,6 +40,15 @@ class BillingBundleTests(unittest.TestCase):
         self.assertEqual(self.run_fixture(b"", b"goog_" + b"x" * 32, staging_apk=True), 0)
         self.assertNotEqual(self.run_fixture(b"", b"sk_" + b"x" * 32, staging_apk=True), 0)
         self.assertNotEqual(self.run_fixture(b"", b"sb_secret_" + b"x" * 32, staging_apk=True), 0)
+
+    def test_legacy_jwt_is_allowed_only_for_the_public_role(self):
+        part = lambda value: base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=")
+        jwt = lambda claims: b"." .join([part({"alg": "HS256", "typ": "JWT"}), part(claims), b"fixture-signature"])
+        self.assertEqual(self.run_fixture(b"", b"x " + jwt({"role": "anon", "ref": "fixture"}), True), 0)
+        self.assertEqual(self.run_fixture(b"", b"x " + jwt({"sub": "fixture-only"}), True), 0)
+        for role in ("service_role", "supabase_admin"):
+            for mode in ({"test_apk": True}, {"staging_apk": True}):
+                self.assertNotEqual(self.run_fixture(b"", b"x " + jwt({"role": role, "ref": "fixture"}), **mode), 0)
 
     def test_only_verified_flutter_shader_declaration_is_allowed(self):
         shader = b"layout(builtin=29)in uint sk_LocalInvocationIndex;"

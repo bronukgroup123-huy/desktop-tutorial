@@ -288,8 +288,15 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     const v = arr?.[k];
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   };
-  const known = allDates.map((d, k) => {
+  // Кілька годин — не доба: максимум, мінімум і дощ з них не виводимо. У добі переходу часу — 23 або 25 годин;
+  // повторені записи добу повнішою не роблять.
+  const wholeDay = (d: string) => {
     const idx = byDay.get(d) ?? [];
+    const distinct = new Set(idx.map((i) => hourly!.time[i])).size;
+    return distinct >= 23 && idx.length <= 25 ? idx : [];
+  };
+  const known = allDates.map((d, k) => {
+    const idx = wholeDay(d);
     const full = <T>(xs: T[]) => (idx.length > 0 && xs.length === idx.length ? xs : null);
     const t = full(pick(hourly?.temperature_2m, idx));
     const r = full(pick(hourly?.precipitation, idx));
@@ -311,7 +318,7 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
   const pressureStart: number[] = [], pressureEnd: number[] = [];
   dates.forEach((d, k) => {
     const idx = byDay.get(d) ?? [];
-    const t = pick(hourly?.temperature_2m, idx);
+    const t = pick(hourly?.temperature_2m, wholeDay(d));
     tmean.push(t.length ? avg(t) : (day[k].max + day[k].min) / 2);
     const hum = pick(hourly?.relative_humidity_2m, idx);
     humidity.push(hum.length ? avg(hum) : humidity[k - 1] ?? HUMIDITY_UNKNOWN);

@@ -295,11 +295,17 @@ export function selectSubscription(
       environment,
     });
   }
-  const access = (s: Snapshot) =>
-    s.state === "active" || s.state === "grace_period";
+  // Current rights first; then states the person can still resolve. An older
+  // finished subscription must not hide a purchase on hold or paused.
+  const RANK: Partial<Record<SubscriptionState, number>> = {
+    active: 4,
+    grace_period: 4,
+    pending: 3,
+    account_hold: 2,
+    paused: 1,
+  };
   candidates.sort((a, b) =>
-    Number(access(b)) - Number(access(a)) ||
-    Number(b.state === "pending") - Number(a.state === "pending") ||
+    (RANK[b.state] ?? 0) - (RANK[a.state] ?? 0) ||
     (Date.parse(b.validUntil ?? "") || 0) -
       (Date.parse(a.validUntil ?? "") || 0)
   );

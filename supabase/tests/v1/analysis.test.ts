@@ -65,6 +65,7 @@ function db(extra: Results = {}) {
     "rpc.create_analysis_area_guarded": { data: [{ id: AREA, slot: 1 }], error: null },
     "rpc.save_analysis_result_guarded": { data: null, error: null },
     "rpc.delete_analysis_area": { data: true, error: null },
+    "rpc.drop_empty_analysis_area": { data: true, error: null },
     "rpc.consume_analysis": { data: 1, error: null },
     "rpc.analysis_used_today": { data: 0, error: null },
     "rpc.analyze_area_forest": { data: FOREST, error: null },
@@ -306,6 +307,27 @@ Deno.test("analysis POST: паралельний запит зайняв сло�
   assertEquals(find(d, "rpc.refund_analysis")!.args[0], { p_user_id: USER, p_slot: 1 });
 });
 
+Deno.test("analysis POST: паралельний запит зайняв слот, база дала наступний → списання переходить на нього", async () => {
+  const slots = (d: ReturnType<typeof db>, key: string) => d.calls.filter((c) => c.key === key).map((c) => (c.args[0] as { p_slot: number }).p_slot);
+  const make = (second: unknown) => {
+    let n = 0;
+    return db({
+      "rpc.create_analysis_area_guarded": { data: [{ id: AREA, slot: 2 }], error: null },
+      "rpc.consume_analysis": () => ({ data: ++n === 1 ? 1 : second, error: null }),
+    });
+  };
+  const d = make(1);
+  const { res, json } = await run(d, req("POST", URL_, body()), { pro: true });
+  assertEquals([res.status, json.data.area.slot], [200, 2]);
+  assertEquals([slots(d, "rpc.consume_analysis"), slots(d, "rpc.refund_analysis")], [[1, 2], [1]]);
+
+  // ліміт того слоту вичерпано — ділянки без прогнозу не лишаємо
+  const full = make(null);
+  const r = await run(full, req("POST", URL_, body()), { pro: true });
+  assertEquals([r.res.status, r.json.error], [429, "analysis_limit_reached"]);
+  assertEquals([slots(full, "rpc.refund_analysis"), find(full, "rpc.drop_empty_analysis_area") !== undefined], [[1], true]);
+});
+
 Deno.test("analysis DELETE: видалення своєї ділянки; чужа/неіснуюча — 404", async () => {
   const d = db();
   const { res, json } = await run(d, req("DELETE", `${URL_}/areas/${AREA}`));
@@ -462,8 +484,9 @@ Deno.test("analysis POST: погоди немає → 503 без списанн�
   const { res, json } = await run(d, req("POST", URL_, body()), { forecast });
   assertEquals([res.status, json.error, res.headers.get("retry-after")], [503, "weather_unavailable", "300"]);
   assertEquals(find(d, "rpc.refund_analysis")!.args[0], { p_user_id: USER, p_slot: 1 });
-  assertEquals(find(d, "rpc.delete_analysis_area")!.args[0], { p_user_id: USER, p_area_id: AREA });
-  assertEquals(find(d, "rpc.save_analysis_result_guarded"), undefined);
+  // лише якщо прогнозу в ній ще немає: паралельний запит міг уже зберегти свій
+  assertEquals(find(d, "rpc.drop_empty_analysis_area")!.args[0], { p_user_id: USER, p_area_id: AREA });
+  assertEquals([find(d, "rpc.delete_analysis_area"), find(d, "rpc.save_analysis_result_guarded")], [undefined, undefined]);
 
   // наявна ділянка й безкоштовне оновлення: ділянка і збережений прогноз лишаються, повертати нічого
   const mine = { id: AREA, slot: 1, size_km: 5, center: EWKB, last_analyzed_at: "2026-11-10T18:00:00Z", last_result: { result_version: 6 } };
@@ -472,7 +495,7 @@ Deno.test("analysis POST: погоди немає → 503 без списанн�
     const r = await run(own, req("POST", URL_, refresh ? { area_id: AREA, refresh } : { area_id: AREA, date: "2026-11-11" }), { forecast });
     assertEquals([r.res.status, r.json.error], [503, "weather_unavailable"], String(refresh));
     assertEquals(find(own, "rpc.refund_analysis") !== undefined, refresh === undefined);
-    assertEquals([find(own, "rpc.delete_analysis_area"), find(own, "rpc.save_analysis_result_guarded")], [undefined, undefined]);
+    assertEquals([find(own, "rpc.drop_empty_analysis_area"), find(own, "rpc.save_analysis_result_guarded")], [undefined, undefined]);
   }
 });
 

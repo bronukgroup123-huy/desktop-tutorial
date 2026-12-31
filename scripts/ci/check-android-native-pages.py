@@ -41,6 +41,14 @@ def check_elf(data, abi):
     return alignments
 
 
+def check_elf32_arm(data):
+    """32-bit phones: a real ARM library, not just a file in the right folder (no 16 KiB pages there)."""
+    if len(data) < 52 or data[:6] != b"\x7fELF\x01\x01":
+        raise ValueError("not a valid ELF32 header")
+    if struct.unpack_from("<H", data, 18)[0] != 40:
+        raise ValueError("ELF machine does not match ABI")
+
+
 def check_archive(path, bundle=False, phones=False):
     """phones: the sideloaded test APK ships 32/64-bit ARM only, no emulator libraries."""
     errors = []
@@ -61,6 +69,11 @@ def check_archive(path, bundle=False, phones=False):
                     errors.append(f"{member.filename}: unexpected Java runtime")
                 if abi in found:
                     found[abi].add(lib)
+                if abi == "armeabi-v7a":
+                    try:
+                        check_elf32_arm(archive.read(member))
+                    except ValueError as exc:
+                        errors.append(f"{member.filename}: {exc}")
                 continue
             if member.filename in seen:
                 errors.append(f"{member.filename}: duplicate ZIP member")

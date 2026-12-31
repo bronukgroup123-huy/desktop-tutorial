@@ -364,6 +364,8 @@ export async function handleRevenueCat(
     return responseErr(req, e);
   }
 }
+/** The cron request itself times out after 50 seconds. */
+const RECONCILE_BUDGET_MS = 25_000;
 export async function handleBillingReconcile(
   req: Request,
   d: BillingDeps,
@@ -383,19 +385,34 @@ export async function handleBillingReconcile(
     if (d.mode === "invalid" || !providerConfigured(d.provider)) {
       return ok({ configured: false }, req, 200, headers);
     }
-    const users = await rpc(
-      d.db,
-      d.mode === "staging" ? "billing_due_staging_users" : "billing_due_users",
-      { p_limit: 12 },
-    );
-    if (!Array.isArray(users) || users.some((x) => !isUuid(x))) {
-      throw unavailable();
-    }
-    const targets = d.mode === "staging" ? await stagingUsers(d, users) : users;
-    const outcomes = await Promise.allSettled(
-      targets.map((u) => reconcile(u, d)),
-    );
-    const failed = outcomes.filter((x) => x.status === "rejected").length;
+    // Several bounded batches per run: a burst of renewals must not wait for
+    // the next cron minutes. Each user is attempted once per run.
+    const started = Date.now();
+    const seen = new Set<string>();
+    let checked = 0, failed = 0;
+    do {
+      const users = await rpc(
+        d.db,
+        d.mode === "staging"
+          ? "billing_due_staging_users"
+          : "billing_due_users",
+        { p_limit: 12 },
+      );
+      if (!Array.isArray(users) || users.some((x) => !isUuid(x))) {
+        throw unavailable();
+      }
+      const fresh = (users as string[]).filter((u) => !seen.has(u));
+      if (fresh.length === 0) break;
+      fresh.forEach((u) => seen.add(u));
+      const targets = d.mode === "staging"
+        ? await stagingUsers(d, fresh)
+        : fresh;
+      const outcomes = await Promise.allSettled(
+        targets.map((u) => reconcile(u, d)),
+      );
+      checked += targets.length;
+      failed += outcomes.filter((x) => x.status === "rejected").length;
+    } while (Date.now() - started < RECONCILE_BUDGET_MS);
     // Aggregate counts only, no user IDs, billing payload or keys.
     const health = obj(await rpc(d.db, "billing_health"));
     const metrics: Record<string, number> = {};
@@ -419,7 +436,7 @@ export async function handleBillingReconcile(
       );
     }
     return ok(
-      { configured: true, checked: targets.length, failed, ...metrics },
+      { configured: true, checked, failed, ...metrics },
       req,
       200,
       headers,

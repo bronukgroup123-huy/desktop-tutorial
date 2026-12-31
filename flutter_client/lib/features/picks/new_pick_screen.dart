@@ -157,18 +157,18 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
     if (widget.draft == null) _keepDraft();
   }
 
-  Future<bool> _keepDraft() => _drafts.put(
-        PickDraft(
-          clientId: _clientId,
-          photo: _photo,
-          point: _point,
-          capturedAt: _capturedAt,
-          visibility: _visibility,
-          species: _species,
-          description: _description.text,
-          locationMocked: _locationMocked,
-          replyToId: widget.replyTo?.pickId,
-        ),
+  Future<bool> _keepDraft() => _drafts.put(_draft(_clientId, replyToId: widget.replyTo?.pickId));
+
+  PickDraft _draft(String clientId, {String? replyToId}) => PickDraft(
+        clientId: clientId,
+        photo: _photo,
+        point: _point,
+        capturedAt: _capturedAt,
+        visibility: _visibility,
+        species: _species,
+        description: _description.text,
+        locationMocked: _locationMocked,
+        replyToId: replyToId,
       );
 
   /// «Назад» із форми: лишити знахідку на телефоні чи видалити.
@@ -329,6 +329,20 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
             ),
           );
       requireSession();
+      if (created.hasOtherPhoto(_capturedAt)) {
+        // Перша спроба вдалась, а відповідь не дійшла; потім людина перезняла. Нове фото до тієї точки не
+        // належить: лишаємо його окремою чернеткою, а не підміняємо ним оригінал.
+        final fresh = await _drafts.put(_draft(uuidV4()));
+        if (fresh) await _drafts.remove(_clientId);
+        ref.invalidate(picksMapProvider);
+        ref.invalidate(meProvider);
+        if (!mounted) return;
+        showToast(context, fresh
+            ? 'Точку вже збережено з попереднім фото. Нове — у «Не надіслано»: надішліть його окремою точкою або видаліть.'
+            : 'Точку вже збережено з попереднім фото.');
+        Navigator.of(context).pop(true);
+        return;
+      }
       final private = created.visibility == PickVisibility.private;
       final keptOriginal = !private || !retained || await _drafts.completePrivate(_clientId, created.id, _photo);
       if (!private || !retained) await _drafts.remove(_clientId);
