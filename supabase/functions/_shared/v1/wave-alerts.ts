@@ -2,7 +2,10 @@
 // v1-wave-alerts — щоденні сповіщення «Почалась хвиля» (ADR-015 §15.8 п.19)
 //
 // POST v1-wave-alerts (GitHub Actions OIDC або сумісний server key; ~07:15 Київ)
-//   → 200 { data: { users, areas, sent, skipped } }
+//   → 200 { data: { users, areas, sent, skipped, remaining, failed } }
+//
+// Один виклик перевіряє стільки людей, скільки встигає за ~хвилину; розклад викликає його, доки remaining > 0.
+// Невдача — ще до двох спроб за день; хвилю позначено надісланою лише після прийнятого push.
 //
 // Для кожного користувача з пристроєм (сповіщення ввімкнено) і доступом (Pro або «Слідопит»):
 // аналіз кожної ділянки на сьогодні (збережений або безкоштовне щоденне оновлення), і якщо в
@@ -25,10 +28,12 @@ export interface WaveAlertDeps extends AnalysisDeps {
   serviceKeys: readonly string[];
   /** Перевірка короткоживучого GitHub Actions OIDC token для планового workflow. */
   verifyScheduleToken?: (token: string) => Promise<boolean>;
-  /** Надіслати push; `unregistered` — токен більше не дійсний. */
+  /** Надіслати push; `unregistered` — токен більше не дійсний, `disabled` — push вимкнено на сервері. */
   send: (token: string, msg: { title: string; body: string; data: Record<string, string> }) => Promise<
-    { ok: boolean; unregistered?: boolean }
+    { ok: boolean; unregistered?: boolean; disabled?: boolean }
   >;
+  /** Годинник тривалості виклику (тести). */
+  clock?: () => number;
   /** Тестування: сповіщати всіх, не лише Pro / «Слідопит». */
   allowAll?: boolean;
 }
@@ -67,6 +72,65 @@ export function waveStartAlert(data: Record<string, unknown>, areaTitle: string,
   return null;
 }
 
+interface Leased {
+  user_id: string;
+  tokens: string[];
+  attempt: number;
+}
+interface Counts {
+  areas: number;
+  sent: number;
+  skipped: number;
+}
+
+/** Ділянки однієї людини. `false` — щось не вдалося: ту саму людину перевірять ще раз. */
+async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: string, n: Counts): Promise<boolean> {
+  let good = true;
+  for (const row of await loadUserAreas(deps.db, t.user_id) as AreaRow[]) {
+    n.areas++;
+    try {
+      const res = await alertAnalysis(deps, t.user_id, row, now);
+      if (!res || (!res.allowed && !deps.allowAll)) {
+        n.skipped++;
+        continue;
+      }
+      const alert = waveStartAlert(res.data, (row.label && row.label.trim()) || `Ділянка ${row.slot}`, today);
+      if (!alert) continue;
+      const wave = { p_area_id: row.id, p_species: alert.species, p_wave_start: alert.waveStart };
+      const known = await deps.db.rpc("wave_alert_sent", wave);
+      if (known.error) throw known.error;
+      if (known.data === true) continue;
+      let delivered = false, retry = false;
+      for (const token of t.tokens) {
+        const r = await deps.send(token, {
+          title: alert.title,
+          body: alert.body,
+          data: { type: "wave_start", area_id: row.id, species: alert.species },
+        });
+        if (r.ok) {
+          delivered = true;
+          n.sent++;
+        } else if (r.unregistered) await deps.db.rpc("drop_push_device", { p_token: token });
+        else if (!r.disabled) retry = true;
+      }
+      // Хоч один телефон сповіщено — повтор продублював би сповіщення на ньому.
+      if (delivered) {
+        const claim = await deps.db.rpc("claim_wave_alert", wave);
+        if (claim.error) console.warn("[v1-wave-alerts] claim failed");
+      } else if (retry) good = false;
+    } catch (err) {
+      console.warn("[v1-wave-alerts] area failed:", err);
+      n.skipped++;
+      good = false;
+    }
+  }
+  return good;
+}
+
+/** Людей за один захід (паралельно) і час, після якого виклик не бере нових: решту візьме наступний. */
+const LEASE_USERS = 5;
+const TAKE_NEW_FOR_MS = 50_000;
+
 export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promise<Response> {
   if (req.method !== "POST") throw new HttpError(405, "method_not_allowed", "Лише POST");
   const serverKey = req.headers.get(SERVER_KEY_HEADER) ?? "";
@@ -84,45 +148,38 @@ export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promi
   }
   const now = deps.now ? deps.now() : new Date();
   const today = kyivToday(now);
+  const clock = deps.clock ?? Date.now;
+  const started = clock();
 
-  const { data, error } = await deps.db.rpc("wave_alert_targets", {});
-  if (error) throw new HttpError(500, "db_error", "Не вдалося отримати пристрої");
-  const targets = (Array.isArray(data) ? data : []) as Array<{ user_id: string; tokens: string[] }>;
-
-  let areasChecked = 0, sent = 0, skipped = 0;
-  for (const t of targets) {
-    const areas = await loadUserAreas(deps.db, t.user_id) as AreaRow[];
-    for (const row of areas) {
-      areasChecked++;
-      let res: Awaited<ReturnType<typeof alertAnalysis>>;
+  const n: Counts = { areas: 0, sent: 0, skipped: 0 };
+  let users = 0;
+  do {
+    const { data, error } = await deps.db.rpc("wave_alert_lease", { p_day: today, p_limit: LEASE_USERS });
+    if (error) throw new HttpError(500, "db_error", "Не вдалося отримати пристрої");
+    const leased = (Array.isArray(data) ? data : []) as Leased[];
+    if (leased.length === 0) break;
+    users += leased.length;
+    await Promise.all(leased.map(async (t) => {
+      let good = false;
       try {
-        res = await alertAnalysis(deps, t.user_id, row, now);
+        good = await alertUser(deps, t, now, today, n);
       } catch (err) {
-        console.warn("[v1-wave-alerts] analysis failed:", err);
-        skipped++;
-        continue;
+        console.warn("[v1-wave-alerts] user failed:", err);
       }
-      if (!res || (!res.allowed && !deps.allowAll)) {
-        skipped++;
-        continue;
-      }
-      const title = (row.label && row.label.trim()) || `Ділянка ${row.slot}`;
-      const alert = waveStartAlert(res.data, title, today);
-      if (!alert) continue;
-      const claim = await deps.db.rpc("claim_wave_alert", {
-        p_area_id: row.id, p_species: alert.species, p_wave_start: alert.waveStart,
+      const done = await deps.db.rpc("wave_alert_finish", {
+        p_user_id: t.user_id,
+        p_day: today,
+        p_attempt: t.attempt,
+        p_ok: good,
       });
-      if (claim.error || claim.data !== true) continue; // уже надсилали цю хвилю
-      for (const token of t.tokens) {
-        const r = await deps.send(token, {
-          title: alert.title,
-          body: alert.body,
-          data: { type: "wave_start", area_id: row.id, species: alert.species },
-        });
-        if (r.ok) sent++;
-        else if (r.unregistered) await deps.db.rpc("drop_push_device", { p_token: token });
-      }
-    }
+      if (done.error) console.warn("[v1-wave-alerts] finish failed"); // оренда мине — перевірять ще раз
+    }));
+  } while (clock() - started < TAKE_NEW_FOR_MS);
+
+  const left = await deps.db.rpc("wave_alert_remaining", { p_day: today });
+  const rest = left.data as { waiting?: unknown; failed?: unknown } | null;
+  if (left.error || typeof rest?.waiting !== "number" || typeof rest.failed !== "number") {
+    throw new HttpError(500, "db_error", "Не вдалося порахувати, скількох людей ще перевірити");
   }
-  return ok({ users: targets.length, areas: areasChecked, sent, skipped }, req);
+  return ok({ users, ...n, remaining: rest.waiting, failed: rest.failed }, req);
 }

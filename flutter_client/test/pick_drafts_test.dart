@@ -1,4 +1,5 @@
 // Знахідка без інтернету (ADR-002): фото, місце й час лишаються на телефоні й надсилаються пізніше без дубля.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -129,6 +130,42 @@ void main() {
       expect(await reopened.original(pickId), isNull);
       await reopened.wipe();
       expect(await reopened.completePrivate('d2', pickId, photo('late.jpg')), isFalse);
+    });
+
+    test('оригінал точки, видаленої з іншого телефона, прибирається; решта, чернетки й чужий акаунт — ні', () async {
+      const gone = '11111111-1111-4111-8111-111111111111', kept = '22222222-2222-4222-8222-222222222222';
+      final store = PickDraftStore(testOwner);
+      for (final id in [gone, kept]) {
+        expect(await store.completePrivate('c-$id', id, photo('$id.jpg')), isTrue);
+      }
+      await store.put(draft('d1'));
+      final foreign = PickDraftStore(other);
+      expect(await foreign.completePrivate('c-x', gone, photo('x.jpg')), isTrue);
+
+      Future<List<Object?>> clean(FutureOr<FakeResponse> Function(RequestOptions) respond) async {
+        final (api, adapter) = makeClient(respond);
+        final c = ProviderContainer(overrides: [
+          pickDraftStoreProvider.overrideWithValue(store),
+          picksRepositoryProvider.overrideWithValue(PicksRepository(api, uploads: Dio())),
+        ]);
+        await c.read(originalsCleanupProvider.future);
+        c.dispose();
+        return [for (final r in adapter.requests) r.data];
+      }
+
+      // помилка сервера чи незрозуміла відповідь — нічого не чіпаємо
+      await clean((_) => const FakeResponse(500, {'error': 'db_error'}));
+      await clean((_) => const FakeResponse(200, {'data': {}}));
+      expect(await store.originalIds(), unorderedEquals([gone, kept]));
+
+      final asked = await clean((_) => const FakeResponse(200, {'data': {'deleted': [gone, 'не питали']}}));
+      expect((asked.single as Map)['ids'], unorderedEquals([gone, kept]));
+      expect(await store.originalIds(), [kept]);
+      expect(await store.load(), hasLength(1));
+      expect(await foreign.original(gone), isNotNull);
+
+      await store.deleteOriginal(kept);
+      expect(await clean((_) => const FakeResponse(500, {})), isEmpty); // нічого питати — без запиту
     });
 
     test('невдала копія оригіналу не видаляє чернетку', () async {

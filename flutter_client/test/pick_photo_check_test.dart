@@ -17,6 +17,7 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/picks_repository.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart';
 import 'package:flutter_client/features/picks/pick_card_sheet.dart';
+import 'package:flutter_client/features/picks/pick_forest.dart';
 import 'package:flutter_client/features/picks/pick_photo_check.dart';
 import 'package:flutter_client/features/picks/species_picker.dart' show SpeciesChoice;
 import 'package:flutter_client/features/picks/pick_drafts.dart';
@@ -29,6 +30,8 @@ import 'profile_test.dart' show FakeMe, registered;
 import 'support/account.dart';
 
 const species = PickSpecies(id: 'boletus_edulis', nameLabel: 'Білий гриб', latinLabel: null);
+
+const contour = [[[30.5, 50.4], [30.6, 50.4], [30.6, 50.5]]];
 
 PickPhotoCheck check(PhotoSubject s) => PickPhotoCheck(subject: s, aiCheck: {'subject': s.name});
 
@@ -103,6 +106,7 @@ void main() {
                 'picks': {'public_allowed': true, 'public_hint': null, 'private_allowed': true, 'private_hint': null},
               }))),
           aiModelProvider.overrideWith(_NoModel.new),
+          pickForestContourProvider.overrideWithValue((_) async => contour),
           pickPhotoCheckerProvider.overrideWithValue((photo, speciesId) async {
             expect([(await photo()).length, speciesId], [2054, 'boletus_edulis']);
             return result;
@@ -131,12 +135,14 @@ void main() {
     testWidgets('гриб — публічна, результат перевірки надіслано', (tester) async {
       await openAndSave(tester, check(PhotoSubject.mushroom));
       expect([repo.sent.single.visibility, repo.sent.single.aiCheck!['subject']], [PickVisibility.public, 'mushroom']);
+      expect(repo.sent.single.forestContour, contour);
     });
 
     testWidgets('телефон не зберіг оригінал — точка не губиться, повне фото лишається на сервері', (tester) async {
       PickDraftStore.directory = () async => null;
       await openAndSave(tester, null);
       expect([repo.sent.single.visibility, repo.sent.single.retainLocalPhoto], [PickVisibility.private, false]);
+      expect(repo.sent.single.forestContour, isNull); // ліс навколо приватної точки сервер не отримує
       expect(find.textContaining('повне фото — на сервері'), findsOneWidget);
     });
 
@@ -185,6 +191,7 @@ void main() {
         overrides: [
           picksRepositoryProvider.overrideWithValue(repo),
           meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
+          pickForestContourProvider.overrideWithValue((_) async => contour),
           pickPhotoCheckerProvider.overrideWithValue((photo, _) async {
             expect(await photo(), [1, 2, 3]);
             return result;
@@ -243,7 +250,7 @@ void main() {
 
     testWidgets('публікація неперевіреного фото: спершу ШІ, результат — разом із запитом', (tester) async {
       await publish(tester, needed: true, result: check(PhotoSubject.unclear));
-      expect(writes().single.data, {'visibility': 'public', 'ai_check': {'subject': 'unclear'}});
+      expect(writes().single.data, {'visibility': 'public', 'ai_check': {'subject': 'unclear'}, 'forest_contour': contour});
     });
 
     testWidgets('моделі немає або не гриб — точка лишається приватною', (tester) async {
@@ -264,13 +271,13 @@ void main() {
       expect(writes(), isEmpty);
       await tester.tap(find.byKey(const ValueKey('pick-confirm')));
       await settle(tester);
-      expect(writes().single.data, {'visibility': 'public'});
+      expect(writes().single.data, {'visibility': 'public', 'forest_contour': contour});
       tester.takeException();
     });
 
     testWidgets('уже перевірене фото публікується одразу', (tester) async {
       await publish(tester, needed: false);
-      expect(writes().single.data, {'visibility': 'public'});
+      expect(writes().single.data, {'visibility': 'public', 'forest_contour': contour});
     });
   });
 }

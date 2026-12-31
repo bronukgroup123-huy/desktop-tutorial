@@ -14,7 +14,7 @@
 
 ---
 
-## Огляд таблиць (63)
+## Огляд таблиць (64)
 
 | Категорія | Таблиці |
 |---|---|
@@ -24,7 +24,7 @@
 | Тук-туки | `mushroom_picks`, `calibration_log` |
 | «Знайшли?» (ADR-014, B3.11) | `forecast_views` (прогнози, які людина отримала: пише `save_analysis_result`), `trip_feedback` (відгуки після походу; місце не зберігається); `users.feedback_trust` |
 | Аналіз ділянки | `analysis_areas`, `analysis_usage`, `analysis_forest_edits`, `analysis_history`, `gdd_state`, `weather_cache` |
-| Сповіщення | `push_devices`, `wave_alerts`, `air_alerts_cache` |
+| Сповіщення | `push_devices`, `wave_alerts`, `wave_alert_progress` (кого сьогодні вже перевірено), `air_alerts_cache` |
 | Друзі | `friendships`, `friend_request_log`, `user_reports` |
 | Наглядач (ADR-022, `v1-guardian`) | `guardian_links`, `hikes`, `hike_guardians`, `hike_points`, `guardian_outbox`, `guardian_telegram`, `telegram_link_codes` |
 | Ліміти запитів | `ip_rate_limit`, `notification_rate_limit`, `pick_upload_grants` (видані за добу посилання на фото) |
@@ -1130,3 +1130,8 @@ UUID у `billing_sandbox_testers`, відсутність production sales та 
 не повертає їх напряму, а формує `billing_test_mode/billing_test_allowed`.
 Sandbox-звірка у staging ніколи не читає production; production режим і чинні
 права не змінюються. Реальна оплата, staging та пристрої потребують приймання власником.
+
+## Сповіщення про хвилі частинами (2026-12-31)
+- `wave_alert_progress`: PK `user_id` (FK users, каскад), київський `day`, `attempts` (до 3), `leased_until`, `done`. RLS, без прав клієнтів; координат і тексту сповіщень немає.
+- `wave_alert_lease(date,integer)` бере наступних людей в оренду на 10 хвилин, `wave_alert_finish(uuid,date,smallint,boolean)` закриває спробу або повертає людину за хвилину, `wave_alert_remaining(date)` — скільки ще чекає й скільки не вдалося. `wave_alert_sent(uuid,text,date)` перевіряє хвилю до надсилання, `claim_wave_alert` позначає її після прийнятого push. Усі — лише service_role.
+- `pick_neighbour_displays(uuid,double precision,double precision,uuid)` — зсуви й мітки точок автора в межах 500 м для `v1-picks`; лише service_role, бо зі зсувом видно справжнє місце.

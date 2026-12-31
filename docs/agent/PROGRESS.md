@@ -2501,3 +2501,18 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   buttons and a long cold-weather advice cut it to 238 of 355 dp on the owner's phone (reproduced in a test at 411x917).
   `FitAboveBar` removed; the frame is capped at the map size on tablets.
 - Same PR: the test APK ships ARM libraries only. Flutter 1116, script tests 136, native-page tests 4.
+
+## 2026-12-31 — public label stays in the forest, wave alerts in batches, photos of deleted finds
+- ADR-019 §19.6: the phone sends the forest outline around a public find; the server places the label inside it, 300-500 m
+  away, or as far as a small grove allows. Without an outline (old APK, no forest there) the old shift stays. A
+  republished find keeps its label; existing labels do not move.
+- A simulation of 20-30 finds at one place showed that per-find shifts in a small grove averaged out to the real place.
+  Later finds there are now shown beside the author's first label. The simulation is a permanent test.
+- Outside a forest and in groves under ~50 m the usual 300-500 m shift stays; the owner confirmed it and ADR-019 §19.1
+  and §19.6 were changed (they used to show such finds exactly).
+- Wave alerts: a call leases users for about a minute and reports how many remain; the scheduled script repeats until none
+  are left. A failed user is retried up to 3 times a day; a wave is marked as sent only after a push was accepted. If one
+  of a person's two phones got the alert, it is not repeated.
+- Originals of private finds deleted on another phone are removed once per app start, only when the server confirms the
+  deletion to the same account.
+- Migrations `20261231100000`, `20261231110000`; both keep the old functions for the code running during the deploy.

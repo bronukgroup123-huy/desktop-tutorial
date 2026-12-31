@@ -3,6 +3,11 @@ import { fileURLToPath } from "node:url";
 
 const OIDC_TIMEOUT_MS = 60_000;
 const WAVE_ALERT_TIMEOUT_MS = 280_000;
+// Один виклик перевіряє частину людей; повторюємо, доки лишаються.
+const RUN_LIMIT_MS = 45 * 60_000;
+const PAUSE_MS = 60_000;
+const MAX_FAILURES_IN_ROW = 3;
+const FIELDS = ["users", "areas", "sent", "skipped", "remaining", "failed"];
 const SAFE_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const SAFE_PROJECT_REF = /^[a-z0-9]{10,40}$/;
 const SAFE_OIDC_TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -42,7 +47,7 @@ function validateResult(payload) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("v1-wave-alerts returned an invalid success payload");
   }
-  for (const field of ["users", "areas", "sent", "skipped"]) {
+  for (const field of FIELDS) {
     if (!Number.isSafeInteger(data[field]) || data[field] < 0) {
       throw new Error(`v1-wave-alerts returned an invalid data.${field}`);
     }
@@ -83,46 +88,83 @@ export async function runWaveAlerts({
   fetchImpl = globalThis.fetch,
   write = (line) => process.stdout.write(`${line}\n`),
   appendSummary = (path, content) => appendFileSync(path, content, "utf8"),
+  now = Date.now,
+  pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   const projectId = required(env, "SUPABASE_PROJECT_ID");
   if (!SAFE_PROJECT_REF.test(projectId)) throw new Error("SUPABASE_PROJECT_ID has an invalid format");
 
   const functionUrl = `https://${projectId}.supabase.co/functions/v1/v1-wave-alerts`;
+  const started = now();
+  const total = { users: 0, areas: 0, sent: 0, skipped: 0, remaining: 0, failed: 0 };
+  let failures = 0;
+  for (;;) {
+    let data;
+    try {
+      data = await callOnce({ env, fetchImpl, write, functionUrl });
+      failures = 0;
+    } catch (error) {
+      // Збій сервера чи мережі не скасовує решту людей; відмова в доступі — одразу помилка.
+      if (!error.retryable || ++failures >= MAX_FAILURES_IN_ROW || now() - started > RUN_LIMIT_MS) throw error;
+      write(`${error.message}; retrying`);
+      await pause(PAUSE_MS);
+      continue;
+    }
+    for (const field of ["users", "areas", "sent", "skipped"]) total[field] += data[field];
+    total.remaining = data.remaining;
+    total.failed = data.failed;
+    if (data.remaining === 0) break;
+    if (now() - started > RUN_LIMIT_MS) break;
+    if (data.users === 0) await pause(PAUSE_MS); // решта чекає на повторну спробу
+  }
+
+  const compact = JSON.stringify(total);
+  write(`Wave alerts completed: ${compact}`);
+  if (env.GITHUB_STEP_SUMMARY) appendSummary(env.GITHUB_STEP_SUMMARY, `### Сповіщення про хвилі: ${compact}\n`);
+  if (total.failed > 0) write(`::warning::Wave alerts: ${total.failed} users could not be checked today`);
+  if (total.remaining > 0) throw new Error(`Wave alerts ran out of time, ${total.remaining} users left`);
+  return total;
+}
+
+async function callOnce({ env, fetchImpl, write, functionUrl }) {
+  // Токен GitHub живе кілька хвилин, тому на кожен виклик — новий.
   const oidcToken = await githubOidcToken(fetchImpl, env, functionUrl);
   write(`::add-mask::${oidcToken}`);
 
-  const alertResponse = await request(
-    fetchImpl,
-    "v1-wave-alerts",
-    functionUrl,
-    {
-      method: "POST",
-      headers: {
-        [OIDC_HEADER]: oidcToken,
-        "Content-Type": "application/json",
+  let alertResponse;
+  try {
+    alertResponse = await request(
+      fetchImpl,
+      "v1-wave-alerts",
+      functionUrl,
+      {
+        method: "POST",
+        headers: {
+          [OIDC_HEADER]: oidcToken,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
       },
-      body: "{}",
-    },
-    WAVE_ALERT_TIMEOUT_MS,
-  );
-  let payload;
+      WAVE_ALERT_TIMEOUT_MS,
+    );
+  } catch (error) {
+    throw retryable(error);
+  }
+  let payload = null;
   try {
     payload = await alertResponse.json();
   } catch {
-    if (!alertResponse.ok) throw new Error(`v1-wave-alerts returned HTTP ${alertResponse.status}`);
-    throw new Error("v1-wave-alerts returned invalid JSON");
+    if (alertResponse.ok) throw new Error("v1-wave-alerts returned invalid JSON");
   }
   if (!alertResponse.ok) {
     const remoteCode = safeRemoteError(payload);
-    throw new Error(`v1-wave-alerts returned HTTP ${alertResponse.status}${remoteCode ? ` (${remoteCode})` : ""}`);
+    const error = new Error(`v1-wave-alerts returned HTTP ${alertResponse.status}${remoteCode ? ` (${remoteCode})` : ""}`);
+    throw alertResponse.status >= 500 ? retryable(error) : error;
   }
-
-  const data = validateResult(payload);
-  const compact = JSON.stringify(data);
-  write(`Wave alerts completed: ${compact}`);
-  if (env.GITHUB_STEP_SUMMARY) appendSummary(env.GITHUB_STEP_SUMMARY, `### Сповіщення про хвилі: ${compact}\n`);
-  return data;
+  return validateResult(payload);
 }
+
+const retryable = (error) => Object.assign(error, { retryable: true });
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {

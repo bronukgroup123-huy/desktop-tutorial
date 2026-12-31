@@ -16,7 +16,7 @@ def q(sql):
 groups = [
  ('Користувачі й згоди', ['user_consents','user_trophies','rating_events']),
  ('Аналіз ділянки', ['analysis_forest_edits','analysis_history','gdd_state','weather_cache']),
- ('Сповіщення', ['push_devices','wave_alerts','air_alerts_cache']),
+ ('Сповіщення', ['push_devices','wave_alerts','wave_alert_progress','air_alerts_cache']),
  ('Друзі', ['friendships','friend_request_log','user_reports']),
  ('Наглядач (ADR-022)', ['guardian_links','hikes','hike_guardians','hike_points','guardian_telegram','telegram_link_codes']),
  ('Ліміти запитів', ['ip_rate_limit','notification_rate_limit']),

@@ -11,6 +11,7 @@ import { requestedRegion, pointRegion } from "./region-access.ts";
 // GET  v1-picks/{id}              — картка точки (B3.3, `picks-map.ts`)
 // PATCH v1-picks/{id}  { visibility?, description? } — змінити свою точку (B3.4)
 //   → 200 { data: { id, visibility, status_label, marker_color, description } }
+// POST v1-picks/deleted  { ids }   — які з власних точок уже видалено (фото на телефоні прибираємо)
 // DELETE v1-picks/{id}            — видалити свою точку (soft delete, B3.4) → 200 { data: { deleted: true } }
 // GET  v1-picks/species           — список видів для вибору назви (`picks-map.ts`)
 // POST v1-picks/{id}/shares · DELETE v1-picks/{id}/shares[/{friend_id}] · GET v1-picks/shared
@@ -41,7 +42,8 @@ import {
 } from "../http.ts";
 import { type ExifCheck, type ExifParser, stripImageMetadata, verifyExif } from "../picks/exif.ts";
 import { PRIVATE_THUMB_BYTES, privateThumbnail, ThumbnailUnavailable } from "../picks/thumbnail.ts";
-import { fuzzPoint, fuzzSeed } from "../picks/fuzz.ts";
+import { chooseDisplay, type KnownDisplay, parseForestContour } from "../picks/forest-shift.ts";
+import { fuzzOffset, fuzzSeed } from "../picks/fuzz.ts";
 import {
   detectImageFormatFromBytes,
   formatFromContentType,
@@ -257,6 +259,8 @@ export interface CreatePickInput {
   locationMocked?: boolean | null;
   /** Additive capability during the old-APK compatibility window. */
   retainLocalPhoto: boolean;
+  /** Контур лісу навколо публічної точки (ADR-019 §19.1); перевіряє `parseForestContour`. */
+  forestContour: unknown;
 }
 
 /** Підказка ШІ з телефону: лише відомі поля, рівні — словами (жодних відсотків). */
@@ -368,6 +372,7 @@ export function validateCreateBody(body: unknown, now: Date): CreatePickInput {
 
   return {
     retainLocalPhoto: obj.retain_local_photo === true,
+    forestContour: obj.forest_contour,
     replyTo,
     locationMocked: typeof obj.location_mocked === "boolean" ? obj.location_mocked : null,
     clientId,
@@ -561,7 +566,7 @@ async function createPick(
 
   // 10. Публічна точка: чужі бачать лише стабільно зсунуте місце (ADR-018 §18.5).
   const display = input.visibility === "public"
-    ? await displayPoint(deps, user.id, input.lat, input.lng)
+    ? await displayPoint(deps, user.id, input, input.forestContour)
     : null;
 
   let stored = photo;
@@ -687,15 +692,29 @@ function applyPhotoCheck(input: CreatePickInput): string | null {
 }
 
 /**
- * Зсунуте місце публічної точки. Поруч уже є публічна точка цього автора — той самий зсув, що й у неї
- * (ADR-018 §18.5); немає — зсув за автором і клітинкою місцевості.
+ * Зсунуте місце публічної точки (ADR-018 §18.5, ADR-019 §19.6): у тому самому лісі, якщо телефон надіслав його
+ * контур, і зі зсувом сусідніх точок автора. `pickId` — точку публікують знову: показане місце не змінюється.
  */
-async function displayPoint(deps: PicksDeps, userId: string, lat: number, lng: number): Promise<{ lat: number; lng: number }> {
-  const { data, error } = await deps.db.rpc("pick_display_from_neighbour", { p_user_id: userId, p_lat: lat, p_lng: lng });
-  if (error) dbFail("pick_display_from_neighbour", error);
-  const near = data as { lat?: unknown; lng?: unknown } | null;
-  if (near && typeof near.lat === "number" && typeof near.lng === "number") return { lat: near.lat, lng: near.lng };
-  return await fuzzPoint(fuzzSeed(userId, lat, lng), lat, lng, deps.fuzzSecret);
+async function displayPoint(
+  deps: PicksDeps,
+  userId: string,
+  at: { lat: number; lng: number },
+  forestContour: unknown,
+  pickId: string | null = null,
+): Promise<{ lat: number; lng: number }> {
+  const { data, error } = await deps.db.rpc("pick_neighbour_displays", {
+    p_user_id: userId,
+    p_lat: at.lat,
+    p_lng: at.lng,
+    p_pick_id: pickId,
+  });
+  if (error || !Array.isArray(data)) dbFail("pick_neighbour_displays", error ?? "not a list");
+  return chooseDisplay(
+    at,
+    parseForestContour(forestContour, at),
+    data as KnownDisplay[],
+    await fuzzOffset(fuzzSeed(userId, at.lat, at.lng), deps.fuzzSecret),
+  );
 }
 
 // ─── Підтвердження відповіддю знахідкою (B3.8, ADR-019 §19.5) ──────────────
@@ -770,7 +789,8 @@ export type PicksRoute =
   | { kind: "card"; id: string }
   | { kind: "shares"; id: string; friendId: string | null }
   | { kind: "photo-report"; id: string }
-  | { kind: "shared" };
+  | { kind: "shared" }
+  | { kind: "deleted" };
 
 // ─── Зміна й видалення своєї точки (B3.4) ──────────────────────────────────
 
@@ -780,12 +800,14 @@ interface UpdatePickInput {
   description: string | null | undefined;
   /** Перевірка фото на телефоні — для публікації точки, фото якої ще не перевірено. */
   aiCheck: AiCheck | null;
+  /** Контур лісу навколо точки — для публікації (ADR-019 §19.6). */
+  forestContour: unknown;
 }
 
 export function validateUpdateBody(body: unknown): UpdatePickInput {
   if (body === null || typeof body !== "object" || Array.isArray(body)) throw validationError("Очікується JSON-об'єкт");
   const obj = body as Record<string, unknown>;
-  const unknownKeys = Object.keys(obj).filter((k) => k !== "visibility" && k !== "description" && k !== "ai_check");
+  const unknownKeys = Object.keys(obj).filter((k) => !["visibility", "description", "ai_check", "forest_contour"].includes(k));
   if (unknownKeys.length) {
     throw validationError(`Змінити можна лише видимість і опис (фото й вид не змінюються): ${unknownKeys.join(", ")}`);
   }
@@ -805,7 +827,7 @@ export function validateUpdateBody(body: unknown): UpdatePickInput {
   if (visibility === null && description === undefined) throw validationError("Нічого змінювати: передайте visibility або description");
   const aiCheck = validateAiCheck(obj.ai_check);
   if (aiCheck && visibility !== "public") throw validationError("ai_check — лише разом із visibility = public");
-  return { visibility, description, aiCheck };
+  return { visibility, description, aiCheck, forestContour: obj.forest_contour };
 }
 
 async function updatePick(req: Request, pickId: string, user: AuthUser, deps: PicksDeps): Promise<Response> {
@@ -823,7 +845,7 @@ async function updatePick(req: Request, pickId: string, user: AuthUser, deps: Pi
     if (!card || card.is_mine !== true || typeof card.lat !== "number" || typeof card.lng !== "number") {
       throw new HttpError(404, "pick_not_found", "Точку не знайдено");
     }
-    display = await displayPoint(deps, user.id, card.lat, card.lng);
+    display = await displayPoint(deps, user.id, { lat: card.lat, lng: card.lng }, input.forestContour, pickId);
   }
 
   const { data, error } = await deps.db.rpc("update_pick_guarded", {
@@ -849,6 +871,27 @@ async function deletePick(req: Request, pickId: string, user: AuthUser, deps: Pi
   // Чужа, вже видалена чи неіснуюча точка — однаково 404 (не розкриваємо чужі точки).
   if (data !== true) throw new HttpError(404, "pick_not_found", "Точку не знайдено");
   return ok({ deleted: true }, req);
+}
+
+const DELETED_CHECK_MAX = 100;
+
+/**
+ * Які з названих власних точок уже видалено (з будь-якого телефона) — щоб прибрати їхні фото з цього.
+ * Чужі й невідомі id просто не потрапляють у відповідь.
+ */
+async function listDeleted(req: Request, user: AuthUser, deps: PicksDeps): Promise<Response> {
+  const { ids } = asObject(await readJson(req));
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > DELETED_CHECK_MAX || !ids.every((id) => typeof id === "string" && UUID_RE.test(id))) {
+    throw validationError(`ids — від 1 до ${DELETED_CHECK_MAX} id точок`);
+  }
+  const { data, error } = await deps.db
+    .from("mushroom_picks")
+    .select("id, deleted_at")
+    .eq("user_id", user.id)
+    .in("id", ids);
+  if (error || !Array.isArray(data)) dbFail("mushroom_picks deleted", error ?? "not a list");
+  const rows = data as Array<{ id: string; deleted_at: string | null }>;
+  return ok({ deleted: rows.filter((r) => r.deleted_at !== null).map((r) => r.id) }, req, 200, { "Cache-Control": "private, no-store" });
 }
 
 /** Скарга на фото чужої публічної точки: лише причина зі списку, без тексту. Саму точку скарга не змінює. */
@@ -888,6 +931,7 @@ export function parsePicksRoute(url: URL): PicksRoute {
   if (tail === "") return { kind: "create" };
   if (tail === "shared") return { kind: "shared" };
   if (tail === "upload-url") return { kind: "upload-url" };
+  if (tail === "deleted") return { kind: "deleted" };
   if (tail === "map") return { kind: "map" };
   if (tail === "species") return { kind: "species" };
   if (tail !== null && UUID_RE.test(tail)) return { kind: "card", id: tail.toLowerCase() };
@@ -932,5 +976,7 @@ export async function handlePicks(req: Request, deps: PicksDeps): Promise<Respon
       return await reportPhoto(req, route.id, user, deps);
     case "shared":
       return await listSharedWithMe(req, user, deps);
+    case "deleted":
+      return await listDeleted(req, user, deps);
   }
 }

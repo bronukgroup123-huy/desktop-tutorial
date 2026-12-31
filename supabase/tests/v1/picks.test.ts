@@ -99,6 +99,7 @@ function db(extra: Results = {}) {
     "rpc.point_in_region": { data: true, error: null },
     "rpc.can_create_pick": { data: [{ allowed: true, code: null, message: null }], error: null },
     "rpc.take_pick_upload": { data: true, error: null },
+    "rpc.pick_neighbour_displays": { data: [], error: null },
     "rpc.create_pick_guarded": (call: Call) => created(String((call.args[0] as Record<string, unknown>).p_visibility)),
     ...extra,
   });
@@ -360,14 +361,35 @@ Deno.test("create: публічна точка → 201 «Перевіряєть�
 });
 
 Deno.test("create: поруч уже є своя публічна точка — зсув той самий, що й у неї", async () => {
-  const d = db({ "rpc.pick_display_from_neighbour": { data: { lat: 50.4531, lng: 30.5211 }, error: null } });
+  const d = db({ "rpc.pick_neighbour_displays": { data: [{ lat: 50.4531, lng: 30.5211, label_lat: 50.4531, label_lng: 30.5211, shift_m: 400, own: false }], error: null } });
   await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis" })));
   assertEquals([createArgs(d).p_display_lat, createArgs(d).p_display_lng], [50.4531, 30.5211]);
-  assertEquals(find(d, "rpc.pick_display_from_neighbour")?.args[0], { p_user_id: USER, p_lat: KYIV.lat, p_lng: KYIV.lng });
+  assertEquals(find(d, "rpc.pick_neighbour_displays")?.args[0], { p_user_id: USER, p_lat: KYIV.lat, p_lng: KYIV.lng, p_pick_id: null });
   // не дізналися про сусідів — точку не публікуємо
-  const down = db({ "rpc.pick_display_from_neighbour": { data: null, error: { message: "x" } } });
-  assertEquals((await run(down, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis" })))).res.status, 500);
-  assertEquals(find(down, "rpc.create_pick_guarded"), undefined);
+  for (const bad of [{ data: null, error: { message: "x" } }, { data: null, error: null }]) {
+    const down = db({ "rpc.pick_neighbour_displays": bad });
+    assertEquals((await run(down, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis" })))).res.status, 500);
+    assertEquals(find(down, "rpc.create_pick_guarded"), undefined);
+  }
+});
+
+Deno.test("create: контур лісу — показане місце в лісі; приватній точці контур не потрібен", async () => {
+  // вузька смуга лісу на схід: звичайний зсув туди влучає рідко
+  const strip = [[[KYIV.lng - 0.0005, KYIV.lat - 0.0005], [KYIV.lng + 0.009, KYIV.lat - 0.0005], [KYIV.lng + 0.009, KYIV.lat + 0.0005], [KYIV.lng - 0.0005, KYIV.lat + 0.0005]]];
+  const d = db();
+  await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", forest_contour: strip })));
+  const p = createArgs(d);
+  assert((p.p_display_lng as number) > KYIV.lng + 0.003 && Math.abs((p.p_display_lat as number) - KYIV.lat) <= 0.0005, JSON.stringify(p));
+  const shift = distanceM(KYIV.lat, KYIV.lng, p.p_display_lat as number, p.p_display_lng as number);
+  assert(shift >= 300 && shift <= 500, `shift ${shift} m`);
+  // хибний контур точку не губить
+  for (const bad of ["x", [[]], [[[1, 2], [3, 4], [5, 6]]], {}]) {
+    const other = db();
+    assertEquals((await run(other, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", forest_contour: bad })))).res.status, 201);
+  }
+  const priv = db();
+  await run(priv, req("POST", CREATE, body({ forest_contour: strip })));
+  assertEquals(find(priv, "rpc.pick_neighbour_displays"), undefined);
 });
 
 Deno.test("create: зсув публічної точки стабільний для того самого місця", async () => {
@@ -856,7 +878,7 @@ Deno.test("create: порядок перевірок — область → ви
     "rpc.point_in_region",
     "mushroom_catalog.select",
     "rpc.can_create_pick",
-    "rpc.pick_display_from_neighbour",
+    "rpc.pick_neighbour_displays",
     "rpc.create_pick_guarded",
   ]);
 });

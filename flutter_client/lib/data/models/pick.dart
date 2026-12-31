@@ -296,7 +296,11 @@ class NewPick {
     this.replyTo,
     this.locationMocked,
     this.retainLocalPhoto = false,
+    this.forestContour,
   });
+
+  /// Контур лісу навколо публічної точки (ADR-019 §19.6); `null` — лісу тут немає або він невідомий.
+  final List<List<List<double>>>? forestContour;
 
   /// Відповідь знахідкою на чужу публічну точку (B3.8b) — її id.
   final String? replyTo;
