@@ -38,7 +38,7 @@ BEGIN
  PERFORM public.abort_area_compare(a,req,lease);
  res:=public.reserve_area_compare(a,req,ARRAY[y,x],d);
  IF res->'result' <> '{"ranking":[]}'::jsonb OR public.analysis_used_today(a,1)<>1 OR public.analysis_used_today(a,2)<>1 THEN RAISE EXCEPTION 'FAIL idempotence'; END IF;
- IF jsonb_array_length(public.export_user_data(a)->'analysis_comparisons')<>1 THEN RAISE EXCEPTION 'FAIL export'; END IF;
+ IF jsonb_array_length(public.export_user_data(a)->'analysis_comparisons') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'FAIL export'; END IF;
  res:=public.reserve_area_compare(a,req2,ARRAY[x,y],d);
  lease:=(res->>'lease')::uuid;
  UPDATE public.entitlements SET state='refunded' WHERE user_id=a;

@@ -488,3 +488,34 @@ Deno.test("billing: pending, hold and pause cannot start a second subscription",
     equal((await get.json()).data.can_buy, false);
   }
 });
+
+Deno.test("billing cron drains a burst in one run and attempts each user once", async () => {
+  const f = fixture();
+  const original = f.deps.db.rpc.bind(f.deps.db);
+  const queue = Array.from(
+    { length: 100 },
+    (_, i) => "10000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"),
+  );
+  let at = 0;
+  f.deps.db.rpc = (name, params) => {
+    if (name === "billing_due_users") {
+      const batch = queue.slice(at, at + 12);
+      at += 12;
+      // A job that stays due must not make the run loop forever.
+      return Promise.resolve({
+        data: batch.length ? batch : queue.slice(0, 12),
+        error: null,
+      });
+    }
+    return original(name, params);
+  };
+  const r = await handleBillingReconcile(
+    new Request("https://example.test/reconcile", {
+      method: "POST",
+      headers: { "x-mr-server-key": "fixture-server" },
+    }),
+    f.deps,
+  );
+  equal((await r.json()).data.checked, 100);
+  equal(f.calls.filter((x) => x.name === "lookup").length, 100);
+});

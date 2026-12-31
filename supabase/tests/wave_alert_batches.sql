@@ -42,7 +42,10 @@ BEGIN
     IF r.user_id IS DISTINCT FROM u1 OR r.attempt <> i OR cardinality(r.tokens) <> 2 THEN RAISE EXCEPTION 'Test 7 failed: %', r; END IF;
     PERFORM public.wave_alert_finish(u1, d, (i - 1)::smallint, true); -- запізніла відповідь попередньої спроби
     IF (SELECT done FROM public.wave_alert_progress WHERE user_id = u1) THEN RAISE EXCEPTION 'Test 8 failed: stale finish'; END IF;
+    -- остання спроба ще триває: це не «невдача»
+    IF i = 3 AND public.wave_alert_remaining(d) IS DISTINCT FROM '{"waiting":1,"failed":0}' THEN RAISE EXCEPTION 'Test 8a failed: %', public.wave_alert_remaining(d); END IF;
     PERFORM public.wave_alert_finish(u1, d, i::smallint, false);
+    IF i = 3 AND public.wave_alert_remaining(d) IS DISTINCT FROM '{"waiting":0,"failed":1}' THEN RAISE EXCEPTION 'Test 8b failed: %', public.wave_alert_remaining(d); END IF;
   END LOOP;
   UPDATE public.wave_alert_progress SET leased_until = now() - interval '1 second';
   SELECT count(*) INTO n FROM public.wave_alert_lease(d, 10);
@@ -57,6 +60,23 @@ BEGIN
   IF public.wave_alert_sent(area, 'boletus_edulis', d) THEN RAISE EXCEPTION 'Test 12 failed'; END IF;
   PERFORM public.claim_wave_alert(area, 'boletus_edulis', d);
   IF NOT public.wave_alert_sent(area, 'boletus_edulis', d) THEN RAISE EXCEPTION 'Test 13 failed'; END IF;
+
+  -- безпосередньо перед надсиланням: той самий власник і чинна згода
+  IF public.wave_alert_device_ok(u1, 'wave-token-aaaaaaaaaaaaaa-1') IS NOT TRUE
+     OR public.wave_alert_device_ok(u1, 'wave-token-aaaaaaaaaaaaaa-2') IS NOT FALSE  -- чужий телефон
+     OR public.wave_alert_device_ok('d8000000-0000-4000-8000-000000000004', 'wave-token-aaaaaaaaaaaaaa-4') IS NOT FALSE -- вимкнув
+  THEN RAISE EXCEPTION 'Test 16 failed'; END IF;
+  PERFORM public.drop_push_device_of(u1, 'wave-token-aaaaaaaaaaaaaa-2');
+  IF NOT EXISTS (SELECT 1 FROM public.push_devices WHERE token = 'wave-token-aaaaaaaaaaaaaa-2') THEN RAISE EXCEPTION 'Test 17 failed: removed a stranger''s phone'; END IF;
+  PERFORM public.drop_push_device_of(u1, 'wave-token-aaaaaaaaaaaaaa-1');
+  IF EXISTS (SELECT 1 FROM public.push_devices WHERE token = 'wave-token-aaaaaaaaaaaaaa-1') THEN RAISE EXCEPTION 'Test 18 failed'; END IF;
+
+  -- нову ділянку прибираємо, лише доки в ній немає прогнозу
+  UPDATE public.analysis_areas SET last_result = '{"result_version":6}' WHERE id = area;
+  IF public.drop_empty_analysis_area(u1, area) IS NOT FALSE THEN RAISE EXCEPTION 'Test 19 failed: lost a saved forecast'; END IF;
+  UPDATE public.analysis_areas SET last_result = NULL WHERE id = area;
+  IF public.drop_empty_analysis_area('d8000000-0000-4000-8000-000000000002', area) IS NOT FALSE THEN RAISE EXCEPTION 'Test 20 failed: foreign area'; END IF;
+  IF public.drop_empty_analysis_area(u1, area) IS NOT TRUE THEN RAISE EXCEPTION 'Test 21 failed'; END IF;
 END $$;
 RESET ROLE;
 DO $$
@@ -64,7 +84,8 @@ DECLARE fn TEXT; who TEXT;
 BEGIN
   FOREACH who IN ARRAY ARRAY['anon', 'authenticated'] LOOP
     FOREACH fn IN ARRAY ARRAY['wave_alert_lease(date,integer)', 'wave_alert_finish(uuid,date,smallint,boolean)',
-                              'wave_alert_remaining(date)', 'wave_alert_sent(uuid,text,date)'] LOOP
+                              'wave_alert_remaining(date)', 'wave_alert_sent(uuid,text,date)',
+                              'wave_alert_device_ok(uuid,text)', 'drop_push_device_of(uuid,text)', 'drop_empty_analysis_area(uuid,uuid)'] LOOP
       IF has_function_privilege(who, 'public.' || fn, 'EXECUTE') THEN RAISE EXCEPTION 'Test 14 failed: % can call %', who, fn; END IF;
     END LOOP;
     IF has_table_privilege(who, 'public.wave_alert_progress', 'SELECT,INSERT,UPDATE,DELETE') THEN RAISE EXCEPTION 'Test 15 failed: %', who; END IF;

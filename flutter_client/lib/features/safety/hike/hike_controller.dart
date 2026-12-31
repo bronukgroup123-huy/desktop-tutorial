@@ -234,6 +234,19 @@ class HikeController extends Notifier<HikeState> {
   /// Стан, який ще не записано на телефон (точки треку пишемо раз на 20 с).
   HikeState? _unsaved;
 
+  /// Стан попереднього запуску прочитано.
+  late Future<void> restored;
+
+  /// Коли телефон отримав останню точку треку (за його годинником); після перезапуску — невідомо.
+  DateTime? _newestAt;
+
+  /// Скільки тому це було. Час самої точки — від супутника чи мережі, з годинником телефону він не збігається.
+  Duration? get newestAge {
+    final at = _newestAt;
+    final age = at == null ? null : now().difference(at);
+    return age == null || age.isNegative ? null : age;
+  }
+
   /// Годинник (тести).
   static DateTime Function() now = clock.now;
 
@@ -253,7 +266,8 @@ class HikeController extends Notifier<HikeState> {
       _unsaved = null;
       if (left != null) unawaited(_write(store, left));
     });
-    Future.microtask(_restore);
+    _newestAt = null;
+    restored = Future.microtask(_restore);
     return const HikeState();
   }
 
@@ -323,10 +337,9 @@ class HikeController extends Notifier<HikeState> {
     addPoint(lat, lng);
     final n = state.route.length;
     if (n < 2) return true;
-    final graph = await _graph();
-    if (graph == null) return null;
     final a = state.route[n - 2], b = state.route[n - 1];
-    final r = planRoute(graph, (lat: a.lat, lng: a.lng), (lat: b.lat, lng: b.lng));
+    final (r, missing) = await _plan((lat: a.lat, lng: a.lng), (lat: b.lat, lng: b.lng));
+    if (r == null && missing) return null;
     if (state.route.length != n) return r != null; // точку вже прибрали
     final legs = [...state.routeLegs];
     while (legs.length < n - 1) {
@@ -338,14 +351,24 @@ class HikeController extends Notifier<HikeState> {
     return r != null;
   }
 
-  Future<TrailGraph?> _graph() async {
-    final slug = ref.read(homeRegionSlugProvider);
-    if (slug == null) return null;
-    try {
-      return await ref.read(trailGraphProvider(slug).future);
-    } catch (_) {
-      return null;
+  /// Прокласти шлях стежками тієї області, де справді йде похід: домашньої або додаткової (Pro). Чи діє Pro
+  /// зараз, не важить: завантажені стежки ведуть додому й після його закінчення.
+  /// Друге значення — стежок якоїсь із цих областей немає на телефоні, тож шлях міг не знайтися через це.
+  Future<(AutoRoute?, bool)> _plan(Geo from, Geo to) async {
+    var missing = false;
+    for (final slug in ref.read(hikeRegionSlugsProvider)) {
+      TrailGraph? graph;
+      try {
+        graph = await ref.read(trailGraphProvider(slug).future);
+      } catch (_) {}
+      if (graph == null) {
+        missing = true;
+        continue;
+      }
+      final r = planRoute(graph, from, to);
+      if (r != null) return (r, false);
     }
+    return (null, missing);
   }
 
   void clearRoute() {
@@ -389,6 +412,7 @@ class HikeController extends Notifier<HikeState> {
     if (reject == null && last == null && !nearRoute(geoOf(p), _routeGeo)) reject = TrackReject.jump;
     if (reject == null) {
       _jumps = const [];
+      _newestAt = now();
       state = state.copyWith(track: [...state.track, p], here: p);
     } else if (reject == TrackReject.tooClose) {
       _jumps = const [];
@@ -412,6 +436,7 @@ class HikeController extends Notifier<HikeState> {
     final keep = resyncTrack(state.track, _jumps, _routeGeo);
     if (keep == null) return;
     final from = state.returnFrom;
+    _newestAt = now();
     state = state.copyWith(
       track: [...state.track.sublist(0, keep), ..._jumps],
       here: p,
@@ -484,13 +509,12 @@ class HikeController extends Notifier<HikeState> {
     final here = state.here;
     if (state.route.isEmpty || here == null) return;
     _plannedAt = now();
-    final graph = await _graph();
     final start = (lat: state.route.first.lat, lng: state.route.first.lng);
-    final r = graph == null ? null : planRoute(graph, geoOf(here), start);
+    final (r, missing) = await _plan(geoOf(here), start);
     if (state.returnMode == null) return; // уже вдома
     final own = state.outbound.length >= 2 ? backtrackTarget(state.outbound, geoOf(here)).remainingM : double.infinity;
     if (r == null) {
-      final why = graph == null
+      final why = missing
           ? 'Стежок області ще немає на телефоні — завантажте офлайн-карту на вкладці «Карта»'
           : 'Поруч немає доріг і стежок з карти';
       final fallback = own.isFinite ? ReturnMode.track : ReturnMode.direct;
@@ -548,6 +572,12 @@ class HikeController extends Notifier<HikeState> {
 }
 
 final hikeProvider = NotifierProvider<HikeController, HikeState>(HikeController.new);
+
+/// Області, чиї стежки можуть бути на телефоні: домашня, потім додаткова.
+final hikeRegionSlugsProvider = Provider<List<String>>((ref) {
+  final extra = ref.watch(meProvider.select((m) => m.valueOrNull?.extraRegion?.slug));
+  return {?ref.watch(homeRegionSlugProvider), ?extra}.toList();
+});
 
 /// Мережа стежок області на телефоні (`null` — ще не завантажена).
 final trailGraphProvider = FutureProvider.family<TrailGraph?, String>((ref, slug) async {

@@ -723,7 +723,7 @@ Deno.test("create: збій очищення Storage не записує object 
 });
 
 Deno.test("create: помилка БД під час вставки → 500, записане фото прибрано", async () => {
-  const d = db({ "rpc.create_pick_guarded": { data: null, error: { message: "boom" } } });
+  const d = db({ "rpc.create_pick_guarded": { data: null, error: { code: "23514", message: "boom" } } });
   const { res, json, store } = await run(d, req("POST", CREATE, body()));
   assertEquals(res.status, 500);
   assertEquals(json.error, "db_error");
@@ -732,13 +732,56 @@ Deno.test("create: помилка БД під час вставки → 500, з�
   assert(store.has(DRAFT));
 });
 
-Deno.test("create: виняток під час вставки (обрив зв'язку з БД) → 500, записане фото прибрано", async () => {
+Deno.test("create: обрив зв'язку з БД — невідомо, чи точку створено → 500, фото лишається (прибере планове очищення)", async () => {
   const d = db({ "rpc.create_pick_guarded": () => { throw new Error("connection reset"); } });
   const { res, json, store } = await run(d, req("POST", CREATE, body()));
   assertEquals(res.status, 500);
   assertEquals(json.error, "db_error");
-  assertEquals(store.has(FINAL), false);
+  assert(store.has(FINAL));
   assert(store.has(DRAFT));
+});
+
+Deno.test("create: точку записано, а відповідь БД загубилась → 201, фото на місці", async () => {
+  for (const lost of [() => { throw new Error("connection reset"); }, { data: null, error: { code: "PGRST001", message: "x" } }]) {
+    const d = db({
+      "rpc.create_pick_guarded": lost,
+      "mushroom_picks.select": (call: Call) => ({
+        data: call.filters.some(([k]) => k === "id") ? { id: PICK_ID, pick_type: "private", verification_status: "pending" } : null,
+        error: null,
+      }),
+    });
+    const { res, json, store } = await run(d, req("POST", CREATE, body()));
+    assertEquals([res.status, json.data.id], [201, PICK_ID]);
+    assertEquals([store.has(FINAL), store.has(DRAFT)], [true, false]);
+  }
+});
+
+Deno.test("create: повтор повідомляє, яке фото збережено, і дозараховує підтвердження, яке не встигло", async () => {
+  const run1 = async (reply_to: string | null) => {
+    const d = db({
+      "mushroom_picks.select": { data: { id: PICK_ID, pick_type: "public", verification_status: "pending", captured_at: "2026-11-10T09:30:00+00:00", reply_to }, error: null },
+      "rpc.confirm_pick": { data: { ok: true, counted: true }, error: null },
+    });
+    return { d, ...(await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", reply_to: OTHER })))) };
+  };
+  const late = await run1(null);
+  assertEquals(late.json.data.captured_at, "2026-11-10T09:30:00+00:00");
+  assertEquals(late.json.data.confirmation.counted, true);
+  const done = await run1(OTHER);
+  assertEquals(done.json.data.confirmation, undefined);
+  assertEquals(find(done.d, "rpc.confirm_pick"), undefined);
+});
+
+Deno.test("create: підтвердження обірвалось — одна повторна спроба; записане першою не втрачається", async () => {
+  for (const second of [{ ok: true, counted: true }, { ok: false, code: "already_confirmed", message: "Ви вже підтвердили цю точку" }]) {
+    let n = 0;
+    const d = db({
+      "rpc.can_confirm_pick": { data: { allowed: true }, error: null },
+      "rpc.confirm_pick": () => ++n === 1 ? { data: null, error: { message: "fetch failed" } } : { data: second, error: null },
+    });
+    const { res, json } = await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", reply_to: OTHER })));
+    assertEquals([res.status, json.data.confirmation.counted, n], [201, true, 2]);
+  }
 });
 
 Deno.test("create: помилка Storage у старому форматі SDK (originalError.status) → 500 storage_error", async () => {

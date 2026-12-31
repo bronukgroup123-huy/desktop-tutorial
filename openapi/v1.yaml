@@ -464,7 +464,8 @@ paths:
         * Статус нової публічної точки завжди «Перевіряється»: підтверджують люди.
         * Сервер вирізає з фото EXIF та інші метадані. Іншим користувачам публічна точка
           показується зі стабільним зсувом 300–500 м; точні координати бачить лише автор.
-        * Ідемпотентність: повтор з тим самим `client_id` → `200` з тією самою точкою.
+        * Ідемпотентність: повтор з тим самим `client_id` → `200` з тією самою точкою; `captured_at` у відповіді — час
+          зйомки збереженого фото (застосунок бачить, що людина встигла перезняти).
         * У `description` телефони, e-mail, посилання і @нікнейми замінюються на «…».
         * `reply_to` (B3.8, ADR-019 §19.5) — відповідь знахідкою на чужу публічну точку: лише `public`, той самий
           вид. До створення — `404 pick_not_found`, `422 own_pick` / `species_mismatch`, `409 already_confirmed` /
@@ -2050,13 +2051,15 @@ paths:
         invite / accept_invite / decline_invite / remove / resign — `user_id`; лише друзі (403 not_friends).
         start — `route` (обов'язково, 422 route_required), `expected_return` (за 10 хв … 24 год),
         `guardian_ids` (Наглядачі, що погодились; 1 безкоштовно, до 3 — Pro: 403 pro_required),
-        `client_id` (повтор без дубля). track — `hike_id`, `points` [{lat, lng, t, acc}] до 500, `battery`;
-        точки з точністю гіршою за 100 м — у треку з позначкою, не «останнє місце». ok / extend / sos /
+        `client_id` (повтор без дубля; повертається в `hike` власника). track — `hike_id`, `points` [{lat, lng, t, acc}] до 500, `battery`;
+        `newest_age_s` — скільки секунд тому записано останню точку: так сервер не плутає офлайн-трек зі свіжим
+        місцем і не залежить від годинника телефону; точки з точністю гіршою за 100 м — у треку з позначкою, не «останнє місце». ok / extend / sos /
         sos_cancel / finish — `hike_id`. Push і Telegram Наглядачам — без координат. Після finish трек
         видаляється. Для sos / sos_cancel передавайте поточну sos_revision. Скасування збільшує
         редакцію, застаріла редакція → 409 sos_changed. Повтор активного SOS надсилає лише те, що ще в черзі.
         Підтвердження сервера або провайдера не засвідчує отримання людиною.
-        telegram_link → `url` на бота з одноразовим кодом (15 хв). test_alert — пробна тривога самому собі;
+        telegram_link → `url` на бота з одноразовим кодом (15 хв). test_alert — пробна тривога самому собі
+        (`token` — лише на цей телефон, має належати акаунту);
         немає каналу або сервіс її не прийняв → 409 alerts_unreachable, сповіщення вимкнені на сервері → 503 alerts_unavailable.
       security:
         - bearerAuth: []
@@ -2100,7 +2103,9 @@ paths:
                       lng: { type: number }
                       t: { type: string, format: date-time }
                       acc: { type: number }
+                newest_age_s: { type: integer, minimum: 0, maximum: 604800, description: 'track: вік останньої точки, с' }
                 battery: { type: integer, minimum: 0, maximum: 100 }
+                token: { type: string, description: 'test_alert: push-токен цього телефона' }
       responses:
         '413': { $ref: '#/components/responses/Error' } # payload_too_large
         '200':
@@ -2633,6 +2638,10 @@ components:
         notice_label:
           type: string
           description: Просили `public`, але фото не перевірено ШІ — точку збережено приватною; пояснення для людини
+        captured_at:
+          type: string
+          format: date-time
+          description: Лише в повторі (`200`) — час зйомки фото, яке вже збережено в цій точці
 
     PickCreatedResponse:
       type: object

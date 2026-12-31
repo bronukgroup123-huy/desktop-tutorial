@@ -43,9 +43,9 @@ BEGIN
  UPDATE public.hikes SET last_lat=50.4,last_lng=28.6 WHERE id=good;
  IF EXISTS(SELECT 1 FROM public.hike_points WHERE hike_id=good) OR (SELECT last_lat FROM public.hikes WHERE id=good) IS NOT NULL THEN RAISE EXCEPTION 'FAIL late track'; END IF;
  res:=public.list_hike_archives(a,NULL,NULL);
- IF jsonb_array_length(res->'items')<>1 OR res->'items'->0->>'id'<>good::text THEN RAISE EXCEPTION 'FAIL list scope'; END IF;
+ IF jsonb_array_length(res->'items') IS DISTINCT FROM 1 OR res->'items'->0->>'id'<>good::text THEN RAISE EXCEPTION 'FAIL list scope'; END IF;
  res:=public.get_hike_gpx_track(a,good);
- IF jsonb_array_length(res->'points')<>2 THEN RAISE EXCEPTION 'FAIL export'; END IF;
+ IF jsonb_array_length(res->'points') IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'FAIL export'; END IF;
  IF public.get_hike_gpx_track(other_user,good) IS NOT NULL OR public.get_hike_gpx_track(a,old_pro) IS NOT NULL
  OR public.get_hike_gpx_track(a,open_hike) IS NOT NULL THEN RAISE EXCEPTION 'FAIL foreign, old or active'; END IF;
  BEGIN PERFORM public.list_hike_archives(b,NULL,NULL); RAISE EXCEPTION 'FAIL free';
@@ -67,13 +67,13 @@ BEGIN
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(res->'hikes') x WHERE x->>'id'=good::text)
  THEN RAISE EXCEPTION 'FAIL grace privacy export'; END IF;
  UPDATE public.entitlements SET state='active',valid_until=clock_timestamp()+interval '1 day' WHERE user_id=other_user;
- IF jsonb_array_length(public.get_hike_gpx_track(other_user,expired_pro)->'points')<>2 THEN RAISE EXCEPTION 'FAIL renewed archive'; END IF;
+ IF jsonb_array_length(public.get_hike_gpx_track(other_user,expired_pro)->'points') IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'FAIL renewed archive'; END IF;
  -- A second independent source prevents a lapse until the final source ends.
  INSERT INTO public.entitlements(user_id,source,state,valid_until,environment)
  VALUES(other_user,'revenuecat','active',clock_timestamp()+interval '2 days','production');
  UPDATE public.entitlements SET state='refunded' WHERE user_id=other_user AND source='support';
  IF (SELECT lapsed_at FROM public.hike_archive_pro_history WHERE user_id=other_user) IS NOT NULL
- OR jsonb_array_length(public.get_hike_gpx_track(other_user,expired_pro)->'points')<>2
+ OR jsonb_array_length(public.get_hike_gpx_track(other_user,expired_pro)->'points') IS DISTINCT FROM 2
  THEN RAISE EXCEPTION 'FAIL overlapping grants'; END IF;
  UPDATE public.entitlements SET state='refunded' WHERE user_id=other_user AND source='revenuecat';
  IF NOT EXISTS(SELECT 1 FROM public.hike_archive_pro_history
@@ -122,7 +122,7 @@ DECLARE master_user uuid:='aff70000-0000-4000-8000-000000000005';
  h uuid; r jsonb; page2 jsonb; i int;
 BEGIN
  h:=pg_temp.archive_fixture(master_user,clock_timestamp()-interval '2 hours');
- IF jsonb_array_length(public.get_hike_gpx_track(master_user,h)->'points')<>2 THEN RAISE EXCEPTION 'FAIL Master'; END IF;
+ IF jsonb_array_length(public.get_hike_gpx_track(master_user,h)->'points') IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'FAIL Master'; END IF;
  UPDATE public.users SET rating=0,knowledge_certified_at=NULL WHERE id=master_user;
  IF NOT EXISTS(SELECT 1 FROM public.hike_archive_pro_history WHERE user_id=master_user AND lapsed_at IS NOT NULL) THEN RAISE EXCEPTION 'FAIL Master loss tracking'; END IF;
  UPDATE public.users SET rating=1001,knowledge_certified_at=now() WHERE id=master_user;
@@ -133,9 +133,9 @@ BEGIN
      clock_timestamp()-interval '1 hour','closed',clock_timestamp()-interval '1 hour'-make_interval(secs=>i),'home');
  END LOOP;
  r:=public.list_hike_archives(master_user,NULL,NULL);
- IF jsonb_array_length(r->'items')<>50 OR r->'next_cursor' IS NULL THEN RAISE EXCEPTION 'FAIL page'; END IF;
+ IF jsonb_array_length(r->'items') IS DISTINCT FROM 50 OR jsonb_typeof(r->'next_cursor') IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'FAIL page'; END IF;
  page2:=public.list_hike_archives(master_user,(r->'next_cursor'->>'before')::timestamptz,(r->'next_cursor'->>'before_id')::uuid);
- IF jsonb_array_length(page2->'items')<>2 OR page2->'next_cursor'<>'null'::jsonb THEN RAISE EXCEPTION 'FAIL page 2'; END IF;
+ IF jsonb_array_length(page2->'items') IS DISTINCT FROM 2 OR page2->'next_cursor' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'FAIL page 2'; END IF;
  INSERT INTO public.hike_archive_points(hike_id,recorded_at,lat,lng,accuracy,low_accuracy)
  SELECT h,'2026-01-01 00:00+00'::timestamptz+make_interval(secs=>g.point_no),50.4,28.6,8,false
  FROM generate_series(1,20001) AS g(point_no);

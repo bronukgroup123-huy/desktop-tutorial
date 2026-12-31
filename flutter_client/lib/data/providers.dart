@@ -383,27 +383,44 @@ final _regionResourceScopeProvider = Provider((ref) => ref.watch(meProvider.sele
 })));
 
 /// Дані області, що не завантажилися (не було інтернету), повторюємо, щойно із сервера прийшов свіжий
-/// профіль: зв'язок є. Завантажене профіль не перезапускає.
-void _retryWithFreshProfile(Ref ref, bool Function() incomplete) {
-  ref.listen(meProvider, (_, next) {
-    final me = next.valueOrNull;
-    if (next is AsyncData && me != null && !me.fromCache && incomplete()) ref.invalidateSelf();
-  });
+/// профіль: зв'язок є. Завантажене профіль не перезапускає; профіль, що прийшов посеред завантаження, чекає
+/// на його кінець — і повторює один раз, лише коли воно не вдалося.
+class _FreshProfileRetry {
+  _FreshProfileRetry(this._ref) {
+    _ref.listen(meProvider, (_, next) {
+      final me = next.valueOrNull;
+      if (next is! AsyncData || me == null || me.fromCache) return;
+      if (_incomplete) {
+        _ref.invalidateSelf();
+      } else {
+        _arrived = true;
+      }
+    });
+    _ref.onDispose(() => _disposed = true);
+  }
+
+  final Ref _ref;
+  bool _incomplete = false, _arrived = false, _disposed = false;
+
+  /// Завантаження скінчилось не повністю.
+  void failed() {
+    _incomplete = true;
+    if (_arrived && !_disposed) _ref.invalidateSelf();
+  }
 }
 
 /// Кордон області (маска «острова»).
 final regionGeometryProvider = FutureProvider.family<RegionGeometry, String>((ref, slug) async {
   final scope = ref.watch(_regionResourceScopeProvider);
   final repo = ref.watch(regionsRepositoryProvider);
-  var failed = false;
-  _retryWithFreshProfile(ref, () => failed);
+  final retry = _FreshProfileRetry(ref);
   try {
     return await repo.fetchGeometry(slug, retainSlugs: {
       if (scope.home != null) scope.home!,
       if (scope.extra != null) scope.extra!,
     });
   } catch (_) {
-    failed = true;
+    retry.failed();
     rethrow;
   }
 });
@@ -420,8 +437,7 @@ final regionForestsProvider = StreamProvider.family<ForestLoad, String>((ref, sl
     return;
   }
   final repo = ref.watch(forestZonesRepositoryProvider);
-  var incomplete = false;
-  _retryWithFreshProfile(ref, () => incomplete);
+  final retry = _FreshProfileRetry(ref);
   final geometry = await ref.watch(regionGeometryProvider(slug).future);
   try {
     ForestLoad? last;
@@ -434,9 +450,9 @@ final regionForestsProvider = StreamProvider.family<ForestLoad, String>((ref, sl
       yield load;
     }
     // Лише після завершення: завантаження, що ще триває, не обриваємо.
-    incomplete = last == null || last.offline || last.failed > 0;
+    if (last == null || last.offline || last.failed > 0) retry.failed();
   } catch (_) {
-    incomplete = true;
+    retry.failed();
     rethrow;
   }
 });

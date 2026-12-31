@@ -94,8 +94,9 @@ void main() {
     FakeRelease().install();
     final c = container();
     await c.read(aiModelProvider.notifier).start();
-    expect(gate.fits(c.read(aiModelProvider).installed!, 768), isTrue);
-    // Старий застосунок назви не зберіг: кодувальник упізнаємо за відбитком файлу.
+    // Назва та сама, а файл кодувальника інший — ваги перевірки до нього не підходять.
+    expect(c.read(aiModelProvider).installed!.model, startsWith(gate.model));
+    expect(gate.fits(c.read(aiModelProvider).installed!, 768), isFalse);
     AiModelManifest saved(String sha) => AiModelManifest.fromJson({
           'version': 'old',
           'files': {'bioclip2_vision_int8.onnx': {'size': 1, 'sha256': sha}},
@@ -127,6 +128,28 @@ void main() {
     await c.read(aiModelProvider.notifier).start();
     expect(c.read(aiModelProvider).ready, isFalse);
     expect(c.read(aiModelProvider).error, contains('пошкоджено'));
+  });
+
+  test('Файл на телефоні зіпсувався, довжина та сама: «Завантажити» замінює його, без мережі — моделі немає', () async {
+    final r = FakeRelease()..install();
+    final c = container();
+    final ctrl = c.read(aiModelProvider.notifier);
+    await ctrl.start();
+    final file = c.read(aiModelProvider).installed!.file(dir, 'bioclip2_vision_int8.onnx');
+    final good = r.files['bioclip2_vision_int8.onnx']!;
+
+    file.writeAsBytesSync([...good]..[10] ^= 0xff);
+    r.cutAt = 0; // мережа обірвалась
+    await ctrl.start();
+    expect(c.read(aiModelProvider).ready, isFalse, reason: 'зіпсованому файлу не віримо');
+    final c2 = container();
+    await c2.read(aiModelProvider.notifier).refresh();
+    expect(c2.read(aiModelProvider).ready, isFalse, reason: 'і після перезапуску');
+
+    r.cutAt = null;
+    await ctrl.start();
+    expect(c.read(aiModelProvider).ready, isTrue);
+    expect(c.read(aiModelProvider).installed!.file(dir, 'bioclip2_vision_int8.onnx').readAsBytesSync(), good);
   });
 
   /// Нова версія: та сама модель, інші назви видів і відбитки (того ж розміру).

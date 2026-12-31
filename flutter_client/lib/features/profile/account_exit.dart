@@ -53,7 +53,7 @@ final deleteAccountProvider = Provider<Future<void> Function()>((ref) => () asyn
       await ref.read(hikeProvider.notifier).finish();
       ref.read(accountOwnerProvider.notifier).release();
       await data.wipe();
-      await history.clear();
+      await history.wipe();
       await drafts.wipe();
       await HomeWidgetSync.clear();
     });

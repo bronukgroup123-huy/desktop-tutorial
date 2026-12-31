@@ -36,9 +36,9 @@ class MushroomGate {
   /// Нижче — «не гриб»; від [sureFrom] — гриб; між ними — «не впевнений».
   final double notBelow, sureFrom;
 
-  /// Маніфест, збережений старим застосунком, назви моделі не має — тоді впізнаємо сам файл кодувальника.
+  /// Лише той самий файл кодувальника: назва моделі не доказ — перенавчена чи інакше стиснута дає інші вектори.
   bool fits(AiModelManifest manifest, int dim) =>
-      dim == weights.length && (manifest.model.startsWith(model) || manifest.files.any((f) => f.sha256 == encoderSha256));
+      dim == weights.length && manifest.files.any((f) => f.sha256 == encoderSha256);
 
   double score(Float32List vector) {
     var dot = 0.0, norm = 0.0;

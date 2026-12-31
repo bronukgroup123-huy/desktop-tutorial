@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/core/device_permissions.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/friends.dart';
@@ -184,7 +185,9 @@ class GuardianCard extends ConsumerWidget {
 
   Future<void> _testAlert(BuildContext context, WidgetRef ref) async {
     try {
-      final done = await ref.read(guardianRepositoryProvider).testAlert();
+      final token = await ref.read(devicePermissionsProvider).pushToken().timeout(const Duration(seconds: 5), onTimeout: () => null);
+      if (!context.mounted) return;
+      final done = await ref.read(guardianRepositoryProvider).testAlert(token);
       if (context.mounted && done != null) showToast(context, done);
     } on ApiException catch (e) {
       if (context.mounted) showToast(context, e.userMessage, isError: true);

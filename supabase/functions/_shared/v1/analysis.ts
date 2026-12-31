@@ -1029,6 +1029,17 @@ async function runAnalysis(
     }
     area = { id: row.id, slot: Number(row.slot), lat: t.lat, lng: t.lng, sizeKm: t.sizeKm };
     isNew = true;
+    if (area.slot !== slot) {
+      // Паралельний запит зайняв наш слот, і база дала наступний: списання має бути за нього, інакше
+      // за невдалого розрахунку повернули б аналіз не тому слоту.
+      await refund(deps, user.id, slot);
+      try {
+        used = await consume(deps, user.id, area.slot, limit, now);
+      } catch (err) {
+        await dropArea(deps, user.id, area.id);
+        throw err;
+      }
+    }
   }
 
   try {
@@ -1618,9 +1629,10 @@ async function refund(deps: AnalysisDeps, userId: string, slot: number): Promise
   }
 }
 
+/** Прибирає щойно створену ділянку без прогнозу. Є збережений прогноз (паралельний запит, втрачена відповідь) — лишається. */
 async function dropArea(deps: AnalysisDeps, userId: string, areaId: string): Promise<void> {
   try {
-    const r = await deps.db.rpc("delete_analysis_area", { p_user_id: userId, p_area_id: areaId });
+    const r = await deps.db.rpc("drop_empty_analysis_area", { p_user_id: userId, p_area_id: areaId });
     if (r.error) logProviderFailure("warn", "[v1-analysis] drop area failed:", r.error);
   } catch (err) {
     logProviderFailure("warn", "[v1-analysis] drop area failed:", err);

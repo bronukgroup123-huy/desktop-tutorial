@@ -293,14 +293,23 @@ class AiRecognizer {
   /// самі можуть на гриб не скидатися.
   (PhotoSubject, Recognition) _judge(List<Float32List> vectors) {
     const none = Recognition(notMushroom: false, unclear: true, candidates: []);
-    final r = rankSpecies(vectors, text, labels, logitScale: manifest.logitScale);
+    final all = rankSpecies(vectors, text, labels, logitScale: manifest.logitScale);
     final g = gate;
     if (g == null) {
+      final r = all;
       if (r.notMushroom) return (PhotoSubject.notMushroom, r);
       return (r.unclear ? PhotoSubject.unclear : PhotoSubject.mushroom, r);
     }
-    final scores = vectors.map(g.score);
+    final scores = [for (final v in vectors) g.score(v)];
     if (scores.every((s) => s < g.notBelow)) return (PhotoSubject.notMushroom, const Recognition(notMushroom: true, candidates: []));
+    // Кадр, на якому гриба точно немає (рука, листя), не розбавляє впевненість інших кадрів. Отруйний вид,
+    // який видно лише разом із ним, теж лишається: зайве попередження краще за пропущене.
+    final kept = [for (final (i, v) in vectors.indexed) if (!(scores[i] < g.notBelow)) v];
+    var r = kept.length == vectors.length ? all : rankSpecies(kept, text, labels, logitScale: manifest.logitScale);
+    final danger = all.candidates.where((c) => c.label.poisonous).firstOrNull;
+    if (danger != null && r.candidates.isNotEmpty && r.dangerous == null) {
+      r = Recognition(notMushroom: false, candidates: [...r.candidates, danger]);
+    }
     // Пошкоджений вектор (NaN) — теж не впевненість: порівняння з ним хибне.
     if (!scores.any((s) => s >= g.sureFrom) || r.candidates.isEmpty) return (PhotoSubject.unclear, none);
     return (PhotoSubject.mushroom, r);

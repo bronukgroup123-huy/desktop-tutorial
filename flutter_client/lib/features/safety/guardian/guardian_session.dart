@@ -22,6 +22,9 @@ class GuardianSessionState {
     this.pendingHomeNav = false,
     this.restoredSosRevision = 0,
     this.offlineSince,
+    this.pendingStart,
+    this.abandoned = const [],
+    this.startError,
   });
 
   final String? hikeId;
@@ -41,16 +44,45 @@ class GuardianSessionState {
   /// Відколи сервер не отримує нашого місця (немає мережі, помилка). `null` — зв'язок є.
   final DateTime? offlineSince;
 
+  /// Старт, на який сервер ще не відповів: могла загубитися лише відповідь, тож повторюємо той самий
+  /// запит (`client_id`), доки Наглядача не підключено.
+  final Map<String, dynamic>? pendingStart;
+
+  /// `client_id` стартів, від яких відмовились без відповіді: якщо похід на сервері таки є, його треба закрити,
+  /// інакше Наглядач отримає хибну тривогу.
+  final List<String> abandoned;
+
+  /// Сервер відмовив уже під час походу — Наглядача не буде, і людина має це бачити.
+  final String? startError;
+
   bool get active => hikeId != null;
 
-  GuardianSessionState _with({int? sent, DateTime? offlineSince}) => GuardianSessionState(
+  /// Чи це похід, який цей телефон сам іще підключає або закриває.
+  bool knows(OwnerHike h) =>
+      h.clientId != null && (h.clientId == pendingStart?['client_id'] || abandoned.contains(h.clientId));
+
+  bool get _unfinished => active || pendingFinish != null || pendingStart != null || abandoned.isNotEmpty;
+
+  GuardianSessionState _with({
+    int? sent,
+    DateTime? offlineSince,
+    bool finishSent = false,
+    Map<String, dynamic>? pendingStart,
+    bool noStart = false,
+    List<String>? abandoned,
+    String? startError,
+  }) =>
+      GuardianSessionState(
         hikeId: hikeId,
         sent: sent ?? this.sent,
         view: view,
-        pendingFinish: pendingFinish,
-        pendingHomeNav: pendingHomeNav,
+        pendingFinish: finishSent ? null : pendingFinish,
+        pendingHomeNav: !finishSent && pendingHomeNav,
         restoredSosRevision: restoredSosRevision,
         offlineSince: offlineSince ?? this.offlineSince,
+        pendingStart: noStart ? null : pendingStart ?? this.pendingStart,
+        abandoned: abandoned ?? this.abandoned,
+        startError: startError ?? this.startError,
       );
 
   Map<String, dynamic> toJson() => {
@@ -59,6 +91,9 @@ class GuardianSessionState {
         'pending_finish': pendingFinish,
         'pending_home_nav': pendingHomeNav,
         'sos_revision': sosRevision,
+        'pending_start': pendingStart,
+        'abandoned': abandoned,
+        'start_error': startError,
       };
 
   factory GuardianSessionState.fromJson(Map<String, dynamic> j) => GuardianSessionState(
@@ -67,6 +102,9 @@ class GuardianSessionState {
         sent: (j['sent'] as num?)?.toInt() ?? 0,
         pendingFinish: j['pending_finish'] as String?,
         pendingHomeNav: j['pending_home_nav'] == true,
+        pendingStart: (j['pending_start'] as Map?)?.cast<String, dynamic>(),
+        abandoned: [...?(j['abandoned'] as List?)?.cast<String>()],
+        startError: j['start_error'] as String?,
       );
 }
 
@@ -79,9 +117,12 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
   static const storeKey = AccountStore.guardian;
   static Duration syncEvery = const Duration(minutes: 1);
   Timer? _timer;
-  bool _syncing = false;
+  Future<void>? _running;
   bool _finishing = false;
   late Future<void> restored;
+
+  /// Старт ще чекає на рішення людини (аркуш відкрито) — фонова синхронізація його не чіпає.
+  bool _deciding = false;
   late AccountStore _store;
 
   // Відповідь попереднього запиту не повинна відновити скасований SOS.
@@ -96,6 +137,7 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
     _store = ref.watch(accountStoreProvider);
     _epoch++;
     _rewind = null;
+    _deciding = false;
     ref.onDispose(() => _timer?.cancel());
     // Після підміни GPS трек перезаписано з певного місця — ці точки сервер ще не бачив.
     ref.listen(hikeProvider, (before, now) {
@@ -111,9 +153,9 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
     final store = _store;
     try {
       final e = await store.read(storeKey);
-      if (!identical(store, _store) || e?.data is! Map || state.active) return;
+      if (!identical(store, _store) || e?.data is! Map || state._unfinished) return;
       state = GuardianSessionState.fromJson((e!.data as Map).cast<String, dynamic>());
-      if (state.active || state.pendingFinish != null) _schedule();
+      if (state._unfinished) _schedule();
     } catch (_) {}
   }
 
@@ -128,42 +170,167 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
     _timer = Timer.periodic(syncEvery, (_) => sync());
   }
 
+  /// Сервер точно відмовив; решта (немає мережі, тайм-аут, 5xx) — невідомо, чи похід створено.
+  static bool _refused(ApiException e) => const {400, 403, 404, 409, 422}.contains(e.statusCode);
+
   /// Почати похід з Наглядачем після дозволу на GPS, перед локальним стартом.
   /// [checklistDone] — перед стартом пройдено чек-лист (трофей «Готовий до лісу»).
+  ///
+  /// Виняток без точної відмови сервера лишає [GuardianSessionState.pendingStart]: далі — або [keepStarting]
+  /// (похід почато, підключимо пізніше), або [abandonStart].
   Future<OwnerHike> start({required DateTime expectedReturn, required List<String> guardianIds, bool checklistDone = false}) async {
     final store = _store;
     final hike = ref.read(hikeProvider);
-    final clientId = '${hike.startedAt?.millisecondsSinceEpoch ?? clock.now().millisecondsSinceEpoch}-${Random().nextInt(1 << 30)}';
-    final view = await ref.read(guardianRepositoryProvider).start(
-          route: [for (final p in hike.route) (lat: p.lat, lng: p.lng, label: p.label)],
-          expectedReturn: expectedReturn,
-          guardianIds: guardianIds,
-          clientId: clientId,
-          checklistDone: checklistDone,
-        );
-    if (!identical(store, _store)) throw const ApiException(code: ApiException.sessionChangedAfterDispatch);
+    final request = <String, dynamic>{
+      'client_id': '${clock.now().millisecondsSinceEpoch}-${Random().nextInt(1 << 30)}',
+      'route': [for (final p in hike.route) {'lat': p.lat, 'lng': p.lng, 'label': p.label}],
+      'expected_return': expectedReturn.toUtc().toIso8601String(),
+      'guardian_ids': guardianIds,
+      'checklist_done': checklistDone,
+    };
     _epoch++;
+    _deciding = true;
+    // Спершу — на диск: застосунок можуть закрити, поки запит у дорозі.
+    state = GuardianSessionState(
+      pendingFinish: state.pendingFinish,
+      pendingHomeNav: state.pendingHomeNav,
+      abandoned: [...state.abandoned, ?state.pendingStart?['client_id'] as String?],
+      pendingStart: request,
+    );
+    await _save();
+    final epoch = _epoch;
+    try {
+      final view = await _connect(request);
+      if (!identical(store, _store) || epoch != _epoch) throw const ApiException(code: ApiException.sessionChangedAfterDispatch);
+      await _connected(view);
+      unawaited(sync());
+      return view;
+    } on ApiException catch (e) {
+      if (identical(store, _store) && epoch == _epoch && _refused(e)) {
+        _deciding = false;
+        state = state._with(noStart: true);
+        await _save();
+        if (state._unfinished) _schedule();
+      }
+      rethrow;
+    } catch (_) {
+      throw const ApiException(code: ApiException.invalidResponse);
+    }
+  }
+
+  /// Закрити те, що лишилося від попередніх походів, і створити цей (або отримати вже створений).
+  Future<OwnerHike> _connect(Map<String, dynamic> request) async {
+    final epoch = _epoch;
+    await _settle(epoch);
+    if (epoch != _epoch) throw const ApiException(code: ApiException.sessionChangedAfterDispatch);
+    return ref.read(guardianRepositoryProvider).start(
+          route: [
+            for (final p in (request['route'] as List).cast<Map>())
+              (lat: (p['lat'] as num).toDouble(), lng: (p['lng'] as num).toDouble(), label: p['label'] as String),
+          ],
+          expectedReturn: DateTime.parse(request['expected_return'] as String),
+          guardianIds: (request['guardian_ids'] as List).cast<String>(),
+          clientId: request['client_id'] as String,
+          checklistDone: request['checklist_done'] == true,
+        );
+  }
+
+  Future<void> _connected(OwnerHike view) async {
+    _epoch++;
+    _deciding = false;
     state = GuardianSessionState(hikeId: view.id, view: view);
     await _save();
     _schedule();
+  }
+
+  /// Відкладене «Я вдома» й походи, від яких відмовились без відповіді сервера.
+  Future<void> _settle(int epoch) async {
+    final repo = ref.read(guardianRepositoryProvider);
+    final pending = state.pendingFinish;
+    if (pending != null) {
+      try {
+        await repo.hikeAction('finish', pending, usedHomeNav: state.pendingHomeNav);
+      } on ApiException catch (e) {
+        if (e.code != 'hike_closed' && e.code != 'hike_not_found') rethrow;
+      }
+      if (epoch != _epoch) return;
+      state = state._with(finishSent: true);
+      await _save();
+      ref.invalidate(guardianProvider);
+    }
+    final old = state.abandoned;
+    if (old.isEmpty) return;
+    final open = (await repo.overview()).hike;
+    if (epoch != _epoch) return;
+    if (open != null && old.contains(open.clientId)) {
+      try {
+        await repo.hikeAction('finish', open.id);
+      } on ApiException catch (e) {
+        if (e.code != 'hike_closed' && e.code != 'hike_not_found') rethrow;
+      }
+      if (epoch != _epoch) return;
+      ref.invalidate(guardianProvider);
+    }
+    state = state._with(abandoned: const []);
+    await _save();
+  }
+
+  /// Похід почато на телефоні, відповіді сервера немає: пробуємо щохвилини.
+  void keepStarting() {
+    _deciding = false;
+    if (state.pendingStart != null) _schedule();
+  }
+
+  /// Людина передумала, а похід на сервері міг з'явитися: закриємо, щойно буде зв'язок.
+  Future<void> abandonStart() async {
+    final id = state.pendingStart?['client_id'] as String?;
+    if (id == null) return;
+    _epoch++;
+    _deciding = false;
+    state = state._with(noStart: true, abandoned: [...state.abandoned, id]);
+    await _save();
+    _schedule();
     unawaited(sync());
-    return view;
   }
 
   /// Відправити нові точки треку (до 500 за раз) і батарею; оновити стан.
-  Future<void> sync() async {
-    if (_syncing || _finishing) return;
-    final epoch = _epoch;
-    _syncing = true;
+  Future<void> sync() {
+    if (_finishing) return Future.value();
+    return _running ??= _sync().whenComplete(() => _running = null);
+  }
+
+  Future<void> _sync() async {
+    var epoch = _epoch;
     try {
-      final pending = state.pendingFinish;
-      if (pending != null) {
-        await ref.read(guardianRepositoryProvider).hikeAction('finish', pending, usedHomeNav: state.pendingHomeNav);
+      // Похід на телефоні вже не триває (або застосунок закрили, не дочекавшись старту) — підключати нічого.
+      final waiting = state.pendingStart;
+      if (waiting != null) {
+        if (_deciding) return;
+        await ref.read(hikeProvider.notifier).restored;
         if (epoch != _epoch) return;
-        state = const GuardianSessionState();
-        ref.invalidate(guardianProvider);
-        await _save();
-        _timer?.cancel();
+        if (!ref.read(hikeProvider).active) {
+          state = state._with(noStart: true, abandoned: [...state.abandoned, waiting['client_id'] as String]);
+          await _save();
+        } else {
+          final OwnerHike view;
+          try {
+            view = await _connect(waiting);
+          } on ApiException catch (e) {
+            if (epoch == _epoch && _refused(e)) {
+              state = state._with(noStart: true, startError: e.userMessage);
+              await _save();
+            }
+            return;
+          }
+          if (epoch != _epoch) return;
+          await _connected(view);
+          epoch = _epoch;
+        }
+      }
+      if (!state.active) {
+        await _settle(epoch);
+        if (epoch != _epoch) return;
+        if (!state._unfinished) _timer?.cancel();
         return;
       }
       final id = state.hikeId;
@@ -176,7 +343,8 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       try {
         battery = await ref.read(hikeDeviceProvider).battery();
       } catch (_) {}
-      final view = await ref.read(guardianRepositoryProvider).track(id, batch, battery: battery);
+      final age = batch.isEmpty || from + batch.length < track.length ? null : ref.read(hikeProvider.notifier).newestAge;
+      final view = await ref.read(guardianRepositoryProvider).track(id, batch, battery: battery, newestAge: age);
       if (epoch != _epoch || state.hikeId != id || view.id != id || view.sosRevision < state.sosRevision) return;
       final sent = from + batch.length;
       state = GuardianSessionState(hikeId: id, sent: min(sent, _rewind ?? sent), view: view);
@@ -193,8 +361,6 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       }
     } catch (_) {
       if (epoch == _epoch) _markOffline();
-    } finally {
-      _syncing = false;
     }
   }
 
@@ -256,8 +422,16 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
   /// Без мережі — повторимо пізніше.
   /// [usedHomeNav] — повернулися за допомогою «Додому» (трофей «Своїм слідом»).
   Future<void> finish({bool usedHomeNav = false}) async {
+    // Старт ще без відповіді: якщо похід на сервері таки з'явився, закриємо і його.
+    if (state.pendingStart != null) return abandonStart();
     final id = state.hikeId;
-    if (id == null || _finishing) return;
+    if (id == null || _finishing) {
+      if (state.startError != null) {
+        state = GuardianSessionState(pendingFinish: state.pendingFinish, pendingHomeNav: state.pendingHomeNav, abandoned: state.abandoned);
+        await _save();
+      }
+      return;
+    }
     _finishing = true;
     _epoch++;
     try {

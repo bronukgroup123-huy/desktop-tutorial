@@ -55,7 +55,10 @@ void showProHint(BuildContext context, String message) {
             : SnackBarAction(
                 label: 'Докладніше',
                 textColor: Colors.white,
-                onPressed: () => _pushPro(router),
+                // Поки повідомлення висіло, поверх могли відкрити інше (зокрема SOS) — тоді не заважаємо.
+                onPressed: () {
+                  if (!context.mounted || _isForeground(context)) _pushPro(router);
+                },
               ),
       ),
     );

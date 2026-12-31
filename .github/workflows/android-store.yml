@@ -49,6 +49,7 @@ jobs:
             echo "::error::SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required for a store bundle"
             exit 1
           fi
+          node ../scripts/ci/check-store-config.mjs
           printf 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\n' \
             "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > .env
           if ! [[ "$REVENUECAT_ANDROID_PUBLIC_SDK_KEY" =~ ^goog_[A-Za-z0-9]+$ ]]; then

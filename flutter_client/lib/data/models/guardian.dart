@@ -56,6 +56,7 @@ class GuardianPerson {
 class OwnerHike {
   const OwnerHike({
     required this.id,
+    this.clientId,
     required this.status,
     required this.statusLabel,
     this.detailLabel,
@@ -70,6 +71,7 @@ class OwnerHike {
 
   factory OwnerHike.fromJson(Map<String, dynamic> j) => OwnerHike(
         id: req<String>(j, 'id'),
+        clientId: opt<String>(j, 'client_id'),
         status: req<String>(j, 'status'),
         statusLabel: req<String>(j, 'status_label'),
         detailLabel: opt<String>(j, 'detail_label'),
@@ -83,6 +85,9 @@ class OwnerHike {
       );
 
   final String id;
+
+  /// Номер, який дав цей телефон під час старту: за ним упізнаємо свій похід, коли відповідь загубилась.
+  final String? clientId;
 
   /// active | check | alert | sos | closed
   final String status;

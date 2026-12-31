@@ -89,14 +89,15 @@ class AccountStore {
 /// Тека історії розпізнавань цього акаунта поряд зі старою спільною.
 String recognitionsDir(String base, String owner) => '$base.${owner.toLowerCase()}';
 
-/// Раніше приватні дані лежали без власника. Один раз під час запуску віддаємо їх тому, хто ввійшов зараз, а
-/// якщо ніхто — тому, чий профіль збережено на телефоні. Власника не визначити — видаляємо: показати чужу
+/// Раніше приватні дані лежали без власника. Один раз під час запуску віддаємо їх тому, чий профіль збережено
+/// на телефоні (ним користувались останнім), а якщо профілю немає — тому, хто ввійшов зараз. Власника не визначити — видаляємо: показати чужу
 /// медичну картку чи маршрут гірше, ніж утратити свою.
 Future<void> adoptLegacyPrivateData(LocalStore store, Directory recognitions, {required String? sessionUserId}) async {
-  var owner = sessionUserId;
+  String? owner;
   try {
-    owner ??= ((await store.read('me_profile'))?.data as Map?)?['user_id'] as String?;
+    owner = ((await store.read('me_profile'))?.data as Map?)?['user_id'] as String?;
   } catch (_) {}
+  owner ??= sessionUserId;
   for (final key in AccountStore.keys) {
     try {
       final old = await store.read(key);

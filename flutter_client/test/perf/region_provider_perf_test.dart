@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_client/data/models/geo.dart';
 import 'package:flutter_client/data/models/me.dart';
@@ -22,6 +24,7 @@ class _Me extends MeNotifier {
 class _Regions implements RegionsRepository {
   final calls = <(String, Set<String>)>[];
   bool offline = false;
+  Completer<void>? gate;
 
   @override
   Future<RegionGeometry> fetchGeometry(
@@ -30,6 +33,7 @@ class _Regions implements RegionsRepository {
     Set<String> retainSlugs = const {},
   }) async {
     calls.add((slug, retainSlugs));
+    await gate?.future;
     if (offline) throw StateError('no network');
     return RegionGeometry(
       id: slug == 'kyivska' ? 1 : 2,
@@ -52,6 +56,7 @@ class _Regions implements RegionsRepository {
 class _Forests implements ForestZonesRepository {
   final calls = <(String, int?, Set<String>)>[];
   bool offline = false;
+  Completer<void>? gate;
 
   @override
   Stream<ForestLoad> loadRegion(
@@ -63,6 +68,7 @@ class _Forests implements ForestZonesRepository {
     Set<String> retainSlugs = const {},
   }) async* {
     calls.add((slug, regionId, retainSlugs));
+    await gate?.future;
     yield ForestLoad(
       zones: const [],
       done: 1,
@@ -217,5 +223,59 @@ void main() {
     await refresh(4);
     await refresh(5);
     expect((regions.calls.length, forests.calls.length), n, reason: 'усе завантажено — профіль більше нічого не перезапускає');
+  });
+
+  test('свіжий профіль прийшов посеред завантаження: невдале повторюємо один раз, вдале — ні', () async {
+    for (final fails in [true, false]) {
+      final me = _Me(Me.fromJson(profile()));
+      final regions = _Regions();
+      final forests = _Forests();
+      final c = ProviderContainer(
+        overrides: [
+          meProvider.overrideWith(() => me),
+          regionsRepositoryProvider.overrideWithValue(regions),
+          forestZonesRepositoryProvider.overrideWithValue(forests),
+        ],
+      );
+      await c.read(meProvider.future);
+      Future<void> settle() async {
+        for (var i = 0; i < 6; i++) {
+          await c.pump();
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+
+      // Кордон завантажується; профіль приходить раніше, ніж воно скінчилось.
+      final gate = regions.gate = Completer();
+      regions.offline = fails;
+      final p = regionForestsProvider('kyivska');
+      final sub = c.listen(p, (_, _) {}, onError: (_, _) {});
+      await settle();
+      me.replace(Me.fromJson(profile(rating: 1)));
+      await settle();
+      expect(regions.calls, hasLength(1), reason: 'завантаження, що триває, не обриваємо');
+      gate.complete();
+      await settle();
+      expect(regions.calls, hasLength(fails ? 2 : 1));
+
+      // Те саме з лісами.
+      regions
+        ..gate = null
+        ..offline = false;
+      me.replace(Me.fromJson(profile(rating: 2)));
+      await settle();
+      final before = forests.calls.length;
+      final wait = forests.gate = Completer();
+      forests.offline = fails;
+      c.invalidate(p);
+      await settle();
+      me.replace(Me.fromJson(profile(rating: 3)));
+      await settle();
+      wait.complete();
+      await settle();
+      expect(forests.calls, hasLength(before + (fails ? 2 : 1)));
+      sub.close();
+      c.dispose();
+    }
   });
 }

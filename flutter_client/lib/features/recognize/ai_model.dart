@@ -300,7 +300,13 @@ class AiModelController extends Notifier<AiModelState> {
     var done = 0;
     for (final f in remote.files) {
       final p = File('${dir.path}/${f.storedName}');
-      if ((await p.exists() && await p.length() == f.size && await _sha256Of(p.path) == f.sha256) || await _adoptLegacy(dir, f)) {
+      var good = false;
+      if (await p.exists()) {
+        good = await p.length() == f.size && await _sha256Of(p.path) == f.sha256;
+        // Зіпсований файл потрібної довжини: під час запуску дивимось лише на довжину, тож лишати його не можна.
+        if (!good) await p.delete();
+      }
+      if (good || await _adoptLegacy(dir, f)) {
         done += f.size;
       } else {
         todo.add(f);

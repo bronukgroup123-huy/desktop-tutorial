@@ -106,7 +106,7 @@ BEGIN
   IF (SELECT count(*) FROM public.mushroom_picks WHERE user_id=a AND pick_type='private' AND deleted_at IS NULL) <> 15
     THEN RAISE EXCEPTION 'FAIL downgrade data removed'; END IF;
   IF public.consume_analysis(a,2,10) IS NOT NULL THEN RAISE EXCEPTION 'FAIL downgrade usage'; END IF;
-  IF jsonb_array_length(public.export_user_data(a)->'entitlements') <> 2 THEN RAISE EXCEPTION 'FAIL export'; END IF;
+  IF jsonb_array_length(public.export_user_data(a)->'entitlements') IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'FAIL export'; END IF;
   PERFORM public.delete_user_account(a);
   IF EXISTS(SELECT 1 FROM public.entitlements WHERE user_id=a) THEN RAISE EXCEPTION 'FAIL delete cascade'; END IF;
 END $$;

@@ -70,6 +70,31 @@ void main() {
     expect(scenePhase(tester, 'rain').value, 0.3, reason: 'нерухома поза');
   });
 
+  testWidgets('Поверх відкрили інший екран зі своєю анімацією: прихована сцена стоїть, видима рухається, далі — знову', (tester) async {
+    await tester.pumpWidget(list());
+    final under = scenePhase(tester, 'rain');
+    showDialog<void>(
+      context: tester.element(find.byType(ListView)),
+      builder: (_) => const Center(child: SizedBox(width: 300, child: WeatherScene(kind: WeatherSceneKind.sunny))),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    var hidden = 0, visible = 0;
+    under.addListener(() => hidden++);
+    scenePhase(tester, 'sunny').addListener(() => visible++);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect([hidden, visible > 0], [0, true]);
+
+    Navigator.of(tester.element(find.byType(ListView)), rootNavigator: true).pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(hidden, greaterThan(0), reason: 'гриб не завмирає, щойно його знову видно');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Сцена погоди: нерухомі шари (небо, дерева, земля) не залежать від годинника', (tester) async {
     await tester.pumpWidget(list());
     final layers = tester

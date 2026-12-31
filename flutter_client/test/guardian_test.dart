@@ -496,6 +496,50 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('Старт без відповіді сервера: похід починається, Наглядача підключаємо пізніше', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(const HikeCard()));
+      await frames(tester);
+      final c = ProviderScope.containerOf(tester.element(find.byType(HikeCard)));
+      c.read(hikeProvider.notifier).addPoint(50.45, 30.52);
+      await tester.pump();
+      Future<void> press() async {
+        await tester.tap(find.byKey(const ValueKey('hike-start')));
+        await frames(tester);
+        await tester.tap(find.byKey(const ValueKey('start-with-guardian')));
+        await frames(tester);
+      }
+
+      // Передумали: похід не почато і підключати нічого.
+      offline = true;
+      await press();
+      expect(find.byKey(const ValueKey('guardian-later')), findsOneWidget);
+      await tester.tap(find.text('Скасувати'));
+      await frames(tester);
+      expect(c.read(hikeProvider).active, isFalse);
+      expect(c.read(guardianSessionProvider).pendingStart, isNull);
+
+      await press();
+      await tester.tap(find.byKey(const ValueKey('confirm-guardian-later')));
+      await frames(tester);
+      expect(c.read(hikeProvider).active, isTrue);
+      expect(find.byKey(const ValueKey('hike-guardian-waiting')), findsOneWidget);
+      final asked = c.read(guardianSessionProvider).pendingStart!['client_id'];
+
+      offline = false;
+      unawaited(c.read(guardianSessionProvider.notifier).sync());
+      await frames(tester);
+      expect(posted.firstWhere((b) => b['action'] == 'start')['client_id'], asked);
+      expect(c.read(guardianSessionProvider).active, isTrue);
+      expect(find.byKey(const ValueKey('hike-guardian-waiting')), findsNothing);
+      expect(find.textContaining('Наглядач @Петро'), findsOneWidget);
+      unawaited(c.read(hikeProvider.notifier).finish());
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('SOS відкритий на сервері, а телефон про нього не знає: «Я вдома» закриває його', (tester) async {
       final view = app(const HikeCard());
       forgotten = true;

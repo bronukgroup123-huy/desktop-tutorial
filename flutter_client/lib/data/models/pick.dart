@@ -336,6 +336,7 @@ class CreatedPick {
     this.confirmationLabel,
     this.confirmationCounted = false,
     this.noticeLabel,
+    this.savedCapturedAt,
   });
 
   factory CreatedPick.fromJson(Map<String, dynamic> json) {
@@ -348,7 +349,17 @@ class CreatedPick {
       confirmationLabel: c is Map<String, dynamic> ? c['label'] as String? : null,
       confirmationCounted: c is Map<String, dynamic> && c['counted'] == true,
       noticeLabel: opt<String>(json, 'notice_label'),
+      savedCapturedAt: DateTime.tryParse(opt<String>(json, 'captured_at') ?? ''),
     );
+  }
+
+  /// Точку створено раніше (відповідь тоді не дійшла): час зйомки фото, яке в неї на сервері.
+  final DateTime? savedCapturedAt;
+
+  /// На сервері інший знімок, ніж надіслано зараз (час там — до мілісекунд).
+  bool hasOtherPhoto(DateTime sent) {
+    final saved = savedCapturedAt;
+    return saved != null && saved.difference(sent).abs() >= const Duration(seconds: 1);
   }
 
   /// Відповідь знахідкою: що сталося з підтвердженням — словами з сервера (B3.8).

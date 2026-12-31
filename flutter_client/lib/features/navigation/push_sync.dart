@@ -45,7 +45,10 @@ final pushSyncProvider = Provider<void>((ref) {
     try {
       do {
         again = false;
-        if (await pushTurnedOff(ref.read)) return;
+        if (await pushTurnedOff(ref.read)) {
+          await _releasePending(ref);
+          return;
+        }
         final access = await device.pushAccess();
         if (access != Access.granted && access != Access.blocked) return;
         final token = await device.pushToken();
@@ -87,6 +90,17 @@ final pushSyncProvider = Provider<void>((ref) {
     }
   });
 });
+
+/// «Вимкнути сповіщення» без зв'язку: зняти той самий токен, щойно сервер доступний. Токен іншого акаунта
+/// чіпати нічим: сервер знімає лише свій.
+Future<void> _releasePending(Ref ref) async {
+  final store = ref.read(localStoreProvider);
+  final saved = (await store.read(kPushReleaseKey))?.data;
+  final token = saved is Map ? saved['token'] : null;
+  if (token is! String || (saved as Map)['owner'] != ref.read(accountOwnerProvider)) return;
+  await ref.read(friendsRepositoryProvider).unregisterPush(token);
+  await store.delete(kPushReleaseKey);
+}
 
 /// Вийти з акаунта: спершу прибрати цей телефон зі сповіщень (тривоги цього акаунта не мають приходити тому,
 /// хто ввійде тут після нього), потім — сесію. Без мережі вихід не затримуємо.

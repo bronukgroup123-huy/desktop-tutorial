@@ -41,6 +41,9 @@ final labels = [
   const RecognitionLabel(id: 'cantharellus_cibarius', latin: 'Cantharellus cibarius', name: 'Лисичка справжня', edibility: 'edible', hasPhoto: true),
   const RecognitionLabel(id: 'not_mushroom', latin: '', name: 'Не гриб', edibility: ''),
 ];
+/// Поганка: на осі «не гриб» — нічого.
+const _poison = [0.0, 1.0, 0.0, 0.0];
+
 final text = Float32List.fromList([
   1, 0, 0, 0, // білий
   0, 1, 0, 0, // поганка
@@ -130,6 +133,22 @@ void main() {
       expect((await check([double.nan, 0, 0, 0], g: gate)).$1, PhotoSubject.unclear);
     });
 
+    test('кадр без гриба не приглушує інші: отруйний вид лишається попередженням', () async {
+      Future<Recognition> recognize(List<List<double>> frames) => AiRecognizer(
+            gate: gate,
+            manifest: const AiModelManifest(version: 't', files: [], imageSize: 16, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5], species: 3),
+            labels: labels,
+            text: text,
+            embedder: FakeEmbedder.frames(frames),
+          ).recognize([for (var i = 0; i < frames.length; i++) photo()]);
+      final alone = await recognize([_poison]);
+      expect(alone.dangerous, isNotNull);
+      // Два кадри руки чи листя поруч: раніше середній вектор ставав «не гриб», і попередження зникало.
+      final mixed = await recognize([_poison, [0, 0, 0, 1], [0, 0, 0, 1]]);
+      expect(mixed.dangerous?.id, alone.dangerous!.id);
+      expect(mixed.candidates.first.likelihood, alone.candidates.first.likelihood);
+    });
+
     test('«Розпізнати» — той самий критерій, що й для знахідки', () async {
       Future<Recognition> recognize(List<List<double>> frames) =>
           AiRecognizer(
@@ -161,10 +180,11 @@ void main() {
     test('ваги із застосунку відкриваються й підходять лише до своєї моделі', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final g = await MushroomGate.load();
-      AiModelManifest m(String model) => AiModelManifest(version: 't', model: model, files: const [], imageSize: 224, mean: const [], std: const [], species: 1);
+      AiModelManifest m(String model, {String? sha}) => AiModelManifest(
+          version: 't', model: model, files: [AiModelFile(name: 'e.onnx', size: 1, sha256: sha ?? g.encoderSha256)], imageSize: 224, mean: const [], std: const [], species: 1);
       expect(g.fits(m('BioCLIP 2 (imageomics/bioclip-2), MIT'), 768), isTrue);
       expect(g.fits(m('BioCLIP 2'), 512), isFalse);
-      expect(g.fits(m('SigLIP'), 768), isFalse);
+      expect(g.fits(m('BioCLIP 2', sha: '0' * 64), 768), isFalse, reason: 'та сама назва, але інший файл');
       expect(g.notBelow, lessThan(g.sureFrom));
       expect(g.weights.any((w) => w != 0), isTrue);
     });

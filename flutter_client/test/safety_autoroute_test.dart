@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_client/core/app_clock.dart';
+import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/safety/hike/compass_screen.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'profile_test.dart' show FakeMe, registered;
 import 'safety_hike_test.dart' show FakeHikeDevice;
 import 'safety_test.dart' show frames;
 import 'safety_trails_test.dart' show car, graph;
@@ -82,6 +84,34 @@ void main() {
     final h = c.read(hikeProvider);
     expect(h.returnMode, ReturnMode.track);
     expect(h.homeReason, startsWith('Ваш слід надійніший'));
+  });
+
+  test('Похід у додатковій області: «Додому» — її стежками, і після закінчення Pro теж', () async {
+    c.dispose();
+    c = ProviderContainer(overrides: [
+      hikeDeviceProvider.overrideWithValue(device),
+      localStoreProvider.overrideWithValue(MemoryStore()),
+      // Домашня область — інша; похід — у додатковій.
+      meProvider.overrideWith(() => FakeMe(Me.fromJson({
+            ...registered(),
+            'is_pro': false,
+            'home_region': {'id': 1, 'slug': 'far', 'name': 'Далека'},
+            'extra_region': {'id': 2, 'slug': 'test', 'name': 'Додаткова'},
+            'extra_region_active': false,
+          }))),
+      trailGraphProvider.overrideWith((ref, slug) async => slug == 'test' ? graph : null),
+    ]);
+    await c.read(meProvider.future);
+    await startAtCar();
+    const j = (lat: 50.456, lng: 30.52), k = (lat: 50.456, lng: 30.53), w = (lat: 50.456, lng: 30.51);
+    walkLine(car, j);
+    walkLine(j, w);
+    walkLine(w, j);
+    walkLine(j, k);
+    walkLine(k, const (lat: 50.453, lng: 30.53));
+    await ctrl().goHome();
+    expect(c.read(hikeProvider).returnMode, ReturnMode.auto);
+    expect(c.read(hikeProvider).home, isNotNull);
   });
 
   test('Мережі стежок немає на телефоні — «Стежками» не вмикається, пояснення', () async {

@@ -298,3 +298,16 @@ Deno.test("RevenueCat: affirmative paid access survives pending renewal, but neg
     );
   }
 });
+
+Deno.test("RevenueCat: an unresolved purchase is not hidden by an older finished one", () => {
+  const past = row({
+    status: "expired",
+    gives_access: false,
+    ends_at: now + 9000000,
+  });
+  const on = (status: string) => row({ status, gives_access: false, ends_at: now - 1000 });
+  equal(choose([past, on("in_billing_retry")]).state, "account_hold");
+  equal(choose([past, on("paused")]).state, "paused");
+  equal(choose([on("paused"), on("in_billing_retry")]).state, "account_hold");
+  equal(choose([on("in_billing_retry"), row()]).state, "active");
+});

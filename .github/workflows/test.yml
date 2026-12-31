@@ -160,6 +160,7 @@ jobs:
         run: |
           node --test scripts/ci/check-android-signing.test.mjs
           node scripts/ci/check-android-signing.mjs
+          node --test scripts/ci/check-store-config.test.mjs
 
       - name: Android authentication backup policy
         run: python3 scripts/ci/test_android_auth_backup.py

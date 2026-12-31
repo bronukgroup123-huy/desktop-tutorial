@@ -103,7 +103,9 @@ export function kyivTime(iso: string | Date): string {
 export function kyivWhen(iso: string | Date, now: Date): string {
   const day = (d: Date) =>
     new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit" }).format(d);
+  const year = (d: Date) => new Intl.DateTimeFormat("en", { timeZone: "Europe/Kyiv", year: "numeric" }).format(d);
   const at = new Date(iso);
+  if (year(at) !== year(now)) return `${day(at)}.${year(at)} ${kyivTime(at)}`;
   return day(at) === day(now) ? kyivTime(at) : `${day(at)} ${kyivTime(at)}`;
 }
 
@@ -181,13 +183,16 @@ async function inTime(task: Promise<boolean>): Promise<boolean> {
   }
 }
 
-async function pushTo(deps: GuardianDeps, userId: string, msg: PushMessage, urgent: boolean): Promise<boolean> {
+/** [only] — надіслати лише на цей телефон і лише якщо він належить цій людині. */
+async function pushTo(deps: GuardianDeps, userId: string, msg: PushMessage, urgent: boolean, only: string | null = null): Promise<boolean> {
   const send = deps.send;
   if (!send) return false;
   try {
     const { data, error } = await deps.db.rpc("push_tokens_of", { p_user: userId });
     if (error) return false;
-    const results = await Promise.allSettled(((data ?? []) as string[]).slice(0, 5).map(async (token) => {
+    const all = (data ?? []) as string[];
+    const targets = only === null ? all.slice(0, 5) : all.filter((t) => t === only);
+    const results = await Promise.allSettled(targets.map(async (token) => {
       const r = await send(token, msg, urgent);
       if (r.unregistered) await deps.db.from("push_devices").delete().eq("token", token);
       return r.ok;
@@ -234,20 +239,27 @@ async function reachable(deps: GuardianDeps, ids: string[]): Promise<Set<string>
   }
 }
 
-/** «Перевірити сповіщення»: пробна тривога самому собі — тими самими каналами, що й справжня. */
-async function testAlert(deps: GuardianDeps, me: UserRow) {
+/**
+ * «Перевірити сповіщення»: пробна тривога самому собі — тими самими каналами, що й справжня.
+ * [token] — телефон, на якому натиснули: перевіряємо саме його, а не інший пристрій акаунта.
+ */
+async function testAlert(deps: GuardianDeps, me: UserRow, token: string | null) {
   const msg: PushMessage = {
     title: "Пробна тривога",
     body: "Так виглядатиме сповіщення, якщо друг натисне SOS. Зараз усе гаразд",
     data: { type: "guardian_test" },
   };
   const [push, telegram] = await Promise.all([
-    inTime(pushTo(deps, me.id, msg, true)),
+    inTime(pushTo(deps, me.id, msg, true, token)),
     inTime(telegramTo(deps, [me.id], `${msg.title}. ${msg.body}`)),
   ]);
   if (!push && !telegram) {
     if (!deps.send && !deps.telegram) throw new HttpError(503, "alerts_unavailable", "Сервіс сповіщень зараз не працює. Спробуйте пізніше");
     throw new HttpError(409, "alerts_unreachable", "Пробну тривогу не вдалося надіслати. Увімкніть сповіщення: Профіль → Налаштування → Сповіщення й дозволи");
+  }
+  // Telegram дійде, а телефон — ні: приховати це не можна.
+  if (!push && token !== null) {
+    return { push, telegram, done_label: "На цей телефон надіслати не вдалося, лише в Telegram. Вимкніть і знову ввімкніть «Сповіщення»" };
   }
   const where = [push ? "на телефон" : null, telegram ? "у Telegram" : null].filter(Boolean).join(" і ");
   return { push, telegram, done_label: `Пробну тривогу надіслано ${where}. Якщо її немає за хвилину — перевірте дозволи телефону` };
@@ -290,7 +302,7 @@ interface OutboxRow {
   id: number;
   hike_id: string;
   recipient_id: string;
-  kind: "sos" | "alert" | "guardian_left";
+  kind: "sos" | "alert" | "guardian_left" | "check" | "alert_owner";
   channel: "push" | "telegram";
   owner_id: string;
   expected_return: string;
@@ -301,6 +313,21 @@ const GUARDIAN_LEFT: PushMessage = {
   title: "⚠️ Похід без Наглядача",
   body: "За вашим походом більше ніхто не стежить. Повідомте близьких, де ви, або почніть новий похід з іншим Наглядачем",
   data: { type: "hike_guardian_left" },
+};
+
+/** Власнику: настав час повернення / Наглядачам уже пішла тривога. */
+const OWNER_PROMPTS: Record<"check" | "alert_owner" | "guardian_left", PushMessage> = {
+  guardian_left: GUARDIAN_LEFT,
+  check: {
+    title: "Все добре?",
+    body: `Настав час повернення. Відповідайте — інакше за ${CHECK_ANSWER_MIN} хв спробуємо сповістити Наглядача`,
+    data: { type: "hike_check" },
+  },
+  alert_owner: {
+    title: "Тривога активна",
+    body: "Ви не відповіли на «Все добре?». Якщо все гаразд — відкрийте застосунок і натисніть «Так, все добре»",
+    data: { type: "hike_alert_owner" },
+  },
 };
 
 /**
@@ -335,7 +362,9 @@ async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | nu
   await Promise.all(rows.map(async (r) => {
     let sent = false;
     try {
-      const base = r.kind === "guardian_left" ? GUARDIAN_LEFT : guardianMessage(r.kind, at(owners.get(r.owner_id)), r.expected_return);
+      const base = r.kind === "sos" || r.kind === "alert"
+        ? guardianMessage(r.kind, at(owners.get(r.owner_id)), r.expected_return)
+        : OWNER_PROMPTS[r.kind];
       const msg: PushMessage = { title: base.title, body: base.body, data: { ...base.data, hike_id: r.hike_id } };
       sent = await inTime(
         r.channel === "push" ? pushTo(deps, r.recipient_id, msg, true) : telegramTo(deps, [r.recipient_id], `${msg.title}\n${msg.body}`),
@@ -458,6 +487,8 @@ function ownerView(h: HikeRow, guardians: Map<string, UserRow>, guardianIds: str
     id: h.id,
     status: h.status,
     status_label: STATUS_LABEL[h.status],
+    // Телефон упізнає свій похід, якщо відповідь на старт загубилась.
+    client_id: h.client_id ?? null,
     sos_revision: h.sos_revision,
     sos_at: h.sos_at,
     ...(dispatch ? { sos_dispatch: dispatch } : {}),
@@ -824,6 +855,12 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   });
   const failure = e2 as { code?: string; message?: string } | null;
   if (failure?.code === "23505") {
+    // Повтор того самого старту наздогнав перший запит — похід уже створено.
+    const same = clientId ? await openHikeOf(deps.db, me.id) : null;
+    if (same && same.client_id === clientId) {
+      const guards = await hikeGuardianIds(deps.db, same.id);
+      return { hike: ownerView(same, await loadUsers(deps.db, guards), guards, now) };
+    }
     throw new HttpError(409, "hike_already_active", "Попередній похід ще не завершено — натисніть «Я вдома»");
   }
   if (failure?.message?.includes("guardian_not_accepted")) throw guardianNotAccepted();
@@ -842,14 +879,21 @@ interface InPoint {
   low_accuracy: boolean;
 }
 
-export function validatePoints(raw: unknown, startedAt: Date, now: Date): InPoint[] {
+/**
+ * [newestAgeS] — скільки секунд тому телефон отримав останню точку пакета (за своїм годинником, тож
+ * зсув годинника не важить). Без цього поля (старі версії) виправляємо лише час із майбутнього.
+ */
+export function validatePoints(raw: unknown, startedAt: Date, now: Date, newestAgeS: number | null = null): InPoint[] {
   if (!Array.isArray(raw)) throw bad("points — масив точок");
   if (raw.length > MAX_TRACK_BATCH) throw bad(`До ${MAX_TRACK_BATCH} точок за раз`);
   const times = raw.map((p) => typeof p?.t === "string" ? new Date(p.t).getTime() : NaN);
   // Точка не може бути з майбутнього: годинник телефону поспішає. Зсуваємо весь пакет, а не
   // губимо місце людини — інакше Наглядач бачив би «сигнал щойно» без координат.
   const newest = Math.max(...times.filter(Number.isFinite), -Infinity);
-  const ahead = newest > now.getTime() + CLOCK_TOLERANCE_MS ? newest - now.getTime() : 0;
+  // Повтор того самого пакета пізніше має дати той самий час, а не «щойно», — для цього й вік точки.
+  const seen = newestAgeS === null ? now.getTime() : now.getTime() - newestAgeS * 1000;
+  const off = Math.round((newest - seen) / 1000) * 1000;
+  const ahead = off > CLOCK_TOLERANCE_MS || (newestAgeS !== null && off < -CLOCK_TOLERANCE_MS) ? off : 0;
   const out: InPoint[] = [];
   for (const [i, p] of raw.entries()) {
     const o = (p ?? {}) as Record<string, unknown>;
@@ -866,7 +910,7 @@ export function validatePoints(raw: unknown, startedAt: Date, now: Date): InPoin
 
 async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, now: Date) {
   const h = await myOpenHike(deps.db, me.id, b.hike_id);
-  const points = validatePoints(b.points, new Date(h.started_at), now);
+  const points = validatePoints(b.points, new Date(h.started_at), now, num(b.newest_age_s, 0, 7 * 86400));
   const battery = b.battery === undefined || b.battery === null ? null : num(b.battery, 0, 100);
   if (points.length > 0) {
     const { error } = await deps.db.from("hike_points")
@@ -877,7 +921,9 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   if (battery !== null) patch.battery = Math.round(battery);
   const good = points.filter((p) => !p.low_accuracy);
   const newest = good[good.length - 1];
-  if (newest && (!h.last_at || newest.recorded_at > h.last_at)) {
+  // Та сама точка вдруге (перша відповідь загубилась) — не нове місце: «щойно» показувати не можна.
+  const repeated = newest && newest.lat === h.last_lat && newest.lng === h.last_lng && newest.accuracy === h.last_accuracy;
+  if (newest && !repeated && (!h.last_at || newest.recorded_at > h.last_at)) {
     patch.last_lat = newest.lat;
     patch.last_lng = newest.lng;
     patch.last_accuracy = newest.accuracy;
@@ -1056,7 +1102,7 @@ export async function handleGuardian(req: Request, deps: GuardianDeps): Promise<
     case "finish":
       return ok(await setStatus(deps, me, b, b.action, now), req);
     case "test_alert":
-      return ok(await testAlert(deps, me), req);
+      return ok(await testAlert(deps, me, typeof b.token === "string" && b.token.length <= 4096 ? b.token : null), req);
     case "telegram_link":
       return ok(await telegramLink(deps, me, now), req);
     case "telegram_unlink":
@@ -1095,19 +1141,8 @@ export async function handleGuardianTick(req: Request, deps: TickDeps): Promise<
   const owners = await loadUsers(deps.db, events.map((e) => e.owner_id)).catch(() => new Map<string, UserRow>());
   await Promise.all(events.map(async (e) => {
     try {
-      if (e.kind === "check") {
-        await inTime(pushTo(fullDeps, e.owner_id, {
-          title: "Все добре?",
-          body: `Настав час повернення. Відповідайте — інакше за ${CHECK_ANSWER_MIN} хв спробуємо сповістити Наглядача`,
-          data: { type: "hike_check", hike_id: e.hike_id },
-        }, true));
-      } else if (e.kind === "alert") {
-        await inTime(pushTo(fullDeps, e.owner_id, {
-          title: "Тривога активна",
-          body: "Ви не відповіли на «Все добре?». Якщо все гаразд — відкрийте застосунок і натисніть «Так, все добре»",
-          data: { type: "hike_alert_owner", hike_id: e.hike_id },
-        }, true));
-      } else {
+      // «Все добре?» і «Тривога активна» вже в черзі (hikes_enqueue_alarm) — з повторами.
+      if (e.kind === "autoclose") {
         const h = await loadHike(deps.db, e.hike_id);
         if (h) await notifyGuardians(fullDeps, h, owners.get(e.owner_id), "autoclose");
       }

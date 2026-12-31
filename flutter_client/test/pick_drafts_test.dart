@@ -34,11 +34,14 @@ class _Repo extends PicksRepository {
   bool online = false;
   final sent = <NewPick>[];
 
+  /// Точка вже є: відповідь на першу спробу не дійшла.
+  DateTime? savedAt;
+
   @override
   Future<CreatedPick> createPick(NewPick pick, PickPhoto photo) async {
     sent.add(pick);
     if (!online) throw const ApiException(code: ApiException.networkError);
-    return CreatedPick.fromJson({'id': '11111111-1111-4111-8111-111111111111', 'visibility': 'private', 'status_label': 'Лише ви', 'marker_color': '#9e9e9e'});
+    return CreatedPick.fromJson({'id': '11111111-1111-4111-8111-111111111111', 'visibility': 'private', 'status_label': 'Лише ви', 'marker_color': '#9e9e9e', 'captured_at': ?savedAt?.toUtc().toIso8601String()});
   }
 }
 
@@ -265,6 +268,33 @@ void main() {
       expect(repo.sent[1].clientId, repo.sent[0].clientId);
       expect([repo.sent[1].point, repo.sent[1].capturedAt, repo.sent[1].replyTo, repo.sent[1].speciesId],
           [repo.sent[0].point, repo.sent[0].capturedAt, 'p1', 'boletus_edulis']);
+      expect(await saved(tester, none), isEmpty);
+      expect(await tester.runAsync(() => PickDraftStore(testOwner).original('11111111-1111-4111-8111-111111111111')), isNotNull);
+    });
+
+    testWidgets('відповідь загубилась, далі перезняли — нове фото не стає оригіналом старої точки', (tester) async {
+      await open(tester, fresh);
+      final first = DateTime(2026, 11, 26, 10);
+      repo
+        ..online = true
+        ..savedAt = first;
+      await tester.tap(find.byKey(const ValueKey('pick-retake')));
+      await settle(tester);
+      await send(tester);
+      final d = (await saved(tester, (all) => one(all) && all.single.clientId != repo.sent.single.clientId)).single;
+      expect(d.capturedAt, isNot(first));
+      expect((await tester.runAsync(d.photo.readAsBytes))![10], 5, reason: 'саме нове фото');
+      expect(d.replyToId, isNull, reason: 'підтвердження вже за першою точкою');
+      expect(await tester.runAsync(() => PickDraftStore(testOwner).original('11111111-1111-4111-8111-111111111111')), isNull);
+      expect(find.textContaining('з попереднім фото'), findsOneWidget);
+    });
+
+    testWidgets('повтор із тим самим фото — оригінал лишається за точкою', (tester) async {
+      await open(tester, fresh);
+      repo
+        ..online = true
+        ..savedAt = DateTime(2026, 11, 26, 10);
+      await send(tester);
       expect(await saved(tester, none), isEmpty);
       expect(await tester.runAsync(() => PickDraftStore(testOwner).original('11111111-1111-4111-8111-111111111111')), isNotNull);
     });

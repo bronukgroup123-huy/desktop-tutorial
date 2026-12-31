@@ -168,6 +168,8 @@ class OnScreenPhase extends ChangeNotifier implements ValueListenable<double> {
   bool _onScreen() {
     final el = context as Element;
     if (!el.mounted) return false;
+    // Спільний годинник міг лишити ввімкненим інший екран: прихований сам за себе не рухається.
+    if (el is StatefulElement && el.state is FrameClockUser && !(el.state as FrameClockUser).clockAttached) return false;
     final box = el.renderObject;
     if (box is! RenderBox || !box.attached || !box.hasSize) return false;
     final r = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
