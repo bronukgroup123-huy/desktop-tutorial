@@ -2583,3 +2583,15 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Flutter 1158 tests, analyzer clean. Relative software measurements only; FPS on a phone is still not measured.
 - Left for the owner: nav bar blur (RELEASE_TODO, PHONE_CHECKS 33). Owner decision: the weather mushroom never freezes,
   neither at rest nor while scrolling.
+
+## 2026-12-31 — cross-review follow-up, wave 1: hike safety and privacy
+
+- Findings of the mutual review checked against current `main`; confirmed ones fixed, each with a test.
+- Guardian: a start whose reply was lost is persisted with its `client_id`, retried or closed; «All good?» prompts go through
+  the durable queue (migration `20261231140000`); replayed GPS packets no longer look fresh (`newest_age_s`, optional).
+- Way home uses the trails of the extra region too, also after Pro ends. SOS clears messages that lead elsewhere.
+- Notification self-test targets this phone; opt-out made offline reaches the server later.
+- Recognition: frames without a mushroom no longer weaken a danger warning; photo check bound to the exact encoder file;
+  a damaged model file is replaced; history is not recreated after account deletion.
+- Old APKs keep working: every new request field is optional.
+- Deno 777, SQL 61 files, Flutter 1180 tests, analyzer clean. Not checked on phones.

@@ -46,12 +46,14 @@ class GuardianRepository {
   }
 
   /// Точки треку й батарея; відповідь — актуальний стан походу (чи питати «Все добре?»).
-  Future<OwnerHike> track(String hikeId, List<({double lat, double lng, DateTime t, double acc})> points, {int? battery}) async {
+  /// [newestAge] — скільки тому телефон отримав останню точку: сервер не покладається на годинник телефону.
+  Future<OwnerHike> track(String hikeId, List<({double lat, double lng, DateTime t, double acc})> points, {int? battery, Duration? newestAge}) async {
     final data = await _post({
       'action': 'track',
       'hike_id': hikeId,
       'points': [for (final p in points) {'lat': p.lat, 'lng': p.lng, 't': p.t.toUtc().toIso8601String(), 'acc': p.acc}],
       'battery': ?battery,
+      'newest_age_s': ?newestAge?.inSeconds,
     });
     return OwnerHike.fromJson(data['hike'] as Map<String, dynamic>);
   }
@@ -70,7 +72,9 @@ class GuardianRepository {
   }
 
   /// Пробна тривога самому собі тими самими каналами, що й справжня.
-  Future<String?> testAlert() async => (await _post({'action': 'test_alert'}))['done_label'] as String?;
+  /// [token] — саме цей телефон: інакше перевірка могла б пройти на іншому пристрої акаунта.
+  Future<String?> testAlert([String? token]) async =>
+      (await _post({'action': 'test_alert', 'token': ?token}))['done_label'] as String?;
 
   Future<String> telegramLink() async => (await _post({'action': 'telegram_link'}))['url'] as String;
 

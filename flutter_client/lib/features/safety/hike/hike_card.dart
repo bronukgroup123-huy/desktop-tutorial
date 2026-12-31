@@ -90,6 +90,28 @@ class _HikeCardState extends ConsumerState<HikeCard> {
 
   /// «Почати похід»: є Наглядачі, що погодились, — спершу «Йду в ліс» (час повернення,
   /// Наглядач, ADR-022 §22.3 п.2); інакше — похід лише на телефоні.
+  /// Сервер не відповів: похід починається на телефоні, а Наглядача підключимо, щойно з'явиться зв'язок.
+  Future<bool> _confirmLater() async {
+    if (!mounted) return false;
+    return await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('guardian-later'),
+        title: const Text('Наглядача ще не підключено'),
+        content: const Text('Сервер не відповів. Похід можна почати зараз: шлях записується на телефоні, а Наглядача '
+            'підключимо, щойно з\'явиться зв\'язок. До того він не бачить вас і не отримає сигналів.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Скасувати')),
+          FilledButton(
+            key: const ValueKey('confirm-guardian-later'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Почати похід'),
+          ),
+        ],
+      ),
+    ) == true;
+  }
+
   Future<bool> _confirmLocalOnly(String message) async {
     if (!mounted) return false;
     return await showDialog<bool>(
@@ -148,6 +170,15 @@ class _HikeCardState extends ConsumerState<HikeCard> {
             return true;
           } on ApiException catch (e) {
             if (!mounted || !sameOwner()) return false;
+            final session = ref.read(guardianSessionProvider.notifier);
+            if (ref.read(guardianSessionProvider).pendingStart != null) {
+              if (await _confirmLater() && sameOwner()) {
+                session.keepStarting();
+                return true;
+              }
+              if (sameOwner()) await session.abandonStart();
+              return false;
+            }
             if (e.code == 'pro_required' && selected.guardianIds.length > 1 && g != null) {
               // The cached overview may allow three even after expiry. A
               // definitive refusal is safe to retry with exactly one Guardian.
@@ -384,6 +415,20 @@ class _HikeCardState extends ConsumerState<HikeCard> {
                 key: const ValueKey('hike-gps'), style: const TextStyle(color: AppTheme.warning, fontSize: 13)),
           ),
         if (session.active) _GuardianStatus(view: session.view, onAction: _guardianAction),
+        if (session.pendingStart != null)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text('Наглядача ще не підключено: чекаємо на зв\'язок. Він не бачить вас і не отримає сигналів',
+                key: ValueKey('hike-guardian-waiting'),
+                style: TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w700)),
+          ),
+        if (session.startError case final why?)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Похід без Наглядача: $why',
+                key: const ValueKey('hike-guardian-refused'),
+                style: const TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w700)),
+          ),
         if (session.offlineSince case final since? when now.difference(since) >= const Duration(minutes: 2))
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -406,7 +451,7 @@ class _HikeCardState extends ConsumerState<HikeCard> {
 
     // Відкритий на сервері похід, якого цей телефон не веде. Лише зі свіжої відповіді, не з попередньої.
     final open = overview.isLoading || overview.hasError ? null : overview.valueOrNull?.hike;
-    if (open != null && session.pendingFinish == null && (session.hikeId == null || !hike.active)) {
+    if (open != null && !session.knows(open) && session.pendingFinish == null && (session.hikeId == null || !hike.active)) {
       children.add(Container(
         key: const ValueKey('hike-forgotten'),
         margin: const EdgeInsets.only(top: 10),

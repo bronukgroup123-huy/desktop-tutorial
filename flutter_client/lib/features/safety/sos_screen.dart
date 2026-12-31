@@ -35,6 +35,10 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     _device.keepAwake(true);
     if (widget.sirenOnStart) _setSiren(true);
     unawaited(_sendSos());
+    // Поверх SOS не має лишатися сторонніх повідомлень: ні напису, ні кнопки, що веде з цього екрана.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
+    });
   }
 
   String? _hikeId;
@@ -48,9 +52,11 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     final controller = ref.read(guardianSessionProvider.notifier);
     if (retry) setState(() => _sending = true);
     await controller.restored;
+    // Наглядача ще не підключено (старт без зв'язку) — саме час спробувати ще раз.
+    if (mounted && ref.read(guardianSessionProvider).pendingStart != null) await controller.sync();
     if (!mounted) return;
     final session = ref.read(guardianSessionProvider);
-    if (!retry) {
+    if (!retry || _hikeId == null) {
       setState(() {
         _hikeId = session.hikeId;
         _revision = session.sosRevision;
@@ -77,6 +83,9 @@ class _SosScreenState extends ConsumerState<SosScreen> {
     final String message;
     if (_sending) {
       message = _hikeId == null ? 'Перевіряємо стан походу…' : 'Надсилаємо SOS…';
+    } else if (_hikeId == null && session.pendingStart != null) {
+      retry = true;
+      message = 'Наглядача ще не підключено: немає зв’язку із сервером. Телефонуйте 112.';
     } else if (_hikeId == null) {
       message = 'Немає активного походу з Наглядачем. SOS працює лише на телефоні.';
     } else if (!sameHike || _result == SosResult.changed) {

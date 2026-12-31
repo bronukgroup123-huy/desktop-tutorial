@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent, AuthState, Session, User;
 
 import 'package:flutter_client/data/local/account_store.dart';
@@ -16,6 +18,7 @@ import 'package:flutter_client/data/repositories/guardian_repository.dart';
 import 'package:flutter_client/features/navigation/push_sync.dart';
 import 'package:flutter_client/features/profile/account_exit.dart';
 import 'package:flutter_client/features/recognize/recognition_history.dart';
+import 'package:flutter_client/features/recognize/recognizer.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_session.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
 import 'package:flutter_client/features/safety/hike/hike_device.dart';
@@ -216,6 +219,30 @@ void main() {
       await photos.create();
       await adoptLegacyPrivateData(files, photos, sessionUserId: null);
       expect([await files.read(AccountStore.rescueCard), await photos.exists()], [null, false]);
+    });
+
+    test('увійшов інший акаунт, ніж був на телефоні, — чужого не бачить', () async {
+      await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
+      await adoptLegacyPrivateData(files, photos, sessionUserId: b);
+      expect(await cardOf(b), isNull);
+      expect(await cardOf(a), {'name': 'Олена'}, reason: 'і не втрачено: повернеться власнику');
+      expect(await Directory(recognitionsDir(photos.path, b)).exists(), isFalse);
+    });
+
+    test('розпізнавання завершилось після видалення акаунта — історія не повертається', () async {
+      final before = RecognitionHistory.directory;
+      RecognitionHistory.directory = () async => photos;
+      addTearDown(() => RecognitionHistory.directory = before);
+      const gone = 'cccccccc-0000-4000-8000-000000000009';
+      const history = RecognitionHistory(gone);
+      const r = Recognition(notMushroom: true, candidates: []);
+      final shot = Uint8List.fromList(img.encodeJpg(img.Image(width: 8, height: 8)));
+      final late = history.add(r, shot);
+      await history.wipe();
+      expect(await late, isNull);
+      expect(await history.add(r, shot), isNull);
+      expect(await Directory(recognitionsDir(photos.path, gone)).exists(), isFalse);
+      expect(await const RecognitionHistory(a).add(r, shot), isNotNull);
     });
 
     test('видалення акаунта стирає лише його дані', () async {

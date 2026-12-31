@@ -6,7 +6,9 @@ import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/core/ui.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/navigation/push_sync.dart';
 import 'package:flutter_client/features/profile/app_prefs.dart';
 
 /// Медовий акцент на папері налаштувань (перемикачі).
@@ -113,14 +115,26 @@ class _PermissionRowsState extends ConsumerState<PermissionRows> with WidgetsBin
     if (_busy) return;
     if (!on) {
       if (!await _confirmPushOff(context)) return;
+      if (!mounted) return;
       setState(() => _busy = true);
+      // Екран можуть закрити посеред — усе потрібне беремо до першого очікування.
+      final owner = ref.read(accountOwnerProvider);
+      final store = ref.read(localStoreProvider);
+      final friends = ref.read(friendsRepositoryProvider);
       await ref.read(pushOnProvider.notifier).set(false);
       final token = await _device.pushToken();
       if (token != null) {
         try {
-          // Друзі, чий ви Наглядач, одразу побачать, що тривога сюди не дійде.
-          await ref.read(friendsRepositoryProvider).unregisterPush(token).timeout(const Duration(seconds: 5));
+          await store.write(kPushReleaseKey, {'token': token, 'owner': owner});
         } catch (_) {}
+        try {
+          // Друзі, чий ви Наглядач, одразу побачать, що тривога сюди не дійде.
+          await friends.unregisterPush(token).timeout(const Duration(seconds: 5));
+          await store.delete(kPushReleaseKey);
+        } catch (_) {
+          // без зв'язку — знімемо пізніше (`pushSyncProvider`)
+          if (mounted) ref.invalidate(pushSyncProvider);
+        }
       }
       await _device.deletePushToken();
       if (mounted) setState(() => _busy = false);
@@ -158,17 +172,28 @@ class _PermissionRowsState extends ConsumerState<PermissionRows> with WidgetsBin
     if (_busy) return;
     final friends = ref.read(friendsRepositoryProvider);
     final guardian = ref.read(guardianRepositoryProvider);
+    final owner = ref.read(accountOwnerProvider);
+    // Увійшов інший акаунт: його телефон не прив'язуємо й чужого результату не показуємо.
+    bool sameOwner() => mounted && ref.read(accountOwnerProvider) == owner;
     setState(() => _busy = true);
     String? error;
     String? done;
     try {
       final token = await _device.pushToken().timeout(const Duration(seconds: 10), onTimeout: () => null);
+      if (!sameOwner()) {
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
       if (token == null) {
         error = 'Телефон не підключився до служби сповіщень. Перевірте інтернет і сервіси Google Play та спробуйте ще раз.';
       } else {
         // спершу саме цей телефон: інакше сервер надіслав би лише на інший і сказав «надіслано»
         await friends.registerPush(token, _device.platform);
-        done = await guardian.testAlert() ?? 'Пробну тривогу надіслано';
+        if (!sameOwner()) {
+          if (mounted) setState(() => _busy = false);
+          return;
+        }
+        done = await guardian.testAlert(token) ?? 'Пробну тривогу надіслано';
       }
     } on ApiException catch (e) {
       error = e.userMessage;
@@ -177,6 +202,7 @@ class _PermissionRowsState extends ConsumerState<PermissionRows> with WidgetsBin
     }
     if (!mounted) return;
     setState(() => _busy = false);
+    if (!sameOwner()) return;
     showToast(context, error ?? done!, isError: error != null);
   }
 

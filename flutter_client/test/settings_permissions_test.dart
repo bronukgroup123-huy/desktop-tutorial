@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_client/core/device_permissions.dart';
 import 'package:flutter_client/core/push.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/friends_repository.dart';
@@ -15,7 +16,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'data/fake_adapter.dart';
 import 'profile_test.dart' show FakeMe, registered;
-import 'shop_test.dart' show MemoryStore;
+import 'support/account.dart';
+import 'support/memory_store.dart';
 
 /// Телефон для тестів: що дозволено й що викликали.
 class FakeDevice extends DevicePermissions {
@@ -77,6 +79,7 @@ void main() {
       overrides: [
         devicePermissionsProvider.overrideWithValue(device),
         localStoreProvider.overrideWithValue(store),
+        accountOwnerProvider.overrideWith(TestOwner.new),
         friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
         guardianRepositoryProvider.overrideWithValue(GuardianRepository(api)),
         meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'is_guest': guest}))),
@@ -111,6 +114,16 @@ void main() {
     expect(store.data[kPushOnKey], true);
     expect(puts.single, contains('/v1-friends/push'));
     expect(puts.single, contains('tok-1'));
+  });
+
+  testWidgets('Сповіщення вимкнули без зв\'язку — телефон пам\'ятає, що сервер ще треба попередити', (tester) async {
+    await tester.pumpWidget(app(const PermissionRows(registered: true, divider: Divider()), FakeDevice(), register: const FakeResponse.offline()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-push-switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('push-off-yes')));
+    await tester.pumpAndSettle();
+    expect(store.data[kPushReleaseKey], {'token': 'tok-1', 'owner': testOwner});
   });
 
   testWidgets('Сповіщення заборонені в телефоні — підказка й дотик відкриває налаштування телефону', (tester) async {
@@ -166,7 +179,7 @@ void main() {
       await tapTest(tester);
       expect(sent, hasLength(2));
       expect(sent.first, allOf(contains('PUT'), contains('/v1-friends/push'), contains('tok-1')));
-      expect(sent.last, allOf(contains('POST'), contains('/v1-guardian'), contains('test_alert')));
+      expect(sent.last, allOf(contains('POST'), contains('/v1-guardian'), contains('test_alert'), contains('tok-1')), reason: 'перевіряємо саме цей телефон');
       expect(find.text('Пробну тривогу надіслано на телефон'), findsOneWidget);
       await tester.pumpAndSettle(const Duration(seconds: 5));
     });
@@ -177,6 +190,16 @@ void main() {
       expect(sent.where((s) => s.contains('test_alert')), isEmpty);
       expect(find.textContaining('надіслано'), findsNothing);
       await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('під час перевірки увійшов інший акаунт — тривогу не шлемо, чужого результату немає', (tester) async {
+      await open(tester, FakeDevice());
+      final c = ProviderScope.containerOf(tester.element(find.byKey(key)));
+      await tester.tap(find.byKey(key));
+      (c.read(accountOwnerProvider.notifier) as TestOwner).become('bbbbbbbb-0000-4000-8000-000000000002');
+      await tester.pumpAndSettle();
+      expect(sent.where((s) => s.contains('test_alert')), isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
     });
 
     testWidgets('немає токена — пояснення, на сервер нічого', (tester) async {

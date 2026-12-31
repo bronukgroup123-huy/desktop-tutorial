@@ -16,6 +16,10 @@ final reduceMotionProvider = NotifierProvider<LocalFlag, bool>(() => LocalFlag(k
 const kPushOnKey = 'pref_push_on';
 final pushOnProvider = NotifierProvider<LocalFlag, bool>(() => LocalFlag(kPushOnKey, initial: true));
 
+/// Сповіщення вимкнули без зв'язку: сервер ще вважає цей телефон доступним для тривог, і друг не бачить, що
+/// вони сюди не дійдуть. Токен і його власник — доки сервер не підтвердить.
+const kPushReleaseKey = 'pref_push_release';
+
 /// Перший запит дозволів (одразу після входу) уже показано.
 const kPermissionsAskedKey = 'pref_permissions_asked';
 

@@ -59,6 +59,9 @@ class RecognitionHistory {
   /// Акаунт, чия це історія: інший на цьому телефоні її не бачить. `null` — нікого немає, нічого не зберігаємо.
   final String? owner;
 
+  /// Видалені акаунти: розпізнавання, що завершилось пізніше, не повертає їхню історію на телефон.
+  static final _wiped = <String>{};
+
   Future<Directory?> _dir() async {
     final base = owner == null ? null : await directory();
     return base == null ? null : Directory(recognitionsDir(base.path, owner!));
@@ -87,7 +90,7 @@ class RecognitionHistory {
   /// Додати результат (найновіший — першим); зайві старі записи й мініатюри — видалити.
   Future<HistoryEntry?> add(Recognition r, Uint8List photo, {DateTime? now}) async {
     final dir = await _dir();
-    if (dir == null) return null;
+    if (dir == null || _wiped.contains(owner)) return null;
     await dir.create(recursive: true);
     final at = now ?? clock.now();
     final id = at.microsecondsSinceEpoch.toString();
@@ -104,7 +107,17 @@ class RecognitionHistory {
       if (await f.exists()) await f.delete();
     }
     await File('${dir.path}/index.json').writeAsString(jsonEncode([for (final e in all.take(kHistoryMax)) e.toJson()]));
+    if (_wiped.contains(owner)) {
+      await clear(); // акаунт видалили, поки записували
+      return null;
+    }
     return entry;
+  }
+
+  /// Акаунт видалено: стерти й більше нічого для нього не записувати.
+  Future<void> wipe() async {
+    if (owner != null) _wiped.add(owner!);
+    await clear();
   }
 
   Future<void> clear() async {

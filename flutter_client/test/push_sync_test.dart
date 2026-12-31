@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_client/core/device_permissions.dart';
 import 'package:flutter_client/core/push.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/auth_repository.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'data/fake_adapter.dart';
 import 'profile_test.dart' show FakeMe, registered;
+import 'support/account.dart';
 import 'support/memory_store.dart';
 
 class _Phone extends DevicePermissions {
@@ -76,6 +78,7 @@ void main() {
       overrides: [
         devicePermissionsProvider.overrideWithValue(phone),
         localStoreProvider.overrideWithValue(store),
+        accountOwnerProvider.overrideWith(TestOwner.new),
         authRepositoryProvider.overrideWithValue(_Auth(log)),
         friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
         meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'is_guest': guest}))),
@@ -146,6 +149,28 @@ void main() {
     await settle(tester);
     expect(log, isEmpty);
     expect(c.read(pushOnProvider), isNotNull);
+  });
+
+  testWidgets('«Сповіщення» вимкнули без зв\'язку — сервер дізнається, щойно він з\'явиться; чужий токен не чіпаємо', (tester) async {
+    await open(tester);
+    store.data[kPushOnKey] = false;
+    store.data[kPushReleaseKey] = {'token': 'tok-old', 'owner': testOwner};
+    status = 503;
+    await settle(tester);
+    expect(log.toSet(), {'DELETE /v1-friends/push tok-old'});
+    log.clear();
+    status = 200;
+    await tester.pump(pushSyncRetry);
+    await settle(tester);
+    expect(log, ['DELETE /v1-friends/push tok-old']);
+    expect(store.data.containsKey(kPushReleaseKey), isFalse);
+
+    log.clear();
+    store.data[kPushReleaseKey] = {'token': 'tok-old', 'owner': 'someone-else'};
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(log, isEmpty);
   });
 
   testWidgets('Застосунок відкритий: тривогу показуємо самі', (tester) async {

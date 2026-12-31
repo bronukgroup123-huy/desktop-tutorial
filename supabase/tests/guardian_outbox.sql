@@ -49,7 +49,18 @@ BEGIN
 
   -- 2. Тривога за розкладом: у черзі обидва канали; невдача → повтор наступної хвилини.
   PERFORM public.hike_tick(t0 + interval '4 hours');
+  -- 2a. «Все добре?» — власнику, лише push; невдача → повтор; настала тривога → старе питання скасовано.
+  SELECT string_agg(c.kind || ':' || c.channel || ':' || (c.recipient_id = me)::text, ',') INTO r FROM public.guardian_outbox_claim(t0 + interval '4 hours') c;
+  IF r.string_agg IS DISTINCT FROM 'check:push:true' THEN RAISE EXCEPTION 'Test 2a failed: %', r.string_agg; END IF;
+  PERFORM public.guardian_outbox_done(o.id, false, t0 + interval '4 hours') FROM public.guardian_outbox o WHERE o.hike_id = h;
+  SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '4 hours 1 minute');
+  IF n <> 1 THEN RAISE EXCEPTION 'Test 2a2 failed: % rows on retry', n; END IF;
   PERFORM public.hike_tick(t0 + interval '4 hours 15 minutes');
+  IF (SELECT status FROM public.guardian_outbox WHERE hike_id = h AND kind = 'check') IS DISTINCT FROM 'cancelled' THEN RAISE EXCEPTION 'Test 2a3 failed'; END IF;
+  SELECT string_agg(o.channel, ',') INTO r FROM public.guardian_outbox o WHERE o.hike_id = h AND o.kind = 'alert_owner' AND o.recipient_id = me AND o.status = 'pending';
+  IF r.string_agg IS DISTINCT FROM 'push' THEN RAISE EXCEPTION 'Test 2a4 failed: %', r.string_agg; END IF;
+  -- Далі — лише рядки Наглядачів.
+  UPDATE public.guardian_outbox SET status = 'sent' WHERE hike_id = h AND kind = 'alert_owner';
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '4 hours 15 minutes');
   IF n <> 2 THEN RAISE EXCEPTION 'Test 2 failed: % rows', n; END IF;
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '4 hours 15 minutes 5 seconds');

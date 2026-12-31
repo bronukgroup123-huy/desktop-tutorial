@@ -10,7 +10,12 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/main.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_client/data/local/account_store.dart';
+import 'package:flutter_client/features/safety/safety_device.dart';
+import 'package:flutter_client/features/safety/sos_screen.dart';
 import 'data/fake_adapter.dart';
+import 'safety_test.dart' show FakeDevice, frames;
+import 'support/account.dart';
 import 'support/memory_store.dart';
 
 class _EmptyMe extends MeNotifier {
@@ -144,4 +149,36 @@ void main() {
     expect(find.text('Pro'), findsNothing);
   });
 
+  testWidgets('SOS відкрився, поки висіла підказка про Pro: підказки немає, на оплату не веде', (tester) async {
+    late BuildContext home;
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (context, _) {
+        home = context;
+        return const Scaffold(body: Text('home'));
+      }),
+      GoRoute(path: '/pro', builder: (_, _) => const Scaffold(body: Text('Pro'))),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        safetyDeviceProvider.overrideWithValue(FakeDevice()),
+        localStoreProvider.overrideWithValue(MemoryStore()),
+        accountOwnerProvider.overrideWith(TestOwner.new),
+        meProvider.overrideWith(_EmptyMe.new),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    showProHint(home, 'Доступно в Pro');
+    await frames(tester);
+    final action = tester.widget<SnackBarAction>(find.byType(SnackBarAction));
+
+    Navigator.of(home, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const SosScreen(sirenOnStart: false)));
+    await frames(tester);
+    expect(find.byType(SosScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('pro-hint')), findsNothing);
+    action.onPressed(); // дотик, що вже був у дорозі
+    await frames(tester);
+    expect(find.text('Pro'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
