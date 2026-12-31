@@ -2578,4 +2578,5 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Map frame no longer uses an advanced blend; shadows and wood hidden under opaque content are not drawn
   (`lib/core/hollow_decoration.dart`). Look verified by pixel comparison on Impeller and Skia.
 - Flutter 1159 tests, analyzer clean. Relative software measurements only; FPS on a phone is still not measured.
-- Left for the owner: nav bar blur and endless weather animation at rest (RELEASE_TODO, PHONE_CHECKS 33).
+- Left for the owner: nav bar blur (RELEASE_TODO, PHONE_CHECKS 33). Owner decision: the weather mushroom keeps moving at
+  rest; do not stop it after a timeout.
