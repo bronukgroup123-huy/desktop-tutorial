@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
+import 'package:flutter_client/features/analysis/weather_scene.dart' show kWeatherSceneFps, weatherSceneClock;
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/features/map/region_camera.dart';
 import 'package:flutter_client/features/picks/mushroom_marker.dart';
@@ -82,11 +83,14 @@ class StickerBoard extends StatefulWidget {
 }
 
 /// Скільки разів на секунду оновлюються гриби на мінікарті й кошик.
-const kStickerFps = 30;
+const kStickerFps = kWeatherSceneFps;
 
 /// Спільний годинник грибів на мінікарті: кадр лише тоді, коли мінікарта на екрані, і лише
 /// кілька циклів після нового дня чи дотику (PO 2026-12-23, раніше — безкінечно 60 кадрів/с).
-final stickerClock = FrameClock(kStickerFps);
+///
+/// Той самий годинник, що й у сцени погоди: два окремі таймери могли цокати врізнобій і
+/// разом просити до 60 повних кадрів екрана на секунду замість 30.
+final stickerClock = weatherSceneClock;
 
 class _StickerBoardState extends State<StickerBoard> with TickerProviderStateMixin, FrameClockUser<StickerBoard> {
   @override

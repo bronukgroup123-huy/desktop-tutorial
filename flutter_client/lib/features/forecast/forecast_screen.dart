@@ -21,10 +21,12 @@ import 'package:flutter_client/features/analysis/area_mini_map.dart';
 import 'package:flutter_client/features/analysis/analysis_square.dart';
 import 'package:flutter_client/features/analysis/forest_area.dart';
 import 'package:flutter_client/features/analysis/forest_refine_sheet.dart';
+import 'package:flutter_client/features/analysis/weather_scene.dart' show weatherSceneClock;
 import 'package:flutter_client/features/forecast/forecast_planshet.dart';
 import 'package:flutter_client/features/forecast/forecast_view.dart' show ForecastInfoCard;
 import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/features/profile/app_prefs.dart';
+import 'package:flutter_client/features/shop/shop_wall.dart' show HoldClockOnScroll;
 import 'package:flutter_client/features/forecast/home_widget_sync.dart';
 import 'package:flutter_client/features/forecast/share_forecast.dart';
 import 'package:flutter_client/core/perf_lab.dart';
@@ -112,7 +114,13 @@ class ForecastScreen extends ConsumerWidget {
             final mq = MediaQuery.of(context);
             return Padding(
               padding: EdgeInsets.only(top: mq.padding.top),
-              child: ClipRect(child: MediaQuery.removePadding(context: context, removeTop: true, child: body)),
+              child: ClipRect(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: HoldClockOnScroll(clock: weatherSceneClock, child: body),
+                ),
+              ),
             );
           }),
         ],

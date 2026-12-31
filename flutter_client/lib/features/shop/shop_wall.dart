@@ -32,6 +32,7 @@ class FrameClock extends ChangeNotifier with WidgetsBindingObserver implements V
   Timer? _timer;
   int _ticks = 0;
   int _users = 0;
+  int _held = 0;
 
   /// Час у секундах, крок — 1/[fps].
   @override
@@ -39,6 +40,10 @@ class FrameClock extends ChangeNotifier with WidgetsBindingObserver implements V
 
   /// Чи йде зараз (для тестів).
   bool get isRunning => _timer != null;
+
+  /// Завмерти на ≈1/6 с — кличуть на кожен рух списку: поки гортають, прикраси не забирають час у
+  /// самого гортання. Стан сам спливає, тож годинник не може «застрягти».
+  void hold() => _held = math.max(2, fps ~/ 6);
 
   void attach() {
     if (_users++ > 0) return;
@@ -53,6 +58,11 @@ class FrameClock extends ChangeNotifier with WidgetsBindingObserver implements V
         (state == null || state == AppLifecycleState.resumed);
     if (run && _timer == null) {
       _timer = Timer.periodic(Duration(microseconds: 1000000 ~/ fps), (_) {
+        // стоїть і сам час: рух продовжиться з того самого місця, без стрибка
+        if (_held > 0) {
+          _held--;
+          return;
+        }
         _ticks++;
         notifyListeners();
       });
@@ -111,6 +121,24 @@ mixin FrameClockUser<T extends StatefulWidget> on State<T> {
     _attached = false;
     super.dispose();
   }
+}
+
+/// Поки щось усередині [child] гортають, [clock] стоїть (PO 2026-12-31: «Прогноз» з анімацією гортався
+/// гірше, ніж без неї).
+class HoldClockOnScroll extends StatelessWidget {
+  const HoldClockOnScroll({super.key, required this.clock, required this.child});
+
+  final FrameClock clock;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
+        onNotification: (_) {
+          clock.hold();
+          return false;
+        },
+        child: child,
+      );
 }
 
 /// Фаза циклу [period] на [clock] для одного віджета ([context]) — для анімацій у прокручуваних
