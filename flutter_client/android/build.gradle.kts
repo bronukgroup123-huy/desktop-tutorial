@@ -21,6 +21,18 @@ subprojects {
     afterEvaluate {
         if (plugins.hasPlugin("com.android.library")) {
             extensions.findByName("android")?.withGroovyBuilder { "compileSdkVersion"(36) }
+            // Keep the reviewed Dart FFI wrapper but never package its obsolete
+            // 4 KiB Android binary. The app supplies a hash-pinned official runtime.
+            if (name == "onnxruntime") {
+                extensions.getByName("android").withGroovyBuilder {
+                    val sources = getProperty("sourceSets") as NamedDomainObjectContainer<*>
+                    sources.getByName("main")!!.withGroovyBuilder {
+                        getProperty("jniLibs").withGroovyBuilder {
+                            "setSrcDirs"(emptyList<String>())
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -1,4 +1,6 @@
 import java.util.Properties
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -39,6 +41,72 @@ if (requireReleaseSigning && !hasReleaseKey) {
 }
 if (hasReleaseKey && !file(keystoreProperties.getProperty("storeFile")).isFile) {
     throw GradleException("Configured Android release keystore file does not exist")
+}
+
+// Download only the official Microsoft Android native runtime, not its Java
+// SDK, manifest, JNI wrapper or auto-start telemetry ContentProvider. The Dart
+// FFI package still uses the backwards-compatible ONNX C API (v14).
+val ortAndroidVersion = "1.23.2"
+val ortAndroidAar = configurations.create("ortAndroidAar") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies.add(ortAndroidAar.name, "com.microsoft.onnxruntime:onnxruntime-android:$ortAndroidVersion@aar")
+
+// AGP 9.1 distinguishes generated and static sources. Wire an annotated task
+// output to each variant's JNI source collection; never pass a Provider to
+// the legacy SourceSet API or depend on a merge-task name.
+abstract class PrepareOrtNative : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val aar: RegularFileProperty
+
+    @get:Input
+    abstract val expectedSha256: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun extractNativeLibraries() {
+        val inputFile = aar.get().asFile
+        val digest = MessageDigest.getInstance("SHA-256")
+        inputFile.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        check(actual == expectedSha256.get()) { "ONNX Runtime AAR SHA-256 mismatch" }
+        val out = outputDir.get().asFile
+        if (out.exists()) check(out.deleteRecursively()) { "Could not clear generated JNI directory" }
+        check(out.mkdirs()) { "Could not create generated JNI directory" }
+        ZipFile(inputFile).use { zip ->
+            for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {
+                val member = "jni/$abi/libonnxruntime.so"
+                val entry = checkNotNull(zip.getEntry(member)) { "Official ONNX Runtime missing $abi" }
+                check(!entry.isDirectory && entry.size > 0) { "Invalid official ONNX Runtime $abi" }
+                val target = out.resolve("$abi/libonnxruntime.so")
+                check(target.parentFile.mkdirs()) { "Could not create ABI directory" }
+                zip.getInputStream(entry).use { source ->
+                    target.outputStream().use { destination -> source.copyTo(destination) }
+                }
+                check(target.length() == entry.size) { "Incomplete official ONNX Runtime $abi" }
+            }
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val prepare = tasks.register<PrepareOrtNative>("prepare${variant.name.replaceFirstChar { it.uppercaseChar() }}OrtNative") {
+        aar.set(layout.file(ortAndroidAar.elements.map { it.single().asFile }))
+        expectedSha256.set("82048d1f462218adae4ba76477089ab0ba76093d84f733540066db1a8ba6b827")
+    }
+    checkNotNull(variant.sources.jniLibs) { "Android JNI source API unavailable" }
+        .addGeneratedSourceDirectory(prepare, PrepareOrtNative::outputDir)
 }
 
 android {
@@ -87,6 +155,7 @@ android {
         }
     }
 }
+
 
 kotlin {
     compilerOptions {

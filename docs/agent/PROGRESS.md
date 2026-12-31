@@ -2467,3 +2467,15 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Added [capacity plan](../PRO_CAPACITY_PLAN.md) with separate prioritized weather,
   notifications, tracking, map, cleanup, monitoring and billing capacity tasks.
   No changes to SOS/Guardian cadence, weather engine, storage deletion policy, Pro.
+
+## 2026-12-30 — Android 16 KiB native compatibility follow-up
+- Separate child of green #384; no change to #384 or model pack. Verified old
+  CI APK 18149864097 fails native check; 1.23.2 official AAR 64-bit LOADs
+  aligned, SHA pinned, old FFI preserved, no Java SDK/telemetry startup.
+- Local published BioCLIP encoder comparison 1.15.1 vs 1.23.2: 11/11
+  vectors bit-identical; new CI APK/AAB/zipalign gates and prior signing
+  separation maintained. Details in [ANDROID_NATIVE_RUNTIME.md](../ANDROID_NATIVE_RUNTIME.md).
+
+- First candidate `8a9bdf7`: Flutter, SQL, Security and Integration passed; APK/AAB failed because AGP 9.1 rejects Provider in legacy SourceSet API, Tests guard expected 18 rather than 19 workflows. Replaced SourceSet path with annotated per-variant generated JNI task, extended isolation guard and mutation test for new read-only PR AAB check. Full CI rerun required.
+
+- Candidate `ff37d7c`: real APK and isolated AAB both built; each contained 16/16 aligned 64-bit libraries, including ONNX Runtime for arm64 and x86_64. Bundle-generated APK passed the native gate and SDK zipalign. Security and Integration passed. Tests failed on the new isolation mutation (the first filename occurrence was a path filter rather than the command). Hardened command matching and job permission/environment/checkout isolation; 10 labeled mutations rejected, including four previously accepted cases. Full CI rerun required.
