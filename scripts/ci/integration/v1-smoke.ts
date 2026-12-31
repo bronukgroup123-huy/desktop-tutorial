@@ -350,6 +350,17 @@ await call("forecast for a point of the area", "POST", "v1-forecast", { token: u
 await call("trip feedback", "POST", "v1-analysis/feedback", { token: user, body: { lat: LAT, lng: LNG, answer: "found" } });
 await call("trip feedback twice", "POST", "v1-analysis/feedback", { token: user, body: { lat: LAT, lng: LNG, answer: "found" }, expect: [409] });
 await call("wave push", "PUT", "v1-analysis/push", { token: user, body: { token: device, platform: "android", wave_alerts: true } });
+// Щоденна розсилка про хвилі: людину перевірено раз; push у тесті вимкнено, тож нічого не надсилається.
+async function waveAlerts(): Promise<Record<string, unknown>> {
+  const res = await fetch(`${API}/functions/v1/v1-wave-alerts`, { method: "POST", headers: { apikey: ANON, "x-mr-server-key": SERVICE } });
+  const body = await json(res);
+  check("wave alerts", res.status === 200, [res.status, body]);
+  return (body.data ?? {}) as Record<string, unknown>;
+}
+const wavesFirst = await waveAlerts(), wavesAgain = await waveAlerts();
+check("wave alerts: one user, checked once", wavesFirst.users === 1 && wavesFirst.areas === 1 && wavesFirst.sent === 0 &&
+  wavesFirst.remaining === 0 && wavesFirst.failed === 0 && wavesAgain.users === 0, [wavesFirst, wavesAgain]);
+
 // Comparison: one debit per selected slot, replay-safe and transactionally capped.
 const {id:compareUserId,token:compareUser}=await register();
 await call("compare account home region","PATCH","v1-me",{token:compareUser,body:{home_region_slug:"lvivska",...(terms ? {accept_terms_version:terms}:{})}});
@@ -436,6 +447,23 @@ await call("pick: edit description", "PATCH", `v1-picks/${minePick}`, { token: u
 await call("pick: friend cannot delete it", "DELETE", `v1-picks/${minePick}`, { token: friend, expect: [404] });
 await call("pick: delete", "DELETE", `v1-picks/${minePick}`, { token: user });
 await call("pick: deleted → 404", "GET", `v1-picks/${minePick}`, { token: user, expect: [404] });
+const deletedOwn = await call("picks: which of mine are deleted", "POST", "v1-picks/deleted", { token: user, body: { ids: [minePick, crypto.randomUUID()] } });
+check("deleted: own pick only", JSON.stringify(deletedOwn.deleted) === JSON.stringify([minePick]), deletedOwn);
+const deletedForeign = await call("picks: another user's deleted pick", "POST", "v1-picks/deleted", { token: friend, body: { ids: [minePick] } });
+check("deleted: nothing about another user", JSON.stringify(deletedForeign.deleted) === "[]", deletedForeign);
+
+// Публічна точка у вузькій смузі лісу (на схід від точки): мітка — в її межах, за 300–500 м (ADR-019 §19.6).
+await seed("PATCH", `users?id=eq.${userId}`, { rating: 500 });
+const publicPick = (await createPick(user, {
+  visibility: "public",
+  species_id: "boletus_edulis",
+  ai_check: { model_version: "ci", subject: "mushroom", top: [{ species_id: "boletus_edulis", level: "high" }], match: true, twin_alert: false },
+  forest_contour: [[[LNG - 0.0005, LAT - 0.0005], [LNG + 0.009, LAT - 0.0005], [LNG + 0.009, LAT + 0.0005], [LNG - 0.0005, LAT + 0.0005]]],
+}, [201])).id;
+const shifts = await compareRpc("pick_neighbour_displays", { p_user_id: userId, p_lat: LAT, p_lng: LNG, p_pick_id: publicPick });
+const shown = (shifts.data as unknown as Array<Record<string, number>>)[0];
+check("public pick: label stays in the forest", shown && Math.abs(shown.label_lat - LAT) <= 0.00051 && shown.label_lng > LNG + 0.003 &&
+  shown.shift_m >= 300 && shown.shift_m <= 500, shifts);
 
 // AUD-001. Синтетичний похід без одержувачів чи зовнішніх сповіщень.
 {
