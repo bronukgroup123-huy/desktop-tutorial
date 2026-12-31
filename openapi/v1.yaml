@@ -742,6 +742,45 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+  /v1-picks/deleted:
+    post:
+      operationId: listDeletedPicks
+      summary: Які з власних точок уже видалено
+      description: |
+        Телефон зберігає оригінали фото приватних точок. Тут він дізнається, які з них видалено з іншого телефона, щоб
+        прибрати копії. У відповіді — лише власні видалені точки; чужі й невідомі id мовчки пропускаються.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Видалені
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [deleted]
+                    properties:
+                      deleted:
+                        type: array
+                        items: { type: string, format: uuid }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /v1-picks/{id}:
     get:
       operationId: getPickCard
@@ -805,6 +844,8 @@ paths:
                 ai_check:
                   $ref: '#/components/schemas/PickAiCheck'
                   description: Лише разом із `visibility = public`
+                forest_contour:
+                  $ref: '#/components/schemas/PickForestContour'
       responses:
         '200':
           description: Змінена точка
@@ -2491,6 +2532,24 @@ components:
           type: boolean
           description: Модель бачить отруйного двійника — точка не підтверджується автоматично
 
+    PickForestContour:
+      type: array
+      description: |
+        Контур лісу навколо публічної точки, обрізаний квадратом ~1,2×1,2 км: зовнішнє кільце, далі галявини; точка —
+        `[lng, lat]` (ADR-019 §19.6). Сервер показує точку в межах цього лісу. Без поля або з хибним контуром —
+        звичайний зсув 300–500 м. Не зберігається.
+      minItems: 1
+      maxItems: 60
+      items:
+        type: array
+        minItems: 3
+        maxItems: 4000
+        items:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: number }
+
     CreatePickRequest:
       type: object
       required: [client_id, path, lat, lng, captured_at, visibility, species_id]
@@ -2521,6 +2580,8 @@ components:
           description: >-
             Телефон повідомив, що місце підмінене програмою (Android mock location). Відповідь знахідкою зараховується
             лише з `false`; `true` або без поля — точку створено, але підтвердження немає (B3.8b).
+        forest_contour:
+          $ref: '#/components/schemas/PickForestContour'
         ai_check:
           oneOf:
             - $ref: '#/components/schemas/PickAiCheck'

@@ -95,6 +95,31 @@ BEGIN
   r := public.share_pick(a, id1, ARRAY[b]);
   IF NOT public.pick_shared_with(id1, b) THEN RAISE EXCEPTION 'Test 11 failed: cannot share again: %', r; END IF;
 
+  -- зсув у межах лісу (20261231100000): усі зсуви автора поруч, однакові — раз; своя точка — перша; чужих немає
+  IF public.pick_neighbour_displays(b, la + 0.05, lo) <> '[]'::jsonb THEN RAISE EXCEPTION 'Test 12 failed: far'; END IF;
+  r := public.pick_neighbour_displays(a, la, lo, first);
+  IF (r->0->>'own')::boolean IS NOT TRUE OR (r->0->>'shift_m')::float8 NOT BETWEEN 399 AND 401
+     OR extensions.ST_Distance(extensions.ST_Project(spot, 400, radians(70)),
+          extensions.ST_SetSRID(extensions.ST_MakePoint((r->0->>'lng')::float8, (r->0->>'lat')::float8), 4326)::extensions.geography) > 1 THEN
+    RAISE EXCEPTION 'Test 13 failed: own shift: %', r;
+  END IF;
+  IF (SELECT count(*) FROM jsonb_array_elements(r) e WHERE NOT (e->>'own')::boolean AND (e->>'shift_m')::float8 BETWEEN 399 AND 401) > 2 THEN
+    RAISE EXCEPTION 'Test 14 failed: the same shift repeated: %', r;
+  END IF;
+  -- мітка сусідньої точки — там, де її справді показано
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r) e JOIN public.mushroom_picks p ON p.user_id = a AND p.display_geom IS NOT NULL
+      AND extensions.ST_Distance(p.display_geom, extensions.ST_SetSRID(extensions.ST_MakePoint((e->>'label_lng')::float8,
+          (e->>'label_lat')::float8), 4326)::extensions.geography) < 1
+      WHERE NOT (e->>'own')::boolean) THEN RAISE EXCEPTION 'Test 15a failed: label: %', r; END IF;
+  IF jsonb_array_length(r) > 6 THEN RAISE EXCEPTION 'Test 15 failed: %', r; END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(public.pick_neighbour_displays(b, la, lo)) e
+             WHERE abs((e->>'shift_m')::float8 - 402) < 0.1) THEN RAISE EXCEPTION 'Test 16 failed: shift of another author'; END IF;
+  RESET ROLE;
+  IF has_function_privilege('authenticated', 'public.pick_neighbour_displays(uuid,double precision,double precision,uuid)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.pick_neighbour_displays(uuid,double precision,double precision,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Test 17 failed: clients can read shifts';
+  END IF;
+
   RAISE NOTICE 'OK приватність точок';
 END $$;
 

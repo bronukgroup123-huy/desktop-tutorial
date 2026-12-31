@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:flutter/painting.dart';
@@ -360,6 +361,40 @@ void main() {
       LatLng(50.4726, 30.5588),
       LatLng(50.4726, 30.488),
     ]);
+  });
+
+  group('forestContourAround — контур лісу навколо публічної точки (ADR-019 §19.1)', () {
+    const at = LatLng(50, 28);
+    final perLng = 111.32 * math.cos(50 * math.pi / 180);
+    LatLng p(double x, double y) => LatLng(50 + y / 111.32, 28 + x / perLng); // км від точки
+    List<LatLng> rect(double x0, double y0, double x1, double y1) => [p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)];
+    ForestZone zone(List<LatLng> outer, [List<List<LatLng>> holes = const []]) => ForestZone(
+        id: 'z', forestType: null, standAgeYears: null, typeLabel: '', typeColor: const Color(0xFF000000),
+        polygons: [GeoPolygon(outer: outer, holes: holes)]);
+    List<double> span(List<List<double>> ring, int axis) {
+      final v = ring.map((q) => axis == 0 ? (q[0] - 28) * perLng : (q[1] - 50) * 111.32);
+      return [v.reduce(math.min), v.reduce(math.max)];
+    }
+
+    test('великий ліс — лише квадрат ±600 м; галявина йде другим кільцем', () {
+      final c = forestContourAround([zone(rect(-20, -20, 20, 20), [rect(0.1, 0.1, 0.3, 0.2), rect(5, 5, 6, 6)])], at)!;
+      expect(c, hasLength(2)); // далека галявина не йде
+      expect(span(c.first, 0), [closeTo(-0.6, 0.001), closeTo(0.6, 0.001)]);
+      expect(span(c.first, 1), [closeTo(-0.6, 0.001), closeTo(0.6, 0.001)]);
+      expect(span(c[1], 0), [closeTo(0.1, 0.001), closeTo(0.3, 0.001)]);
+    });
+
+    test('поза лісом і посеред галявини — null; за 20 м від краю — ще ліс; з двох контурів — більший', () {
+      expect(forestContourAround(const [], at), isNull);
+      expect(forestContourAround([zone(rect(0.05, -1, 2, 1))], at), isNull);
+      expect(forestContourAround([zone(rect(-1, -1, 1, 1), [rect(-0.1, -0.1, 0.1, 0.1)])], at), isNull);
+      expect(forestContourAround([zone(rect(0.02, -1, 2, 1))], at), isNotNull);
+      final c = forestContourAround([zone(rect(-0.05, -0.05, 0.05, 0.05)), zone(rect(-0.3, -0.3, 0.3, 0.3))], at)!;
+      expect(span(c.first, 0).last, closeTo(0.3, 0.001));
+      // надто детальний контур не надсилаємо
+      final fine = [for (var i = 0; i < 5000; i++) p(0.4 * math.cos(i * math.pi / 2500), 0.4 * math.sin(i * math.pi / 2500))];
+      expect(forestContourAround([zone(fine)], at), isNull);
+    });
   });
 
   group('forestInSquare — ліс у ділянці з полігонів карти', () {

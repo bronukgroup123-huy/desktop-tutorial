@@ -242,6 +242,16 @@ void main() {
       });
     });
 
+    test('контур лісу йде зі створенням і з публікацією; без нього поля немає', () async {
+      const contour = [[[28.1, 50.1], [28.2, 50.1], [28.2, 50.2]]];
+      final (api, adapter) = makeClient((_) => const FakeResponse(200, {'data': {'deleted': []}}));
+      final repo = PicksRepository(api, uploads: Dio());
+      await repo.updatePick(clientId, visibility: 'public', forestContour: contour);
+      await repo.updatePick(clientId, visibility: 'private');
+      expect((adapter.requests[0].data as Map)['forest_contour'], contour);
+      expect(adapter.requests[1].data, {'visibility': 'private'});
+    });
+
     test('do not finalize a photo after signing into a new session', () async {
       final f = _PendingPhoto();
       final pending = f.repo.createPick(newPick(), photo());

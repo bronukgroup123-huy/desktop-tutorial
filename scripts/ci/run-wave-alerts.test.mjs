@@ -28,13 +28,13 @@ test("requests a scoped GitHub OIDC token and sends it only to handler auth", as
       requests.push({ url: String(url), init });
       return requests.length === 1
         ? jsonResponse(200, { value: OIDC_TOKEN })
-        : jsonResponse(200, { data: { users: 2, areas: 3, sent: 1, skipped: 1 } });
+        : jsonResponse(200, { data: { users: 2, areas: 3, sent: 1, skipped: 1, remaining: 0, failed: 0 } });
     },
     write: (line) => lines.push(line),
     appendSummary: (path, content) => summaries.push({ path, content }),
   });
 
-  assert.deepEqual(result, { users: 2, areas: 3, sent: 1, skipped: 1 });
+  assert.deepEqual(result, { users: 2, areas: 3, sent: 1, skipped: 1, remaining: 0, failed: 0 });
   const oidcUrl = new URL(requests[0].url);
   assert.equal(
     oidcUrl.searchParams.get("audience"),
@@ -48,7 +48,7 @@ test("requests a scoped GitHub OIDC token and sends it only to handler auth", as
   assert(!lines.join("\n").includes("oidc-request-token"));
   assert.deepEqual(summaries, [{
     path: "/tmp/summary",
-    content: '### Сповіщення про хвилі: {"users":2,"areas":3,"sent":1,"skipped":1}\n',
+    content: '### Сповіщення про хвилі: {"users":2,"areas":3,"sent":1,"skipped":1,"remaining":0,"failed":0}\n',
   }]);
 });
 
@@ -113,21 +113,56 @@ test("Edge Function failures expose only HTTP status and a safe error code", asy
   );
 });
 
-test("non-JSON Edge Function failures still identify the HTTP stage", async () => {
-  let calls = 0;
-  await assert.rejects(
-    () => runWaveAlerts({
+/** Кожен виклик функції — наступна відповідь; токен GitHub видається щоразу. */
+function server(answers) {
+  const state = { tokens: 0, calls: 0, pauses: 0, lines: [], clock: 0 };
+  return {
+    state,
+    options: {
       env,
-      fetchImpl: async () => {
-        calls += 1;
-        return calls === 1
-          ? jsonResponse(200, { value: OIDC_TOKEN })
-          : { ok: false, status: 502, json: () => Promise.reject(new SyntaxError("HTML response")) };
+      fetchImpl: async (url) => {
+        if (!String(url).includes("/functions/v1/")) {
+          state.tokens += 1;
+          return jsonResponse(200, { value: OIDC_TOKEN });
+        }
+        const answer = answers[Math.min(state.calls, answers.length - 1)];
+        state.calls += 1;
+        if (answer instanceof Error) throw answer;
+        return answer;
       },
-      write: () => {},
-    }),
-    /v1-wave-alerts returned HTTP 502/,
-  );
+      write: (line) => state.lines.push(line),
+      appendSummary: () => {},
+      now: () => state.clock,
+      pause: async (ms) => {
+        state.pauses += 1;
+        state.clock += ms;
+      },
+    },
+  };
+}
+const batch = (o) => jsonResponse(200, { data: { users: 5, areas: 6, sent: 1, skipped: 0, remaining: 0, failed: 0, ...o } });
+const broken = { ok: false, status: 502, json: () => Promise.reject(new SyntaxError("HTML response")) };
+
+test("calls the function until nobody is left, with a fresh token each time", async () => {
+  const s = server([batch({ remaining: 6 }), batch({ remaining: 1 }), batch({ users: 0, areas: 0, sent: 0, remaining: 1 }), batch({ users: 1, areas: 1 })]);
+  assert.deepEqual(await runWaveAlerts(s.options), { users: 11, areas: 13, sent: 3, skipped: 0, remaining: 0, failed: 0 });
+  assert.deepEqual([s.state.calls, s.state.tokens, s.state.pauses], [4, 4, 1]);
+});
+
+test("one server failure does not cancel the rest; three in a row fail the job", async () => {
+  const once = server([batch({ remaining: 6 }), broken, new TypeError("network"), batch({})]);
+  assert.equal((await runWaveAlerts(once.options)).users, 10);
+  const down = server([broken]);
+  await assert.rejects(() => runWaveAlerts(down.options), /v1-wave-alerts returned HTTP 502/);
+  assert.equal(down.state.calls, 3);
+});
+
+test("running out of time fails the job; users that kept failing are a warning", async () => {
+  const slow = server([batch({ users: 0, areas: 0, sent: 0, remaining: 3 })]);
+  await assert.rejects(() => runWaveAlerts(slow.options), /3 users left/);
+  const some = server([batch({ failed: 2 })]);
+  await runWaveAlerts(some.options);
+  assert(some.state.lines.some((l) => l.startsWith("::warning::") && l.includes("2 users")));
 });
 
 test("invalid success payloads fail closed", async () => {
