@@ -43,13 +43,19 @@ jobs:
       - name: Build model, text embeddings, benchmark
         run: python3 scripts/ai_model/build_model.py --out dist/ai
 
-      # Застосунок містить onnxruntime 1.15.1 (пакет onnxruntime для Flutter): модель має запускатися саме ним.
-      # Його збірка для Linux потребує «виконуваного стека», який забороняє нова glibc на сервері GitHub,
-      # тож перевірка — у контейнері зі старішим Debian (bullseye).
-      - name: Check with mobile runtime (onnxruntime 1.15.1)
+      # Existing installed APKs must still be able to use future model packs.
+      - name: Check with legacy mobile runtime (onnxruntime 1.15.1)
         run: |
           docker run --rm -v "$PWD":/w -w /w python:3.11-slim-bullseye@sha256:9e25f400253a5fa3191813d6a67eb801ca1e6f012b3bd2588fa6920b59e3eba6 bash -c \
             'pip install -q onnxruntime==1.15.1 numpy==1.26.4 && python scripts/ai_model/check_mobile_runtime.py dist/ai'
+
+      # Same runtime version as the Android native AAR, CPU Python smoke only.
+      # Android 4/16 KiB native parity is a separate device acceptance gate.
+      - name: Check with Android-matched runtime (onnxruntime 1.23.2)
+        run: |
+          python -m venv "$RUNNER_TEMP/ort-check"
+          "$RUNNER_TEMP/ort-check/bin/pip" install -q onnxruntime==1.23.2 numpy==1.26.4
+          "$RUNNER_TEMP/ort-check/bin/python" -c 'import onnxruntime as ort, runpy; ort.disable_telemetry_events(); runpy.run_path("scripts/ai_model/check_mobile_runtime.py", run_name="__main__")' dist/ai
 
       - name: Upload validated model
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

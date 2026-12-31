@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -6,6 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
 import 'package:onnxruntime/onnxruntime.dart';
+// The pinned FFI wrapper exposes OrtEnv but no public telemetry-disable method.
+// ignore: implementation_imports
+import 'package:onnxruntime/src/bindings/onnxruntime_bindings_generated.dart' as bg;
 
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/recognize/mushroom_gate.dart';
@@ -185,7 +189,15 @@ abstract class ImageEmbedder {
 
 class OrtEmbedder implements ImageEmbedder {
   OrtEmbedder(File model) {
-    OrtEnv.instance.init();
+    if (Platform.isAndroid && OrtEnv.version != '1.23.2') {
+      throw StateError('Unexpected Android ONNX Runtime version');
+    }
+    final env = OrtEnv.instance;
+    env.init();
+    // Fail before opening the local model if the C API cannot disable telemetry.
+    // No Java SDK/telemetry initializer is included in the Android artifact.
+    OrtStatus.checkOrtStatus(env.ortApiPtr.ref.DisableTelemetryEvents
+        .asFunction<bg.OrtStatusPtr Function(ffi.Pointer<bg.OrtEnv>)>()(env.ptr));
     _session = OrtSession.fromFile(model, OrtSessionOptions());
   }
 

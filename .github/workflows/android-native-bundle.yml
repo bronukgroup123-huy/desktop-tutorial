@@ -1,0 +1,60 @@
+name: Android native bundle check
+
+# Isolated non-store build. No production configuration, signing credentials,
+# publishing or deployment. Unlike the test APK workflow this is an ephemeral
+# bundle verification only; there is no AAB upload.
+on:
+  pull_request:
+    paths:
+      - 'flutter_client/**'
+      - '.github/workflows/android-native-bundle.yml'
+      - 'scripts/ci/check-android-native-pages.py'
+      - 'scripts/ci/check-android-bundle-pages.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-bundle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: flutter_client
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            flutter_client/pubspec.lock
+            flutter_client/android/*.gradle*
+            flutter_client/android/app/*.gradle*
+            flutter_client/android/gradle/wrapper/gradle-wrapper.properties
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - name: Unconfigured test build
+        run: |
+          printf 'SUPABASE_URL=\nSUPABASE_PUBLISHABLE_KEY=\n' > .env
+          rm -f android/app/google-services.json android/key.properties android/app/release.jks
+          flutter pub get --enforce-lockfile
+      - name: Build isolated AAB
+        env:
+          ORG_GRADLE_PROJECT_requireReleaseSigning: 'false'
+        run: flutter build appbundle --release --no-pub --dart-define-from-file=.env
+      - name: Verify bundle and generated APK
+        run: |
+          sha256sum build/app/outputs/bundle/release/app-release.aab
+          python ../scripts/ci/check-billing-bundle.py --test-apk build/app/outputs/bundle/release/app-release.aab
+          bash ../scripts/ci/check-android-bundle-pages.sh build/app/outputs/bundle/release/app-release.aab
