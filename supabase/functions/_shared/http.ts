@@ -94,7 +94,7 @@ function errorToResponse(err: unknown, req: Request): Response {
       err.headers,
     );
   }
-  logProviderFailure("error", "[v1] unhandled error:", err);
+  logProviderFailure("error", "[v1] unhandled error:", err, true);
   return fail("internal_error", 500, req, "Внутрішня помилка сервера");
 }
 

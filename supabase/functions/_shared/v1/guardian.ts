@@ -320,12 +320,12 @@ async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | nu
   let rows: OutboxRow[];
   try {
     const { data, error } = await deps.db.rpc("guardian_outbox_claim", { p_now: now.toISOString(), p_hike: hikeId });
-    if (error) throw new Error("claim failed");
+    if (error) throw error;
     rows = (data ?? []) as OutboxRow[];
     if (!Array.isArray(rows)) throw new Error("invalid claim result");
-  } catch {
+  } catch (error) {
     health.claim_failed = true;
-    console.error("[v1-guardian] outbox claim failed");
+    logProviderFailure("error", "[v1-guardian] outbox claim failed", error);
     return health;
   }
   health.claimed = rows.length;
@@ -347,8 +347,9 @@ async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | nu
     else health.not_accepted += 1;
     try {
       const { error } = await deps.db.rpc("guardian_outbox_done", { p_id: r.id, p_ok: sent, p_now: now.toISOString() });
-      if (error) throw new Error("result failed");
-    } catch {
+      if (error) throw error;
+    } catch (error) {
+      logProviderFailure("error", "[v1-guardian] outbox result failed", error);
       // Рядок звільниться сам; дубль кращий за втрачену тривогу.
       health.result_failures += 1;
     }

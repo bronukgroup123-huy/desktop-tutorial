@@ -1,5 +1,7 @@
 # Engineering progress
 
+> 2026-12-31: #401 diagnostic follow-up: native error type, bounded provider code and redacted source location; Guardian claim/result causes. 55/55 targeted and 93/93 broader Deno tests. [Evidence](SECURITY_CODE_AUDIT_2026-12-31.md).
+
 > **2026-12-31 — security code audit:** [coverage and test evidence](SECURITY_CODE_AUDIT_2026-12-31.md), [isolated owner acceptance](SECURITY_ACCEPTANCE_STRIX.md). Code/CI only; no production access.
 
 ## Session 2026-11-22

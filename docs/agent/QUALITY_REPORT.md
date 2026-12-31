@@ -1064,3 +1064,6 @@ No production actions. Old full photos preserved during migration planning.
 - Main advanced from 62fd1a74 to 4a1cc292 during work; integrated locally.
 - No production, secrets, real purchases or real SOS. Staging/physical
   acceptance remains a separate owner-controlled release gate.
+
+### 2026-12-31 — #401 diagnostic follow-up
+- Prior head 09f9ead: 9/9 hosted CI, 1162/1162 full Flutter rerun. New tests red→green, 55/55 targeted and 93/93 broader Deno; actual native stack, private fields and Guardian claim/result. Strict source type check passed using manual dependency resolution with skipLibCheck; fresh frozen CI pending. No production actions.

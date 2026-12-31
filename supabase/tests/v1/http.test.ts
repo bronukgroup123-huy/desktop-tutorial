@@ -113,3 +113,39 @@ Deno.test("http: unexpected provider diagnostic remains private", async () => {
   assertEquals(calls.length, 1);
   assertEquals(Deno.inspect(calls).includes(marker), false);
 });
+
+Deno.test("http: unhandled error logs only native type, code and our file/line", async () => {
+  const calls: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => calls.push(args);
+  const e = Object.assign(new TypeError("synthetic-private-url https://example.test/token"), { code: "42703" });
+  Object.defineProperty(e, "stack", { value: "TypeError: synthetic\n    at " + new URL("../../functions/_shared/http.ts", import.meta.url).href + ":123:4" });
+  try {
+    const res = await handle(() => Promise.reject(e))(new Request("http://x/v1"));
+    assertEquals(res.status, 500);
+    assertEquals((await res.json()).error, "internal_error");
+  } finally {
+    console.error = original;
+  }
+  assertEquals(calls, [["[v1] unhandled error:", { type: "TypeError", code: "42703", file: "_shared/http.ts", line: 123 }]]);
+});
+
+Deno.test("http: actual native stack reports our handler source, not message or test path", async () => {
+  const calls: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args) => calls.push(args);
+  const marker = "synthetic-private 50.12345 https://example.test/token";
+  try {
+    const res = await handle(() => { throw new TypeError(marker); })(new Request("http://x/v1"));
+    assertEquals(res.status, 500);
+  } finally {
+    console.error = original;
+  }
+  assertEquals(calls.length, 1);
+  const info = calls[0][1] as { type: string; file: string; line: number };
+  assertEquals(info.type, "TypeError");
+  assertEquals(info.file, "_shared/http.ts");
+  assertEquals(Number.isSafeInteger(info.line) && info.line > 0, true);
+  assertEquals(JSON.stringify(calls).includes(marker), false);
+  assertEquals(JSON.stringify(calls).includes("file:///"), false);
+});
