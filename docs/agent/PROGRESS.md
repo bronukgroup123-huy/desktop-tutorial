@@ -2553,3 +2553,10 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Conflict resolution against main `7cd4ba0` (#396): both progress entries
   and both phone-check additions retained; no product-code conflict.
   Full CI re-run required on the updated PR head.
+
+## 2026-12-31 — «Check notifications» in Settings for every registered user (owner request)
+
+- The self-test alarm (`v1-guardian` `test_alert`, unchanged) was visible only to people who already guard someone.
+  Now «Налаштування → Сповіщення й дозволи» shows «Перевірити сповіщення» once notifications are on.
+- The app first registers this phone, so «sent» cannot refer only to another device. Client-only change.
+- Test APK contains the Firebase configuration since the 15:44 UTC rebuild of 1189; delivery itself is not verified yet.

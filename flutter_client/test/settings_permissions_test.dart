@@ -5,6 +5,7 @@ import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/friends_repository.dart';
+import 'package:flutter_client/data/repositories/guardian_repository.dart';
 import 'package:flutter_client/features/navigation/permissions_intro.dart';
 import 'package:flutter_client/features/profile/app_prefs.dart';
 import 'package:flutter_client/features/profile/settings_permissions.dart';
@@ -18,7 +19,8 @@ import 'shop_test.dart' show MemoryStore;
 
 /// Телефон для тестів: що дозволено й що викликали.
 class FakeDevice extends DevicePermissions {
-  FakeDevice({this.push = Access.granted, this.location = Access.granted, this.grantPush = true, this.grantLocation = true});
+  FakeDevice({this.push = Access.granted, this.location = Access.granted, this.grantPush = true, this.grantLocation = true, this.token = 'tok-1'});
+  final String? token;
   Access push;
   Access location;
   final bool grantPush;
@@ -34,7 +36,7 @@ class FakeDevice extends DevicePermissions {
   }
 
   @override
-  Future<String?> pushToken() async => 'tok-1';
+  Future<String?> pushToken() async => token;
   @override
   Future<void> deletePushToken() async => calls.add('deleteToken');
   @override
@@ -57,13 +59,18 @@ void main() {
   tearDown(() => PushService.availableForTest = false);
 
   late List<String> puts;
+  late List<String> sent; // усе, що змінює сервер, по порядку
   late MemoryStore store;
 
-  Widget app(Widget home, FakeDevice device, {bool guest = false}) {
+  Widget app(Widget home, FakeDevice device, {bool guest = false, FakeResponse? guardian, FakeResponse? register}) {
     puts = [];
+    sent = [];
     store = MemoryStore();
     final (api, _) = makeClient((r) {
+      if (r.method != 'GET') sent.add('${r.method} ${r.path} ${r.data}');
       if (r.method == 'PUT') puts.add('${r.path} ${r.data}');
+      if (r.path.contains('/v1-guardian')) return guardian ?? const FakeResponse(200, {'data': {'done_label': 'Пробну тривогу надіслано на телефон'}});
+      if (r.path.contains('/v1-friends/push') && register != null) return register;
       return const FakeResponse(200, {'data': {'ok': true}});
     });
     return ProviderScope(
@@ -71,6 +78,7 @@ void main() {
         devicePermissionsProvider.overrideWithValue(device),
         localStoreProvider.overrideWithValue(store),
         friendsRepositoryProvider.overrideWithValue(FriendsRepository(api)),
+        guardianRepositoryProvider.overrideWithValue(GuardianRepository(api)),
         meProvider.overrideWith(() => FakeMe(Me.fromJson({...registered(), 'is_guest': guest}))),
       ],
       child: MaterialApp(home: Scaffold(body: home)),
@@ -137,6 +145,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings-push')), findsNothing);
     expect(find.byKey(const ValueKey('settings-location')), findsOneWidget);
+  });
+
+  group('«Перевірити сповіщення»', () {
+    const key = ValueKey('settings-push-test');
+    Future<void> open(WidgetTester tester, FakeDevice device, {bool registered = true, FakeResponse? guardian, FakeResponse? register}) async {
+      await tester.pumpWidget(app(PermissionRows(registered: registered, divider: const Divider()), device,
+          guest: !registered, guardian: guardian, register: register));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapTest(WidgetTester tester) async {
+      await tester.tap(find.byKey(key));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('спершу реєструє цей телефон, далі шле пробну тривогу; показує відповідь сервера', (tester) async {
+      await open(tester, FakeDevice());
+      await tapTest(tester);
+      expect(sent, hasLength(2));
+      expect(sent.first, allOf(contains('PUT'), contains('/v1-friends/push'), contains('tok-1')));
+      expect(sent.last, allOf(contains('POST'), contains('/v1-guardian'), contains('test_alert')));
+      expect(find.text('Пробну тривогу надіслано на телефон'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('телефон не зареєструвався — тривогу не шлемо й успіху не показуємо', (tester) async {
+      await open(tester, FakeDevice(), register: const FakeResponse(500, {'error': 'db_error', 'message': 'Помилка бази даних'}));
+      await tapTest(tester);
+      expect(sent.where((s) => s.contains('test_alert')), isEmpty);
+      expect(find.textContaining('надіслано'), findsNothing);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('немає токена — пояснення, на сервер нічого', (tester) async {
+      await open(tester, FakeDevice(token: null));
+      await tapTest(tester);
+      expect(sent, isEmpty);
+      expect(find.textContaining('сервіси Google Play'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('сервер не зміг надіслати — його пояснення', (tester) async {
+      await open(tester, FakeDevice(), guardian: const FakeResponse(409, {'error': 'alerts_unreachable', 'message': 'Пробну тривогу не вдалося надіслати'}));
+      await tapTest(tester);
+      expect(find.text('Пробну тривогу не вдалося надіслати'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(tester.widget<PaperSwitch>(find.byKey(const ValueKey('settings-push-switch'))).onChanged, isNotNull);
+    });
+
+    testWidgets('гість або сповіщення не дозволені — рядка немає', (tester) async {
+      await open(tester, FakeDevice(), registered: false);
+      expect(find.byKey(key), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, FakeDevice(push: Access.blocked));
+      expect(find.byKey(key), findsNothing);
+    });
   });
 
   testWidgets('«Менше анімації»: увімкнули — увесь застосунок без анімації, стан екранів не скидається', (tester) async {
