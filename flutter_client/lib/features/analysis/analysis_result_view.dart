@@ -151,14 +151,14 @@ class _AnalysisResultViewState extends State<AnalysisResultView> with WidgetsBin
   }
 
   // Timers are not automatically suspended by TickerMode. Observe the route,
-  // tab, lifecycle and accessibility preference; don't wake even for a no-op
-  // tick while hidden. The current day and requested playback are retained.
+  // tab and lifecycle; don't wake even for a no-op tick while hidden. The
+  // current day and requested playback are retained. «Менше анімації» does not
+  // stop it: the person pressed ▶ themselves and days change in discrete steps.
   void _syncPlaybackTimer() {
     final ticker = TickerMode.valuesOf(context).enabled;
     final current = ModalRoute.of(context)?.isCurrent != false;
-    final reduced = MediaQuery.disableAnimationsOf(context);
     final life = WidgetsBinding.instance.lifecycleState;
-    if (!_playing || !ticker || !current || reduced ||
+    if (!_playing || !ticker || !current ||
         (life != null && life != AppLifecycleState.resumed)) {
       _play?.cancel();
       _play = null;

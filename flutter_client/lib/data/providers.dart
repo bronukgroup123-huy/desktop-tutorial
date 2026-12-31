@@ -382,13 +382,30 @@ final _regionResourceScopeProvider = Provider((ref) => ref.watch(meProvider.sele
   );
 })));
 
-/// Кордон області (маска «острова»).
-final regionGeometryProvider = FutureProvider.family<RegionGeometry, String>((ref, slug) {
-  final scope = ref.watch(_regionResourceScopeProvider);
-  return ref.watch(regionsRepositoryProvider).fetchGeometry(slug, retainSlugs: {
-    if (scope.home != null) scope.home!,
-    if (scope.extra != null) scope.extra!,
+/// Дані області, що не завантажилися (не було інтернету), повторюємо, щойно із сервера прийшов свіжий
+/// профіль: зв'язок є. Завантажене профіль не перезапускає.
+void _retryWithFreshProfile(Ref ref, bool Function() incomplete) {
+  ref.listen(meProvider, (_, next) {
+    final me = next.valueOrNull;
+    if (next is AsyncData && me != null && !me.fromCache && incomplete()) ref.invalidateSelf();
   });
+}
+
+/// Кордон області (маска «острова»).
+final regionGeometryProvider = FutureProvider.family<RegionGeometry, String>((ref, slug) async {
+  final scope = ref.watch(_regionResourceScopeProvider);
+  final repo = ref.watch(regionsRepositoryProvider);
+  var failed = false;
+  _retryWithFreshProfile(ref, () => failed);
+  try {
+    return await repo.fetchGeometry(slug, retainSlugs: {
+      if (scope.home != null) scope.home!,
+      if (scope.extra != null) scope.extra!,
+    });
+  } catch (_) {
+    failed = true;
+    rethrow;
+  }
 });
 
 /// Ліси всієї Home Region — файлом області (один раз, далі з телефону), а якщо
@@ -403,12 +420,25 @@ final regionForestsProvider = StreamProvider.family<ForestLoad, String>((ref, sl
     return;
   }
   final repo = ref.watch(forestZonesRepositoryProvider);
+  var incomplete = false;
+  _retryWithFreshProfile(ref, () => incomplete);
   final geometry = await ref.watch(regionGeometryProvider(slug).future);
-  yield* repo.loadRegion(slug, geometry.bounds, files: geometry.forests,
-    regionId: extra ? geometry.id : null, retainSlugs: {
-      if (scope.home != null) scope.home!,
-      if (scope.extra != null) scope.extra!,
-    });
+  try {
+    ForestLoad? last;
+    await for (final load in repo.loadRegion(slug, geometry.bounds, files: geometry.forests,
+        regionId: extra ? geometry.id : null, retainSlugs: {
+          if (scope.home != null) scope.home!,
+          if (scope.extra != null) scope.extra!,
+        })) {
+      last = load;
+      yield load;
+    }
+    // Лише після завершення: завантаження, що ще триває, не обриваємо.
+    incomplete = last == null || last.offline || last.failed > 0;
+  } catch (_) {
+    incomplete = true;
+    rethrow;
+  }
 });
 
 // ─── Прогноз ────────────────────────────────────────────────────────────────
