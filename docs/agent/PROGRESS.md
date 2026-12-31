@@ -2508,7 +2508,8 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   republished find keeps its label; existing labels do not move.
 - A simulation of 20-30 finds at one place showed that per-find shifts in a small grove averaged out to the real place.
   Later finds there are now shown beside the author's first label. The simulation is a permanent test.
-- Two deviations from the ADR wait for the owner: outside a forest, and in groves under ~50 m, the usual shift stays.
+- Outside a forest and in groves under ~50 m the usual 300-500 m shift stays; the owner confirmed it and ADR-019 §19.1
+  and §19.6 were changed (they used to show such finds exactly).
 - Wave alerts: a call leases users for about a minute and reports how many remain; the scheduled script repeats until none
   are left. A failed user is retried up to 3 times a day; a wave is marked as sent only after a push was accepted. If one
   of a person's two phones got the alert, it is not repeated.
