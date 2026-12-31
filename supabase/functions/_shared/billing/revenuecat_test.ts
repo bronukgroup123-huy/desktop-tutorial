@@ -311,3 +311,61 @@ Deno.test("RevenueCat: an unresolved purchase is not hidden by an older finished
   equal(choose([on("paused"), on("in_billing_retry")]).state, "account_hold");
   equal(choose([on("in_billing_retry"), row()]).state, "active");
 });
+
+Deno.test("RevenueCat: a paused or retried purchase without an active entitlement still waits, without rights", () => {
+  const entitlement = (state: string) =>
+    list([{ id: "ent_fixture", project_id: "proj_fixture", state }]);
+  for (const entitlements of [list([]), entitlement("inactive")]) {
+    const on = (status: string, gives_access = false) =>
+      row({ status, gives_access, entitlements, ends_at: now - 1000 });
+    equal(choose([on("in_billing_retry")]).state, "account_hold");
+    equal(choose([on("paused")]).state, "paused");
+    // even a contradictory answer never grants access without the entitlement
+    equal(choose([on("paused", true)]).state, "paused");
+    equal(choose([on("in_billing_retry", true)]).state, "account_hold");
+    // a finished or unrelated purchase is still nothing to wait for
+    equal(choose([on("expired")]).state, "expired");
+    equal(choose([on("active", true)]).state, "expired");
+    equal(choose([{ ...on("paused"), product_id: "prod_other" }]).state, "expired");
+    equal(choose([{ ...on("paused"), customer_id: other }]).state, "expired");
+  }
+});
+
+Deno.test("RevenueCat: all pages share one deadline; the reason is logged without private data", async () => {
+  const logs: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => logs.push(args);
+  try {
+    let pages = 0;
+    const started = Date.now();
+    await rejects(() =>
+      fetchSubscription(user, config, "production", (url, init) => {
+        pages++;
+        return new Promise((resolve, reject) => {
+          const path = new URL(String(url)).pathname;
+          const t = setTimeout(() => resolve(Response.json(list([], `${path}?starting_after=${pages}`))), 60);
+          init?.signal?.addEventListener("abort", () => {
+            clearTimeout(t);
+            reject(init.signal!.reason);
+          });
+        });
+      }, now, 100), 503);
+    equal(pages < 5 && Date.now() - started < 1000, true);
+    await rejects(() =>
+      fetchSubscription(user, config, "production", () =>
+        Promise.resolve(Response.json({ customer: user, key: config.apiKey }, { status: 401 })), now), 503);
+    await rejects(() =>
+      fetchSubscription(user, config, "production", () =>
+        Promise.resolve(Response.json(list([row({ gives_access: "yes" })]))), now), 503);
+  } finally {
+    console.error = original;
+  }
+  equal(logs.map((l) => l[0]), [
+    "[billing] provider read failed",
+    "[billing] provider read failed",
+    "[billing] provider answer rejected",
+  ]);
+  equal((logs[1][1] as { status?: number }).status, 401);
+  const text = JSON.stringify(logs);
+  equal([user, config.apiKey, "proj_fixture"].some((x) => text.includes(x)), false);
+});

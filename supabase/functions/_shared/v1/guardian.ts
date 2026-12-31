@@ -306,6 +306,8 @@ interface OutboxRow {
   channel: "push" | "telegram";
   owner_id: string;
   expected_return: string;
+  /** Номер цієї спроби: невдача старої спроби не звільняє рядок, який уже надсилає нова. */
+  attempt: number;
 }
 
 /** Власнику: Наглядач відмовився, видалив акаунт або ви більше не друзі. */
@@ -342,11 +344,25 @@ interface OutboxHealth {
   result_failures: number;
 }
 
+/** Чи рядок досі чекає на надсилання. Дізнатися не вдалося — надсилаємо: дубль кращий за втрачену тривогу. */
+async function stillWaiting(deps: GuardianDeps, rows: OutboxRow[]): Promise<(id: number) => boolean> {
+  try {
+    const { data, error } = await deps.db.from("guardian_outbox").select("id, status").in("id", rows.map((r) => r.id));
+    if (error || !Array.isArray(data)) return () => true;
+    // Скасовано, вже прийнято попередньою спробою або похід закрито (тоді рядка немає зовсім) — не надсилаємо.
+    const waiting = new Set((data as Array<{ id: number; status: string }>)
+      .filter((r) => r.status !== "cancelled" && r.status !== "sent").map((r) => r.id));
+    return (id) => waiting.has(id);
+  } catch {
+    return () => true;
+  }
+}
+
 async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | null = null): Promise<OutboxHealth> {
   const health: OutboxHealth = { claimed: 0, accepted: 0, not_accepted: 0, claim_failed: false, result_failures: 0 };
   let rows: OutboxRow[];
   try {
-    const { data, error } = await deps.db.rpc("guardian_outbox_claim", { p_now: now.toISOString(), p_hike: hikeId });
+    const { data, error } = await deps.db.rpc("guardian_outbox_take", { p_now: now.toISOString(), p_hike: hikeId });
     if (error) throw error;
     rows = (data ?? []) as OutboxRow[];
     if (!Array.isArray(rows)) throw new Error("invalid claim result");
@@ -358,8 +374,13 @@ async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | nu
   health.claimed = rows.length;
   if (rows.length === 0) return health;
   // Без ніка тривога теж потрібна: збій читання профілю не зупиняє надсилання.
-  const owners = await loadUsers(deps.db, rows.map((r) => r.owner_id)).catch(() => new Map<string, UserRow>());
+  const [owners, current] = await Promise.all([
+    loadUsers(deps.db, rows.map((r) => r.owner_id)).catch(() => new Map<string, UserRow>()),
+    stillWaiting(deps, rows),
+  ]);
   await Promise.all(rows.map(async (r) => {
+    // SOS щойно скасовано або людина вже не Наглядач — рядок скасовано, надсилати нічого.
+    if (!current(r.id)) return;
     let sent = false;
     try {
       const base = r.kind === "sos" || r.kind === "alert"
@@ -375,7 +396,7 @@ async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | nu
     if (sent) health.accepted += 1;
     else health.not_accepted += 1;
     try {
-      const { error } = await deps.db.rpc("guardian_outbox_done", { p_id: r.id, p_ok: sent, p_now: now.toISOString() });
+      const { error } = await deps.db.rpc("guardian_outbox_result", { p_id: r.id, p_attempt: r.attempt, p_ok: sent, p_now: now.toISOString() });
       if (error) throw error;
     } catch (error) {
       logProviderFailure("error", "[v1-guardian] outbox result failed", error);
@@ -811,22 +832,48 @@ export function validateRoute(raw: unknown): Array<{ lat: number; lng: number; l
 const guardianNotAccepted = () =>
   new HttpError(403, "guardian_not_accepted", "Наглядач ще не погодився — попросіть друга підтвердити в застосунку");
 
+/** Похід цього старту вже є (загубилась лише відповідь) — він самий, хай там скільки часу минуло. */
+async function startedBefore(deps: GuardianDeps, me: UserRow, open: HikeRow | null, clientId: string | null, now: Date) {
+  if (!open || !clientId || open.client_id !== clientId) return null;
+  const guards = await hikeGuardianIds(deps.db, open.id);
+  return { hike: ownerView(open, await loadUsers(deps.db, guards), guards, now) };
+}
+
+const startClientId = (b: Record<string, unknown>) =>
+  typeof b.client_id === "string" && b.client_id.length > 0 && b.client_id.length <= 64 ? b.client_id : null;
+
+/**
+ * Людина передумала, а відповіді на старт не було. Закриваємо похід, якщо він уже є; якщо запит на старт ще в
+ * дорозі — після цього він похід не створить.
+ */
+async function cancelStart(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, now: Date) {
+  const clientId = startClientId(b);
+  if (!clientId) throw bad("client_id — ідентифікатор старту");
+  const { data, error } = await deps.db.rpc("cancel_hike_start", { p_owner: me.id, p_client_id: clientId, p_now: now.toISOString() });
+  if (error) dbFail("cancel_hike_start", error);
+  if (typeof data === "string") {
+    // Наглядач уже міг отримати «вирушає в ліс».
+    const h = await loadHike(deps.db, data);
+    if (h) await notifyGuardians(deps, h, me, "finish");
+  }
+  return { hike: null, done_label: "Похід скасовано" };
+}
+
 async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, now: Date) {
+  const clientId = startClientId(b);
+  // Найперше: повтор може прийти, коли час повернення вже близько або минув.
+  const open = await openHikeOf(deps.db, me.id);
+  const same = await startedBefore(deps, me, open, clientId, now);
+  if (same) return same;
   const route = validateRoute(b.route);
   const ret = typeof b.expected_return === "string" ? new Date(b.expected_return) : null;
   if (!ret || Number.isNaN(ret.getTime())) throw bad("expected_return — час повернення (ISO 8601)");
   if (ret.getTime() < now.getTime() + MIN_RETURN_MIN * 60000) throw bad(`Час повернення — щонайменше через ${MIN_RETURN_MIN} хв`);
   if (ret.getTime() > now.getTime() + MAX_RETURN_H * 3600000) throw bad(`Час повернення — не пізніше ніж через ${MAX_RETURN_H} год`);
-  const clientId = typeof b.client_id === "string" && b.client_id.length <= 64 ? b.client_id : null;
   const ids = Array.isArray(b.guardian_ids) ? [...new Set(b.guardian_ids.map(String).map((s) => s.toLowerCase()))] : [];
   if (ids.length === 0) throw new HttpError(422, "guardian_required", "Оберіть Наглядача з друзів");
   if (ids.some((id) => !UUID_RE.test(id))) throw bad("guardian_ids — ідентифікатори друзів");
-  const open = await openHikeOf(deps.db, me.id);
   if (open) {
-    if (clientId && open.client_id === clientId) {
-      const guards = await hikeGuardianIds(deps.db, open.id);
-      return { hike: ownerView(open, await loadUsers(deps.db, guards), guards, now) };
-    }
     throw new HttpError(409, "hike_already_active", "Попередній похід ще не завершено — натисніть «Я вдома»");
   }
 
@@ -856,14 +903,12 @@ async function start(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   const failure = e2 as { code?: string; message?: string } | null;
   if (failure?.code === "23505") {
     // Повтор того самого старту наздогнав перший запит — похід уже створено.
-    const same = clientId ? await openHikeOf(deps.db, me.id) : null;
-    if (same && same.client_id === clientId) {
-      const guards = await hikeGuardianIds(deps.db, same.id);
-      return { hike: ownerView(same, await loadUsers(deps.db, guards), guards, now) };
-    }
+    const first = await startedBefore(deps, me, await openHikeOf(deps.db, me.id), clientId, now);
+    if (first) return first;
     throw new HttpError(409, "hike_already_active", "Попередній похід ще не завершено — натисніть «Я вдома»");
   }
   if (failure?.message?.includes("guardian_not_accepted")) throw guardianNotAccepted();
+  if (failure?.message?.includes("start_cancelled")) throw new HttpError(409, "start_cancelled", "Цей похід скасовано");
   if (failure?.message === "pro_required") throw new HttpError(403, "pro_required", "До 3 Наглядачів доступно у Pro.");
   if (e2 || !created) dbFail("hike_start", e2);
   const hike = created as HikeRow;
@@ -908,9 +953,22 @@ export function validatePoints(raw: unknown, startedAt: Date, now: Date, newestA
   return out.sort((a, b) => a.recorded_at.localeCompare(b.recorded_at));
 }
 
+/**
+ * Де телефон зараз (`here`): людина могла просто сидіти, і нових точок треку немає, а місце — свіже.
+ * У трек не пишемо. Хибне або неточне — ігноруємо, а не відмовляємо: трек важливіший.
+ */
+function herePoint(raw: unknown, startedAt: Date, now: Date): InPoint | undefined {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const lat = num(o.lat, -90, 90), lng = num(o.lng, -180, 180), acc = num(o.acc, 0, LOW_ACCURACY_M), age = num(o.age_s, 0, 7 * 86400);
+  if (lat === null || lng === null || acc === null || age === null) return undefined;
+  const t = new Date(now.getTime() - age * 1000);
+  if (t.getTime() < startedAt.getTime() - 5 * 60000) return undefined;
+  return { lat, lng, accuracy: acc, recorded_at: t.toISOString(), low_accuracy: false };
+}
+
 async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, now: Date) {
   const h = await myOpenHike(deps.db, me.id, b.hike_id);
-  const points = validatePoints(b.points, new Date(h.started_at), now, num(b.newest_age_s, 0, 7 * 86400));
+  const points = validatePoints(b.points ?? [], new Date(h.started_at), now, num(b.newest_age_s, 0, 7 * 86400));
   const battery = b.battery === undefined || b.battery === null ? null : num(b.battery, 0, 100);
   if (points.length > 0) {
     const { error } = await deps.db.from("hike_points")
@@ -920,14 +978,20 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   const patch: Record<string, unknown> = { last_signal_at: now.toISOString() };
   if (battery !== null) patch.battery = Math.round(battery);
   const good = points.filter((p) => !p.low_accuracy);
-  const newest = good[good.length - 1];
-  // Та сама точка вдруге (перша відповідь загубилась) — не нове місце: «щойно» показувати не можна.
-  const repeated = newest && newest.lat === h.last_lat && newest.lng === h.last_lng && newest.accuracy === h.last_accuracy;
-  if (newest && !repeated && (!h.last_at || newest.recorded_at > h.last_at)) {
-    patch.last_lat = newest.lat;
-    patch.last_lng = newest.lng;
-    patch.last_accuracy = newest.accuracy;
-    patch.last_at = newest.recorded_at;
+  const here = herePoint(b.here, new Date(h.started_at), now);
+  const place = [good[good.length - 1], here].reduce<InPoint | undefined>((a, p) => p && (!a || p.recorded_at > a.recorded_at) ? p : a, undefined);
+  // Стара версія застосунку віку виміру не каже: з годинником, що поспішає, той самий пакет удруге виглядав би
+  // свіжим. Нова каже — тоді людина, що стоїть на місці, має свіже місце.
+  const sameplace = place !== undefined && place.lat === h.last_lat && place.lng === h.last_lng && place.accuracy === h.last_accuracy;
+  const undated = place !== here && num(b.newest_age_s, 0, 7 * 86400) === null;
+  let moved: Record<string, unknown> = {};
+  if (place && !(sameplace && undated) && (!h.last_at || new Date(place.recorded_at) > new Date(h.last_at))) {
+    const next = { last_lat: place.lat, last_lng: place.lng, last_accuracy: place.accuracy, last_at: place.recorded_at };
+    // Запізнілий паралельний запит не повертає старіше місце.
+    const { data, error } = await deps.db.from("hikes").update(next).eq("id", h.id).neq("status", "closed")
+      .or(`last_at.is.null,last_at.lt.${place.recorded_at}`).select("id").maybeSingle();
+    if (error) dbFail("hikes update", error);
+    if (data) moved = next;
   }
   if (points.some((p) => p.low_accuracy)) patch.gps_issue_at = now.toISOString();
   const { data: open, error } = await deps.db.from("hikes").update(patch).eq("id", h.id).neq("status", "closed").select("id").maybeSingle();
@@ -935,7 +999,7 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   // Похід завершили, поки йшов цей запит (інший телефон, «Я вдома»), — та сама відповідь, що й для закритого.
   if (!open) await myOpenHike(deps.db, me.id, h.id);
   const guards = await hikeGuardianIds(deps.db, h.id);
-  return { hike: ownerView({ ...h, ...patch } as HikeRow, await loadUsers(deps.db, guards), guards, now), accepted: points.length };
+  return { hike: ownerView({ ...h, ...moved, ...patch } as HikeRow, await loadUsers(deps.db, guards), guards, now), accepted: points.length };
 }
 
 function sosChanged(): HttpError {
@@ -1093,6 +1157,8 @@ export async function handleGuardian(req: Request, deps: GuardianDeps): Promise<
       return ok(await unlink(deps, me, b, false, now), req);
     case "start":
       return ok(await start(deps, me, b, now), req);
+    case "cancel_start":
+      return ok(await cancelStart(deps, me, b, now), req);
     case "track":
       return ok(await track(deps, me, b, now), req);
     case "ok":

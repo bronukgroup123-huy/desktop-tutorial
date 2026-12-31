@@ -98,33 +98,33 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
       const alert = waveStartAlert(res.data, (row.label && row.label.trim()) || `Ділянка ${row.slot}`, today);
       if (!alert) continue;
       const wave = { p_area_id: row.id, p_species: alert.species, p_wave_start: alert.waveStart };
-      const known = await deps.db.rpc("wave_alert_sent", wave);
-      if (known.error) throw known.error;
-      if (known.data === true) continue;
+      // Спершу бронюємо хвилю: інший процес чи збій запису після надсилання вже не дадуть дубля.
+      const claim = await deps.db.rpc("claim_wave_alert", wave);
+      if (claim.error) throw claim.error;
+      if (claim.data !== true) continue;
       let delivered = false, retry = false;
       for (const token of t.tokens) {
         // Прогноз рахується секунди: за цей час сповіщення могли вимкнути або на телефоні ввійшов інший акаунт.
         const still = await deps.db.rpc("wave_alert_device_ok", { p_user_id: t.user_id, p_token: token });
-        if (still.error) throw still.error;
+        if (still.error) retry = true;
         if (still.data !== true) continue;
         const r = await deps.send(token, {
           title: alert.title,
           body: alert.body,
           data: { type: "wave_start", area_id: row.id, species: alert.species },
-        });
+        }).catch(() => ({ ok: false, unregistered: false, disabled: false }));
         if (r.ok) {
           delivered = true;
           n.sent++;
         } else if (r.unregistered) await deps.db.rpc("drop_push_device_of", { p_user_id: t.user_id, p_token: token });
         else if (!r.disabled) retry = true;
       }
-      // Хоч один телефон сповіщено — повтор продублював би сповіщення на ньому.
-      if (delivered) {
-        // Не записали «надіслано» — завтра прийде те саме, тому пробуємо ще раз.
-        let claim = await deps.db.rpc("claim_wave_alert", wave);
-        if (claim.error) claim = await deps.db.rpc("claim_wave_alert", wave);
-        if (claim.error) console.warn("[v1-wave-alerts] claim failed");
-      } else if (retry) good = false;
+      // Хоч один телефон сповіщено — повтор продублював би сповіщення на ньому. Нікого — бронь знімаємо.
+      if (!delivered) {
+        const free = await deps.db.rpc("release_wave_alert", wave);
+        if (free.error) logProviderFailure("warn", "[v1-wave-alerts] release failed:", free.error);
+        if (retry) good = false;
+      }
     } catch (err) {
       logProviderFailure("warn", "[v1-wave-alerts] area failed:", err);
       n.skipped++;

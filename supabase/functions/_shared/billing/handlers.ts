@@ -1,5 +1,6 @@
 // Orchestration only: provider reads + database-owned leases and transactions.
 import { type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
+import { logProviderFailure } from "../log-safe.ts";
 import { fail, ok, requireUser, type TokenVerifier } from "../http.ts";
 import { checkAndIncrementIpRateLimit, getClientIp } from "../rate-limit.ts";
 import {
@@ -39,9 +40,11 @@ const obj = (x: unknown) => {
 async function rpc(db: Db, name: string, params?: Record<string, unknown>) {
   try {
     const { data, error } = await db.rpc(name, params);
-    if (error) throw unavailable();
+    if (error) throw error;
     return data;
-  } catch {
+  } catch (e) {
+    // The client sees one stable code; the log keeps which step failed and its safe code.
+    logProviderFailure("error", `[billing] ${name} failed`, e);
     throw unavailable();
   }
 }
@@ -364,11 +367,15 @@ export async function handleRevenueCat(
     return responseErr(req, e);
   }
 }
-/** The cron request itself times out after 50 seconds. */
+/**
+ * The cron request itself times out after 50 seconds. A batch started at the last moment may still take two
+ * provider lookups (8 seconds each at most, production and sandbox) plus the database steps around them.
+ */
 const RECONCILE_BUDGET_MS = 25_000;
 export async function handleBillingReconcile(
   req: Request,
   d: BillingDeps,
+  budgetMs = RECONCILE_BUDGET_MS,
 ): Promise<Response> {
   try {
     if (req.method !== "POST") {
@@ -412,7 +419,7 @@ export async function handleBillingReconcile(
       );
       checked += targets.length;
       failed += outcomes.filter((x) => x.status === "rejected").length;
-    } while (Date.now() - started < RECONCILE_BUDGET_MS);
+    } while (Date.now() - started < budgetMs);
     // Aggregate counts only, no user IDs, billing payload or keys.
     const health = obj(await rpc(d.db, "billing_health"));
     const metrics: Record<string, number> = {};

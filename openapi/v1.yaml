@@ -465,7 +465,8 @@ paths:
         * Сервер вирізає з фото EXIF та інші метадані. Іншим користувачам публічна точка
           показується зі стабільним зсувом 300–500 м; точні координати бачить лише автор.
         * Ідемпотентність: повтор з тим самим `client_id` → `200` з тією самою точкою; `captured_at` у відповіді — час
-          зйомки збереженого фото (застосунок бачить, що людина встигла перезняти).
+          зйомки збереженого фото, `photo_matches` — чи це той самий файл, що надіслано зараз (застосунок бачить, що
+          людина встигла перезняти). Підтвердження дозараховується лише для тієї точки, на яку відповідали спочатку.
         * У `description` телефони, e-mail, посилання і @нікнейми замінюються на «…».
         * `reply_to` (B3.8, ADR-019 §19.5) — відповідь знахідкою на чужу публічну точку: лише `public`, той самий
           вид. До створення — `404 pick_not_found`, `422 own_pick` / `species_mismatch`, `409 already_confirmed` /
@@ -2051,11 +2052,14 @@ paths:
         invite / accept_invite / decline_invite / remove / resign — `user_id`; лише друзі (403 not_friends).
         start — `route` (обов'язково, 422 route_required), `expected_return` (за 10 хв … 24 год),
         `guardian_ids` (Наглядачі, що погодились; 1 безкоштовно, до 3 — Pro: 403 pro_required),
-        `client_id` (повтор без дубля; повертається в `hike` власника). track — `hike_id`, `points` [{lat, lng, t, acc}] до 500, `battery`;
+        `client_id` (повтор без дубля; повертається в `hike` власника). cancel_start — `client_id` старту без відповіді:
+        наявний похід закривається, а запит, що ще в дорозі, його вже не створить (409 start_cancelled).
+        track — `hike_id`, `points` [{lat, lng, t, acc}] до 500, `battery`, `here` {lat, lng, acc, age_s} — де телефон зараз
+        (людина стоїть на місці — нових точок немає; у трек не пишеться, старіше за відоме місце ігнорується);
         `newest_age_s` — скільки секунд тому записано останню точку: так сервер не плутає офлайн-трек зі свіжим
         місцем і не залежить від годинника телефону; точки з точністю гіршою за 100 м — у треку з позначкою, не «останнє місце». ok / extend / sos /
-        sos_cancel / finish — `hike_id`. Push і Telegram Наглядачам — без координат. Після finish трек
-        видаляється. Для sos / sos_cancel передавайте поточну sos_revision. Скасування збільшує
+        sos_cancel / finish — `hike_id`. Push і Telegram Наглядачам — без координат. Після finish Наглядач трек не
+        бачить; на сервері він лишається 24 години, у Pro — до 30 днів (архів власника). Для sos / sos_cancel передавайте поточну sos_revision. Скасування збільшує
         редакцію, застаріла редакція → 409 sos_changed. Повтор активного SOS надсилає лише те, що ще в черзі.
         Підтвердження сервера або провайдера не засвідчує отримання людиною.
         telegram_link → `url` на бота з одноразовим кодом (15 хв). test_alert — пробна тривога самому собі
@@ -2073,7 +2077,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [invite, accept_invite, decline_invite, remove, resign, start, track, ok, extend, sos, sos_cancel, finish, test_alert, telegram_link, telegram_unlink]
+                  enum: [invite, accept_invite, decline_invite, remove, resign, start, cancel_start, track, ok, extend, sos, sos_cancel, finish, test_alert, telegram_link, telegram_unlink]
                 user_id: { type: string, format: uuid }
                 hike_id: { type: string, format: uuid }
                 sos_revision: { type: integer, minimum: 0, description: 'Поточна редакція з картки власника для sos / sos_cancel' }
@@ -2104,6 +2108,15 @@ paths:
                       t: { type: string, format: date-time }
                       acc: { type: number }
                 newest_age_s: { type: integer, minimum: 0, maximum: 604800, description: 'track: вік останньої точки, с' }
+                here:
+                  type: object
+                  description: 'track: останній точний вимір місця; age_s — скільки секунд тому'
+                  required: [lat, lng, acc, age_s]
+                  properties:
+                    lat: { type: number }
+                    lng: { type: number }
+                    acc: { type: number, maximum: 100 }
+                    age_s: { type: integer, minimum: 0, maximum: 604800 }
                 battery: { type: integer, minimum: 0, maximum: 100 }
                 token: { type: string, description: 'test_alert: push-токен цього телефона' }
       responses:
@@ -2642,6 +2655,9 @@ components:
           type: string
           format: date-time
           description: Лише в повторі (`200`) — час зйомки фото, яке вже збережено в цій точці
+        photo_matches:
+          type: boolean
+          description: Лише в повторі (`200`) — чи збережене фото те саме, що надіслане зараз; немає поля — порівняти не вдалося
 
     PickCreatedResponse:
       type: object

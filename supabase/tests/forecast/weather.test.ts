@@ -137,7 +137,31 @@ Deno.test("buildSeries: кілька годин — не доба: день пр
     return buildSeries(r, 30, new Date())!.dates.length;
   };
   assertEquals([lastDay(1), lastDay(12), lastDay(24, true)], [36, 36, 36]);
-  assertEquals([lastDay(23), lastDay(24)], [37, 37]);
+  // звичайна доба — рівно 24 години: у бракуючу могла бути злива
+  assertEquals([lastDay(23), lastDay(24)], [36, 37]);
+});
+
+Deno.test("buildSeries: доба переходу часу — саме її години, а не «приблизно доба»", () => {
+  const all = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+  // Останній день ряду — [date], без добових підсумків; у кожній годині 1 мм дощу.
+  const rain = (date: string, hours: string[]) => {
+    const r = openMeteo();
+    const shift = Date.parse(`${date}T00:00:00Z`) - Date.parse(`${r.daily.time[36]}T00:00:00Z`);
+    const move = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + shift).toISOString().slice(0, 10);
+    r.daily.time = r.daily.time.map(move);
+    const from = 36 * 24;
+    r.hourly.time = [...r.hourly.time.slice(0, from).map((t) => move(t.slice(0, 10)) + t.slice(10)), ...hours.map((h) => `${date}T${h}:00`)];
+    for (const k of ["temperature_2m", "relative_humidity_2m", "precipitation", "pressure_msl", "soil_moisture_0_to_7cm"] as const) {
+      r.hourly[k] = [...r.hourly[k].slice(0, from), ...hours.map(() => 1)];
+    }
+    for (const k of ["temperature_2m_max", "temperature_2m_min", "precipitation_sum"] as const) (r.daily[k] as Array<number | null>)[36] = null;
+    return buildSeries(r, 30, new Date())!.precip[36];
+  };
+  const spring = all.filter((h) => h !== "03"), autumn = [...all.slice(0, 4), "03", ...all.slice(4)];
+  assertEquals([rain("2026-03-29", spring), rain("2026-10-25", autumn), rain("2026-08-20", all)], [23, 25, 24]);
+  // бракує години, зайва година або не та сама
+  assertEquals([rain("2026-10-25", all), rain("2026-10-25", autumn.slice(1)), rain("2026-03-29", all)], [undefined, undefined, undefined]);
+  assertEquals([rain("2026-08-20", spring), rain("2026-08-20", autumn), rain("2026-08-20", [...all.slice(1), "05"])], [undefined, undefined, undefined]);
 });
 
 Deno.test("buildSeries: середня температура — не з однієї нічної години", () => {

@@ -56,23 +56,27 @@ type Kind = "sos" | "alert" | "guardian_left" | "check" | "alert_owner";
 function outbox(kind: Kind, over: { recipient?: string; revision?: number; prompts?: Array<[Kind, string]> } = {}) {
   const rows = (["push", "telegram"] as const).map((channel, i) => ({
     id: i + 1, hike_id: HIKE, recipient_id: over.recipient ?? PETRO, kind, channel, owner_id: OLENA,
-    expected_return: "2026-11-20T14:00:00Z", status: "pending", sos_revision: over.revision ?? 0,
+    expected_return: "2026-11-20T14:00:00Z", status: "pending", sos_revision: over.revision ?? 0, attempt: 0,
   }));
   // Питання власнику — теж рядки черги, лише push.
   for (const [k, who] of over.prompts ?? []) rows.push({ ...rows[0], id: rows.length + 1, recipient_id: who, kind: k });
   const results: Results = {
-    "rpc.guardian_outbox_claim": () => {
+    "rpc.guardian_outbox_take": () => {
       const due = rows.filter((r) => r.status === "pending");
-      due.forEach((r) => r.status = "leased");
+      due.forEach((r) => {
+        r.status = "leased";
+        r.attempt++;
+      });
       return { data: due, error: null };
     },
-    "rpc.guardian_outbox_done": (c) => {
-      const p = c.args[0] as { p_id: number; p_ok: boolean };
-      rows.find((r) => r.id === p.p_id)!.status = p.p_ok ? "sent" : "pending";
+    "rpc.guardian_outbox_result": (c) => {
+      const p = c.args[0] as { p_id: number; p_ok: boolean; p_attempt: number };
+      const row = rows.find((r) => r.id === p.p_id)!;
+      if (row.status === "leased" && (p.p_ok || row.attempt === p.p_attempt)) row.status = p.p_ok ? "sent" : "pending";
       return { data: null, error: null };
     },
     "guardian_outbox.select": (c) => ({
-      data: rows.filter((r) => c.filters.every(([k, v]) => !(k in r) || r[k as keyof typeof r] === v)),
+      data: rows.filter((r) => c.filters.every(([k, v]) => !(k in r) || (Array.isArray(v) ? v.includes(r[k as keyof typeof r]) : r[k as keyof typeof r] === v))),
       error: null,
     }),
   };
@@ -195,7 +199,7 @@ Deno.test("v1-guardian track: точка з поганою точністю — 
   const up = d.calls.find((c) => c.key === "hike_points.upsert")!;
   const rows = up.args[0] as Array<{ low_accuracy: boolean }>;
   assertEquals(rows.map((r) => r.low_accuracy), [false, true]);
-  const patch = d.calls.find((c) => c.key === "hikes.update")!.args[0] as Record<string, unknown>;
+  const patch = Object.assign({}, ...d.calls.filter((c) => c.key === "hikes.update").map((c) => c.args[0])) as Record<string, unknown>;
   assertEquals(patch.last_lat, 50.42);
   assertEquals(patch.battery, 41);
   assertEquals(typeof patch.gps_issue_at, "string");
@@ -674,7 +678,7 @@ Deno.test("guardian tick: queue storage failure is observable without private pr
   console.error = (...args: unknown[]) => logs.push(JSON.stringify(args));
   try {
     const d = db({
-      "rpc.guardian_outbox_claim": { data: null, error: { message: privateMarker, code: "53300" } },
+      "rpc.guardian_outbox_take": { data: null, error: { message: privateMarker, code: "53300" } },
       "rpc.hike_tick": { data: [{ hike_id: HIKE, kind: "check", owner_id: OLENA }], error: null },
     });
     const sent: Sent = [];
@@ -706,7 +710,7 @@ Deno.test("guardian tick: one outbox result failure does not stop other alerts o
     ...queue.results,
     "guardian_telegram.select": { data: [{ user_id: PETRO, chat_id: 777 }], error: null },
     "rpc.hike_tick": { data: [{ hike_id: HIKE, kind: "check", owner_id: OLENA }], error: null },
-    "rpc.guardian_outbox_done": (call) => {
+    "rpc.guardian_outbox_result": (call) => {
       const id = (call.args[0] as { p_id: number }).p_id;
       attempted.push(id);
       if (id === 1) throw new Error("synthetic storage outage");
@@ -776,7 +780,7 @@ Deno.test("guardian tick: claim and result failures retain safe cause only", asy
       Object.assign(new TypeError(marker), { code: "PGRST301" }),
     ]) {
       const result = await handle((x) => handleGuardianTick(x, {
-        db: db({ "rpc.hike_tick": { data: [], error: null }, "rpc.guardian_outbox_claim": () => {
+        db: db({ "rpc.hike_tick": { data: [], error: null }, "rpc.guardian_outbox_take": () => {
           if (cause instanceof TypeError) throw cause;
           return { data: null, error: cause };
         } }), serviceKey: "svc", now: () => NOW,
@@ -788,7 +792,7 @@ Deno.test("guardian tick: claim and result failures retain safe cause only", asy
     const response = await handle((x) => handleGuardianTick(x, {
       db: db({
         ...queue.results, "rpc.hike_tick": { data: [], error: null },
-        "rpc.guardian_outbox_done": (call) => {
+        "rpc.guardian_outbox_result": (call) => {
           if ((call.args[0] as { p_id: number }).p_id === 1) return { data: null, error: { code: "22P02", message: marker } };
           throw Object.assign(new RangeError(marker), { code: "P0001" });
         },
@@ -863,7 +867,7 @@ Deno.test("v1-guardian track: та сама точка вдруге не роб�
     });
     const res = await run(d, req("POST", URL, { action: "track", hike_id: HIKE, points: [{ lat: 50.42, lng: 28.62, t: "2026-11-20T10:00:00Z", acc: 9 }] }));
     assertEquals(res.status, 200);
-    return d.calls.find((c) => c.key === "hikes.update")!.args[0] as Record<string, unknown>;
+    return Object.assign({}, ...d.calls.filter((c) => c.key === "hikes.update").map((c) => c.args[0])) as Record<string, unknown>;
   };
   const same = await track({ last_lat: 50.42, last_lng: 28.62, last_accuracy: 9, last_at: "2026-11-20T09:50:00Z" });
   assertEquals("last_at" in same, false);
@@ -913,4 +917,89 @@ Deno.test("v1-guardian start: два однакові запити одноча�
   assertEquals(same.status, 200);
   assertEquals((await same.json()).data.hike.client_id, "c1");
   assertEquals((await start("c2")).status, 409);
+});
+
+Deno.test("guardian tick: SOS скасували, поки рядок чекав, — не надсилаємо; стан невідомий — надсилаємо", async () => {
+  const tick = async (extra: (q: ReturnType<typeof outbox>) => Results) => {
+    const queue = outbox("sos");
+    const sent: Sent = [];
+    await handle((x) => handleGuardianTick(x, {
+      db: db({ ...queue.results, "rpc.hike_tick": { data: [], error: null }, ...extra(queue) }), serviceKey: "svc", now: () => NOW,
+      send: (token, msg, urgent) => {
+        sent.push({ token, msg, urgent });
+        return Promise.resolve({ ok: true });
+      },
+    }))(req("POST", "http://x/v1-guardian-tick", {}, { Authorization: "Bearer svc" }));
+    return sent.length;
+  };
+  // стан усіх рядків — один запит, а не по одному на рядок
+  assertEquals(await tick((q) => ({ "guardian_outbox.select": { data: q.rows.map((r) => ({ id: r.id, status: "cancelled" })), error: null } })), 0);
+  assertEquals(await tick((q) => ({ "guardian_outbox.select": { data: q.rows.map((r) => ({ id: r.id, status: "sent" })), error: null } })), 0);
+  assertEquals(await tick(() => ({ "guardian_outbox.select": { data: [], error: null } })), 0);
+  assertEquals(await tick(() => ({ "guardian_outbox.select": { data: null, error: { code: "57014" } } })), 1);
+  assertEquals(await tick(() => ({ "guardian_outbox.select": () => { throw new TypeError("network"); } })), 1);
+});
+
+Deno.test("v1-guardian start: повтор за той самий client_id — той самий похід, навіть коли час повернення вже минув", async () => {
+  const d = db({ "hikes.select": { data: hike({ expected_return: "2026-11-20T09:30:00Z" }), error: null }, "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null } });
+  const again = { action: "start", client_id: "c1", route: [{ lat: 50.4, lng: 28.6 }], expected_return: "2026-11-20T09:30:00Z", guardian_ids: [PETRO] };
+  const res = await run(d, req("POST", URL, again));
+  assertEquals([res.status, (await res.json()).data.hike.id], [200, HIKE]);
+  assertEquals(d.calls.some((c) => c.key === "rpc.hike_start"), false);
+  const other = await run(d, req("POST", URL, { ...again, client_id: "c2", expected_return: "2026-11-20T14:00:00Z" }));
+  assertEquals([other.status, (await other.json()).error], [409, "hike_already_active"]);
+});
+
+Deno.test("v1-guardian cancel_start: закриває саме цей старт; Наглядача сповіщаємо, лише якщо похід був", async () => {
+  const sent: Sent = [];
+  const d = db({
+    "rpc.cancel_hike_start": { data: HIKE, error: null },
+    "hikes.select": { data: hike({ status: "closed" }), error: null },
+    "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+  });
+  const res = await run(d, req("POST", URL, { action: "cancel_start", client_id: "c1" }), OLENA, { sent });
+  assertEquals([res.status, (await res.json()).data.hike], [200, null]);
+  assertEquals(d.calls.find((c) => c.key === "rpc.cancel_hike_start")!.args[0], { p_owner: OLENA, p_client_id: "c1", p_now: NOW.toISOString() });
+  assertEquals(sent.map((s) => s.token), ["tok-2222"]);
+
+  const quiet: Sent = [];
+  const none = await run(db({ "rpc.cancel_hike_start": { data: null, error: null } }), req("POST", URL, { action: "cancel_start", client_id: "c1" }), OLENA, { sent: quiet });
+  assertEquals([none.status, quiet.length], [200, 0]);
+  assertEquals((await run(db(), req("POST", URL, { action: "cancel_start" }))).status, 422);
+
+  // Старт, що дійшов після скасування, походу не створює.
+  const late = await run(
+    db({ "guardian_links.select": { data: [{ guardian_id: PETRO, status: "accepted" }], error: null }, "rpc.hike_start": { data: null, error: { message: "start_cancelled" } } }),
+    req("POST", URL, { action: "start", client_id: "c1", route: [{ lat: 50.4, lng: 28.6 }], expected_return: "2026-11-20T14:00:00Z", guardian_ids: [PETRO] }),
+  );
+  assertEquals([late.status, (await late.json()).error], [409, "start_cancelled"]);
+});
+
+Deno.test("v1-guardian track: людина стоїть на місці — місце свіже; повтор і старіший пакет його не псують", async () => {
+  const last = { last_lat: 50.42, last_lng: 28.62, last_accuracy: 9, last_at: "2026-11-20T09:30:00+00:00" };
+  const track = async (extra: Record<string, unknown>, saved = true) => {
+    const d = db({
+      "hikes.select": { data: hike(last), error: null },
+      "hikes.update": (c) => ({ data: "last_at" in (c.args[0] as object) && !saved ? null : { id: HIKE }, error: null }),
+      "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+    });
+    const res = await run(d, req("POST", URL, { action: "track", hike_id: HIKE, ...extra }));
+    assertEquals(res.status, 200);
+    const up = d.calls.find((c) => c.key === "hikes.update" && "last_at" in (c.args[0] as object));
+    return { place: up?.args[0] as Record<string, unknown> | undefined, or: up && filter(up, "or"), points: d.calls.some((c) => c.key === "hike_points.upsert"), view: (await res.json()).data.hike };
+  };
+  // Та сама точка, але телефон каже її вік, — місце підтверджено.
+  const same = [{ lat: 50.42, lng: 28.62, t: "2026-11-20T09:58:00Z", acc: 9 }];
+  assertEquals((await track({ points: same, newest_age_s: 120 })).place?.last_at, "2026-11-20T09:58:00.000Z");
+  // Нових точок немає зовсім — лише «я тут»; у трек нічого не пишемо.
+  const here = await track({ here: { lat: 50.4201, lng: 28.62, acc: 12, age_s: 5 } });
+  assertEquals([here.place?.last_lat, here.place?.last_at, here.points], [50.4201, "2026-11-20T09:59:55.000Z", false]);
+  // Умова в самій базі: старіше місце не перепише новіше, хоч би як переплутались запити.
+  assertEquals(here.or, "last_at.is.null,last_at.lt.2026-11-20T09:59:55.000Z");
+  const lost = await track({ here: { lat: 50.4201, lng: 28.62, acc: 12, age_s: 5 } }, false);
+  assertEquals(JSON.stringify(lost.view).includes("50.4201"), false);
+  // Старіше за відоме, неточне або хибне — ігноруємо.
+  for (const h of [{ lat: 50.5, lng: 28.6, acc: 5, age_s: 3600 }, { lat: 50.5, lng: 28.6, acc: 400, age_s: 1 }, { lat: 500, lng: 28.6, acc: 5, age_s: 1 }, { lat: 50.5, lng: 28.6, acc: 5 }, "тут"]) {
+    assertEquals((await track({ here: h })).place, undefined, JSON.stringify(h));
+  }
 });

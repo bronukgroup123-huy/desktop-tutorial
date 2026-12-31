@@ -31,7 +31,7 @@ Deno.test("waveStartAlert: 1–2-й день хвилі, рівень від с�
   assertEquals(waveStartAlert(saved({ phase: "maturing" }), "Б", "2026-11-15"), null);
 });
 
-function deps(o: { gone?: string[]; claimFails?: number; known?: boolean; send?: { ok: boolean; unregistered?: boolean; disabled?: boolean }; tokens?: string[]; clock?: () => number; rating?: number; lastAt?: string; wave?: unknown; slot?: number; size?: number; pro?: boolean } = {}) {
+function deps(o: { gone?: string[]; claimFails?: number; known?: boolean; send?: { ok: boolean; unregistered?: boolean; disabled?: boolean }; throws?: boolean; tokens?: string[]; clock?: () => number; rating?: number; lastAt?: string; wave?: unknown; slot?: number; size?: number; pro?: boolean } = {}) {
   const sent: Array<{ token: string; title: string }> = [];
   const person = { user_id: USER, tokens: o.tokens ?? ["tok-aaaaaaaaaaaaaaaaaaaaaaaa"], attempt: 1 };
   let claims = 0;
@@ -41,7 +41,7 @@ function deps(o: { gone?: string[]; claimFails?: number; known?: boolean; send?:
     "rpc.wave_alert_lease": () => ({ data: groups.shift() ?? [], error: null }),
     "rpc.wave_alert_finish": { data: null, error: null },
     "rpc.wave_alert_remaining": { data: { waiting: 0, failed: 0 }, error: null },
-    "rpc.wave_alert_sent": { data: o.known ?? false, error: null },
+    "rpc.release_wave_alert": { data: null, error: null },
     "analysis_areas.select": {
       data: [{
         id: AREA, slot: o.slot ?? 1, size_km: o.size ?? 5, center: EWKB, label: "Броники",
@@ -52,7 +52,7 @@ function deps(o: { gone?: string[]; claimFails?: number; known?: boolean; send?:
     },
     "users.select": { data: { home_region_id: 10, rating: o.rating ?? 60 }, error: null },
     "rpc.point_in_region": { data: true, error: null },
-    "rpc.claim_wave_alert": () => o.claimFails && claims++ < o.claimFails ? { data: null, error: { code: "x" } } : { data: true, error: null },
+    "rpc.claim_wave_alert": () => o.claimFails && claims++ < o.claimFails ? { data: null, error: { code: "x" } } : { data: !o.known, error: null },
     "rpc.wave_alert_device_ok": (c: { args: unknown[] }) => ({ data: !(o.gone ?? []).includes((c.args[0] as { p_token: string }).p_token), error: null }),
     "rpc.drop_push_device_of": { data: null, error: null },
   });
@@ -70,6 +70,7 @@ function deps(o: { gone?: string[]; claimFails?: number; known?: boolean; send?:
       forecast: () => Promise.reject(new Error("not expected")),
       send: (token: string, msg: { title: string }) => {
         sent.push({ token, title: msg.title });
+        if (o.throws) return Promise.reject(new TypeError("network"));
         return Promise.resolve(token.startsWith("bad-") ? { ok: false } : o.send ?? { ok: true });
       },
     },
@@ -162,19 +163,20 @@ const rpcArgs = (d: ReturnType<typeof deps>, name: string) =>
 Deno.test("v1-wave-alerts: збій push — хвилю не позначено надісланою, людину перевірять ще раз", async () => {
   const d = deps({ send: { ok: false } });
   assertEquals((await call(d)).data.sent, 0);
-  assertEquals(rpcArgs(d, "claim_wave_alert"), []);
+  // бронь хвилі знято — наступна спроба зможе надіслати
+  assertEquals(rpcArgs(d, "release_wave_alert"), rpcArgs(d, "claim_wave_alert"));
   assertEquals(rpcArgs(d, "wave_alert_finish"), [{ p_user_id: USER, p_day: "2026-11-15", p_attempt: 1, p_ok: false }]);
 
   // один із двох телефонів сповіщено — без повтору, щоб не було дубля
   const half = deps({ tokens: ["bad-token", "tok-b"] });
   assertEquals((await call(half)).data.sent, 1);
-  assertEquals(rpcArgs(half, "claim_wave_alert").length, 1);
+  assertEquals([rpcArgs(half, "claim_wave_alert").length, rpcArgs(half, "release_wave_alert").length], [1, 0]);
   assertEquals(rpcArgs(half, "wave_alert_finish")[0].p_ok, true);
 
   // push вимкнено на сервері: не надіслано, але й повторювати нема сенсу
   const off = deps({ send: { ok: false, disabled: true } });
   await call(off);
-  assertEquals([rpcArgs(off, "claim_wave_alert").length, rpcArgs(off, "wave_alert_finish")[0].p_ok], [0, true]);
+  assertEquals([rpcArgs(off, "release_wave_alert").length, rpcArgs(off, "wave_alert_finish")[0].p_ok], [1, true]);
 });
 
 Deno.test("v1-wave-alerts: сповіщення вимкнули або телефон змінив акаунт, поки рахували, — не надсилаємо", async () => {
@@ -183,13 +185,19 @@ Deno.test("v1-wave-alerts: сповіщення вимкнули або теле
   assertEquals(d.sent.map((s) => s.token), ["tok-b"]);
   const none = deps({ tokens: ["tok-gone"], gone: ["tok-gone"] });
   assertEquals((await call(none)).data.sent, 0);
-  assertEquals([rpcArgs(none, "claim_wave_alert").length, rpcArgs(none, "wave_alert_finish")[0].p_ok], [0, true]);
+  assertEquals([rpcArgs(none, "release_wave_alert").length, rpcArgs(none, "wave_alert_finish")[0].p_ok], [1, true]);
 });
 
-Deno.test("v1-wave-alerts: надіслано, а запис обірвався — записуємо ще раз, щоб завтра не було дубля", async () => {
+Deno.test("v1-wave-alerts: хвилю не вдалося забронювати — нічого не надіслано, перевіримо ще раз", async () => {
   const d = deps({ claimFails: 1 });
-  assertEquals((await call(d)).data.sent, 1);
-  assertEquals([rpcArgs(d, "claim_wave_alert").length, d.sent.length], [2, 1]);
+  assertEquals((await call(d)).data.sent, 0);
+  assertEquals([d.sent.length, rpcArgs(d, "wave_alert_finish")[0].p_ok], [0, false]);
+});
+
+Deno.test("v1-wave-alerts: надсилання обірвалось — бронь знято, інші телефони людини не забуто", async () => {
+  const d = deps({ throws: true, tokens: ["tok-a", "tok-b"] });
+  assertEquals((await call(d)).data.sent, 0);
+  assertEquals([d.sent.length, rpcArgs(d, "release_wave_alert").length, rpcArgs(d, "wave_alert_finish")[0].p_ok], [2, 1, false]);
 });
 
 Deno.test("v1-wave-alerts: аналіз не вдався — ще раз, а не «перевірено»", async () => {

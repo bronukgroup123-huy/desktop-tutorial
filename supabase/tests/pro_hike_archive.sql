@@ -36,14 +36,14 @@ BEGIN
  open_hike:=pg_temp.archive_fixture(a,NULL);
  UPDATE public.hikes SET status='sos' WHERE id=open_hike;
  IF EXISTS(SELECT 1 FROM public.hike_points WHERE hike_id=good)
- OR (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=good)<>2
+ OR (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=good) IS DISTINCT FROM 2
  OR (SELECT last_lat FROM public.hikes WHERE id=good) IS NOT NULL THEN RAISE EXCEPTION 'FAIL private archive move'; END IF;
  -- Late track and place update cannot resurrect the live track.
  INSERT INTO public.hike_points(hike_id,recorded_at,lat,lng) VALUES(good,clock_timestamp(),50.4,28.6);
  UPDATE public.hikes SET last_lat=50.4,last_lng=28.6 WHERE id=good;
  IF EXISTS(SELECT 1 FROM public.hike_points WHERE hike_id=good) OR (SELECT last_lat FROM public.hikes WHERE id=good) IS NOT NULL THEN RAISE EXCEPTION 'FAIL late track'; END IF;
  res:=public.list_hike_archives(a,NULL,NULL);
- IF jsonb_array_length(res->'items') IS DISTINCT FROM 1 OR res->'items'->0->>'id'<>good::text THEN RAISE EXCEPTION 'FAIL list scope'; END IF;
+ IF jsonb_array_length(res->'items') IS DISTINCT FROM 1 OR res->'items'->0->>'id' IS DISTINCT FROM good::text THEN RAISE EXCEPTION 'FAIL list scope'; END IF;
  res:=public.get_hike_gpx_track(a,good);
  IF jsonb_array_length(res->'points') IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'FAIL export'; END IF;
  IF public.get_hike_gpx_track(other_user,good) IS NOT NULL OR public.get_hike_gpx_track(a,old_pro) IS NOT NULL
@@ -54,14 +54,14 @@ BEGIN
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'pro_required' THEN RAISE; END IF; END;
  -- Account data portability is not the paid GPX feature, and observes exact retention.
  res:=public.export_user_data(b);
- IF (SELECT jsonb_array_length(x->'track') FROM jsonb_array_elements(res->'hikes') x WHERE x->>'id'=recent_free::text)<>2
- OR (SELECT jsonb_array_length(x->'track') FROM jsonb_array_elements(res->'hikes') x WHERE x->>'id'=old_free::text)<>0 THEN RAISE EXCEPTION 'FAIL privacy export window'; END IF;
+ IF (SELECT jsonb_array_length(x->'track') FROM jsonb_array_elements(res->'hikes') x WHERE x->>'id'=recent_free::text) IS DISTINCT FROM 2
+ OR (SELECT jsonb_array_length(x->'track') FROM jsonb_array_elements(res->'hikes') x WHERE x->>'id'=old_free::text) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'FAIL privacy export window'; END IF;
  UPDATE public.entitlements SET state='refunded' WHERE user_id=other_user;
  BEGIN PERFORM public.get_hike_gpx_track(other_user,expired_pro); RAISE EXCEPTION 'FAIL refund';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'pro_required' THEN RAISE; END IF; END;
  PERFORM public.cleanup_hike_archives();
  IF EXISTS(SELECT 1 FROM public.hike_archive_points WHERE hike_id IN(old_free,old_pro)) THEN RAISE EXCEPTION 'FAIL purge'; END IF;
- IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=expired_pro)<>2 THEN RAISE EXCEPTION 'FAIL renewal grace'; END IF;
+ IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=expired_pro) IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'FAIL renewal grace'; END IF;
  res:=public.export_user_data(other_user);
  IF (SELECT jsonb_array_length(x->'track') FROM jsonb_array_elements(res->'hikes') x WHERE x->>'id'=expired_pro::text) IS DISTINCT FROM 2
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(res->'hikes') x WHERE x->>'id'=good::text)
@@ -82,14 +82,14 @@ BEGIN
  hard_lapse:=pg_temp.archive_fixture(other_user,clock_timestamp()-interval '720 hours 1 second');
  UPDATE public.hike_archive_pro_history SET lapsed_at=clock_timestamp()-interval '6 days 23 hours' WHERE user_id=other_user;
  PERFORM public.cleanup_hike_archives();
- IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=expired_pro)<>2 THEN RAISE EXCEPTION 'FAIL grace window'; END IF;
+ IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=expired_pro) IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'FAIL grace window'; END IF;
  IF EXISTS(SELECT 1 FROM public.hike_archive_points WHERE hike_id=hard_lapse) THEN RAISE EXCEPTION 'FAIL hard archive cap during grace'; END IF;
  UPDATE public.hike_archive_pro_history SET lapsed_at=clock_timestamp()-interval '7 days 1 second' WHERE user_id=other_user;
  PERFORM public.cleanup_hike_archives();
  IF EXISTS(SELECT 1 FROM public.hike_archive_points WHERE hike_id=expired_pro) THEN RAISE EXCEPTION 'FAIL grace deadline'; END IF;
- IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id IN(good,recent_free))<>4
- OR (SELECT count(*) FROM public.hike_points WHERE hike_id=open_hike)<>2
- OR (SELECT status FROM public.hikes WHERE id=open_hike)<>'sos' THEN RAISE EXCEPTION 'FAIL keep valid/SOS'; END IF;
+ IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id IN(good,recent_free)) IS DISTINCT FROM 4
+ OR (SELECT count(*) FROM public.hike_points WHERE hike_id=open_hike) IS DISTINCT FROM 2
+ OR (SELECT status FROM public.hikes WHERE id=open_hike) IS DISTINCT FROM 'sos' THEN RAISE EXCEPTION 'FAIL keep valid/SOS'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.hikes WHERE id=expired_pro) THEN RAISE EXCEPTION 'FAIL metadata'; END IF;
  IF has_table_privilege('authenticated','public.hike_archive_pro_history','SELECT')
  OR has_table_privilege('anon','public.hike_archive_pro_history','INSERT')
@@ -151,7 +151,7 @@ DO $$
 DECLARE h uuid;
 BEGIN
  h:=pg_temp.archive_fixture('aff70000-0000-4000-8000-000000000002',clock_timestamp()-interval '1 hour');
- IF (SELECT status FROM public.hikes WHERE id=h)<>'closed'
+ IF (SELECT status FROM public.hikes WHERE id=h) IS DISTINCT FROM 'closed'
  OR NOT EXISTS(SELECT 1 FROM public.hike_points WHERE hike_id=h) THEN RAISE EXCEPTION 'FAIL close resilience'; END IF;
 END $$;
 DROP TRIGGER fixture_archive_failure ON public.hike_archive_points;
@@ -176,7 +176,7 @@ BEGIN
  other_hike:=pg_temp.archive_fixture(u,clock_timestamp()-interval '49 hours');
  PERFORM set_config('archive.fixture_failure',failed_hike::text,true);
  PERFORM public.cleanup_hike_archives();
- IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=failed_hike)<>2
+ IF (SELECT count(*) FROM public.hike_archive_points WHERE hike_id=failed_hike) IS DISTINCT FROM 2
  OR EXISTS(SELECT 1 FROM public.hike_archive_points WHERE hike_id=other_hike)
  THEN RAISE EXCEPTION 'FAIL cleanup isolation'; END IF;
 END $$;

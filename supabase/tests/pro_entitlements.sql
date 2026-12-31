@@ -25,32 +25,32 @@ DECLARE
   res jsonb;
   i int;
 BEGIN
-  IF cardinality(public.get_pro_features(a)) <> 0 OR cardinality(public.get_pro_features(b)) <> 0
-      OR cardinality(public.get_pro_features(guest)) <> 0 THEN RAISE EXCEPTION 'FAIL new users have Pro'; END IF;
+  IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 0 OR cardinality(public.get_pro_features(b)) IS DISTINCT FROM 0
+      OR cardinality(public.get_pro_features(guest)) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'FAIL new users have Pro'; END IF;
   IF NOT ('analysis_pro' = ANY(public.get_pro_features(master))) THEN RAISE EXCEPTION 'FAIL master'; END IF;
   INSERT INTO public.entitlements (user_id,source,state,valid_until,environment) VALUES
     (a,'revenuecat','active',clock_timestamp()+interval '1 day','production'),
     (b,'revenuecat','active',clock_timestamp()+interval '1 day','sandbox'),
     (guest,'support','active',clock_timestamp()+interval '1 day','production');
-  IF cardinality(public.get_pro_features(a)) <> 13 OR NOT ('badge_premium'=ANY(public.get_pro_features(a))) THEN RAISE EXCEPTION 'FAIL current Pro benefits'; END IF;
-  IF cardinality(public.get_pro_features(b)) <> 0 OR cardinality(public.get_pro_features(guest)) <> 0
+  IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 13 OR NOT ('badge_premium'=ANY(public.get_pro_features(a))) THEN RAISE EXCEPTION 'FAIL current Pro benefits'; END IF;
+  IF cardinality(public.get_pro_features(b)) IS DISTINCT FROM 0 OR cardinality(public.get_pro_features(guest)) IS DISTINCT FROM 0
    THEN RAISE EXCEPTION 'FAIL sandbox or guest granted Pro'; END IF;
   FOREACH st IN ARRAY ARRAY['pending','account_hold','paused','expired','refunded','revoked'] LOOP
     UPDATE public.entitlements SET state=st WHERE user_id=a;
-    IF cardinality(public.get_pro_features(a)) <> 0 THEN RAISE EXCEPTION 'FAIL inactive state %',st; END IF;
+    IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'FAIL inactive state %',st; END IF;
   END LOOP;
   UPDATE public.entitlements SET state='grace_period' WHERE user_id=a;
   IF NOT ('guardians_3' = ANY(public.get_pro_features(a))) THEN RAISE EXCEPTION 'FAIL grace'; END IF;
   UPDATE public.entitlements SET valid_until=clock_timestamp()-interval '1 second',state='active' WHERE user_id=a;
-  IF cardinality(public.get_pro_features(a)) <> 0 THEN RAISE EXCEPTION 'FAIL expired date'; END IF;
+  IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'FAIL expired date'; END IF;
   INSERT INTO public.entitlements(user_id,source,state,valid_until,environment)
     VALUES (a,'support','active',clock_timestamp()+interval '1 day','production');
-  IF cardinality(public.get_pro_features(a)) <> 13 THEN RAISE EXCEPTION 'FAIL independent support'; END IF;
+  IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 13 THEN RAISE EXCEPTION 'FAIL independent support'; END IF;
   UPDATE public.entitlements SET state='refunded' WHERE user_id=a AND source='revenuecat';
   IF NOT ('analysis_pro' = ANY(public.get_pro_features(a))) THEN RAISE EXCEPTION 'FAIL independent source lost'; END IF;
   INSERT INTO public.entitlements(user_id,source,state,valid_until,environment)
     VALUES (master,'revenuecat','refunded',clock_timestamp()+interval '1 day','production');
-  IF cardinality(public.get_pro_features(master)) <> 13 OR NOT ('badge_premium'=ANY(public.get_pro_features(master))) THEN RAISE EXCEPTION 'FAIL master lost'; END IF;
+  IF cardinality(public.get_pro_features(master)) IS DISTINCT FROM 13 OR NOT ('badge_premium'=ANY(public.get_pro_features(master))) THEN RAISE EXCEPTION 'FAIL master lost'; END IF;
   -- Existing guards, quotas and owner identity.
   SELECT min(id),max(id) INTO r,r2 FROM public.regions;
   UPDATE public.users SET home_region_id=r WHERE id=a;
@@ -59,11 +59,11 @@ BEGIN
   IF public.apply_pro_region_change(b,r,r2) IS NOT FALSE THEN RAISE EXCEPTION 'FAIL foreign free region'; END IF;
   IF public.consume_analysis(b,2,10) IS NOT NULL THEN RAISE EXCEPTION 'FAIL free slot 2'; END IF;
   FOR i IN 1..5 LOOP
-    IF public.consume_analysis(b,1,10) <> i THEN RAISE EXCEPTION 'FAIL free usage'; END IF;
+    IF public.consume_analysis(b,1,10) IS DISTINCT FROM i THEN RAISE EXCEPTION 'FAIL free usage'; END IF;
   END LOOP;
   IF public.consume_analysis(b,1,10) IS NOT NULL THEN RAISE EXCEPTION 'FAIL free quota'; END IF;
   FOR i IN 1..10 LOOP
-    IF public.consume_analysis(a,2,10) <> i THEN RAISE EXCEPTION 'FAIL Pro usage'; END IF;
+    IF public.consume_analysis(a,2,10) IS DISTINCT FROM i THEN RAISE EXCEPTION 'FAIL Pro usage'; END IF;
   END LOOP;
   IF public.consume_analysis(a,2,10) IS NOT NULL THEN RAISE EXCEPTION 'FAIL Pro quota'; END IF;
   -- Populate through the normal RPC, with old timestamps so the unchanged weekly limit is separate.
@@ -79,19 +79,19 @@ BEGIN
   res:=public.create_pick(pubp,a,gen_random_uuid(),50.4,30.5,'picks/p.jpg','public','boletus_edulis',NULL,
      '{"subject":"mushroom","top":[]}',false,NULL,50.41,30.51);
   IF (res->>'created')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'FAIL public fixture'; END IF;
-  IF public.update_pick(a,pubp,'private')->>'code' <> 'private_limit_reached' THEN
+  IF public.update_pick(a,pubp,'private')->>'code' IS DISTINCT FROM 'private_limit_reached' THEN
     RAISE EXCEPTION 'FAIL 16th via visibility'; END IF;
   PERFORM public.delete_pick(a,p);
-  IF public.update_pick(a,pubp,'private')->'pick'->>'pick_type' <> 'private' THEN
+  IF public.update_pick(a,pubp,'private')->'pick'->>'pick_type' IS DISTINCT FROM 'private' THEN
     RAISE EXCEPTION 'FAIL Pro visibility conversion'; END IF;
   INSERT INTO public.friendships(user_a,user_b,status,requested_by) VALUES
     (a,b,'accepted',a),(a,master,'accepted',a);
   INSERT INTO public.guardian_links(owner_id,guardian_id,status) VALUES (a,b,'accepted'),(a,master,'accepted');
   v_hike_id := (public.hike_start(a,'pro-test',route,t,t+interval '2 hours',true,ARRAY[b,master])).id;
-  IF (SELECT count(*) FROM public.hike_guardians hg WHERE hg.hike_id = v_hike_id) <> 2
+  IF (SELECT count(*) FROM public.hike_guardians hg WHERE hg.hike_id = v_hike_id) IS DISTINCT FROM 2
     THEN RAISE EXCEPTION 'FAIL Pro guardians'; END IF;
   UPDATE public.entitlements SET state='revoked' WHERE user_id=a AND source='support';
-  IF (SELECT count(*) FROM public.hike_guardians hg WHERE hg.hike_id = v_hike_id) <> 2
+  IF (SELECT count(*) FROM public.hike_guardians hg WHERE hg.hike_id = v_hike_id) IS DISTINCT FROM 2
     THEN RAISE EXCEPTION 'FAIL downgrade removed existing guardians'; END IF;
   UPDATE public.hikes SET status='closed',closed_at=clock_timestamp() WHERE id=v_hike_id;
   BEGIN
@@ -101,9 +101,9 @@ BEGIN
     IF SQLERRM <> 'pro_required' THEN RAISE; END IF;
   END;
   PERFORM public.hike_start(a,'free-one',route,t,t+interval '2 hours',true,ARRAY[b]);
-  IF cardinality(public.get_pro_features(a)) <> 0 OR (SELECT allowed FROM public.can_create_pick(a,'private'))
+  IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 0 OR (SELECT allowed FROM public.can_create_pick(a,'private'))
     THEN RAISE EXCEPTION 'FAIL downgrade'; END IF;
-  IF (SELECT count(*) FROM public.mushroom_picks WHERE user_id=a AND pick_type='private' AND deleted_at IS NULL) <> 15
+  IF (SELECT count(*) FROM public.mushroom_picks WHERE user_id=a AND pick_type='private' AND deleted_at IS NULL) IS DISTINCT FROM 15
     THEN RAISE EXCEPTION 'FAIL downgrade data removed'; END IF;
   IF public.consume_analysis(a,2,10) IS NOT NULL THEN RAISE EXCEPTION 'FAIL downgrade usage'; END IF;
   IF jsonb_array_length(public.export_user_data(a)->'entitlements') IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'FAIL export'; END IF;

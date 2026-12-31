@@ -2,6 +2,8 @@
 // Docs: https://www.revenuecat.com/docs/integrations/webhooks
 // https://www.revenuecat.com/docs/api-v2/customer/resources
 // https://www.revenuecat.com/docs/api-v2/subscription-data-model
+import { logProviderFailure } from "../log-safe.ts";
+
 export class BillingError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(code);
@@ -257,9 +259,11 @@ export function selectSubscription(
         e.project_id === config.projectId && e.state === "active";
     });
     // A pending purchase may not yet be associated with an active entitlement.
-    // Its presence is a reason to wait, never a source of Pro rights.
+    // The provider also drops the entitlement while a subscription is paused or its
+    // payment is being retried. Either is a reason to wait, never a source of Pro rights.
     if (
-      !hasEntitlement && s.pending_payment !== true && s.status !== "incomplete"
+      !hasEntitlement && s.pending_payment !== true &&
+      !["incomplete", "paused", "in_billing_retry"].includes(String(s.status))
     ) continue;
     if (
       typeof s.gives_access !== "boolean" ||
@@ -311,12 +315,15 @@ export function selectSubscription(
   );
   return candidates[0] ?? empty(environment);
 }
+/** Whole lookup, all pages and bodies: one slow customer must not outlive the caller. */
+const LOOKUP_BUDGET_MS = 8000;
 export async function fetchSubscription(
   userId: string,
   config: ProviderConfig,
   environment: Snapshot["environment"],
   fetcher: typeof fetch = fetch,
   nowMs = Date.now(),
+  budgetMs = LOOKUP_BUDGET_MS,
 ): Promise<Snapshot> {
   if (!isUuid(userId) || !providerConfigured(config)) throw unavailable();
   const path = "/v2/projects/" + encodeURIComponent(config.projectId) +
@@ -327,8 +334,10 @@ export async function fetchSubscription(
   url.searchParams.set("limit", "100");
   const rows: unknown[] = [];
   const seen = new Set<string>();
+  const budget = AbortSignal.timeout(budgetMs);
   try {
     for (let page = 0; page < 5; page++) {
+      budget.throwIfAborted();
       if (seen.has(url.href)) throw unavailable();
       seen.add(url.href);
       const resp = await fetcher(url, {
@@ -337,10 +346,10 @@ export async function fetchSubscription(
           Accept: "application/json",
         },
         redirect: "error",
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.any([budget, AbortSignal.timeout(5000)]),
       });
       // A missing customer is not proof of revoked access (e.g. configuration error).
-      if (!resp.ok) throw unavailable();
+      if (!resp.ok) throw { status: resp.status };
       const decoded = JSON.parse(
         new TextDecoder("utf-8", { fatal: true }).decode(
           await boundedBytes(resp.body, 1024 * 1024, unavailable),
@@ -360,8 +369,13 @@ export async function fetchSubscription(
       next.searchParams.set("environment", environment);
       url = next;
     }
-  } catch {
+  } catch (e) {
+    // Fixed event name plus HTTP status/error type only: no customer id, body or key.
+    if (e instanceof BillingError) {
+      logProviderFailure("error", "[billing] provider answer rejected", undefined);
+    } else logProviderFailure("error", "[billing] provider read failed", e);
     throw unavailable();
   }
+  logProviderFailure("error", "[billing] provider answer has too many pages", undefined);
   throw unavailable();
 }

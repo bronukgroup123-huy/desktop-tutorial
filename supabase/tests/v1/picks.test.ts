@@ -667,7 +667,9 @@ Deno.test("create: EXIF з іншим місцем — точка створює
 Deno.test("create: фото без EXIF → ai_check.exif.has_exif = false", async () => {
   const d = db();
   await run(d, req("POST", CREATE, body()));
-  assertEquals(createArgs(d).p_ai_check, { exif: { has_exif: false, verified: false, reason: null }, location: { mocked: null } });
+  const { photo_sha256, ...ai } = createArgs(d).p_ai_check as Record<string, unknown>;
+  assertEquals(typeof photo_sha256, "string");
+  assertEquals(ai, { exif: { has_exif: false, verified: false, reason: null }, location: { mocked: null } });
 });
 
 Deno.test("create: формат визначається за вмістом файлу, а не за назвою", async () => {
@@ -757,10 +759,11 @@ Deno.test("create: точку записано, а відповідь БД за�
 });
 
 Deno.test("create: повтор повідомляє, яке фото збережено, і дозараховує підтвердження, яке не встигло", async () => {
-  const run1 = async (reply_to: string | null) => {
+  const run1 = async (reply_to: string | null, target: string | undefined = OTHER) => {
     const d = db({
-      "mushroom_picks.select": { data: { id: PICK_ID, pick_type: "public", verification_status: "pending", captured_at: "2026-11-10T09:30:00+00:00", reply_to }, error: null },
+      "mushroom_picks.select": { data: { id: PICK_ID, pick_type: "public", verification_status: "pending", captured_at: "2026-11-10T09:30:00+00:00", reply_to, ai_check: { reply_target: target } }, error: null },
       "rpc.confirm_pick": { data: { ok: true, counted: true }, error: null },
+      "pick_confirmations.select": { data: { counted: false, reason: "too_far" }, error: null },
     });
     return { d, ...(await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", reply_to: OTHER })))) };
   };
@@ -768,19 +771,57 @@ Deno.test("create: повтор повідомляє, яке фото збере
   assertEquals(late.json.data.captured_at, "2026-11-10T09:30:00+00:00");
   assertEquals(late.json.data.confirmation.counted, true);
   const done = await run1(OTHER);
-  assertEquals(done.json.data.confirmation, undefined);
+  // уже записано — віддаємо справжній результат, а не припускаємо «зараховано»
+  assertEquals([done.json.data.confirmation.counted, done.json.data.confirmation.label.includes("200 м")], [false, true]);
   assertEquals(find(done.d, "rpc.confirm_pick"), undefined);
+  // точку створено без відповіді або як відповідь на іншу — повтор із новим reply_to нічого не підтверджує
+  for (const target of ["", "99999999-9999-4999-8999-999999999999"]) {
+    const other = await run1(null, target);
+    assertEquals([other.res.status, other.json.data.confirmation, find(other.d, "rpc.confirm_pick")], [200, undefined, undefined]);
+  }
+});
+
+Deno.test("create: повтор із тим самим часом зйомки, але іншим файлом → photo_matches = false", async () => {
+  const first = db();
+  await run(first, req("POST", CREATE, body()));
+  const saved = createArgs(first).p_ai_check as Record<string, unknown>;
+  assert(/^[0-9a-f]{64}$/.test(String(saved.photo_sha256)));
+  const row = (ai_check: unknown) => ({ id: PICK_ID, pick_type: "private", verification_status: "pending", captured_at: "2026-11-10T09:30:00+00:00", reply_to: null, ai_check });
+  const again = async (files: Record<string, Uint8Array> | undefined, ai_check: unknown = saved) =>
+    (await run(db({ "mushroom_picks.select": { data: row(ai_check), error: null } }), req("POST", CREATE, body()), files ? { files } : {})).json.data.photo_matches;
+  assertEquals(await again(undefined), true);
+  const other = new Uint8Array([...buildJpeg()]);
+  other[other.length - 3] ^= 1;
+  assertEquals(await again({ [DRAFT]: other }), false);
+  // файлу немає або точку створено до появи відбитка — не вигадуємо
+  assertEquals([await again({}), await again(undefined, {}), await again(undefined, null)], [undefined, undefined, undefined]);
+
+  // Паралельний запит створив точку, поки ми перевіряли фото, — та сама повна відповідь.
+  let reads = 0;
+  const race = db({
+    "mushroom_picks.select": () => ({ data: reads++ === 0 ? null : row({ photo_sha256: "0".repeat(64) }), error: null }),
+    "rpc.create_pick_guarded": { data: { allowed: true, created: false, pick: { id: PICK_ID, pick_type: "private", verification_status: "pending" } }, error: null },
+  });
+  const r = await run(race, req("POST", CREATE, body()));
+  assertEquals([r.res.status, r.json.data.photo_matches, r.json.data.captured_at], [200, false, "2026-11-10T09:30:00+00:00"]);
 });
 
 Deno.test("create: підтвердження обірвалось — одна повторна спроба; записане першою не втрачається", async () => {
-  for (const second of [{ ok: true, counted: true }, { ok: false, code: "already_confirmed", message: "Ви вже підтвердили цю точку" }]) {
+  const already = { ok: false, code: "already_confirmed", message: "Ви вже підтвердили цю точку" };
+  for (const [second, saved, counted] of [
+    [{ ok: true, counted: true }, null, true],
+    [already, { counted: true, reason: null }, true],
+    [already, { counted: false, reason: "pair_limit" }, false], // перша спроба записала відмову
+    [already, null, false], // підтвердила інша знахідка
+  ] as const) {
     let n = 0;
     const d = db({
       "rpc.can_confirm_pick": { data: { allowed: true }, error: null },
+      "pick_confirmations.select": { data: saved, error: null },
       "rpc.confirm_pick": () => ++n === 1 ? { data: null, error: { message: "fetch failed" } } : { data: second, error: null },
     });
     const { res, json } = await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", reply_to: OTHER })));
-    assertEquals([res.status, json.data.confirmation.counted, n], [201, true, 2]);
+    assertEquals([res.status, json.data.confirmation.counted, n], [201, counted, 2]);
   }
 });
 
@@ -824,7 +865,8 @@ Deno.test("create: підказка ШІ зберігається лише з в
   );
   const p = createArgs(d);
   assertEquals(p.p_twin_alert, true);
-  assertEquals(p.p_ai_check, {
+  const { photo_sha256: _hash, ...ai } = p.p_ai_check as Record<string, unknown>;
+  assertEquals(ai, {
     model_version: "bioclip2-int8-1",
     subject: "mushroom", // старий застосунок поля не має: список видів є
     top: [{ species_id: "boletus_edulis", level: "high" }, { species_id: "tylopilus_felleus", level: "low" }],

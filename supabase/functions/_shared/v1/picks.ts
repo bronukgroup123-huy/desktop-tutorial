@@ -81,6 +81,7 @@ interface PickRow {
   verification_status: string;
   captured_at?: string | null;
   reply_to?: string | null;
+  ai_check?: Record<string, unknown> | null;
 }
 
 function pickResponse(row: PickRow): Record<string, unknown> {
@@ -394,7 +395,7 @@ export function validateCreateBody(body: unknown, now: Date): CreatePickInput {
 async function findExistingPick(db: PicksDb, userId: string, clientId: string): Promise<PickRow | null> {
   const { data, error } = await db
     .from("mushroom_picks")
-    .select("id, pick_type, verification_status, captured_at, reply_to")
+    .select("id, pick_type, verification_status, captured_at, reply_to, ai_check")
     .eq("user_id", userId)
     .eq("client_id", clientId)
     .maybeSingle();
@@ -423,10 +424,29 @@ function rejectedByDatabase(error: unknown): boolean {
   return typeof code === "string" && code !== "" && !code.startsWith("08") && !code.startsWith("PGRST0");
 }
 
+/** Відбиток надісланого файлу — до вирізання метаданих: чи той самий знімок прийшов удруге. */
+async function photoSha256(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Чи щойно надісланий файл — той самий, з якого створено точку. Невідомо (стара точка, файлу немає) — `null`. */
+async function samePhoto(deps: PicksDeps, path: string, row: PickRow): Promise<boolean | null> {
+  const saved = row.ai_check?.photo_sha256;
+  if (typeof saved !== "string") return null;
+  try {
+    const { data, error } = await deps.storage.download(path);
+    if (error || !data || data.size > MAX_PHOTO_BYTES) return null;
+    return await photoSha256(new Uint8Array(await data.arrayBuffer())) === saved;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Повтор запиту, на який точку вже створено. `captured_at` — час зйомки збереженого фото: якщо людина встигла
- * перезняти, застосунок бачить, що на сервері попередній знімок. Підтвердження, яке не встигло записатись
- * (`reply_to` порожній), зараховуємо зараз.
+ * Повтор запиту, на який точку вже створено. `photo_matches` і `captured_at` кажуть, який знімок збережено:
+ * якщо людина встигла перезняти, на сервері попередній. Підтвердження, яке не встигло записатись, зараховуємо
+ * зараз — але лише тієї точки, на яку відповідали під час створення.
  */
 async function existingPick(
   req: Request,
@@ -435,13 +455,18 @@ async function existingPick(
   input: CreatePickInput,
   row: PickRow,
 ): Promise<Response> {
-  const confirmation = input.replyTo && row.pick_type === "public" && row.reply_to === null
-    ? await confirmByReply(deps.db, user.id, input.replyTo, row.id)
-    : undefined;
+  const sameReply = input.replyTo && row.pick_type === "public" && row.ai_check?.reply_target === input.replyTo;
+  const confirmation = !sameReply
+    ? undefined
+    : row.reply_to
+    ? await savedConfirmation(deps.db, row.id)
+    : await confirmByReply(deps.db, user.id, input.replyTo!, row.id);
+  const photoMatches = await samePhoto(deps, input.path, row);
   return ok(
     {
       ...pickResponse(row),
       ...(row.captured_at ? { captured_at: row.captured_at } : {}),
+      ...(photoMatches === null ? {} : { photo_matches: photoMatches }),
       ...(confirmation ? { confirmation } : {}),
     },
     req,
@@ -519,6 +544,8 @@ interface CheckedPhoto {
   bytes: Uint8Array;
   format: "jpeg" | "png" | "webp";
   exif: ExifCheck;
+  /** Відбиток файлу, як його надіслав телефон. */
+  sha256: string;
 }
 
 /** Читає «чернетку» зі Storage, перевіряє розмір, формат і EXIF, вирізає метадані. */
@@ -544,7 +571,7 @@ async function loadAndCheckPhoto(deps: PicksDeps, input: CreatePickInput): Promi
     referenceTime: input.capturedAt,
     parse: deps.parseExif,
   });
-  return { bytes: stripImageMetadata(original, format), format, exif };
+  return { bytes: stripImageMetadata(original, format), format, exif, sha256: await photoSha256(original) };
 }
 
 async function removeQuietly(storage: PicksStorage, path: string): Promise<void> {
@@ -654,6 +681,9 @@ async function createPick(
     exif: { has_exif: photo.exif.hasExif, verified: photo.exif.verified, reason: photo.exif.reason ?? null },
     // Що телефон сказав про джерело місця (null — старий застосунок, не повідомив).
     location: { mocked: input.locationMocked ?? null },
+    // Для повтору, коли відповідь загубилась: той самий знімок і та сама відповідь знахідкою чи вже інші.
+    photo_sha256: photo.sha256,
+    ...(input.replyTo ? { reply_target: input.replyTo } : {}),
   };
   let inserted: { data: unknown; error: unknown };
   try {
@@ -700,7 +730,8 @@ async function createPick(
   }
   if (result.created !== true) { // цю точку щойно створив паралельний повтор запиту
     await removeQuietly(deps.storage, finalPath);
-    return ok(pickResponse(result.pick), req, 200);
+    const row = await findExistingPick(deps.db, user.id, input.clientId);
+    return row ? await existingPick(req, user, deps, input, row) : ok(pickResponse(result.pick), req, 200);
   }
 
   await removeQuietly(deps.storage, input.path); // чернетка більше не потрібна
@@ -805,6 +836,27 @@ async function assertCanConfirm(db: PicksDb, userId: string, targetId: string, s
   throw new HttpError(CONFIRM_STATUS[code] ?? 422, code, r.message ?? "Цю точку зараз не можна підтвердити");
 }
 
+interface ConfirmResult {
+  ok?: boolean;
+  counted?: boolean;
+  reason?: string | null;
+  message?: string;
+}
+
+const confirmationView = (r: ConfirmResult) => ({
+  counted: r.counted === true,
+  label: r.counted === true
+    ? "Дякуємо! Ви підтвердили точку своєю знахідкою"
+    : CONFIRM_REASON_LABEL[r.reason ?? ""] ?? "Точку збережено, але не підтверджено",
+});
+
+/** Чим закінчилось підтвердження цією знахідкою, якщо воно вже записане; ні або невідомо — `undefined`. */
+async function savedConfirmation(db: PicksDb, replyId: string): Promise<Record<string, unknown> | undefined> {
+  const { data, error } = await db.from("pick_confirmations").select("counted, reason").eq("reply_pick_id", replyId).maybeSingle();
+  if (error) logProviderFailure("warn", "[v1-picks] confirmation read failed:", error);
+  return error || !data ? undefined : confirmationView(data as ConfirmResult);
+}
+
 async function confirmByReply(
   db: PicksDb,
   userId: string,
@@ -826,23 +878,19 @@ async function confirmByReply(
     try {
       data = await call();
     } catch {
-      // Точку вже створено, вдруге людина не надішле — ще одна спроба. Якщо перша насправді записалась,
-      // друга нічого не додасть: `already_confirmed`.
+      // Точку вже створено, вдруге людина не надішле — ще одна спроба.
       data = await call();
-      if ((data as { code?: string } | null)?.code === "already_confirmed") {
-        data = { ok: true, counted: true };
-      }
     }
-    const r = (data ?? {}) as { ok?: boolean; counted?: boolean; reason?: string | null; message?: string };
+    if ((data as { code?: string } | null)?.code === "already_confirmed") {
+      // Можливо, це записала наша перша спроба — тоді результат у базі, і він не завжди «зараховано».
+      const mine = await savedConfirmation(db, replyId);
+      if (mine) return mine;
+    }
+    const r = (data ?? {}) as ConfirmResult;
     if (r.ok !== true) {
       return { counted: false, label: r.message ?? "Точку збережено, але не підтверджено" };
     }
-    return {
-      counted: r.counted === true,
-      label: r.counted === true
-        ? "Дякуємо! Ви підтвердили точку своєю знахідкою"
-        : CONFIRM_REASON_LABEL[r.reason ?? ""] ?? "Точку збережено, але не підтверджено",
-    };
+    return confirmationView(r);
   } catch (err) {
     logProviderFailure("error", "[v1-picks] confirm_pick failed:", err);
     return { counted: false, label: "Точку збережено, але підтвердження не вдалося — спробуйте пізніше" };

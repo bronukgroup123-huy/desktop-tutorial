@@ -519,3 +519,46 @@ Deno.test("billing cron drains a burst in one run and attempts each user once", 
   equal((await r.json()).data.checked, 100);
   equal(f.calls.filter((x) => x.name === "lookup").length, 100);
 });
+
+Deno.test("billing: a database failure names the step in the log, not the person or the row", async () => {
+  const logs: unknown[][] = [];
+  const previous = console.error;
+  console.error = (...args: unknown[]) => logs.push(args);
+  try {
+    const f = fixture();
+    const original = f.deps.db.rpc.bind(f.deps.db);
+    f.deps.db.rpc = (name, params) =>
+      name === "get_billing_status"
+        ? Promise.resolve({ data: null, error: { code: "42883", message: "private row detail" } })
+        : original(name, params);
+    equal((await handleBilling(req(), f.deps)).status, 503);
+  } finally {
+    console.error = previous;
+  }
+  equal(logs, [["[billing] get_billing_status failed", { code: "42883" }]]);
+});
+
+Deno.test("billing cron: a slow provider stops new batches; the rest stays due for the next run", async () => {
+  const f = fixture();
+  const original = f.deps.db.rpc.bind(f.deps.db);
+  let at = 0;
+  f.deps.db.rpc = (name, params) => {
+    if (name !== "billing_due_users") return original(name, params);
+    const data = Array.from({ length: 12 }, () => "10000000-0000-4000-8000-" + String(++at).padStart(12, "0"));
+    return Promise.resolve({ data, error: null });
+  };
+  const lookup = f.deps.lookup!;
+  f.deps.lookup = async (...args: Parameters<typeof lookup>) => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return await lookup(...args);
+  };
+  const r = await handleBillingReconcile(
+    new Request("https://example.test/reconcile", {
+      method: "POST",
+      headers: { "x-mr-server-key": "fixture-server" },
+    }),
+    f.deps,
+    50,
+  );
+  equal((await r.json()).data.checked, 12);
+});

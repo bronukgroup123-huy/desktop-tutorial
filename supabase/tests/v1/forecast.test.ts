@@ -51,7 +51,7 @@ async function call(body: Record<string, unknown>, opts: { results?: Results; pr
     "users.select": { data: { home_region_id: 10 }, error: null },
     "rpc.point_in_region": { data: true, error: null },
     "analysis_areas.select": { data: [area()], error: null },
-    "rpc.consume_analysis": { data: 1, error: null },
+    "rpc.charge_analysis": { data: [{ used: 1, day: "2026-11-11" }], error: null },
     ...opts.results,
   });
   const res = await handle((r) =>
@@ -75,14 +75,14 @@ async function call(body: Record<string, unknown>, opts: { results?: Results; pr
 Deno.test("v1-forecast: точка поза своєю областю → 403", async () => {
   const r = await call({}, { results: { "rpc.point_in_region": { data: false, error: null } } });
   assertEquals([r.status, r.json.error, r.engine], [403, "outside_home_region", 0]);
-  assertEquals(r.has("rpc.consume_analysis"), false);
+  assertEquals(r.has("rpc.charge_analysis"), false);
 });
 
 Deno.test("v1-forecast: у своїй ділянці — прогноз і один аналіз із добового ліміту", async () => {
   const r = await call({});
   assertEquals([r.status, r.engine], [200, 1]);
   assertEquals(r.json.data.top1.level, "high");
-  const c = r.d.calls.find((x) => x.key === "rpc.consume_analysis")!;
+  const c = r.d.calls.find((x) => x.key === "rpc.charge_analysis")!;
   assertEquals(c.args[0], { p_user_id: USER, p_slot: 1, p_limit: 5 });
 });
 
@@ -103,13 +103,13 @@ Deno.test("v1-forecast: неіснуюча дата → 400, а не 500", async
 });
 
 Deno.test("v1-forecast: добовий ліміт вичерпано → 429; збій прогнозу ліміту не забирає", async () => {
-  const over = await call({}, { results: { "rpc.consume_analysis": { data: null, error: null } } });
+  const over = await call({}, { results: { "rpc.charge_analysis": { data: [], error: null } } });
   assertEquals([over.status, over.json.error, over.engine], [429, "analysis_limit_reached", 0]);
   const failed = await call({}, { fail: true });
   assertEquals(failed.status, 500);
-  assertEquals(failed.has("rpc.refund_analysis"), true);
+  assertEquals(failed.has("rpc.refund_analysis_on"), true);
   const dry = await call({}, { noWeather: true });
-  assertEquals([dry.status, dry.json.error, dry.has("rpc.refund_analysis")], [503, "weather_unavailable", true]);
+  assertEquals([dry.status, dry.json.error, dry.has("rpc.refund_analysis_on")], [503, "weather_unavailable", true]);
 });
 
 Deno.test("v1-forecast: лише точка у своїй ділянці; ділянка Pro без Pro закрита", async () => {

@@ -259,6 +259,25 @@ const hhmm = (v: unknown): string | null => (typeof v === "string" && /T\d\d:\d\
 
 const num = (v: unknown, fallback = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 
+const KYIV_PARTS = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+});
+/** На скільки годин Київ попереду UTC у цю мить. */
+function kyivOffsetH(utcMs: number): number {
+  const p = Object.fromEntries(KYIV_PARTS.formatToParts(new Date(utcMs)).map((x) => [x.type, Number(x.value)]));
+  return (Date.UTC(p.year, p.month - 1, p.day, p.hour) - utcMs) / 3600_000;
+}
+
+const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+/** Які години має доба за київським часом: навесні немає 03:00, восени 03:00 двічі, решта — по одній. */
+function kyivHours(date: string): string {
+  const noon = Date.parse(`${date}T12:00:00Z`);
+  const change = kyivOffsetH(noon) - kyivOffsetH(noon - 86400_000);
+  if (change > 0) return HOURS.filter((h) => h !== "03").join();
+  if (change < 0) return [...HOURS, "03"].sort().join();
+  return HOURS.join();
+}
+
 /** Скільки минулих днів без даних ще можна заповнити сусідніми; більше — погода недоступна. */
 const MAX_GAP_DAYS = 3;
 /** Вологості немає зовсім — звична для лісу, а не «0 %». */
@@ -288,12 +307,12 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     const v = arr?.[k];
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   };
-  // Кілька годин — не доба: максимум, мінімум і дощ з них не виводимо. У добі переходу часу — 23 або 25 годин;
-  // повторені записи добу повнішою не роблять.
+  // Неповна доба — не доба: максимум, мінімум і дощ з неї не виводимо, бо бракувати могло саме зливи.
+  // Зайвий запис так само псує суму.
   const wholeDay = (d: string) => {
     const idx = byDay.get(d) ?? [];
-    const distinct = new Set(idx.map((i) => hourly!.time[i])).size;
-    return distinct >= 23 && idx.length <= 25 ? idx : [];
+    const got = idx.map((i) => String(hourly!.time[i]).slice(11, 13)).sort().join();
+    return got === kyivHours(d) ? idx : [];
   };
   const known = allDates.map((d, k) => {
     const idx = wholeDay(d);
