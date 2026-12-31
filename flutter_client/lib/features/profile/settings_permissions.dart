@@ -5,6 +5,7 @@ import 'package:flutter_client/core/device_permissions.dart';
 import 'package:flutter_client/core/push.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/core/ui.dart';
+import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/profile/app_prefs.dart';
 
@@ -152,6 +153,33 @@ class _PermissionRowsState extends ConsumerState<PermissionRows> with WidgetsBin
     }
   }
 
+  /// «Перевірити сповіщення»: сервер шле пробну тривогу на цей телефон, собі самому (ADR-022 §22.2).
+  Future<void> _testPush() async {
+    if (_busy) return;
+    final friends = ref.read(friendsRepositoryProvider);
+    final guardian = ref.read(guardianRepositoryProvider);
+    setState(() => _busy = true);
+    String? error;
+    String? done;
+    try {
+      final token = await _device.pushToken().timeout(const Duration(seconds: 10), onTimeout: () => null);
+      if (token == null) {
+        error = 'Телефон не підключився до служби сповіщень. Перевірте інтернет і сервіси Google Play та спробуйте ще раз.';
+      } else {
+        // спершу саме цей телефон: інакше сервер надіслав би лише на інший і сказав «надіслано»
+        await friends.registerPush(token, _device.platform);
+        done = await guardian.testAlert() ?? 'Пробну тривогу надіслано';
+      }
+    } on ApiException catch (e) {
+      error = e.userMessage;
+    } catch (_) {
+      error = 'Не вдалося перевірити сповіщення. Спробуйте ще раз.';
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showToast(context, error ?? done!, isError: error != null);
+  }
+
   Future<void> _tapLocation() async {
     if (_location == Access.ask) {
       await _device.requestLocation();
@@ -181,6 +209,14 @@ class _PermissionRowsState extends ConsumerState<PermissionRows> with WidgetsBin
                 },
           onTap: _busy ? null : () => on && _push == Access.blocked ? _device.openAppSettings() : _setPush(!pushShown),
           trailing: PaperSwitch(key: const ValueKey('settings-push-switch'), label: 'Сповіщення', value: pushShown, onChanged: _busy ? null : _setPush),
+        ),
+      if (_pushRow && pushShown)
+        AppTile(
+          key: const ValueKey('settings-push-test'),
+          leading: const InkGlyph(Icons.notifications_active_outlined),
+          title: 'Перевірити сповіщення',
+          subtitle: _busy ? 'Надсилаємо…' : 'Надіслати пробну тривогу собі. Друзям нічого не піде',
+          onTap: _busy ? null : _testPush,
         ),
       AppTile(
         key: const ValueKey('settings-location'),
