@@ -408,7 +408,7 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
 
   // Що вже передано в шари карти — оновлюємо лише змінене.
   Object? _pushedPicks;
-  Object? _pushedAreas;
+  List<AnalysisArea>? _pushedAreas;
   Object? _pushedAnalysis;
   Object? _pushedPin;
   Object? _pushedRoute;
@@ -1046,9 +1046,15 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
         _pushedPicks = picks;
         await c.setGeoJsonSource(MapSources.picks, await _picksGeoJson(picks));
       }
-      if (!identical(areas, _pushedAreas)) {
+      if (!sameMapAreas(_pushedAreas, areas)) {
         _pushedAreas = areas;
-        await c.setGeoJsonSource(MapSources.areas, _areasGeoJson(areas));
+        try {
+          await c.setGeoJsonSource(MapSources.areas, _areasGeoJson(areas));
+        } catch (_) {
+          // Не запам'ятовуємо невдалий запис: наступна перебудова повторить його.
+          if (identical(_pushedAreas, areas)) _pushedAreas = null;
+          rethrow;
+        }
       }
       final squareKey = square == null ? null : '${square.first}${square[2]}';
       if (squareKey != _pushedAnalysis) {
@@ -1094,7 +1100,8 @@ class _RegionMapState extends ConsumerState<_RegionMap> {
 
   void _onStyleLoaded() {
     _styleReady = true;
-    _pushedPicks = _pushedAreas = _pushedAnalysis = _pushedPin = _pushedRoute = _pushedTrack = _pushedWatched = null;
+    _pushedAreas = null;
+    _pushedPicks = _pushedAnalysis = _pushedPin = _pushedRoute = _pushedTrack = _pushedWatched = null;
     _icons.clear();
     if (!mounted) return;
     unawaited(_loadMapBackdrop());

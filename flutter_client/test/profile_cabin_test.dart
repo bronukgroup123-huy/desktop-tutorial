@@ -80,6 +80,22 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
+  testWidgets('two rapid taps on a cabin object execute one delayed action', (tester) async {
+    tall(tester);
+    await tester.pumpWidget(scene(cabinet: 200));
+    final shop = find.byKey(const ValueKey('profile-shop'));
+    await tester.tap(shop);
+    await tester.tap(shop);
+    await tester.pump(kChestNavDelay);
+    debugPrint('Cabin action calls for two rapid taps: ${taps.length}');
+    expect(taps, ['profile-shop']);
+    await tester.pump(kChestTapAnim);
+    await tester.tap(shop);
+    await tester.pump(kChestNavDelay);
+    expect(taps, ['profile-shop', 'profile-shop']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Шафа на всю стіну; кнопка на рамі', (tester) async {
     for (final w in [360.0, 412.0, 430.0]) {
       tester.view.physicalSize = Size(w, 1600);

@@ -49,6 +49,39 @@ void main() {
     expect((await rootBundle.load(kCabinLanternOff)).lengthInBytes, greaterThan(1000));
   });
 
+  testWidgets('CabinClock pauses when tab is hidden and refreshes on return', (tester) async {
+    var reads = 0;
+    var now = DateTime(2026, 12, 13, 12);
+    DateTime clock() {
+      reads++;
+      return now;
+    }
+    Widget app(bool visible) => MaterialApp(
+          home: TickerMode(
+            enabled: visible,
+            child: CabinClock(
+              clock: clock,
+              builder: (_, at) => Text(cabinDayPartOf(at).name),
+            ),
+          ),
+        );
+    await tester.pumpWidget(app(true));
+    expect(find.text('day'), findsOneWidget);
+    await tester.pumpWidget(app(false));
+    final before = reads;
+    now = DateTime(2026, 12, 13, 20);
+    await tester.pump(const Duration(minutes: 15));
+    final hiddenReads = reads - before;
+    debugPrint('CabinClock reads during 15 minutes hidden: $hiddenReads');
+    expect(hiddenReads, 0);
+    await tester.pumpWidget(app(true));
+    expect(find.text('night'), findsOneWidget);
+    final visible = reads;
+    await tester.pump(const Duration(minutes: 5));
+    expect(reads - visible, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   Widget scene(DateTime now, {bool hidden = true}) => MediaQuery(
         data: const MediaQueryData(size: Size(412, 1600)),
         child: MaterialApp(

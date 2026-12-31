@@ -1,3 +1,4 @@
+import 'package:flutter_client/data/models/analysis.dart';
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -39,4 +40,23 @@ class SharedGlowBreath {
 
   /// Чи зараз дихає.
   bool get breathing => _visible && _shared > 0 && _until.isAfter(_now());
+}
+
+/// Порівнюємо тільки поля, які потрапляють у GeoJSON ділянок.
+/// Свіжий прогноз або профіль можуть створити нові об'єкти з незмінною геометрією.
+bool sameMapAreas(List<AnalysisArea>? previous, List<AnalysisArea> current) {
+  if (identical(previous, current)) return true;
+  if (previous == null || previous.length != current.length) return false;
+  for (var i = 0; i < current.length; i++) {
+    final a = previous[i], b = current[i];
+    if (a.id != b.id ||
+        a.regionId != b.regionId ||
+        a.slot != b.slot ||
+        a.sizeKm != b.sizeKm ||
+        a.center.latitude != b.center.latitude ||
+        a.center.longitude != b.center.longitude) {
+      return false;
+    }
+  }
+  return true;
 }

@@ -181,7 +181,11 @@ class _Book extends StatelessWidget {
         onTap: onTap,
         child: LayoutBuilder(builder: (context, c) {
           final w = c.maxWidth, h = c.maxHeight;
-          Widget cover = Image.asset(libraryBookAsset(index), fit: BoxFit.fill, gaplessPlayback: true);
+          // Preserve every physical screen pixel, without decoding the complete
+          // 300 px source for the considerably smaller shelf slot.
+          final pxWidth = math.max(1, (w * MediaQuery.devicePixelRatioOf(context)).ceil());
+          Widget cover = Image.asset(libraryBookAsset(index),
+              cacheWidth: pxWidth, fit: BoxFit.fill, gaplessPlayback: true);
           // закрита книга — притемнена, наче в тіні
           if (closed) {
             cover = ColorFiltered(

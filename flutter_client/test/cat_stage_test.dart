@@ -84,6 +84,28 @@ void main() {
     expect((s.pose!.clip, s.pose!.frame, s.pose!.x), (before.clip, before.frame, before.x));
   });
 
+  testWidgets('cat frame clock stops during app pause, and restarts on return', (tester) async {
+    life.debugSleepIn(CatRoom.profile, at: now);
+    await tester.pumpWidget(stage(tester));
+    await tester.tapAt(body(tester));
+    await tester.pump();
+    expect(cabinCatClock.isRunning, isTrue);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    var ticks = 0;
+    void count() => ticks++;
+    cabinCatClock.addListener(count);
+    addTearDown(() => cabinCatClock.removeListener(count));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(milliseconds: 250));
+    debugPrint('Cat clock ticks during 250 ms paused: $ticks');
+    expect(ticks, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(cabinCatClock.isRunning, isTrue);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(ticks, greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('кіт в іншій кімнаті — тут його немає', (tester) async {
     life.debugSleepIn(CatRoom.porch, at: now);
     await tester.pumpWidget(stage(tester));

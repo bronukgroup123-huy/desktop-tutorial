@@ -126,6 +126,31 @@ void main() {
     expect(Me.fromJson(meJson()).avatar.id, 'traveler_01'); // старий сервер без аватара — перший «Мандрівник»
   });
 
+  test('profile header rebuild decisions: identical snapshots vs visible changes', () {
+    ProfileHeaderDelegate header(Map<String, dynamic> json, {double padding = 12}) =>
+        ProfileHeaderDelegate(me: Me.fromJson(json), topPadding: padding);
+    final first = header(registered());
+    final identical = [
+      for (var i = 0; i < 3; i++) header(registered()),
+    ];
+    final unchangedRebuilds = identical.where((h) => h.shouldRebuild(first)).length;
+    debugPrint('Profile header rebuild decisions for three identical snapshots: $unchangedRebuilds');
+    expect(unchangedRebuilds, 0);
+    for (final fields in [
+      {'id': 'another-account'},
+      {'rating': 121},
+      {'total_verified_picks': 8},
+      {'name': 'Інше ім’я'},
+      {'avatar': {'kind': 'preset', 'id': 'tracker_01'}},
+      {'equipped': {'profile_bg': 'bg_pine_forest'}},
+      {'is_pro': true, 'features': ['badge_premium']},
+      {'level': {...registered()['level'] as Map<String, dynamic>, 'progress_label': 'оновлено'}},
+    ]) {
+      expect(header({...registered(), ...fields}).shouldRebuild(first), isTrue, reason: '$fields');
+    }
+    expect(header(registered(), padding: 20).shouldRebuild(first), isTrue);
+  });
+
   late FakeMe fake;
   late MemoryStore localStore;
   late List<String> checked;
@@ -355,6 +380,28 @@ void main() {
     expect(heroPalette(null).top, heroPalette('traveler').top);
     await tester.pumpWidget(const MaterialApp(home: ProfileHeroBackground(levelId: 'keeper', child: SizedBox(width: 300, height: 300))));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('profile spores stop background ticks and resume on return', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: ProfileHeroBackground(levelId: 'keeper', child: SizedBox(width: 300, height: 300)),
+    ));
+    var steps = 0;
+    void count() => steps++;
+    profileSporesClock.addListener(count);
+    addTearDown(() {
+      profileSporesClock.removeListener(count);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    expect(profileSporesClock.isRunning, isTrue);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 1));
+    debugPrint('Profile spores ticks during 1 second paused: $steps');
+    expect(steps, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    expect(steps, inInclusiveRange(kSporesFps - 1, kSporesFps + 1));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('Гість: «Увійти через Google», без видалення акаунта; дані без інтернету — є', (tester) async {

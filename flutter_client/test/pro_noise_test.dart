@@ -101,6 +101,32 @@ void main() {
     expect(key('open-hike-archive'), findsOneWidget);
   });
 
+  testWidgets('«Безпека»: однаковий профіль не перебудовує список; права Pro залишаються живими', (tester) async {
+    final fake = await pump(tester, const SafetyScreen(), _me(), height: 9000,
+        overrides: [safetyDeviceProvider.overrideWithValue(FakeDevice())]);
+    final list = key('safety-list');
+    var previous = tester.widget(list);
+    var rebuilds = 0;
+    for (var i = 0; i < 3; i++) {
+      fake.replace(_me());
+      await tester.pump();
+      final current = tester.widget(list);
+      if (!identical(previous, current)) rebuilds++;
+      previous = current;
+    }
+    expect(rebuilds, 0, reason: 'для архіву походів потрібне лише його право і акаунт');
+    fake.replace(_me(pro: true));
+    await tester.pump();
+    expect(key('open-hike-archive'), findsOneWidget);
+    fake.replace(_me());
+    await tester.pump();
+    expect(key('open-hike-archive'), findsNothing);
+    previous = tester.widget(list);
+    fake.replace(Me.fromJson({...registered(), 'id': 'another-account'}));
+    await tester.pump();
+    expect(tester.widget(list), isNot(same(previous)));
+  });
+
   testWidgets('«Профіль»: одна кнопка «Підписка Pro» веде до списку; після купівлі зникає', (tester) async {
     final fake = await pump(tester, const ProfileScreen(), _me());
     expect(find.text('Підписка Pro', skipOffstage: false), findsOneWidget);

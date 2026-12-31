@@ -1042,3 +1042,18 @@ No production actions. Old full photos preserved during migration planning.
   11/11 exact; Android device/Play acceptance remains unverified.
 - Full APK and ephemeral AAB CI requested on this candidate. See
   [ANDROID_NATIVE_RUNTIME.md](../ANDROID_NATIVE_RUNTIME.md).
+
+### 2026-12-31 — PERF full-client audit (base 6bcf0dca)
+
+| Check | Result |
+|---|---|
+| SDK / lockfile offline setup | Flutter 3.47.9, Dart 3.13.7; 183 verified hosted archives, 2 historical lint versions |
+| Historical reference | 99bdc848: geometry/forest 1/1; new base 4/4; fixed 1/1 |
+| Fail-first synthetic checks | 22 intended red → green across providers, forecast, map, profile, safety, auth and recognition |
+| Forecast focused | 72/72; map 12/12; root region/clock/lab 8/8 |
+| First full Flutter test run | 1142/1143; one existing test assumed unwrapped AssetImage, corrected without reducing visual assertions |
+| Flutter analyze | `flutter analyze --no-pub` no issues |
+| Full Flutter test re-run | `flutter test --no-pub --concurrency=2 --reporter expanded`: **1143/1143 passed**, 0 failures |
+| Git diff / scope | Client and tests plus docs only; no picks/original store, server, migrations, dependencies or production changes |
+| Final exact GitHub CI | Pending on the single draft PR |
+| Physical Android FPS, GPU, actual compositor drops, offline/Play/RevenueCat/SOS | Not measured/verified; see [PERFORMANCE_AUDIT.md](PERFORMANCE_AUDIT.md) and [PHONE_CHECKS.md](PHONE_CHECKS.md) |
