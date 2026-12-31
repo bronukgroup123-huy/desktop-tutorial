@@ -107,6 +107,34 @@ void main() {
     expect([r.passed, r.review.single.textOf('b')], [false, 'Ні']);
   });
 
+  testWidgets('library book textures decode at physical book width', (tester) async {
+    tester.view.physicalSize = const Size(720, 1600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app(overview()));
+    await frames(tester);
+    final covers = tester.widgetList<Image>(find.descendant(
+      of: find.byType(LibraryScene),
+      matching: find.byWidgetPredicate((w) {
+        if (w is! Image) return false;
+        final image = w.image;
+        final source = image is ResizeImage ? image.imageProvider : image;
+        return source is AssetImage && source.assetName.startsWith('assets/learn/book_');
+      }),
+    )).toList();
+    expect(covers, hasLength(3));
+    final unbounded = covers.where((image) => image.image is! ResizeImage).length;
+    debugPrint('Library unbounded book decodes: $unbounded / ${covers.length}');
+    expect(unbounded, 0);
+    for (final cover in covers) {
+      final image = cover.image as ResizeImage;
+      final element = find.byWidget(cover);
+      final physicalWidth = (tester.getSize(element).width * 2).ceil();
+      expect(image.width, physicalWidth);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Модулі: прогрес, відкритий / закритий / готується; закритий не відкривається', (tester) async {
     await big(tester);
     await tester.pumpWidget(app(overview()));
@@ -153,7 +181,12 @@ void main() {
     expect(find.text('Пройдено 1 з 7'), findsOneWidget);
     Iterable<String> assets(String id) => tester
         .widgetList<Image>(find.descendant(of: find.byKey(ValueKey('learn-module-$id')), matching: find.byType(Image)))
-        .map((i) => (i.image as AssetImage).assetName);
+        .map((i) {
+          // The book cover is resized to its displayed physical width.
+          // Keep asserting the exact source asset, seal, lock and ribbon.
+          final provider = i.image;
+          return ((provider is ResizeImage ? provider.imageProvider : provider) as AssetImage).assetName;
+        });
     expect(assets('app'), contains(kLibrarySeal));
     expect(assets('forest'), contains(kLibraryPadlock));
     expect(assets('ethics'), isNot(contains(kLibraryPadlock)));

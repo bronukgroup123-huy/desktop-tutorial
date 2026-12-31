@@ -44,10 +44,18 @@ class _HikeCardState extends ConsumerState<HikeCard> {
   @override
   void initState() {
     super.initState();
-    // Час походу й «до заходу» — щохвилини.
-    _tick = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
-    });
+    // Час походу й «до заходу» — щохвилини, лише під час активного походу.
+    // Це таймер інтерфейсу; запис GPS та синхронізація Наглядача незалежні.
+    ref.listenManual(hikeProvider.select((h) => h.active), (_, active) {
+      if (active) {
+        _tick ??= Timer.periodic(const Duration(minutes: 1), (_) {
+          if (mounted) setState(() {});
+        });
+      } else {
+        _tick?.cancel();
+        _tick = null;
+      }
+    }, fireImmediately: true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && ref.read(hikeProvider).active) ref.read(hikeProvider.notifier).refreshBattery();
     });

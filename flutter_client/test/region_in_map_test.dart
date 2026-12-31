@@ -92,6 +92,22 @@ void main() {
     expect(fake.calls, ['region:zhytomyrska']);
   });
 
+  testWidgets('rapid repeated tap opens a single region confirmation', (tester) async {
+    final fake = await _pump(tester, const MapScreen());
+    await tester.tap(find.text('Київська область'));
+    await tester.pump();
+    final button = tester.widget<FilledButton>(find.byKey(const ValueKey('region-choose')));
+    // Deliver two taps before the next frame can disable the original control.
+    button.onPressed!();
+    button.onPressed!();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('region-confirm'), skipOffstage: false), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('region-confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(fake.calls, ['region:kyivska']);
+    expect(find.byKey(const ValueKey('region-confirm'), skipOffstage: false), findsNothing);
+  });
+
   testWidgets('«Назад» у підтвердженні — нічого не зберігається', (tester) async {
     final fake = await _pump(tester, const MapScreen());
     await tester.tap(find.text('Київська область'));

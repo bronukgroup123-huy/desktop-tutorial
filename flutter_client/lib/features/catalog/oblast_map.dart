@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -110,5 +111,5 @@ class OblastMapPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant OblastMapPainter old) => old.zones != zones || old.oblasts != oblasts;
+  bool shouldRepaint(covariant OblastMapPainter old) => !setEquals(old.zones, zones) || old.oblasts != oblasts;
 }

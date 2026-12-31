@@ -55,6 +55,37 @@ Map<String, dynamic> forecastJson({bool withWeather = true}) => {
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
+
+  testWidgets('unchanged forecast permissions do not rebuild area header after profile updates', (tester) async {
+    final fake = FakeMe(Me.fromJson(registered()));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        meProvider.overrideWith(() => fake),
+        analysisOverviewProvider.overrideWith((ref) => overview(areas: [areaJson()])),
+      ],
+      child: const MaterialApp(home: ForecastScreen()),
+    ));
+    await tester.pumpAndSettle();
+    final header = find.byType(AreaSlotsRow);
+    final original = tester.widget(header);
+    var rebuilds = 0;
+    var previous = original;
+    for (var i = 0; i < 3; i++) {
+      fake.replace(Me.fromJson({...registered(), 'rating': 121 + i}));
+      await tester.pump();
+      final current = tester.widget(header);
+      if (!identical(previous, current)) rebuilds++;
+      previous = current;
+    }
+    expect(rebuilds, 0);
+    fake.replace(Me.fromJson({...registered(), 'is_pro': true, 'features': ['compare_areas', 'weather_maps', 'analysis_pro']}));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('forecast-compare')), findsOneWidget);
+    fake.replace(Me.fromJson(registered()));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('forecast-compare')), findsNothing);
+  });
+
   test('Forecast: блок погоди і forest_label', () {
     final f = Forecast.fromJson(forecastJson());
     expect(f.forestLabel, 'Сосновий ліс');

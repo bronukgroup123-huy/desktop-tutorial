@@ -148,6 +148,26 @@ void main() {
     expect(d.awake.last, isFalse);
   });
 
+  testWidgets('SOS: у режимі менше анімацій усе одно потрібне утримання 3 секунди', (tester) async {
+    phone(tester);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final d = FakeDevice(fix: const SafetyFix(lat: 50.45, lng: 30.52, accuracyM: 8));
+    await tester.pumpWidget(app(d, const SafetyScreen()));
+    final hold = find.byKey(const ValueKey('sos-hold'));
+    final gesture = await tester.startGesture(tester.getCenter(hold));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('sos-screen')), findsNothing);
+    expect(d.sirens, isEmpty);
+    await tester.pump(const Duration(milliseconds: 2300));
+    await gesture.up();
+    await frames(tester);
+    expect(find.byKey(const ValueKey('sos-screen')), findsOneWidget);
+    expect(d.sirens, [true]);
+  });
+
   testWidgets('Мої координати: великими цифрами, «Скопіювати»; погана точність — попередження', (tester) async {
     final d = FakeDevice(fix: const SafetyFix(lat: 50.451234, lng: 30.523411, accuracyM: 260));
     await tester.pumpWidget(app(d, const Scaffold(body: SingleChildScrollView(child: MyCoordinatesCard()))));

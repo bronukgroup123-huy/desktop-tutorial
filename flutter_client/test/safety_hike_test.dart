@@ -377,6 +377,41 @@ void main() {
       expect(find.textContaining('пройдено'), findsWidgets);
     });
 
+    testWidgets('Картка походу не перебудовується щохвилини без активного походу', (tester) async {
+      var t = DateTime(2026, 9, 20, 10);
+      HikeController.now = () => t;
+      await tester.pumpWidget(app(const HikeCard()));
+      await frames(tester);
+      final card = find.byKey(const ValueKey('hike-card'));
+      var previous = tester.widget(card);
+      var rebuilds = 0;
+      for (var i = 0; i < 3; i++) {
+        t = t.add(const Duration(minutes: 1));
+        await tester.pump(const Duration(minutes: 1));
+        final current = tester.widget(card);
+        if (!identical(previous, current)) rebuilds++;
+        previous = current;
+      }
+      expect(rebuilds, 0, reason: 'неактивна картка не показує часу або відліку');
+      final ctrl = ProviderScope.containerOf(tester.element(find.byType(HikeCard))).read(hikeProvider.notifier);
+      ctrl.addPoint(start.lat, start.lng);
+      await ctrl.start();
+      await tester.pump();
+      expect(find.text('0 хв · пройдено 0 м'), findsOneWidget);
+      t = t.add(const Duration(minutes: 1));
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('1 хв · пройдено 0 м'), findsOneWidget);
+      // The production UI changes state immediately, before the GPS stream
+      // cancellation completes. Exercise that path without blocking fake time.
+      unawaited(ctrl.finish());
+      await tester.pump();
+      expect(ctrl.state.active, isFalse);
+      previous = tester.widget(card);
+      await tester.pump(const Duration(minutes: 1));
+      expect(tester.widget(card), same(previous));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('Час походу йде щохвилини й коли людина стоїть (GPS мовчить), пройдене — з треку', (tester) async {
       var t = DateTime(2026, 9, 20, 10);
       HikeController.now = () => t;

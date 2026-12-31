@@ -102,7 +102,7 @@ class AnalysisResultView extends StatefulWidget {
   State<AnalysisResultView> createState() => _AnalysisResultViewState();
 }
 
-class _AnalysisResultViewState extends State<AnalysisResultView> {
+class _AnalysisResultViewState extends State<AnalysisResultView> with WidgetsBindingObserver {
   late String _selected = widget.result.date;
 
   /// Легенда лісу під картою розгорнута.
@@ -110,15 +110,19 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
 
   /// ▶ — прокрутити дні: на мінікарті видно, як росте й спадає хвиля.
   Timer? _play;
+  bool _playing = false;
+  int _playIndex = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.playController?._onPress = _onPlayPressed;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _play?.cancel();
     final c = widget.playController;
     if (c != null && c._onPress == _onPlayPressed) {
@@ -131,29 +135,61 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
   void _stopPlay() {
     _play?.cancel();
     _play = null;
+    _playing = false;
     widget.playController?._set(false);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPlaybackTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _syncPlaybackTimer();
+  }
+
+  // Timers are not automatically suspended by TickerMode. Observe the route,
+  // tab, lifecycle and accessibility preference; don't wake even for a no-op
+  // tick while hidden. The current day and requested playback are retained.
+  void _syncPlaybackTimer() {
+    final ticker = TickerMode.valuesOf(context).enabled;
+    final current = ModalRoute.of(context)?.isCurrent != false;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (!_playing || !ticker || !current || reduced ||
+        (life != null && life != AppLifecycleState.resumed)) {
+      _play?.cancel();
+      _play = null;
+      return;
+    }
+    _play ??= Timer.periodic(const Duration(milliseconds: 1300), (t) {
+      final days = widget.result.days;
+      if (!mounted || widget.result.weekAnimation?.allowed != true ||
+          ++_playIndex >= days.length) {
+        t.cancel();
+        if (mounted) setState(_stopPlay);
+        return;
+      }
+      setState(() => _selected = days[_playIndex].date);
+    });
+  }
+
   void _togglePlay() {
-    if (_play != null) {
+    if (_playing) {
       setState(_stopPlay);
       return;
     }
     final days = widget.result.days;
     if (days.length < 2) return;
-    var i = 0;
-    setState(() => _selected = days.first.date);
-    _play = Timer.periodic(const Duration(milliseconds: 1300), (t) {
-      i++;
-      if (!mounted || i >= days.length) {
-        t.cancel();
-        if (mounted) setState(_stopPlay);
-        return;
-      }
-      setState(() => _selected = days[i].date);
+    setState(() {
+      _playIndex = 0;
+      _selected = days.first.date;
+      _playing = true;
     });
     widget.playController?._set(true);
-    setState(() {});
+    _syncPlaybackTimer();
   }
 
   /// Гриби обраного дня для кошика мінікарти: усі зі шансом (старий результат — найкращий
@@ -216,7 +252,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
     if (old.playController != widget.playController) {
       if (old.playController?._onPress == _onPlayPressed) old.playController!._onPress = null;
       widget.playController?._onPress = _onPlayPressed;
-      widget.playController?._set(_play != null);
+      widget.playController?._set(_playing);
     }
     // Новий аналіз — обраний день лишається, якщо він є серед нових днів.
     if (!widget.result.days.any((d) => d.date == _selected)) _selected = widget.result.date;
@@ -379,14 +415,14 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
                     bottom: 6,
                     child: _MapPill(
                       key: const ValueKey('play-days'),
-                      tooltip: _play == null ? 'Хвиля по днях' : 'Пауза',
-                      icon: _play == null ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                      label: _play == null ? 'По днях' : 'Пауза',
+                      tooltip: !_playing ? 'Хвиля по днях' : 'Пауза',
+                      icon: !_playing ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                      label: !_playing ? 'По днях' : 'Пауза',
                       onPressed: _onPlayPressed,
                     ),
                   ),
                   // День, який зараз на мінікарті, — під час «хвилі по днях».
-                  if (_play != null && day != null)
+                  if (_playing && day != null)
                     Positioned(
                       left: 0,
                       right: 0,
@@ -408,9 +444,9 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
                 // без мінікарти «По днях» — тут, поруч (прокручує вкладки днів або пояснює, чому ні)
                 _MapPill(
                   key: const ValueKey('play-days'),
-                  tooltip: _play == null ? 'Хвиля по днях' : 'Пауза',
-                  icon: _play == null ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                  label: _play == null ? 'По днях' : 'Пауза',
+                  tooltip: !_playing ? 'Хвиля по днях' : 'Пауза',
+                  icon: !_playing ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                  label: !_playing ? 'По днях' : 'Пауза',
                   onPressed: _onPlayPressed,
                 ),
                 if (widget.onShowOnMap != null)

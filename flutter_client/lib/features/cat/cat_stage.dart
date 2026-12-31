@@ -59,7 +59,7 @@ class CabinCatStage extends StatefulWidget {
   State<CabinCatStage> createState() => CabinCatStageState();
 }
 
-class CabinCatStageState extends State<CabinCatStage> {
+class CabinCatStageState extends State<CabinCatStage> with WidgetsBindingObserver {
   late final CatFrames _frames = CatFrames(load: widget.load);
   late CatLife _life = widget.life ?? CatLife.instance;
   final _repaint = ValueNotifier<int>(0);
@@ -67,6 +67,11 @@ class CabinCatStageState extends State<CabinCatStage> {
   Timer? _noteTimer;
   Timer? _wakeTimer;
   bool _visible = false;
+  bool _foreground = true;
+
+  bool _isForeground(AppLifecycleState? state) =>
+      state == null || state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
   bool _still = false;
   bool _ticking = false;
 
@@ -90,6 +95,8 @@ class CabinCatStageState extends State<CabinCatStage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
     _life.addListener(_sync);
     _frames.addListener(_bump);
   }
@@ -115,7 +122,14 @@ class CabinCatStageState extends State<CabinCatStage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = _isForeground(state);
+    _sync();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _life.removeListener(_sync);
     _setTicking(false);
     _wakeTimer?.cancel();
@@ -147,9 +161,17 @@ class CabinCatStageState extends State<CabinCatStage> {
   /// Що кіт робить зараз; годинник кадрів — лише коли рухається; інакше — таймер до наступної зміни.
   void _sync() {
     if (!mounted) return;
+    // Keep the last painted frame while another route covers the cat.
+    // CatLife preserves wall-clock movement; catch up immediately on return.
+    if (!_visible || !_foreground) {
+      _setTicking(false);
+      _wakeTimer?.cancel();
+      _wakeTimer = null;
+      return;
+    }
     final t = _life.now();
     _update(t);
-    final moving = _visible && !_still && (_life.animatingIn(widget.room, t) || _stirringAt(t));
+    final moving = !_still && (_life.animatingIn(widget.room, t) || _stirringAt(t));
     _setTicking(moving);
     _wakeTimer?.cancel();
     _wakeTimer = null;

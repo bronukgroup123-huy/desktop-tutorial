@@ -32,6 +32,12 @@ class SafetyScreen extends ConsumerWidget {
     final checklist = content?.checklist ?? const <({String id, String label})>[];
     final rescue = ref.watch(rescueCardProvider).valueOrNull;
     final guides = content?.guides ?? const <SafetyGuide>[];
+    // Для кнопки архіву потрібні лише акаунт і право з сервера. Інші зміни
+    // профілю не мають перебудовувати всю вкладку із SOS і картками.
+    final (_, canArchive) = ref.watch(meProvider.select((value) {
+      final me = value.valueOrNull;
+      return (me?.id, me?.features.contains('gpx_tracks') == true);
+    }));
     void open(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
     // Зони (UI-046): «Біда зараз» → «У поході» → «Знати заздалегідь». Один список без
     // перемикачів, щоб SOS ніколи не опинився на іншій сторінці; попередження — над зонами.
@@ -92,7 +98,7 @@ class SafetyScreen extends ConsumerWidget {
               const GuardianCard(),
               const SizedBox(height: 12),
               // Без Pro архіву немає, тож і кнопки немає (рішення власника 2026-12-31).
-              if (ref.watch(meProvider).valueOrNull?.features.contains('gpx_tracks') == true) ...[
+              if (canArchive) ...[
                 AppTile(
                   key: const ValueKey('open-hike-archive'),
                   icon: Icons.history,
@@ -173,7 +179,13 @@ class SosHoldButton extends ConsumerStatefulWidget {
 }
 
 class _SosHoldButtonState extends ConsumerState<SosHoldButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: widget.hold)
+  // Тривалість утримання — захист від випадкового SOS, а не декоративна анімація.
+  // Android «менше анімацій» не має скорочувати необхідні три секунди.
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: widget.hold,
+    animationBehavior: AnimationBehavior.preserve,
+  )
     ..addStatusListener((s) {
       if (s == AnimationStatus.completed) _fire();
     });

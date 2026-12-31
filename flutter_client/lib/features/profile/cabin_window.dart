@@ -50,19 +50,53 @@ class CabinClock extends StatefulWidget {
   State<CabinClock> createState() => _CabinClockState();
 }
 
-class _CabinClockState extends State<CabinClock> {
+class _CabinClockState extends State<CabinClock> with WidgetsBindingObserver {
   late DateTime _now = _read();
   Timer? _timer;
+  bool _visible = false;
+  bool _foreground = true;
+
+  bool _isForeground(AppLifecycleState? state) =>
+      state == null || state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
 
   DateTime _read() => (widget.clock ?? clk.clock.now)();
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(minutes: 5), (_) {
-      final now = _read();
-      if (cabinWindowAsset(now) != cabinWindowAsset(_now)) setState(() => _now = now);
-    });
+    WidgetsBinding.instance.addObserver(this);
+    _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
+  }
+
+  void _refresh() {
+    final now = _read();
+    if (cabinWindowAsset(now) != cabinWindowAsset(_now)) setState(() => _now = now);
+  }
+
+  void _sync() {
+    if (!_visible || !_foreground) {
+      _timer?.cancel();
+      _timer = null;
+    } else if (_timer == null) {
+      // No stale season/day-part when returning after a long absence.
+      _refresh();
+      _timer = Timer.periodic(const Duration(minutes: 5), (_) => _refresh());
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    _sync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = _isForeground(state);
+    _sync();
   }
 
   @override
@@ -73,6 +107,7 @@ class _CabinClockState extends State<CabinClock> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }

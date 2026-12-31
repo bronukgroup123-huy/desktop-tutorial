@@ -369,20 +369,46 @@ final regionsProvider = FutureProvider<List<RegionSummary>>(
   (ref) => ref.watch(regionsRepositoryProvider).fetchRegions(),
 );
 
+/// Only the account and server-confirmed region assignments can invalidate
+/// geographic resources. Sets and deserialized Me/HomeRegion use identity,
+/// whereas records compare their scalar fields by value.
+final _regionResourceScopeProvider = Provider((ref) => ref.watch(meProvider.select((state) {
+  final me = state.valueOrNull;
+  return (
+    user: me?.id,
+    home: me?.homeRegion?.slug,
+    extra: me?.extraRegion?.slug,
+    extraActive: me?.extraRegionActive == true,
+  );
+})));
+
 /// Кордон області (маска «острова»).
-final regionGeometryProvider = FutureProvider.family<RegionGeometry, String>(
-  (ref, slug) => ref.watch(regionsRepositoryProvider).fetchGeometry(slug, retainSlugs: ref.watch(meProvider).valueOrNull?.retainedRegionSlugs ?? const {}),
-);
+final regionGeometryProvider = FutureProvider.family<RegionGeometry, String>((ref, slug) {
+  final scope = ref.watch(_regionResourceScopeProvider);
+  return ref.watch(regionsRepositoryProvider).fetchGeometry(slug, retainSlugs: {
+    if (scope.home != null) scope.home!,
+    if (scope.extra != null) scope.extra!,
+  });
+});
 
 /// Ліси всієї Home Region — файлом області (один раз, далі з телефону), а якщо
 /// файлу ще немає — плитками з сервера. Кожна подія — усі ліси, що вже є.
 final regionForestsProvider = StreamProvider.family<ForestLoad, String>((ref, slug) async* {
+  final scope = ref.watch(_regionResourceScopeProvider);
+  // The previous scope may have left a visible value in AsyncLoading. Publish
+  // an explicit empty value on loss of access rather than retain those zones.
+  final extra = scope.extra == slug;
+  if (scope.user == null || (slug != scope.home && !(extra && scope.extraActive))) {
+    yield const ForestLoad(zones: [], done: 0, total: 0, failed: 0, offline: false);
+    return;
+  }
+  final repo = ref.watch(forestZonesRepositoryProvider);
   final geometry = await ref.watch(regionGeometryProvider(slug).future);
-  final me = ref.watch(meProvider).valueOrNull;
-  final extra = me?.extraRegion?.slug == slug;
-  if (extra && me?.extraRegionActive != true) return;
-  yield* ref.watch(forestZonesRepositoryProvider).loadRegion(slug, geometry.bounds, files: geometry.forests,
-    regionId: extra ? geometry.id : null, retainSlugs: me?.retainedRegionSlugs ?? const {});
+  yield* repo.loadRegion(slug, geometry.bounds, files: geometry.forests,
+    regionId: extra ? geometry.id : null, retainSlugs: {
+      if (scope.home != null) scope.home!,
+      if (scope.extra != null) scope.extra!,
+    });
 });
 
 // ─── Прогноз ────────────────────────────────────────────────────────────────
@@ -435,11 +461,24 @@ final showPrivatePicksProvider = StateProvider<bool>((ref) => false);
 /// Explicit per-account UI selection; denied/expired extra region always falls back home.
 final selectedMapRegionProvider = StateProvider.family<String?, String>((ref, uid) => null);
 final mapRegionProvider = Provider<HomeRegion?>((ref) {
-  final me = ref.watch(meProvider).valueOrNull;
-  if (me == null) return null;
-  final selected = ref.watch(selectedMapRegionProvider(me.id));
-  if (me.extraRegionActive && me.extraRegion?.slug == selected) return me.extraRegion;
-  return me.homeRegion;
+  // HomeRegion itself has identity equality. Stable scalar records prevent
+  // unrelated profile updates from restarting point/card requests.
+  final scope = ref.watch(meProvider.select((state) {
+    final me = state.valueOrNull;
+    final home = me?.homeRegion;
+    final extra = me?.extraRegion;
+    return (
+      user: me?.id,
+      home: home == null ? null : (id: home.id, slug: home.slug, name: home.name),
+      extra: extra == null ? null : (id: extra.id, slug: extra.slug, name: extra.name),
+      extraActive: me?.extraRegionActive == true,
+    );
+  }));
+  final user = scope.user;
+  if (user == null) return null;
+  final selected = ref.watch(selectedMapRegionProvider(user));
+  final region = scope.extraActive && scope.extra?.slug == selected ? scope.extra : scope.home;
+  return region == null ? null : HomeRegion(id: region.id, slug: region.slug, name: region.name);
 });
 
 /// Точки на карті Home Region: публічні інших людей + власні.

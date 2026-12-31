@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_client/core/image_decode.dart';
 import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/catalog/catalog_detail_screen.dart';
@@ -292,6 +293,47 @@ void main() {
     ));
     await settleFlow(tester, find.text('Не вдалося визначити'));
     expect(find.text('Не вдалося визначити'), findsOneWidget);
+  });
+
+  testWidgets('Thinking photo uses frame-sized decode and stays stable through animation', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [catalogProvider.overrideWith((ref) => catalog)],
+      child: MaterialApp(home: Scaffold(body: ThinkingView(photo: photo(w: 1280, h: 720)))),
+    ));
+    await tester.pump(const Duration(milliseconds: 10));
+    final finder = find.descendant(of: find.byType(ThinkingView), matching: find.byType(Image)).first;
+    final before = tester.widget<Image>(finder);
+    final target = coverDecodeWidth(const Size(260, 260), tester.view.devicePixelRatio);
+    await tester.pump(const Duration(milliseconds: 100));
+    final after = tester.widget<Image>(finder);
+    debugPrint('Thinking photo: resize width=${before.image is ResizeImage ? (before.image as ResizeImage).width : "full source"}, reused=${identical(before, after)}');
+    expect(before.image, isA<ResizeImage>());
+    expect((before.image as ResizeImage).width, target);
+    expect(identical(before, after), isTrue);
+  });
+
+  testWidgets('Recognition result photos use their displayed dimensions', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final source = MemoryImage(photo(w: 1280, h: 720));
+    final states = [
+      (const Recognition(notMushroom: false, unclear: true, candidates: []), 140.0),
+      (const Recognition(notMushroom: true, candidates: []), 120.0),
+      (Recognition(notMushroom: false, candidates: [Candidate(label: labels.first, likelihood: Likelihood.likely)]), 64.0),
+    ];
+    for (final (recognition, size) in states) {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [catalogProvider.overrideWith((ref) => catalog)],
+        child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: RecognitionResultView(recognition: recognition, photo: source)))),
+      ));
+      final finder = find.descendant(of: find.byType(RecognitionResultView), matching: find.byWidgetPredicate((w) => w is Image && w.width == size && w.height == size));
+      final provider = tester.widget<Image>(finder).image;
+      debugPrint('Recognition result $size: resize width=${provider is ResizeImage ? provider.width : "full source"}');
+      expect(provider, isA<ResizeImage>());
+      expect((provider as ResizeImage).width, coverDecodeWidth(Size.square(size), tester.view.devicePixelRatio));
+    }
   });
 
   testWidgets('Знімок у 3 кроки: шапка → ніжка → зріз, галочки, повертає 3 кадри', (tester) async {

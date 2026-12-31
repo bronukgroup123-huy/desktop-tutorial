@@ -81,6 +81,19 @@ String screenText(WidgetTester tester) => norm([
     ].join(' \n '));
 
 void main() {
+  test('catalog oblast map skips repaint for equivalent zone sets', () {
+    final old = OblastMapPainter(oblasts: oblasts, zones: {'a', 'b'});
+    final updates = [
+      for (var i = 0; i < 3; i++)
+        OblastMapPainter(oblasts: oblasts, zones: {'b', 'a'}),
+    ];
+    final repaints = updates.where((p) => p.shouldRepaint(old)).length;
+    debugPrint('Catalog map repaint decisions for identical zones: $repaints');
+    expect(repaints, 0);
+    expect(OblastMapPainter(oblasts: oblasts, zones: {'a'}).shouldRepaint(old), isTrue);
+    expect(OblastMapPainter(oblasts: {...oblasts}, zones: {'a', 'b'}).shouldRepaint(old), isTrue);
+  });
+
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
   setUp(() {
     CatalogPhotoCache.clear();
