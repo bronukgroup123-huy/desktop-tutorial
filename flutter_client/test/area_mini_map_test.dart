@@ -3,6 +3,12 @@ import 'dart:typed_data';
 
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_client/data/models/me.dart';
+import 'package:flutter_client/data/providers.dart';
+import 'package:flutter_client/features/map/offline_glyphs.dart';
+import 'profile_test.dart' show FakeMe, registered;
+import 'support/memory_store.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +43,34 @@ const chanterelle = StickerSpecies(
 );
 
 void main() {
+
+  testWidgets('minimap ignores unrelated profile changes', (tester) async {
+    final fake = FakeMe(Me.fromJson(registered()));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        meProvider.overrideWith(() => fake),
+        localStoreProvider.overrideWithValue(MemoryStore()),
+        localBasemapProvider('zhytomyrska').overrideWith((_) async => null),
+        offlineGlyphsProvider.overrideWith((_) async => ''),
+      ],
+      child: MaterialApp(home: Scaffold(body: AreaMiniMap(
+        areaId: 'a', regionId: 1, bounds: bounds, species: const [],
+      ))),
+    ));
+    await tester.pumpAndSettle();
+    final board = find.byType(StickerBoard);
+    var previous = tester.widget(board);
+    var rebuilds = 0;
+    for (var i = 0; i < 3; i++) {
+      fake.replace(Me.fromJson({...registered(), 'rating': 121 + i}));
+      await tester.pump();
+      final current = tester.widget(board);
+      if (!identical(current, previous)) rebuilds++;
+      previous = current;
+    }
+    expect(rebuilds, 0);
+  });
+
   test('проєкція мінікарти: точка → екран → точка', () {
     final c = camera();
     const p = LatLng(50.22, 28.63);
@@ -250,6 +284,39 @@ void main() {
     expect(seen.last, isEmpty);
     await tester.pump(const Duration(milliseconds: 1300));
     expect(find.byTooltip('Хвиля по днях'), findsOneWidget);
+  });
+
+
+  testWidgets('week playback does not advance while another tab is visible', (tester) async {
+    final result = AnalysisResult.fromJson({
+      ...daysJson(),
+      'week_animation': {'allowed': true, 'locked_label': null},
+    });
+    var active = true;
+    late StateSetter change;
+    final view = AnalysisResultView(result: result,
+      miniMapBuilder: (_) => const SizedBox.square(dimension: 300));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: StatefulBuilder(builder: (context, setState) {
+        change = setState;
+        return TickerMode(enabled: active, child: view);
+      }),
+    )));
+    final play = find.byKey(const ValueKey('play-days'));
+    await tester.ensureVisible(play);
+    await tester.pump();
+    await tester.tap(play);
+    await tester.pump();
+    expect(find.byTooltip('Пауза'), findsOneWidget);
+    change(() => active = false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 3900));
+    expect(find.byTooltip('Пауза'), findsOneWidget, reason: 'no hidden playback progress');
+    change(() => active = true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(find.byTooltip('Пауза'), findsOneWidget, reason: 'resumes on next visible tick');
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('«Хвиля по днях» без доступу — той самий значок, натискання пояснює (Pro / «Слідопит»)', (tester) async {

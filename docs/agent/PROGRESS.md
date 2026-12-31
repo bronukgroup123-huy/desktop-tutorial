@@ -2501,3 +2501,36 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   buttons and a long cold-weather advice cut it to 238 of 355 dp on the owner's phone (reproduced in a test at 411x917).
   `FitAboveBar` removed; the frame is capped at the map size on tablets.
 - Same PR: the test APK ships ARM libraries only. Flutter 1116, script tests 136, native-page tests 4.
+
+## 2026-12-31 — PERF full audit (owner request, Codex)
+
+- Base main `6bcf0dca` (#395); compare client with `99bdc848` (70 files).
+  Parallel screen review; one branch `codex/perf-full-audit`, no server,
+  migration, picks/original-photo, release TODO or dependency changes.
+- Confirmed baseline → candidate (synthetic fixtures): 4→1 geometry and
+  4→1 forest loads, 3→0 map-region changes (historical 99bdc848: 1/1
+  geometry/forests); account/extra-region change and expiry preserved.
+  Forecast header and minimap 3→0 rebuilds; identical home-widget writes
+  20→5; snapshot signatures unchanged; weekly playback timer suspended
+  while invisible. Map area GeoJSON decisions 4→1 and region dialogs 2→1.
+- Decorative clock in background 40→0 steps/2s; profile header 3→0,
+  window clock 3→0/15min, spores 15→0/1s, cat 6→0/250ms, library book decode
+  3/3 unbounded→0/3; repeated cabin action 2→1, catalog map repaint
+  decisions 3→0. Recognition preview full-source→frame-sized decoder,
+  static image during animation (model/input/warnings unchanged).
+- Safety list 3→0; idle hike card 3→0/3min, active timer retained. SOS hold
+  duration preserved independent of OS animations; no GPS/Guardian/
+  siren-polling changes. Sign-in controls serialize competing taps.
+- Added opt-in frame sampler p90/p99 and budget-overrun counts, no
+  per-frame notification; actual FPS/dropped compositor frames not
+  measured. [Full screen matrix + proof](PERFORMANCE_AUDIT.md) and
+  [phone checks](PHONE_CHECKS.md).
+- Local exact SDK Flutter 3.47.9 / Dart 3.13.7, SHA-verified offline
+  packages; `flutter pub get --offline --enforce-lockfile`, targeted
+  fail-first and rerun on identical fixtures (22 intended red→green);
+  `flutter analyze --no-pub` no issues. First integrated run 1142/1143;
+  library test adjusted to unwrap ResizeImage while retaining original
+  asset/seal/lock/ribbon assertions. `flutter test --no-pub --concurrency=2 --reporter expanded`: **1143/1143 passed**, 0 failures
+- Only isolated synthetic tests. No merge, production, Play release,
+  payment or sales change; physical Android/profile GPU/phone acceptance
+  and sandbox remain NO-GO.

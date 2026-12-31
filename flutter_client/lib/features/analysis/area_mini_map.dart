@@ -173,7 +173,7 @@ class _AreaMiniMapState extends ConsumerState<AreaMiniMap> {
 
   @override
   Widget build(BuildContext context) {
-    final slug = ref.watch(meProvider).valueOrNull?.slugForRegion(widget.regionId);
+    final slug = ref.watch(meProvider.select((m) => m.valueOrNull?.slugForRegion(widget.regionId)));
     final basemap = slug == null ? null : ref.watch(localBasemapProvider(slug)).valueOrNull;
     final glyphs = ref.watch(offlineGlyphsProvider).valueOrNull;
 

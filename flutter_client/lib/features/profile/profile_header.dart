@@ -45,8 +45,31 @@ class ProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   double get minExtent => topPadding + _collapsedRow + _bar + 14;
 
+  // The server returns a fresh Me object after every refresh. Compare only
+  // values rendered by the header, including the identity and effective badge
+  // (which deliberately excludes cached Pro).
+  static Object _content(Me me) => (
+        me.id,
+        me.name,
+        me.avatar.kind,
+        me.avatar.id,
+        me.rating,
+        me.totalVerifiedPicks,
+        me.equipped['profile_bg'],
+        me.showProBadge,
+        (
+          me.level?.id,
+          me.level?.label,
+          me.level?.from,
+          me.level?.to,
+          me.level?.nextLabel,
+          me.level?.progressLabel,
+        ),
+      );
+
   @override
-  bool shouldRebuild(ProfileHeaderDelegate old) => old.me != me || old.topPadding != topPadding;
+  bool shouldRebuild(ProfileHeaderDelegate old) =>
+      _content(old.me) != _content(me) || old.topPadding != topPadding;
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {

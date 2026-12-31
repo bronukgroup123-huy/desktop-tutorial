@@ -8,13 +8,22 @@ import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/auth_repository.dart';
 
-class AuthScreen extends StatelessWidget {
+class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
+
+  @override
+  State<AuthScreen> createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends State<AuthScreen> {
+  bool _busy = false;
 
   AuthRepository _auth(BuildContext context) =>
       ProviderScope.containerOf(context, listen: false).read(authRepositoryProvider);
 
   Future<void> _signInWithGoogle(BuildContext context) async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
       await _auth(context).signInWithGoogle(
         redirectTo: kIsWeb ? Uri.base.origin : SupabaseConfig.authRedirectUrl,
@@ -22,12 +31,16 @@ class AuthScreen extends StatelessWidget {
     } catch (e) {
       debugPrint('Google sign-in failed: $e');
       if (context.mounted) showToast(context, authErrorMessage(e, action: 'увійти через Google'), isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   /// Гість — Anonymous Sign-In (ADR-001). Далі роутер сам відкриє онбординг
   /// за `onboarding.next_step` з сервера.
   Future<void> _continueAsGuest(BuildContext context) async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
       await _auth(context).signInAsGuest();
     } catch (e) {
@@ -35,6 +48,8 @@ class AuthScreen extends StatelessWidget {
       if (context.mounted) {
         showToast(context, authErrorMessage(e, action: 'продовжити без реєстрації'), isError: true);
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -133,7 +148,7 @@ class AuthScreen extends StatelessWidget {
         _buildSocialButton(
           icon: Icons.g_mobiledata_rounded,
           label: 'Увійти через Google',
-          onPressed: () => _signInWithGoogle(context),
+          onPressed: _busy ? null : () => _signInWithGoogle(context),
         ),
       ],
     );
@@ -142,7 +157,7 @@ class AuthScreen extends StatelessWidget {
   Widget _buildSocialButton({
     required IconData icon,
     required String label,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
   }) {
     return OutlinedButton.icon(
       onPressed: onPressed,
@@ -165,7 +180,7 @@ class AuthScreen extends StatelessWidget {
 
   Widget _buildGuestButton(BuildContext context) {
     return TextButton(
-      onPressed: () => _continueAsGuest(context),
+      onPressed: _busy ? null : () => _continueAsGuest(context),
       child: Text(
         'Продовжити без реєстрації',
         style: TextStyle(

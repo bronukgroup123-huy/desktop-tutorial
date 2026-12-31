@@ -25,7 +25,7 @@ const kGlintFps = 15;
 /// кешує між кадрами), навіть коли фаза відблиску не мінялась. Тут — один таймер на всіх: кадр
 /// просимо лише тоді, коли час справді зробив крок ([fps] разів на секунду), і всі панелі
 /// оновлюються в тому самому кадрі. Таймер іде, лише поки є хоч один глядач ([attach]).
-class FrameClock extends ChangeNotifier implements ValueListenable<double> {
+class FrameClock extends ChangeNotifier with WidgetsBindingObserver implements ValueListenable<double> {
   FrameClock(this.fps);
 
   final int fps;
@@ -42,16 +42,41 @@ class FrameClock extends ChangeNotifier implements ValueListenable<double> {
 
   void attach() {
     if (_users++ > 0) return;
-    _timer = Timer.periodic(Duration(microseconds: 1000000 ~/ fps), (_) {
-      _ticks++;
-      notifyListeners();
-    });
+    WidgetsBinding.instance.addObserver(this);
+    _updateTimer(WidgetsBinding.instance.lifecycleState);
   }
+
+  // Decorative animations only. Background location, alert delivery, SOS and
+  // other domain timers never use this clock; their schedules remain unchanged.
+  void _updateTimer(AppLifecycleState? state) {
+    final run = _users > 0 &&
+        (state == null || state == AppLifecycleState.resumed);
+    if (run && _timer == null) {
+      _timer = Timer.periodic(Duration(microseconds: 1000000 ~/ fps), (_) {
+        _ticks++;
+        notifyListeners();
+      });
+    } else if (!run) {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _updateTimer(state);
 
   void detach() {
     if (_users == 0 || --_users > 0) return;
-    _timer?.cancel();
-    _timer = null;
+    WidgetsBinding.instance.removeObserver(this);
+    _updateTimer(null);
+  }
+
+  @override
+  void dispose() {
+    if (_users > 0) WidgetsBinding.instance.removeObserver(this);
+    _users = 0;
+    _updateTimer(null);
+    super.dispose();
   }
 }
 

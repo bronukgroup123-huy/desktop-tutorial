@@ -284,6 +284,7 @@ class CabinObject extends StatefulWidget {
 
 class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStateMixin {
   late final AnimationController _a = AnimationController(vsync: this, duration: kChestTapAnim);
+  bool _opening = false;
 
   @override
   void dispose() {
@@ -292,13 +293,17 @@ class _CabinObjectState extends State<CabinObject> with SingleTickerProviderStat
   }
 
   Future<void> _tap() async {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      widget.entry.onTap();
-      return;
+    if (_opening || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+    _opening = true;
+    try {
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        _a.forward(from: 0);
+        await Future<void>.delayed(kChestNavDelay);
+      }
+      if (mounted && (ModalRoute.isCurrentOf(context) ?? true)) widget.entry.onTap();
+    } finally {
+      _opening = false;
     }
-    _a.forward(from: 0);
-    await Future<void>.delayed(kChestNavDelay);
-    if (mounted) widget.entry.onTap();
   }
 
   @override

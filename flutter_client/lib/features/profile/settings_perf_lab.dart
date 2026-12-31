@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/core/perf_lab.dart';
+import 'package:flutter_client/core/perf_frames.dart';
 import 'package:flutter_client/core/ui.dart';
 import 'package:flutter_client/features/profile/settings_permissions.dart' show InkGlyph, PaperSwitch;
 
@@ -69,12 +70,17 @@ class PerfLabSection extends StatelessWidget {
           children: [
             header,
             for (var i = 0; i < rows.length; i++) ...[if (i > 0) divider, rows[i]],
+            divider,
+            const _FrameSamplerPanel(),
             AppTile(
               key: const ValueKey('perf-lab-hide'),
               leading: const InkGlyph(Icons.visibility_off_outlined),
               title: 'Сховати лабораторію',
               subtitle: 'Усе повернеться як було',
-              onTap: () => set(const PerfLabFlags()),
+              onTap: () {
+                perfFrames.reset();
+                set(const PerfLabFlags());
+              },
             ),
           ],
         );
@@ -88,4 +94,48 @@ class PerfLabSection extends StatelessWidget {
         onTap: () => onChanged(!value),
         trailing: PaperSwitch(key: ValueKey('perf-lab-$id-switch'), label: title, value: value, onChanged: onChanged),
       );
+}
+
+/// A measurement is deliberately manual: navigate, scroll, return here,
+/// stop, and read one snapshot. Never rebuild this panel for incoming frames.
+class _FrameSamplerPanel extends StatelessWidget {
+  const _FrameSamplerPanel();
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: perfFrames,
+    builder: (context, _) {
+      final collecting = perfFrames.collecting;
+      final report = perfFrames.summary;
+      String ms(int us) => (us / 1000).toStringAsFixed(2);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppTile(
+            key: const ValueKey('perf-lab-frame-sampler'),
+            leading: const InkGlyph(Icons.timer_outlined),
+            title: collecting ? 'Завершити замір' : 'Почати замір кадрів',
+            subtitle: collecting
+                ? 'Перевірте вкладки, поверніться сюди й зупиніть замір'
+                : 'Тільки для діагностики у profile-збірці',
+            onTap: collecting ? perfFrames.stop : perfFrames.start,
+          ),
+          if (!collecting && report.count > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                'Кадрів: ${report.count}\n'
+                'p90: ${ms(report.frameP90)} мс; p99: ${ms(report.frameP99)} мс\n'
+                'UI p90/p99: ${ms(report.uiP90)}/${ms(report.uiP99)} мс\n'
+                'GPU p90/p99: ${ms(report.rasterP90)}/${ms(report.rasterP99)} мс\n'
+                'Поза бюджетом 60 Гц: ${report.overBudget(16667)}; '
+                '120 Гц: ${report.overBudget(8333)}\n'
+                'Це час етапів кадру, не лічильник пропусків GPU.',
+                key: const ValueKey('perf-lab-frame-summary'),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }

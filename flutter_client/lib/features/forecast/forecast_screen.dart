@@ -2,6 +2,7 @@ import '../pro/pro_screen.dart';
 import 'area_compare_screen.dart';
 import 'extended_weather_screen.dart';
 import '../../data/api/session_identity.dart';
+import '../../data/local/account_store.dart';
 import 'dart:async';
 import 'dart:math' show max;
 
@@ -490,20 +491,53 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
     context.go('/map');
   }
 
+  Object? _widgetSession() {
+    try {
+      return sessionKey(ref.read(authRepositoryProvider).accessToken);
+    } catch (_) {
+      // In tests / an unavailable auth service there is no verified session.
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final o = widget.overview;
     final offline = o.offlineSince != null;
     final result = _area.lastResult;
-    final me = ref.watch(meProvider).valueOrNull;
+    // Rebuild only on actual forecast-access changes, not rating/avatar/profile refreshes.
+    final me = ref.watch(meProvider.select((m) {
+      final value = m.valueOrNull;
+      return (
+        account: value?.id,
+        homeRegionId: value?.homeRegion?.id,
+        extraRegionId: value?.extraRegion?.id,
+        extraRegionActive: value?.extraRegionActive == true,
+        fromCache: value?.fromCache,
+        isPro: value?.isPro == true,
+        canAnalyze: value?.features.contains('analysis_pro') == true,
+        canCompare: value?.features.contains('compare_areas') == true,
+        canWeather: value?.features.contains('weather_maps') == true,
+      );
+    }));
     final lockedArea = !_allowsNewAnalysis;
-    final canCompare = me?.features.contains('compare_areas') == true;
-    final canWeather = me?.features.contains('weather_maps') == true && !lockedArea;
+    final canCompare = me.canCompare;
+    final canWeather = me.canWeather && !lockedArea;
     _maybeAutoRefresh(result, offline);
     // Віджет на головному екрані — свіжі підписи ділянки.
     if (result != null) {
       final area = _area;
-      WidgetsBinding.instance.addPostFrameCallback((_) => HomeWidgetSync.update(area, result));
+      final session = _widgetSession();
+      if (session != null && me.account != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !identical(_area.lastResult, result) || _area.id != area.id ||
+              ref.read(meProvider).valueOrNull?.id != me.account ||
+              ref.read(accountOwnerProvider) != me.account || _widgetSession() != session) {
+            return;
+          }
+          HomeWidgetSync.update(area, result);
+        });
+      }
     }
     final stale = result != null && result.isStale(_today());
 
@@ -539,8 +573,8 @@ class _AreaPageState extends ConsumerState<_AreaPage> {
                   icon: const Icon(Icons.compare_arrows, size: 18),
                   label: const Text('Порівняти', maxLines: 1, overflow: TextOverflow.ellipsis),
                   onPressed: _busy ? null : () {
-                    final areas = o.areas.where((a) => a.regionId == null || a.regionId == me?.homeRegion?.id ||
-                      (a.regionId == me?.extraRegion?.id && me?.extraRegionActive == true)).toList();
+                    final areas = o.areas.where((a) => a.regionId == null || a.regionId == me.homeRegionId ||
+                      (a.regionId == me.extraRegionId && me.extraRegionActive)).toList();
                     if (areas.length < 2) {
                       showToast(context, 'Для порівняння створіть дві або три ділянки.'); return;
                     }

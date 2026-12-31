@@ -12,6 +12,13 @@ class HomeWidgetSync {
   static const androidProvider = 'MushroomWidgetProvider';
 
   static String? _last;
+  // The platform saves five fields individually. Order all updates/clears so
+  // simultaneous calls cannot duplicate or interleave those writes.
+  static Future<void> _tail = Future.value();
+
+  static Future<void> _enqueue(Future<void> Function() action) {
+    return _tail = _tail.then((_) => action());
+  }
 
   /// Записати дані віджета; ті самі дані вдруге не пишемо.
   static Future<void> update(AnalysisArea area, AnalysisResult result, {DateTime? now}) async {
@@ -28,30 +35,34 @@ class HomeWidgetSync {
       'updated': 'Оновлено ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
     };
     final key = data.entries.where((e) => e.key != 'updated').map((e) => e.value).join('|');
-    if (key == _last) return;
-    try {
-      for (final e in data.entries) {
-        await HomeWidget.saveWidgetData<String>(e.key, e.value);
+    await _enqueue(() async {
+      if (key == _last) return;
+      try {
+        for (final e in data.entries) {
+          await HomeWidget.saveWidgetData<String>(e.key, e.value);
+        }
+        await HomeWidget.updateWidget(androidName: androidProvider);
+        _last = key;
+      } catch (_) {
+        // Немає плагіна / віджета — нічого страшного.
       }
-      await HomeWidget.updateWidget(androidName: androidProvider);
-      _last = key;
-    } catch (_) {
-      // Немає плагіна / віджета — нічого страшного.
-    }
+    });
   }
 
   /// Вийшли з акаунта — на головному екрані телефону не лишається його ділянки.
   static Future<void> clear() async {
-    _last = null;
     if (kIsWeb) return;
-    try {
-      for (final key in const ['title', 'level', 'species', 'best', 'updated']) {
-        await HomeWidget.saveWidgetData<String>(key, null);
+    await _enqueue(() async {
+      _last = null;
+      try {
+        for (final key in const ['title', 'level', 'species', 'best', 'updated']) {
+          await HomeWidget.saveWidgetData<String>(key, null);
+        }
+        await HomeWidget.updateWidget(androidName: androidProvider);
+      } catch (_) {
+        // Немає плагіна / віджета — нічого страшного.
       }
-      await HomeWidget.updateWidget(androidName: androidProvider);
-    } catch (_) {
-      // Немає плагіна / віджета — нічого страшного.
-    }
+    });
   }
 
   @visibleForTesting

@@ -137,12 +137,30 @@ class ProfileHeroBackground extends StatefulWidget {
   State<ProfileHeroBackground> createState() => _ProfileHeroBackgroundState();
 }
 
-class _ProfileHeroBackgroundState extends State<ProfileHeroBackground> {
+class _ProfileHeroBackgroundState extends State<ProfileHeroBackground> with WidgetsBindingObserver {
   bool _attached = false;
   bool _visible = true;
+  bool _foreground = true;
+
+  bool _isForeground(AppLifecycleState? state) =>
+      state == null || state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = _isForeground(state);
+    _sync();
+  }
 
   void _sync() {
-    final run = _visible && widget.animate;
+    final run = _foreground && _visible && widget.animate;
     if (run == _attached) return;
     _attached = run;
     run ? profileSporesClock.attach() : profileSporesClock.detach();
@@ -166,6 +184,7 @@ class _ProfileHeroBackgroundState extends State<ProfileHeroBackground> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_attached) profileSporesClock.detach();
     _attached = false;
     super.dispose();

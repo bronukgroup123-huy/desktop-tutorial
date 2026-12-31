@@ -32,30 +32,38 @@ class _RegionPickerState extends ConsumerState<RegionPicker> {
   String _query = '';
   RegionSummary? _selected;
   bool _saving = false;
+  bool _confirming = false;
 
   Future<void> _confirm() async {
     final region = _selected;
-    if (region == null || _saving) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        key: const ValueKey('region-confirm'),
-        title: Text('Обрати «${region.name}»?'),
-        content: Text(widget.extra ? 'Це постійний вибір додаткової області. Змінити її можна лише через підтримку. Ліміт ділянок спільний для обох областей.' :
-          'Карта, ліси, прогноз і точки працюватимуть у межах цієї області. '
-          'Поки офлайн карту не завантажено, область можна змінити. Після завантаження — '
-          'один раз протягом доби, далі лише через підтримку.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Назад')),
-          FilledButton(
-            key: const ValueKey('region-confirm-ok'),
-            onPressed: () => Navigator.of(c).pop(true),
-            child: const Text('Обрати'),
+    if (region == null || _saving || _confirming) return;
+    // Діалог відкривається до збереження і до наступного кадру.
+    _confirming = true;
+    bool? ok;
+    try {
+      ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          key: const ValueKey('region-confirm'),
+          title: Text('Обрати «${region.name}»?'),
+          content: Text(widget.extra ? 'Це постійний вибір додаткової області. Змінити її можна лише через підтримку. Ліміт ділянок спільний для обох областей.' :
+            'Карта, ліси, прогноз і точки працюватимуть у межах цієї області. '
+            'Поки офлайн карту не завантажено, область можна змінити. Після завантаження — '
+            'один раз протягом доби, далі лише через підтримку.',
           ),
-        ],
-      ),
-    );
+          actions: [
+            TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Назад')),
+            FilledButton(
+              key: const ValueKey('region-confirm-ok'),
+              onPressed: () => Navigator.of(c).pop(true),
+              child: const Text('Обрати'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _confirming = false;
+    }
     if (ok != true || !mounted) return;
     setState(() => _saving = true);
     try {

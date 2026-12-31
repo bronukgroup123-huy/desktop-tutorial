@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:flutter_client/core/app_theme.dart';
+import 'package:flutter_client/core/image_decode.dart';
 import 'package:flutter_client/data/models/catalog.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/analysis/mushroom_stickers.dart' show SpeciesIcon;
@@ -144,19 +145,23 @@ class _ThinkingViewState extends ConsumerState<ThinkingView> with SingleTickerPr
             height: 260,
             child: AnimatedBuilder(
               animation: _t,
-              builder: (context, _) {
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Image(
+                  image: coverDecoded(MemoryImage(widget.photo), const Size(260, 260), context),
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => Container(color: Colors.black12),
+                ),
+              ),
+              builder: (context, frame) {
                 final v = _t.value;
                 // Лупа ходить по кадру «вісімкою».
                 final lens = Offset(130 + 70 * math.sin(v * math.pi * 4), 130 + 50 * math.sin(v * math.pi * 8));
                 return Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Positioned.fill(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: Image.memory(widget.photo, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => Container(color: Colors.black12)),
-                      ),
-                    ),
+                    Positioned.fill(child: frame!),
                     // Назви кандидатів вилітають з кадру.
                     for (var i = 0; i < math.min(6, names.length); i++)
                       Builder(builder: (context) {
@@ -279,7 +284,7 @@ class RecognitionResultView extends ConsumerWidget {
           ),
         Row(
           children: [
-            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image(image: photo, width: 64, height: 64, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 64, height: 64))),
+            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image(image: coverDecoded(photo, const Size(64, 64), context), width: 64, height: 64, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 64, height: 64))),
             const SizedBox(width: 12),
             Expanded(
               child: Text('Схожі гриби', style: AppTheme.sectionTitle),
@@ -413,7 +418,7 @@ class _Unclear extends StatelessWidget {
           const SizedBox(height: 16),
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child: Image(image: photo, width: 140, height: 140, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 140, height: 140)),
+            child: Image(image: coverDecoded(photo, const Size(140, 140), context), width: 140, height: 140, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 140, height: 140)),
           ),
           const SizedBox(height: 16),
           Text('Не вдалося визначити вид', textAlign: TextAlign.center, style: AppTheme.blockTitle),
@@ -463,7 +468,7 @@ class _NotMushroom extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              ClipRRect(borderRadius: BorderRadius.circular(16), child: Image(image: photo, width: 120, height: 120, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 120, height: 120))),
+              ClipRRect(borderRadius: BorderRadius.circular(16), child: Image(image: coverDecoded(photo, const Size(120, 120), context), width: 120, height: 120, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 120, height: 120))),
               const SizedBox(width: 12),
               MushroomCharacter(
                 look: kCharacterLooks['boletus_edulis']!,
