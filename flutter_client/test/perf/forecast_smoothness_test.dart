@@ -9,12 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_client/core/hollow_decoration.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
-import 'package:flutter_client/features/analysis/analysis_result_view.dart' show AnalysisDayStrip;
 import 'package:flutter_client/features/analysis/mushroom_stickers.dart';
 import 'package:flutter_client/features/analysis/weather_scene.dart';
 import 'package:flutter_client/features/forecast/forecast_planshet.dart';
 import 'package:flutter_client/features/forecast/forecast_screen.dart';
-import 'package:flutter_client/features/shop/shop_wall.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../analysis_days_test.dart' show daysJson;
@@ -58,47 +56,19 @@ void main() {
     return n;
   }
 
-  testWidgets('Гортання аркуша й смужки днів: сцена погоди завмирає, потім сама рухається далі', (tester) async {
+  testWidgets('Гриб у картинці погоди не завмирає ні у спокої, ні під час гортання (рішення власника)', (tester) async {
     await pumpForecast(tester);
-    expect(await animatedPaints(tester, 60, null), greaterThan(40), reason: 'у спокої — рухається');
-
+    expect(await animatedPaints(tester, 60, null), greaterThan(40), reason: 'у спокої');
     final sheet = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
-    expect(await animatedPaints(tester, 60, (i) => sheet.jumpTo(i.toDouble())), 0, reason: 'гортають аркуш');
-    expect(await animatedPaints(tester, 60, null), greaterThan(30), reason: 'відпустили — знову рухається');
-
-    final days = tester
-        .state<ScrollableState>(find.descendant(of: find.byType(AnalysisDayStrip), matching: find.byType(Scrollable)).first)
-        .position;
-    expect(days.maxScrollExtent, greaterThan(0));
-    expect(
-      await animatedPaints(tester, 40, (i) => days.jumpTo((i % 20) / 20 * days.maxScrollExtent)),
-      0,
-      reason: 'гортають дні',
-    );
-    expect(weatherSceneClock.isRunning, isTrue);
+    expect(await animatedPaints(tester, 60, (i) => sheet.jumpTo(i.toDouble())), greaterThan(40), reason: 'гортають аркуш');
+    await tester.pump(const Duration(seconds: 30));
+    expect(await animatedPaints(tester, 60, null), greaterThan(40), reason: 'через пів хвилини');
     await tester.pumpWidget(const SizedBox());
     expect(weatherSceneClock.isRunning, isFalse);
   });
 
   testWidgets('Гриби на мінікарті й сцена погоди — у тих самих кадрах, а не врізнобій', (tester) async {
     expect(identical(stickerClock, weatherSceneClock), isTrue);
-  });
-
-  testWidgets('hold(): час стоїть і йде далі з того самого місця; не застрягає', (tester) async {
-    final c = FrameClock(30)..attach();
-    try {
-      await tester.pump(const Duration(seconds: 1));
-      final at = c.value;
-      c.hold();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(c.value, at);
-      await tester.pump(const Duration(seconds: 1));
-      expect(c.value, greaterThan(at + 0.8));
-      expect(c.value, lessThan(at + 1.05), reason: 'без стрибка вперед');
-    } finally {
-      c.detach();
-      c.dispose();
-    }
   });
 
   testWidgets('Смуги HollowDecoration: разом укривають край, не перекриваються, малий розмір — цілком', (tester) async {
