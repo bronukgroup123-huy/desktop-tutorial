@@ -15,6 +15,8 @@ docs/BACKEND_PLAN.md, and the current files in docs/agent/.
 - Record exact commands and outcomes in docs/agent/PROGRESS.md and
   docs/agent/QUALITY_REPORT.md.
 - Reuse the existing checkout. Create a worktree only when the user explicitly asks.
+- Standing owner task (2026-12-31): Codex reviews every claude/* PR and Claude reviews every codex/* PR.
+  Follow docs/agent/CROSS_REVIEW.md; report findings to the owner, never edit the other agent's branch.
 
 ## Autonomous cycle (2026-11-22 → 2026-12-22)
 
