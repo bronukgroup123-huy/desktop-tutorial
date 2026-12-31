@@ -226,6 +226,7 @@ Deno.test("card: чужа публічна — фото, назва, опис, �
     date_label: "10 листопада 2026 р.",
     captured_at: null,
     photo_url: `https://proj.supabase.co/signed/picks/${PICK}.jpg?token=t`,
+    photo_thumbnail_only: false,
     disclaimer_label: "Фото користувача — не порада їсти гриб",
     photo_hidden_label: null,
     photo_reported_label: null,
@@ -426,4 +427,15 @@ Deno.test("card: «Вид не підтверджено» і потреба пе
   assertEquals(await label({}), false); // давня точка без перевірки
   const need = async (o: Record<string, unknown>) => (await card(own({ pick_type: "private", ...o }))).photo_check_needed;
   assertEquals([await need({}), await need({ photo_check: "not_mushroom" }), await need({ photo_check: "mushroom" }), await need({ photo_check: "unclear" })], [true, true, false, false]);
+});
+
+
+Deno.test("card: thumbnail marker is returned without changing authorization or URL cache policy", async () => {
+  const d = db({ "rpc.get_pick_card_guarded": {
+    data: { ...own({ pick_type: "private" }), photo_path: `picks/${PICK}-thumb.jpg` }, error: null,
+  } });
+  const { res, json, signed } = await run(d, req("GET", CARD));
+  assertEquals(json.data.photo_thumbnail_only, true);
+  assertEquals(signed, [[`picks/${PICK}-thumb.jpg`, 600]]);
+  assertEquals(res.headers.get("Cache-Control"), "private, no-store");
 });

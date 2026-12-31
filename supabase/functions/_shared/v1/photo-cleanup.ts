@@ -20,7 +20,7 @@ const UUID =
   "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 const USER_FOLDER_RE = new RegExp(`^${UUID}$`, "i");
 const DRAFT_FILE_RE = new RegExp(`^(${UUID})\\.(?:jpg|png|webp)$`, "i");
-const PICK_FILE_RE = new RegExp(`^(${UUID})\\.(?:jpg|png|webp)$`, "i");
+const PICK_FILE_RE = new RegExp(`^(${UUID})(?:-thumb\\.jpg|\\.(?:jpg|png|webp))$`, "i");
 
 export type PhotoCleanupMode = "dry_run" | "delete";
 export type PhotoCandidateKind = "draft" | "pick_photo" | "orphan";

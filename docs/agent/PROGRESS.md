@@ -2441,3 +2441,51 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   removed 7 days after Pro ends and after 24 h without Pro history; a pending purchase after a refund grants nothing.
 - Local: 128 migrations on an empty database, SQL 58/58, Deno 722/722, script tests 135/135, Flutter 1102/1102, analyzer clean.
 - Not verified: real store payments, a physical phone, staging.
+
+## 2026-12-29 — ADR-019, економія приватних фото (після #384)
+- Base `ae4b977b7ec0ceb965cc8330733c2794c6d136ea`, окрема гілка для draft PR.
+  Ніяких production reads/writes, merge/deploy, старі фото/міграції не змінювалися.
+- New APK: durable account-local original before upload; server checks original EXIF,
+  strips metadata, converts private photo to bounded JPEG ≤30 KiB/480 px.
+  Retry/failed conversion never saves the full upload as fallback. Old APK without
+  local-retention capability keeps prior full-photo behavior until approved rollout;
+  public creation unchanged. Cleanup recognizes private thumbnail suffix; signed URLs
+  remain private/no-store. Existing privacy, account deletion and point quotas unchanged.
+- Original moves from draft to app-private owner directory on success, separate from
+  drafts, not backed up; on point deletion and account wipe local copy is removed.
+  Failed local move keeps draft; explicit warning on publication of preview-only point.
+- Pinned exact `@imagemagick/magick-wasm@0.0.47` (SHA512 in lock), restricted raster
+  coders and resource limits. OSV npm query no advisories; upstream C library version
+  separately reviewed and staging/packaging/coder availability acceptance required.
+- Local Deno 2.9.10 exact-code targeted suite: 106/106 before final additional card
+  test, strict check v1-picks, photo-cleanup, integration script passed using
+  manual local npm package cache / SHA-verified JSR sources (not frozen CI).
+  Synthetic high-entropy RGB PNG 3,001,983 B → 23,727 B; all JPEG/PNG/WebP codecs
+  exercised; restriction and malformed-image regression. Flutter SDK archive + 260
+  packages SHA256 verified; analyzer clean; focused suite 48/48 before two additional
+  tests. Full frozen Deno/SQL/HTTP/Android/Security/Flutter CI still required.
+- Added [capacity plan](../PRO_CAPACITY_PLAN.md) with separate prioritized weather,
+  notifications, tracking, map, cleanup, monitoring and billing capacity tasks.
+  No changes to SOS/Guardian cadence, weather engine, storage deletion policy, Pro.
+
+## 2026-12-30 — Android 16 KiB native compatibility follow-up
+- Separate child of green #384; no change to #384 or model pack. Verified old
+  CI APK 18149864097 fails native check; 1.23.2 official AAR 64-bit LOADs
+  aligned, SHA pinned, old FFI preserved, no Java SDK/telemetry startup.
+- Local published BioCLIP encoder comparison 1.15.1 vs 1.23.2: 11/11
+  vectors bit-identical; new CI APK/AAB/zipalign gates and prior signing
+  separation maintained. Details in [ANDROID_NATIVE_RUNTIME.md](../ANDROID_NATIVE_RUNTIME.md).
+
+- First candidate `8a9bdf7`: Flutter, SQL, Security and Integration passed; APK/AAB failed because AGP 9.1 rejects Provider in legacy SourceSet API, Tests guard expected 18 rather than 19 workflows. Replaced SourceSet path with annotated per-variant generated JNI task, extended isolation guard and mutation test for new read-only PR AAB check. Full CI rerun required.
+
+- Candidate `ff37d7c`: real APK and isolated AAB both built; each contained 16/16 aligned 64-bit libraries, including ONNX Runtime for arm64 and x86_64. Bundle-generated APK passed the native gate and SDK zipalign. Security and Integration passed. Tests failed on the new isolation mutation (the first filename occurrence was a path filter rather than the command). Hardened command matching and job permission/environment/checkout isolation; 10 labeled mutations rejected, including four previously accepted cases. Full CI rerun required.
+
+## 2026-12-31 — #385 and #392 reviewed and combined on top of `main`
+- #393 (all of Pro) merged and deployed: 11 migrations, 20 functions, every workflow on `main` green.
+- #385, found and fixed: when the phone could not store the original, a private find could not be saved at all. It is now
+  saved with the full photo on the server, as before, and the person is told. Regression test failed first.
+- #385, production packaging: `v1-picks` bundled with the deploy's own edge runtime (1.65.6) grows from 1.0 to 11.1 MB
+  compressed (limit 20 MB). Under the 2 s CPU / 256 MB limits a 1600 px photo takes 0.2-0.5 s in a new worker and
+  0.12 s in a warm one; a cold start of the function is about 20 ms slower. Local container, not production.
+- #392: library hash, alignment and `minSdk` checked against Maven Central; model output identical on 27/27 inputs.
+- Local: Deno 731, Flutter 1107, script tests 136, analyzer clean. Not verified: a physical phone.

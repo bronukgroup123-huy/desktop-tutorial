@@ -3,6 +3,7 @@
   "specifiers": {
     "jsr:@std/assert@1.0.19": "1.0.19",
     "jsr:@std/internal@^1.0.12": "1.0.14",
+    "npm:@imagemagick/magick-wasm@0.0.47": "0.0.47",
     "npm:@supabase/supabase-js@2.121.0": "2.121.0",
     "npm:exifr@7.1.3": "7.1.3",
     "npm:firebase-admin@12.7.0": "12.7.0",
@@ -150,6 +151,9 @@
         "yargs"
       ],
       "bin": true
+    },
+    "@imagemagick/magick-wasm@0.0.47": {
+      "integrity": "sha512-RaFsyqRNx2o6RfLEVdYLoj9HbEG3vO0boZjQoVPBvk4O8rQPjXzeh54ttLDW8RfTj9WGYshtCccs0D+khPsYGQ=="
     },
     "@js-sdsl/ordered-map@4.4.2": {
       "integrity": "sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw=="

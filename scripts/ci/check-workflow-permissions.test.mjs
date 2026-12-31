@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   checkRepository,
   validateAiModelPublisherIsolation,
+  validateNativeBundleIsolation,
   pinsAsMajors,
   validateActionPins,
   validateContainerPins,
@@ -41,9 +42,30 @@ const workflow = (file) => pinsAsMajors(readFileSync(resolve(root, ".github/work
 
 test("all repository workflows declare reviewed top-level permissions", () => {
   assert.deepEqual(checkRepository(root), {
-    workflows: 18,
+    workflows: 19,
     writeScoped: [],
   });
+});
+
+test("isolated Android native bundle cannot receive secrets or publish", () => {
+  const source = workflow("android-native-bundle.yml");
+  assert.doesNotThrow(() => validateNativeBundleIsolation(source));
+  const mutations = [
+    ["write token", source.replace("  contents: read", "  contents: write")],
+    ["privileged trigger", source.replace("  pull_request:", "  pull_request_target:")],
+    ["secret context", source + "\n# secrets.SUPABASE_URL\n"],
+    ["artifact publication", source + "\n      - uses: actions/upload-artifact@v7\n"],
+    ["store signing", source.replace("requireReleaseSigning: 'false'", "requireReleaseSigning: 'true'")],
+    ["missing native check", source.replace("bash ../scripts/ci/check-android-bundle-pages.sh", "bash ../scripts/ci/skip-native-check.sh")],
+    ["missing billing check", source.replace("python ../scripts/ci/check-billing-bundle.py --test-apk", "python ../scripts/ci/skip-billing-check.py")],
+    ["job permissions", source.replace("    runs-on: ubuntu-latest", "    permissions: write-all\n    runs-on: ubuntu-latest")],
+    ["environment secrets", source.replace("    runs-on: ubuntu-latest", "    environment: production\n    runs-on: ubuntu-latest")],
+    ["persisted token", source.replace("persist-credentials: false", "persist-credentials: true")],
+  ];
+  for (const [name, altered] of mutations) {
+    assert.notEqual(altered, source, `mutation did not change workflow: ${name}`);
+    assert.throws(() => validateNativeBundleIsolation(altered), name);
+  }
 });
 
 for (const file of [

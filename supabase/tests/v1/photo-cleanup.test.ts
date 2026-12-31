@@ -320,3 +320,21 @@ Deno.test("B3.0b: збій Storage list закривається 500 без фа
   assertEquals(json.error, "storage_error");
   assertEquals(f.recorded, []);
 });
+
+
+Deno.test("cleanup: live thumbnail kept, deleted thumbnail removed after grace", async () => {
+  const live = `picks/${PICK_LIVE}-thumb.jpg`;
+  const deleted = `picks/${PICK_31}-thumb.jpg`;
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: { "": [folder("picks")], picks: [file(`${PICK_LIVE}-thumb.jpg`, 1000), file(`${PICK_31}-thumb.jpg`, 1000)] },
+    pickRows: [
+      { id: PICK_LIVE, photo_url: live, deleted_at: null },
+      { id: PICK_31, photo_url: deleted, deleted_at: daysAgo(31) },
+    ],
+  });
+  const { response, json } = await run(f);
+  assertEquals(response.status, 200);
+  assertEquals(json.data.deleted_pick_photos, 1);
+  assertEquals(f.removeCalls, [deleted]);
+});

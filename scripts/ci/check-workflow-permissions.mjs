@@ -53,6 +53,29 @@ export function parseTopLevelPermissions(source) {
   return permissions;
 }
 
+export function validateNativeBundleIsolation(source) {
+  const errors = [];
+  const permissions = parseTopLevelPermissions(source);
+  expect(errors, permissions?.size === 1 && permissions?.get("contents") === "read",
+    "android-native-bundle.yml: requires contents: read only");
+  expect(errors, /^  pull_request:\s*$/m.test(source) && !/^  (?:push|pull_request_target|workflow_dispatch|schedule):/m.test(source),
+    "android-native-bundle.yml: must be PR-only");
+  expect(errors, !/\bsecrets\s*(?:\.|\[)|\bsecrets\s*:/i.test(source),
+    "android-native-bundle.yml: no production credentials");
+  expect(errors, !/\b(?:softprops\/action-gh-release|upload-google-play|r0adkll\/upload-google-play|actions\/upload-artifact)\b/.test(source),
+    "android-native-bundle.yml: must not publish or upload artifacts");
+  expect(errors, source.includes("ORG_GRADLE_PROJECT_requireReleaseSigning: 'false'") &&
+    source.includes("flutter build appbundle --release --no-pub") &&
+    /^\s+bash \.\.\/scripts\/ci\/check-android-bundle-pages\.sh build\/app\/outputs\/bundle\/release\/app-release\.aab\s*$/m.test(source) &&
+    /^\s+python \.\.\/scripts\/ci\/check-billing-bundle\.py --test-apk build\/app\/outputs\/bundle\/release\/app-release\.aab\s*$/m.test(source),
+    "android-native-bundle.yml: requires isolated test build and both artifact gates");
+  expect(errors, !/^ {4,}permissions\s*:/m.test(source) && !/^\s+[a-z-]+:\s*write\s*$/m.test(source),
+    "android-native-bundle.yml: job-level permission overrides are forbidden");
+  expect(errors, !/^\s+environment\s*:/m.test(source) && source.includes("persist-credentials: false"),
+    "android-native-bundle.yml: no deployment environment or persisted checkout credential");
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export function validateWorkflowPermissions(name, source) {
   const errors = [];
   const permissions = parseTopLevelPermissions(source);
@@ -745,6 +768,7 @@ export function checkRepository(root) {
     if (file === "wave-alerts.yml") validateWaveAlertWorkflow(source);
     if (file === "codex-autonomy.yml") validateAutonomyCredentialIsolation(source);
     if (file === "ai-model.yml") validateAiModelPublisherIsolation(source);
+    if (file === "android-native-bundle.yml") validateNativeBundleIsolation(source);
     if (file === "twin-photos.yml") validateTwinPhotosPublisherIsolation(source);
     if (DATA_PUBLISHERS.has(file)) validateDataPublisherIsolation(file, source);
     if (PRIVILEGED_MAIN_JOBS.has(file)) validatePrivilegedWorkflowRefIsolation(file, source);
