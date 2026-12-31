@@ -2513,6 +2513,9 @@ components:
           type: [string, 'null']
           format: uuid
           description: Відповідь знахідкою на чужу публічну точку (B3.8) — лише з `visibility = public`
+        retain_local_photo:
+          type: boolean
+          description: Новий клієнт має локальну копію; для приватної точки сервер зберігає тільки мініатюру. Старий APK без поля зберігає попередній формат.
         location_mocked:
           type: [boolean, 'null']
           description: >-
@@ -2615,6 +2618,9 @@ components:
               type: [string, 'null']
               format: uri
               description: Тимчасове посилання на фото (10 хвилин)
+            photo_thumbnail_only:
+              type: boolean
+              description: Сервер зберігає тільки мініатюру фото; оригінал може бути на телефоні власника.
             confirmed_label:
               type: [string, 'null']
               example: 'Підтвердили 2 грибники, останнє — 20 листопада 2026 р.'

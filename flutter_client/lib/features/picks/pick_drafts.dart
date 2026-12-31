@@ -153,6 +153,76 @@ class PickDraftStore {
         changes.value++;
       });
 
+  static final _pickIdPattern = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+  File? _originalFile(Directory dir, String pickId) => _pickIdPattern.hasMatch(pickId)
+      ? File('${dir.path}/original-${pickId.toLowerCase()}.photo')
+      : null;
+
+  /// On a successful private save, keep full resolution only in app-private,
+  /// account-scoped storage. Do not remove the durable draft unless this succeeds.
+  Future<bool> completePrivate(String clientId, String pickId, XFile photo) => _enqueue(() async {
+        if (_wiped) return false;
+        try {
+          final dir = await _dir();
+          if (dir == null) return false;
+          final target = _originalFile(dir, pickId);
+          if (target == null) return false;
+          await dir.create(recursive: true);
+          if (!await target.exists()) {
+            // Prefer the durable draft already recorded before upload. Renaming
+            // within the account directory avoids a second full-size copy.
+            File? durable;
+            try {
+              final json = jsonDecode(await File('${dir.path}/$clientId.json').readAsString());
+              final name = json is Map ? json['photo'] : null;
+              if (name is String && name.startsWith('$clientId-') &&
+                  RegExp(r'^\d+\.photo$').hasMatch(name.substring(clientId.length + 1))) {
+                durable = File('${dir.path}/$name');
+              }
+            } catch (_) {}
+            if (durable != null && await durable.exists()) {
+              await durable.rename(target.path);
+            } else {
+              final tmp = File('${target.path}.tmp');
+              await tmp.writeAsBytes(await photo.readAsBytes(), flush: true);
+              await tmp.rename(target.path);
+            }
+          }
+          _gone.add(clientId);
+          await _deleteFiles(dir, clientId);
+          changes.value++;
+          return true;
+        } catch (_) {
+          return false;
+        }
+      });
+
+  Future<XFile?> original(String pickId) => _enqueue(() async {
+        if (_wiped) return null;
+        try {
+          final dir = await _dir();
+          if (dir == null) return null;
+          final file = _originalFile(dir, pickId);
+          if (file != null && await file.exists()) return XFile(file.path);
+        } catch (_) {}
+        return null;
+      });
+
+  Future<void> deleteOriginal(String pickId) => _enqueue(() async {
+        try {
+          final dir = await _dir();
+          if (dir == null) return;
+          final file = _originalFile(dir, pickId);
+          if (file != null && await file.exists()) await file.delete();
+          if (file != null) {
+            final tmp = File('${file.path}.tmp');
+            if (await tmp.exists()) await tmp.delete();
+          }
+          changes.value++;
+        } catch (_) {}
+      });
+
   /// Від найновішої.
   Future<List<PickDraft>> load() => _enqueue(() async {
         final out = <PickDraft>[];

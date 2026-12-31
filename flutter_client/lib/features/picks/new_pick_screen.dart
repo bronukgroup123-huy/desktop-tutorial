@@ -300,6 +300,13 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
       if (photoCheck != null && photoCheck.notMushroom) {
         notice = 'Точку збережено приватною. На фото не видно гриба, тому бал і трофеї за неї не нараховуються.';
       }
+      final retained = await kept;
+      if (!mounted) return;
+      requireSession();
+      if (visibility == PickVisibility.private && !retained) {
+        showToast(context, 'Не вдалося зберегти оригінал на телефоні. Перевірте вільне місце.', isError: true);
+        return;
+      }
       final created = await repository.createPick(
             NewPick(
               clientId: _clientId,
@@ -311,6 +318,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
               aiCheck: photoCheck?.aiCheck,
               replyTo: widget.replyTo?.pickId,
               locationMocked: _locationMocked,
+              retainLocalPhoto: retained,
             ),
             PickPhoto(
               openRead: _photo.openRead,
@@ -318,7 +326,15 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
               contentType: check.contentType!,
             ),
           );
-      await _drafts.remove(_clientId); // сервер прийняв — навіть якщо форму вже закрили
+      requireSession();
+      final keptOriginal = created.visibility == PickVisibility.private
+          ? await _drafts.completePrivate(_clientId, created.id, _photo)
+          : true;
+      if (created.visibility != PickVisibility.private) await _drafts.remove(_clientId);
+      // If local storage fails, do not silently discard the existing draft.
+      if (!keptOriginal && mounted) {
+        showToast(context, 'Точку збережено, але оригінал не вдалося перенести. Він лишиться в чернетці, якщо був збережений.', isError: true);
+      }
       if (!mounted) return;
       // Щойно створену приватну точку одразу видно на карті.
       if (created.visibility == PickVisibility.private) {
@@ -326,12 +342,14 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
       }
       ref.invalidate(picksMapProvider);
       ref.invalidate(meProvider); // бали й дозволи на точки змінилися (PROD-001)
-      showToast(
-        context,
-        widget.replyTo != null && created.confirmationLabel != null
-            ? created.confirmationLabel!
-            : created.noticeLabel ?? notice ?? 'Тук-тук збережено: ${created.statusLabel}',
-      );
+      if (keptOriginal) {
+        showToast(
+          context,
+          widget.replyTo != null && created.confirmationLabel != null
+              ? created.confirmationLabel!
+              : created.noticeLabel ?? notice ?? 'Тук-тук збережено: ${created.statusLabel}',
+        );
+      }
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       final onPhone = e.isNetworkError && await kept;
@@ -506,7 +524,7 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
               visibility == PickVisibility.public
                   ? 'Публічну точку бачать усі в області — приблизно, з похибкою 300–500 м. '
                       'Спершу її перевірить спільнота.'
-                  : 'Приватну точку з точним місцем бачите лише ви.',
+                  : 'Приватну точку з точним місцем бачите лише ви. Оригінал фото лишається на цьому телефоні, у хмарі лише мініатюра.',
               style: TextStyle(fontSize: 12, color: muted),
             ),
             if (visibility == PickVisibility.public && aiMissing)

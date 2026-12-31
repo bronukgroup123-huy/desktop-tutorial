@@ -18,7 +18,7 @@ const CLIENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PICK_ID = "99999999-9999-4999-8999-999999999999";
 const KYIV = { lat: 50.4501, lng: 30.5234 };
 const DRAFT = `${USER}/${CLIENT}.jpg`;
-const FINAL = `picks/${PICK_ID}.jpg`;
+const FINAL = `picks/${PICK_ID}-thumb.jpg`;
 const SECRET = "test-fuzz-secret";
 const UPLOAD = "http://localhost/v1-picks/upload-url";
 const CREATE = "http://localhost/v1-picks";
@@ -121,6 +121,7 @@ function body(overrides: Record<string, unknown> = {}) {
     lng: KYIV.lng,
     captured_at: "2026-11-10T09:30:00Z",
     visibility: "private",
+    retain_local_photo: true,
     species_id: null,
     ...(overrides.visibility === "public" ? { ai_check: AI_OK } : {}),
     ...overrides,
@@ -131,6 +132,7 @@ interface RunOptions {
   isAnonymous?: boolean;
   files?: Record<string, Uint8Array>;
   storage?: ReturnType<typeof mockStorage>;
+  thumbnail?: (bytes: Uint8Array, format: "jpeg" | "png" | "webp") => Promise<Uint8Array>;
 }
 
 async function run(d: ReturnType<typeof mockDb>, r: Request, opts: RunOptions = {}) {
@@ -143,6 +145,9 @@ async function run(d: ReturnType<typeof mockDb>, r: Request, opts: RunOptions = 
       fuzzSecret: SECRET,
       now: () => NOW,
       newId: () => PICK_ID,
+      // These fixtures are marker-only images, not real decodable photos.
+      // Codec tests and real HTTP smoke separately exercise real images.
+      makePrivateThumbnail: opts.thumbnail ?? ((bytes, format) => Promise.resolve(format === "jpeg" ? bytes : buildJpeg())),
     })
   )(r);
   return { res, json: res.status === 204 ? null : await res.json(), ...s };
@@ -647,9 +652,9 @@ Deno.test("create: формат визначається за вмістом ф�
   const d = db();
   const { res, store, calls } = await run(d, req("POST", CREATE, body()), { files: { [DRAFT]: buildPng() } });
   assertEquals(res.status, 201);
-  assertEquals(createArgs(d).p_photo_path, `picks/${PICK_ID}.png`);
-  assert(store.has(`picks/${PICK_ID}.png`));
-  assertEquals(calls.find((c) => c.op === "upload")!.options, { contentType: "image/png", upsert: true });
+  assertEquals(createArgs(d).p_photo_path, FINAL);
+  assert(store.has(FINAL));
+  assertEquals(calls.find((c) => c.op === "upload")!.options, { contentType: "image/jpeg", upsert: true });
 });
 
 Deno.test("create: файл — не зображення → 400 invalid_photo_format, чернетку видалено", async () => {
@@ -983,4 +988,69 @@ Deno.test("create public: ШІ не впевнений — публікуєть�
   const reply = await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis", ai_check: null, reply_to: OTHER })));
   assertEquals([reply.res.status, reply.json.error], [422, "photo_check_required"]);
   assertEquals(d.calls.some((c) => c.key === "rpc.create_pick_guarded"), false);
+});
+
+
+Deno.test("private photo: thumbnail only, original stays a draft until commit", async () => {
+  const original = jpegWithExif({ ...KYIV, dateTimeOriginal: "2026:11:10 09:30:00" });
+  const preview = buildJpeg();
+  const d = db();
+  let encoded = false;
+  const { res, store } = await run(d, req("POST", CREATE, body()), {
+    files: { [DRAFT]: original },
+    thumbnail: (bytes, format) => {
+      encoded = true;
+      assertEquals(format, "jpeg");
+      assert(!includesAscii(bytes, "GPS"));
+      return Promise.resolve(preview);
+    },
+  });
+  assertEquals(res.status, 201);
+  assert(encoded);
+  assertEquals(store.get(FINAL), preview);
+  assertEquals(store.has(DRAFT), false);
+  assertEquals(createArgs(d).p_photo_path, FINAL);
+  assertEquals((createArgs(d).p_ai_check as Record<string, unknown>).exif,
+    { has_exif: true, verified: true, reason: null });
+});
+
+Deno.test("private photo: encoder failure or oversized output never saves original", async () => {
+  const oversized = concat(buildJpeg(), new Uint8Array(30 * 1024));
+  for (const thumbnail of [
+    () => Promise.reject(new Error("encoder failed")),
+    () => Promise.resolve(oversized),
+    () => Promise.resolve(buildPng()),
+  ]) {
+    const d = db();
+    const { res, store, calls } = await run(d, req("POST", CREATE, body()), { thumbnail });
+    assertEquals(res.status, 422);
+    assertEquals(find(d, "rpc.create_pick_guarded"), undefined);
+    assertEquals(calls.some(c => c.op === "upload"), false);
+    assertEquals(store.has(FINAL), false);
+    assert(store.has(DRAFT));
+  }
+});
+
+Deno.test("public photo: existing full resolution transport unchanged", async () => {
+  const d = db();
+  const original = buildJpeg();
+  const { res, store } = await run(d, req("POST", CREATE, body({ visibility: "public", species_id: "boletus_edulis" })), {
+    files: { [DRAFT]: original },
+    thumbnail: () => Promise.reject(new Error("public photo must not enter private encoder")),
+  });
+  assertEquals(res.status, 201);
+  assertEquals(store.get(`picks/${PICK_ID}.jpg`), original);
+  assertEquals(store.has(FINAL), false);
+});
+
+
+Deno.test("old APK without local-retention capability keeps full photo and existing path", async () => {
+  const d = db();
+  const { res, store } = await run(d, req("POST", CREATE, body({ retain_local_photo: undefined })), {
+    thumbnail: () => Promise.reject(new Error("legacy must not lose its only original")),
+  });
+  assertEquals(res.status, 201);
+  assert(store.has(`picks/${PICK_ID}.jpg`));
+  assertEquals(store.has(FINAL), false);
+  assertEquals((await run(db(), req("POST", CREATE, body({ retain_local_photo: "true" })))).res.status, 422);
 });

@@ -29,7 +29,7 @@ Map<String, dynamic> pointJson({bool mine = false, String visibility = 'public'}
 
 const clientId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
-NewPick newPick({PickVisibility visibility = PickVisibility.private, String? speciesId, String? description}) =>
+NewPick newPick({PickVisibility visibility = PickVisibility.private, String? speciesId, String? description, bool retainLocalPhoto = false}) =>
     NewPick(
       clientId: clientId,
       point: const LatLng(50.4501, 30.5234),
@@ -37,6 +37,7 @@ NewPick newPick({PickVisibility visibility = PickVisibility.private, String? spe
       visibility: visibility,
       speciesId: speciesId,
       description: description,
+      retainLocalPhoto: retainLocalPhoto,
     );
 
 PickPhoto photo() => PickPhoto(
@@ -323,6 +324,18 @@ void main() {
         photo(),
       );
       expect((adapter.requests[1].data as Map<String, dynamic>)['ai_check'], ai);
+    });
+
+    test('createPick: capability локального оригіналу — тільки для нового клієнта', () async {
+      for (final supported in [false, true]) {
+        final f = _PendingPhoto();
+        final pending = f.repo.createPick(newPick(retainLocalPhoto: supported), photo());
+        await f.uploading.future;
+        f.reply.complete(const FakeResponse(200, {}));
+        await pending;
+        final body = f.apiAdapter.requests.last.data as Map;
+        expect(body['retain_local_photo'], supported ? true : null);
+      }
     });
 
     test('createPick: сховище відхилило файл → upload_failed, точка не створюється', () async {

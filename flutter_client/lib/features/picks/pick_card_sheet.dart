@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,11 +11,13 @@ import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/core/toast.dart';
 import 'package:flutter_client/data/api/api_exception.dart';
 import 'package:flutter_client/data/models/pick.dart';
+import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/forecast/forecast_view.dart';
 import 'package:flutter_client/features/map/map_focus.dart';
 import 'package:flutter_client/features/picks/new_pick_screen.dart' show replyFindStarterProvider;
 import 'package:flutter_client/features/picks/pick_photo_check.dart';
+import 'package:flutter_client/features/picks/pick_drafts.dart';
 import 'package:flutter_client/features/safety/guardian/watched_hikes.dart' show mapFocusPointProvider;
 
 /// Картка тук-тука (тап по точці на карті): фото, назва, опис, дата, статус.
@@ -73,7 +76,14 @@ class PickCardView extends ConsumerWidget {
   }
 }
 
-class _PickCardContent extends StatelessWidget {
+final _ownPhotoProvider = FutureProvider.autoDispose.family<File?, ({String owner, String id})>((ref, key) async {
+  final store = ref.watch(pickDraftStoreProvider);
+  if (store.owner != key.owner) return null;
+  final photo = await store.original(key.id);
+  return photo == null ? null : File(photo.path);
+});
+
+class _PickCardContent extends ConsumerWidget {
   const _PickCardContent({required this.card, this.scrollController, required this.onMap});
 
   final PickCard card;
@@ -81,17 +91,24 @@ class _PickCardContent extends StatelessWidget {
   final bool onMap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final pick = card.pick;
+    final owner = ref.watch(accountOwnerProvider);
+    final original = pick.isMine && owner != null
+        ? ref.watch(_ownPhotoProvider((owner: owner, id: pick.id))).asData?.value
+        : null;
     final muted = AppTheme.textMuted;
     return ListView(
       controller: scrollController,
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
       children: [
-        if (card.photoUrl != null) ...[
+        if (original != null || card.photoUrl != null) ...[
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child: Image.network(
+            child: original != null
+                ? Image.file(original, height: 240, fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox(height: 120, child: Center(child: Icon(Icons.broken_image_outlined))))
+                : Image.network(
               card.photoUrl!,
               height: 240,
               fit: BoxFit.cover,
@@ -378,18 +395,25 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
   /// Опублікувати: фото, яке ще не перевіряв ШІ, спершу перевіряємо на телефоні (ADR-018 §18.4).
   Future<void> _makePublic() async {
     final card = widget.card;
+    final repo = ref.read(picksRepositoryProvider);
+    final requireSession = repo.captureSessionGuard();
+    final store = ref.read(pickDraftStoreProvider);
     // Друзі, яким автор її показував, теж бачитимуть приблизне місце — і після повернення в приватні.
     final shared = card.sharedWith.isEmpty ? '' : ' Друзі, з якими ви поділилися, більше не бачитимуть точного місця.';
-    if (!await _confirm('Точку побачать інші грибники. Місце покажемо приблизно — у межах пів кілометра.$shared', 'Опублікувати')) return;
+    final preview = card.photoThumbnailOnly ? ' Інші побачать мініатюру фото, а не оригінал.' : '';
+    if (!await _confirm('Точку побачать інші грибники. Місце покажемо приблизно — у межах пів кілометра.$shared$preview', 'Опублікувати')) return;
     if (!mounted) return;
-    final repo = ref.read(picksRepositoryProvider);
     Map<String, dynamic>? aiCheck;
     if (card.photoCheckNeeded && card.photoUrl != null && card.pick.speciesId != null) {
       setState(() => _busy = true);
       final Uint8List photo;
       final PickPhotoCheck? check;
       try {
-        photo = await repo.fetchPhoto(card.photoUrl!);
+        requireSession();
+        final original = await store.original(card.pick.id);
+        if (!mounted) return;
+        photo = original == null ? await repo.fetchPhoto(card.photoUrl!) : await original.readAsBytes();
+        requireSession();
         check = await ref.read(pickPhotoCheckerProvider)(() async => photo, card.pick.speciesId!);
       } on ApiException catch (e) {
         if (mounted) showToast(context, e.userMessage, isError: true);
@@ -408,7 +432,10 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
       }
       aiCheck = check.aiCheck;
     }
-    await _run(() => repo.updatePick(_id, visibility: 'public', aiCheck: aiCheck), 'Точку опубліковано');
+    await _run(() {
+      requireSession();
+      return repo.updatePick(_id, visibility: 'public', aiCheck: aiCheck);
+    }, 'Точку опубліковано');
   }
 
   Future<void> _editDescription() async {
@@ -555,7 +582,11 @@ class _OwnPickActionsState extends ConsumerState<_OwnPickActions> {
               ? null
               : () async {
                   if (await _confirm('Видалити цю точку? Вона зникне з карти.', 'Видалити', danger: true)) {
-                    await _run(() => repo.deletePick(_id), 'Точку видалено', close: true);
+                    final store = ref.read(pickDraftStoreProvider);
+                    await _run(() async {
+                      await repo.deletePick(_id);
+                      await store.deleteOriginal(_id);
+                    }, 'Точку видалено', close: true);
                   }
                 },
           style: TextButton.styleFrom(foregroundColor: AppTheme.errorRed),

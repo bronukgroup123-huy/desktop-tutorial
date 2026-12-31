@@ -37,7 +37,7 @@ class _Repo extends PicksRepository {
   Future<CreatedPick> createPick(NewPick pick, PickPhoto photo) async {
     sent.add(pick);
     if (!online) throw const ApiException(code: ApiException.networkError);
-    return CreatedPick.fromJson({'id': 'new', 'visibility': 'private', 'status_label': 'Лише ви', 'marker_color': '#9e9e9e'});
+    return CreatedPick.fromJson({'id': '11111111-1111-4111-8111-111111111111', 'visibility': 'private', 'status_label': 'Лише ви', 'marker_color': '#9e9e9e'});
   }
 }
 
@@ -108,6 +108,35 @@ void main() {
       File('${dir.path}/bad.json').writeAsStringSync('{');
       final d = (await s.load()).single;
       expect([d.capturedAt.hour, (await d.photo.readAsBytes())[10]], [11, 9]);
+    });
+
+    test('оригінал приватної точки переживає перезапуск, не видимий іншому акаунту і видаляється', () async {
+      const pickId = '11111111-1111-4111-8111-111111111111';
+      final store = PickDraftStore(testOwner);
+      final camera = photo('private-original.jpg', 9);
+      expect(await store.put(draft('d1', file: camera)), isTrue);
+      File(camera.path).deleteSync();
+      expect(await store.completePrivate('d1', pickId, camera), isTrue);
+      expect(await store.load(), isEmpty);
+      final reopened = PickDraftStore(testOwner);
+      final original = await reopened.original(pickId);
+      expect(original, isNotNull);
+      expect((await original!.readAsBytes())[10], 9);
+      expect(await PickDraftStore(other).original(pickId), isNull);
+      expect(await PickDraftStore(null).original(pickId), isNull);
+      expect(await reopened.original('../not-a-pick'), isNull);
+      await reopened.deleteOriginal(pickId);
+      expect(await reopened.original(pickId), isNull);
+      await reopened.wipe();
+      expect(await reopened.completePrivate('d2', pickId, photo('late.jpg')), isFalse);
+    });
+
+    test('невдала копія оригіналу не видаляє чернетку', () async {
+      final s = PickDraftStore(testOwner);
+      final camera = photo('lost.jpg');
+      await s.put(draft('d1', file: camera));
+      expect(await s.completePrivate('d1', '../invalid-pick-id', camera), isFalse);
+      expect(await s.load(), hasLength(1));
     });
 
     test('надіслане чи видалене не повертає пізній запис; видалення акаунта стирає все', () async {
@@ -200,6 +229,7 @@ void main() {
       expect([repo.sent[1].point, repo.sent[1].capturedAt, repo.sent[1].replyTo, repo.sent[1].speciesId],
           [repo.sent[0].point, repo.sent[0].capturedAt, 'p1', 'boletus_edulis']);
       expect(await saved(tester, none), isEmpty);
+      expect(await tester.runAsync(() => PickDraftStore(testOwner).original('11111111-1111-4111-8111-111111111111')), isNotNull);
     });
 
     testWidgets('«Назад»: зберегти або видалити', (tester) async {
