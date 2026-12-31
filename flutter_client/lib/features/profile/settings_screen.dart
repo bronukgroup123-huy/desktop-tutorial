@@ -61,7 +61,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
               const _Section('Дані без інтернету'),
               const _OfflineGroup(),
               const _Section('Pro'),
-              ListTile(leading:const Icon(Icons.workspace_premium_outlined),title:const Text('Підписка Pro'), onTap:()=>openPro(context,'Керування Pro')),
+              ListTile(leading:const Icon(Icons.workspace_premium_outlined),title:const Text('Підписка Pro'), onTap:()=>openPro(context)),
               const _Section('Область'),
               AppTile(
                 key: const ValueKey('profile-region'),
@@ -280,7 +280,7 @@ class _OfflineData extends ConsumerWidget {
 
     void openRegion(String? selected, {bool secondary = false}) {
       if (secondary && me?.extraRegionActive != true) {
-        openPro(context, 'Додаткова область');
+        showProHint(context, 'Друга область — у Pro. Її дані збережено.');
         return;
       }
       if (me != null) ref.read(selectedMapRegionProvider(me.id).notifier).state = selected;

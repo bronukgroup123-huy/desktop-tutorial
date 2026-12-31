@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_client/core/app_theme.dart';
 import 'package:flutter_client/data/models/analysis.dart';
 import 'package:flutter_client/data/models/forecast.dart' show IdentifyCard;
+import 'package:flutter_client/features/analysis/area_mini_map.dart' show kMiniMapMaxSide;
 import 'package:flutter_client/features/analysis/mushroom_stickers.dart';
 import 'package:flutter_client/features/analysis/weather_insight_view.dart';
 import 'package:flutter_client/features/analysis/weather_scene.dart';
@@ -193,7 +194,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
         ? kWeekAnimationStaleLabel
         : (!w.allowed ? (w.lockedLabel ?? 'Анімація тижня недоступна') : null);
     if (message != null) {
-      if(w!=null&&!w.allowed){openPro(context,message);return;}
+      if(w!=null&&!w.allowed){showProHint(context, message);return;}
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
@@ -224,7 +225,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
   void _showLocked() {
     final label = widget.result.lockedLabel;
     if (label == null) return;
-    openPro(context,label);
+    showProHint(context, label);
   }
 
   @override
@@ -333,9 +334,10 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
         children: [
           if (hasMap)
             // Ліс і «Уточнити ліс» — поверх карти; легенда лісу розгортається під нею (PO 2026-12-22).
-            // Уся мапа — над навігаційною панеллю на першому екрані (PO 2026-12-25).
-            FitAboveBar(
-              resetKey: '${widget.result.date}|${widget.staleLabel}|${widget.result.days.length}',
+            // Завжди на всю ширину аркуша: зменшена під перший екран мапа була надто дрібною (рішення власника
+            // 2026-12-31). На планшеті рамка не ширша за саму мапу.
+            Center(child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: kMiniMapMaxSide + 2 * 11), // дошка 10 + лінія 1
               child: WoodFrame(
               child: Stack(
                 children: [
@@ -394,7 +396,7 @@ class _AnalysisResultViewState extends State<AnalysisResultView> {
                 ],
               ),
             ),
-            )
+            ))
           else
             Wrap(
               spacing: 8,
@@ -1587,63 +1589,6 @@ class _WeatherDetail extends StatelessWidget {
           ],
         ),
       );
-}
-
-/// Квадрат (мапа ділянки в рамці), що на першому екрані закінчується над навігаційною панеллю
-/// (PO 2026-12-25): на коротких екранах він зменшується рівно настільки, щоб уміститися; на довгих —
-/// на всю ширину. Якщо довелося б зменшити нижче [minSide] (дуже низький екран) — теж на всю ширину.
-///
-/// Межу міряє один раз після розкладки — для розміру екрана й [resetKey]. Розгорнута «Погода
-/// докладно» чи легенда лісу мапу не зменшують.
-class FitAboveBar extends StatefulWidget {
-  const FitAboveBar({super.key, required this.child, this.resetKey, this.minSide = 180, this.gap = 6});
-
-  final Widget child;
-  final Object? resetKey;
-  final double minSide;
-
-  /// Проміжок між мапою й панеллю.
-  final double gap;
-
-  @override
-  State<FitAboveBar> createState() => _FitAboveBarState();
-}
-
-class _FitAboveBarState extends State<FitAboveBar> {
-  double? _limit;
-  Object? _measuredFor;
-
-  @override
-  Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final key = (mq.size, mq.padding.bottom, widget.resetKey);
-    if (_measuredFor != key) WidgetsBinding.instance.addPostFrameCallback((_) => _measure(key));
-    return LayoutBuilder(builder: (context, box) {
-      final full = box.maxWidth;
-      final limit = _limit;
-      // Перший кадр — порожній квадрат на всю ширину, поки міряємо: мапа будується один раз уже з
-      // остаточним розміром (інакше знімок мапи не підходив за розміром і MapLibre вантажилась удруге).
-      if (limit == null) return SizedBox(key: const ValueKey('fit-above-bar-measuring'), width: full, height: full);
-      // Не вміщається навіть зменшеною (дуже низький екран) — на всю ширину: її однаково догортають,
-      // а дрібна мапа посередині нікому не допомогла б.
-      final side = limit >= full || limit < widget.minSide ? full : limit;
-      return Center(child: SizedBox(width: side, child: widget.child));
-    });
-  }
-
-  void _measure(Object key) {
-    if (!mounted || _measuredFor == key) return;
-    final box = context.findRenderObject() as RenderBox?;
-    final scrollable = Scrollable.maybeOf(context);
-    final viewport = scrollable?.context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize || viewport == null || !viewport.hasSize) return;
-    // Верх квадрата, коли аркуш не прокручено.
-    final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy + scrollable!.position.pixels;
-    final bottom = viewport.size.height - MediaQuery.paddingOf(context).bottom - widget.gap;
-    _measuredFor = key;
-    final limit = bottom - top;
-    if (_limit == null || (limit - _limit!).abs() > 1) setState(() => _limit = limit);
-  }
 }
 
 /// «0°…9°, у середньому 4° за тиждень» → «0°…9°»: у записці — один рядок.

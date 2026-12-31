@@ -40,7 +40,7 @@ class _ExtendedWeatherScreenState extends ConsumerState<ExtendedWeatherScreen> {
     } on ApiException catch(e) {
       if (!mounted||!_sameSession) return;
       setState(()=>_error=e.userMessage);
-      if (userInitiated && e.code=='pro_required') openPro(context,'Розширена погода й карти');
+      if (userInitiated && e.code=='pro_required') showProHint(context, e.userMessage);
     } catch(_) {
       if (mounted&&_sameSession) setState(()=>_error='Не вдалося завантажити дані.');
     } finally {

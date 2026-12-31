@@ -21,6 +21,18 @@ if (requireReleaseSigningValue != null && requireReleaseSigningValue !in setOf("
 val requireReleaseSigning = requireReleaseSigningValue == "true"
 val useTestSigning = requireReleaseSigningValue == "false"
 
+// phoneAbisOnly=true — лише тестовий APK із GitHub: без бібліотек для емуляторів (x86, x86_64), бо телефон
+// завантажує такий файл цілком. У магазинному AAB потрібні всі ABI (Chromebook): Google Play сам віддає
+// кожному пристрою його частину, тож там ця властивість заборонена.
+val phoneAbisOnlyValue = providers.gradleProperty("phoneAbisOnly").orNull
+if (phoneAbisOnlyValue != null && phoneAbisOnlyValue !in setOf("true", "false")) {
+    throw GradleException("phoneAbisOnly must be true or false")
+}
+val phoneAbisOnly = phoneAbisOnlyValue == "true"
+if (phoneAbisOnly && requireReleaseSigning) {
+    throw GradleException("phoneAbisOnly is only for the test APK, never for a store build")
+}
+
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("key.properties")
     if (!useTestSigning && file.exists()) file.inputStream().use { load(it) }
@@ -129,6 +141,12 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    if (phoneAbisOnly) {
+        packaging {
+            jniLibs.excludes += setOf("**/x86/*.so", "**/x86_64/*.so")
+        }
     }
 
     signingConfigs {

@@ -14,7 +14,6 @@ import 'package:flutter_client/features/safety/sos_screen.dart';
 import 'package:flutter_client/core/ui.dart';
 import '../../data/providers.dart';
 import '../../data/api/session_identity.dart';
-import '../pro/pro_screen.dart';
 import 'hike/hike_archive_screen.dart';
 
 /// Вкладка «Безпека» (ADR-022 §22.3): повітряна тривога й банер ДСНС, SOS (утримати 3 с),
@@ -92,21 +91,17 @@ class SafetyScreen extends ConsumerWidget {
               const SizedBox(height: 12),
               const GuardianCard(),
               const SizedBox(height: 12),
-              AppTile(
-                key: const ValueKey('open-hike-archive'),
-                icon: Icons.history,
-                title: 'Архів походів · Pro',
-                subtitle: '30 днів і збереження GPX',
-                onTap: () {
-                  final me=ref.read(meProvider).valueOrNull;
-                  if(me?.features.contains('gpx_tracks')!=true){
-                    openPro(context,'Архів походів і GPX');return;
-                  }
-                  final session=sessionKey(ref.read(authRepositoryProvider).accessToken);
-                  open(HikeArchiveScreen(session:session));
-                },
-              ),
-              const SizedBox(height: 12),
+              // Без Pro архіву немає, тож і кнопки немає (рішення власника 2026-12-31).
+              if (ref.watch(meProvider).valueOrNull?.features.contains('gpx_tracks') == true) ...[
+                AppTile(
+                  key: const ValueKey('open-hike-archive'),
+                  icon: Icons.history,
+                  title: 'Архів походів',
+                  subtitle: '30 днів і збереження GPX',
+                  onTap: () => open(HikeArchiveScreen(session: sessionKey(ref.read(authRepositoryProvider).accessToken))),
+                ),
+                const SizedBox(height: 12),
+              ],
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -111,9 +111,11 @@ jobs:
           BUILD_NAME: ${{ steps.version.outputs.name }}
           BUILD_NUMBER: ${{ steps.version.outputs.number }}
           ORG_GRADLE_PROJECT_requireReleaseSigning: 'false'
+          # Лише телефони: без бібліотек для емуляторів файл приблизно на третину менший.
+          ORG_GRADLE_PROJECT_phoneAbisOnly: 'true'
         run: |
           build() {
-            flutter build apk --release \
+            flutter build apk --release --target-platform android-arm,android-arm64 \
               --dart-define-from-file=.env \
               --dart-define="APP_VERSION=$APP_VERSION" \
               --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
@@ -126,7 +128,7 @@ jobs:
           fi
           mv build/app/outputs/flutter-apk/app-release.apk build/mushroom-radar-test.apk
           python ../scripts/ci/check-billing-bundle.py --test-apk build/mushroom-radar-test.apk
-          python ../scripts/ci/check-android-native-pages.py build/mushroom-radar-test.apk
+          python ../scripts/ci/check-android-native-pages.py --phones build/mushroom-radar-test.apk
 
       - name: Upload test APK (Artifacts)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

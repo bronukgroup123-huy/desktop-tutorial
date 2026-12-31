@@ -238,7 +238,6 @@ void main() {
         ),
       ),
     ));
-    await tester.pump(); // мінікарта будується після виміру місця над панеллю (FitAboveBar)
     expect(seen.last, ['Опеньок:low']); // сьогодні (без кошика в даних — найкращий вид)
     await tester.ensureVisible(find.byKey(const ValueKey('play-days')));
     await tester.pump();
@@ -277,7 +276,6 @@ void main() {
         ),
       ),
     ));
-    await tester.pump(); // мінікарта будується після виміру місця над панеллю (FitAboveBar)
     expect(seen.last, ['Білий гриб']); // кошик — з повного списку дня
     // без замка на самому значку (замки в смужці — це дні 4–7)
     expect(find.descendant(of: find.byKey(const ValueKey('play-days')), matching: find.byIcon(Icons.lock_outline_rounded)), findsNothing);
@@ -288,7 +286,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('play-days')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('pro-route')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pro-route')), findsNothing);
     expect(find.text('Анімація тижня — у Pro або з рівня «Слідопит»'), findsOneWidget);
     expect(find.byTooltip('Пауза'), findsNothing);
   });

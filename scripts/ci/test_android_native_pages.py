@@ -33,13 +33,15 @@ class NativePageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pages.check_elf(b"\x7fELF", "arm64-v8a")
 
-    def archive(self, bundle, broken=False, missing=False, compressed=False, misaligned=False):
+    def archive(self, bundle, broken=False, missing=False, compressed=False, misaligned=False, abis=None, phones=False, drop=None):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "artifact.zip"
             with zipfile.ZipFile(path, "w") as z:
-                for abi in sorted(pages.ABI64):
+                for abi in sorted(abis or pages.ABI64):
                     for lib in ("libapp.so", "libflutter.so", "libonnxruntime.so"):
                         if missing and abi == "x86_64" and lib == "libonnxruntime.so":
+                            continue
+                        if (abi, lib) == drop:
                             continue
                         name = ("base/" if bundle else "") + f"lib/{abi}/{lib}"
                         info = zipfile.ZipInfo(name)
@@ -51,8 +53,8 @@ class NativePageTests(unittest.TestCase):
                             if pad < 4:
                                 pad += pages.PAGE
                             info.extra = struct.pack("<HH", 0xCAFE, pad - 4) + bytes(pad - 4)
-                        z.writestr(info, elf(abi, 0x1000 if broken and lib == "libonnxruntime.so" else 0x4000))
-            return pages.check_archive(path, bundle)
+                        z.writestr(info, elf(abi if abi in pages.ABI64 else "arm64-v8a", 0x1000 if broken and lib == "libonnxruntime.so" else 0x4000))
+            return pages.check_archive(path, bundle, phones)
 
     def test_apk(self):
         self.assertTrue(self.archive(False))
@@ -60,6 +62,18 @@ class NativePageTests(unittest.TestCase):
         self.assertFalse(self.archive(False, missing=True))
         self.assertFalse(self.archive(False, compressed=True))
         self.assertFalse(self.archive(False, misaligned=True))
+
+    def test_phone_apk(self):
+        arm = {"arm64-v8a", "armeabi-v7a"}
+        self.assertTrue(self.archive(False, abis=arm, phones=True))
+        self.assertFalse(self.archive(False, abis=arm | {"x86_64"}, phones=True))
+        self.assertFalse(self.archive(False, abis=arm | {"x86"}, phones=True))
+        self.assertFalse(self.archive(False, abis={"arm64-v8a"}, phones=True))
+        for abi in arm:
+            self.assertFalse(self.archive(False, abis=arm, phones=True, drop=(abi, "libonnxruntime.so")))
+        self.assertFalse(self.archive(False, abis=arm, phones=True, broken=True))
+        # Without the flag (store bundle, generated universal APK) x86_64 is still required.
+        self.assertFalse(self.archive(False, abis=arm))
 
     def test_bundle(self):
         self.assertTrue(self.archive(True))

@@ -8,6 +8,8 @@ import zipfile
 
 PAGE = 16384
 ABI64 = {"arm64-v8a", "x86_64"}
+EMULATOR = {"x86", "x86_64"}
+REQUIRED = ("libapp.so", "libflutter.so", "libonnxruntime.so")
 NATIVE = re.compile(r"^(?:[^/]+/)?lib/([^/]+)/([^/]+\.so)$")
 
 
@@ -39,9 +41,10 @@ def check_elf(data, abi):
     return alignments
 
 
-def check_archive(path, bundle=False):
+def check_archive(path, bundle=False, phones=False):
+    """phones: the sideloaded test APK ships 32/64-bit ARM only, no emulator libraries."""
     errors = []
-    found = {abi: set() for abi in ABI64}
+    found = {abi: set() for abi in ({"arm64-v8a", "armeabi-v7a"} if phones else ABI64)}
     with zipfile.ZipFile(path) as archive, open(path, "rb") as raw:
         seen = set()
         for member in archive.infolist():
@@ -49,10 +52,15 @@ def check_archive(path, bundle=False):
             if not match:
                 continue
             abi, lib = match.groups()
+            if phones and abi in EMULATOR:
+                errors.append(f"{member.filename}: emulator library in the phone APK")
+                continue
             if abi not in ABI64:
                 # Still prohibit the unused Java/JNI binding in all ABIs.
                 if lib == "libonnxruntime4j_jni.so":
                     errors.append(f"{member.filename}: unexpected Java runtime")
+                if abi in found:
+                    found[abi].add(lib)
                 continue
             if member.filename in seen:
                 errors.append(f"{member.filename}: duplicate ZIP member")
@@ -82,7 +90,7 @@ def check_archive(path, bundle=False):
             except (ValueError, struct.error) as exc:
                 errors.append(f"{member.filename}: {exc}")
         for abi, libs in found.items():
-            for lib in ("libapp.so", "libflutter.so", "libonnxruntime.so"):
+            for lib in REQUIRED:
                 if lib not in libs:
                     errors.append(f"{abi}: missing required {lib}")
     for err in errors:
@@ -94,9 +102,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact")
     parser.add_argument("--bundle", action="store_true", help="AAB: check ELF; generated APK ZIP alignment is separate")
+    parser.add_argument("--phones", action="store_true", help="test APK: ARM only, emulator libraries are an error")
     args = parser.parse_args()
     try:
-        return 0 if check_archive(args.artifact, args.bundle) else 1
+        return 0 if check_archive(args.artifact, args.bundle, args.phones) else 1
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         print(f"FAIL archive: {exc}", file=sys.stderr)
         return 1

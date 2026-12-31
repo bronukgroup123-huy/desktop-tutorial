@@ -66,6 +66,9 @@ class MiniMapSnapshotStore {
   }
 }
 
+/// Найбільша сторона мінікарти (планшети); на телефонах — уся ширина аркуша.
+const double kMiniMapMaxSide = 440;
+
 /// Поле довкола ділянки, яке знімається й обрізається: там MapLibre малює свій логотип і підпис.
 const double kSnapshotMargin = 48;
 
@@ -177,7 +180,7 @@ class _AreaMiniMapState extends ConsumerState<AreaMiniMap> {
     return LayoutBuilder(builder: (context, box) {
       // Рівно квадрат ділянки (рішення PO 2026-11-14): квадратна мінікарта, ділянка на весь
       // розмір — більший масштаб, видно лише ліс ділянки.
-      final side = min(box.maxWidth, 440.0);
+      final side = min(box.maxWidth, kMiniMapMaxSide);
       final size = Size(side, side);
       final fit = fitRegion(widget.bounds, size, padding: EdgeInsets.zero, cover: true);
       final camera = StickerCamera(center: fit.center, zoom: fit.zoom, size: size);

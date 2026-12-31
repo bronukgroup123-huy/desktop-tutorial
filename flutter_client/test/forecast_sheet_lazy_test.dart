@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_client/data/models/analysis.dart';
+import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/analysis/analysis_result_view.dart';
 import 'package:flutter_client/features/forecast/forecast_planshet.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_client/features/forecast/forecast_screen.dart';
 
 import 'analysis_days_test.dart' show daysJson;
 import 'forecast_test.dart' show areaJson, overview;
+import 'profile_test.dart' show FakeMe, registered;
 import 'support/memory_store.dart';
 
 /// Аркуш «Прогнозу» з окремих блоків (PO 2026-12-24: гортання й відкриття гальмували): будуються
@@ -89,7 +91,6 @@ void main() {
         ),
       ),
     ));
-    await tester.pump(); // мапа будується після виміру місця над панеллю (FitAboveBar)
     final note = tester.getRect(find.byKey(const ValueKey('weather-card')));
     final map = tester.getRect(find.byKey(const ValueKey('map-frame')));
     expect(note.bottom, lessThan(map.top), reason: 'записка — над мапою');
@@ -101,15 +102,31 @@ void main() {
     expect(tester.getRect(find.byKey(const ValueKey('weather-photo'))).right, greaterThanOrEqualTo(note.right - 3));
   });
 
-  Future<void> pumpForecast(WidgetTester tester, Size size, {double navInset = 88}) async {
+  Future<void> pumpForecast(WidgetTester tester, Size size, {double navInset = 88, bool pro = false, String? verdict}) async {
     tester.view.physicalSize = size * 2;
     tester.view.devicePixelRatio = 2;
     // навігаційна панель + жестова смуга — знизу, як у MainNavigationScreen
     tester.view.padding = FakeViewPadding(top: 48 * 2, bottom: navInset * 2);
     addTearDown(tester.view.reset);
+    final json = daysJson();
+    if (verdict != null) {
+      json['days'] = [
+        for (final d in (json['days'] as List).cast<Map<String, dynamic>>())
+          {
+            ...d,
+            if (d['weather'] != null) 'weather': {...d['weather'] as Map<String, dynamic>, 'scene': 'cloudy', 'verdict_label': verdict, 'verdict_tone': 'neutral'},
+          },
+      ];
+    }
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(ProviderScope(
       overrides: [
         localStoreProvider.overrideWithValue(MemoryStore()),
+        meProvider.overrideWith(() => FakeMe(Me.fromJson({
+              ...registered(),
+              'is_pro': pro,
+              'features': pro ? ['compare_areas', 'weather_maps'] : <String>[],
+            }))),
         analysisOverviewProvider.overrideWith((ref) => overview(areas: [{...areaJson(withResult: true), 'last_result': daysJson()}])),
       ],
       child: const MaterialApp(home: ForecastScreen()),
@@ -144,43 +161,37 @@ void main() {
     expect(note.bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('map-frame'))).top));
   });
 
-  testWidgets('Перший екран: дні, записка й уся мапа — над навігаційною панеллю', (tester) async {
-    // 412×915: мапа на всю ширину аркуша й уміщається
-    await pumpForecast(tester, phone);
-    var map = tester.getRect(find.byKey(const ValueKey('map-frame')));
-    final full = map.width;
-    expect(map.bottom, lessThanOrEqualTo(phone.height - 88));
-    expect(map.width, closeTo(map.height, 1));
-
-    // 393×852: мапа зменшується рівно настільки, щоб закінчитися над панеллю, і лишається квадратом
-    await pumpForecast(tester, const Size(393, 852));
-    map = tester.getRect(find.byKey(const ValueKey('map-frame')));
-    expect(map.bottom, lessThanOrEqualTo(852 - 88));
-    expect(map.bottom, greaterThan(852 - 88 - 20), reason: 'не дрібніша, ніж треба');
-    expect(map.width, lessThan(full));
-    expect(map.width, closeTo(map.height, 1));
-
-    // розгорнута «Погода докладно» мапу не зменшує
-    final before = map.width;
-    await tester.tap(find.byKey(const ValueKey('weather-card')));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(find.byKey(const ValueKey('map-frame'))).width, before);
+  // Рішення власника 2026-12-31: мапа ділянки завжди на всю ширину аркуша. Раніше вона зменшувалась, щоб
+  // уміститися над навігаційною панеллю, і від довгої поради чи кнопок над нею ставала дрібною.
+  testWidgets('Мапа — на всю ширину аркуша на будь-якому телефоні, з Pro і з довгою порадою', (tester) async {
+    for (final size in const [Size(360, 640), Size(360, 780), Size(393, 852), Size(411, 917), Size(430, 932)]) {
+      for (final pro in [false, true]) {
+        final why = '$size, Pro: $pro';
+        await pumpForecast(tester, size, pro: pro, verdict: 'Холодно — ростуть лише зимові гриби (зимовий опеньок)');
+        expect(find.byKey(const ValueKey('forecast-compare')), pro ? findsOneWidget : findsNothing, reason: why);
+        final map = tester.getRect(find.byKey(const ValueKey('map-frame'), skipOffstage: false));
+        expect(map.width, closeTo(size.width - 2 * (kPlanshetMargin + 14), 1), reason: why);
+        expect(map.width, closeTo(map.height, 1), reason: why);
+        expect(tester.takeException(), isNull, reason: why);
+      }
+    }
   });
 
+  testWidgets('Мапу, нижчу за екран, можна прогорнути до «По днях» над навігаційною панеллю', (tester) async {
+    await pumpForecast(tester, const Size(360, 780), verdict: 'Холодно — ростуть лише зимові гриби (зимовий опеньок)');
+    final play = find.byKey(const ValueKey('play-days'), skipOffstage: false);
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(play).bottom, lessThanOrEqualTo(780 - 88));
+    expect(play.hitTestable(), findsOneWidget);
+  });
 
-  testWidgets('Розміри екранів: мапа не заходить під панель; на дуже низькому — на всю ширину', (tester) async {
-    for (final size in const [Size(360, 780), Size(393, 852), Size(412, 915), Size(430, 932)]) {
-      await pumpForecast(tester, size);
-      final map = tester.getRect(find.byKey(const ValueKey('map-frame')));
-      expect(map.bottom, lessThanOrEqualTo(size.height - 88), reason: '$size');
-      expect(map.width, closeTo(map.height, 1), reason: '$size');
-      expect(tester.takeException(), isNull, reason: '$size');
-    }
-    // 360×640: дні й записка вже займають майже весь екран — мапа на всю ширину аркуша, її догортають
-    await pumpForecast(tester, const Size(360, 640));
-    final map = tester.getRect(find.byKey(const ValueKey('map-frame')));
-    expect(map.width, closeTo(360 - 2 * (kPlanshetMargin + 14), 1));
-    expect(tester.takeException(), isNull);
+  testWidgets('Планшет: рамка — за розміром мапи, по центру, а не на весь екран', (tester) async {
+    await pumpForecast(tester, const Size(800, 1280));
+    final map = tester.getRect(find.byKey(const ValueKey('map-frame'), skipOffstage: false));
+    expect(map.width, closeTo(462, 1));
+    expect(map.width, closeTo(map.height, 1));
+    expect(map.center.dx, closeTo(400, 1));
   });
 }
 
