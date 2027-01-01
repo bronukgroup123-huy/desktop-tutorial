@@ -252,3 +252,48 @@ Deno.test("v1-wave-alerts: після ліміту часу нових люде�
   const slow = deps({ clock: () => t += 60_000 });
   assertEquals((await call(slow)).data.users, 1);
 });
+
+Deno.test("v1-wave-alerts: розклад бази — відповідь одразу, людей перевіряємо після неї", async () => {
+  const work: Promise<void>[] = [];
+  const run = (d: ReturnType<typeof deps>, headers: Record<string, string>) =>
+    handle((r) => handleWaveAlerts(r, { ...d.deps, background: (w: Promise<void>) => work.push(w) } as never))(
+      new Request("http://localhost/v1-wave-alerts", { method: "POST", headers }),
+    );
+  const d = deps();
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => open = resolve);
+  const send = d.deps.send;
+  d.deps.send = (async (token: string, msg: { title: string; tag: string }) => {
+    await gate;
+    return send(token, msg);
+  }) as typeof send;
+  const res = await run(d, { "x-mr-server-key": "svc", "x-mr-background": "1" });
+  assertEquals([res.status, (await res.json()).data, d.sent.length, work.length], [202, { started: true }, 0, 1]);
+  open();
+  await work[0];
+  assertEquals([d.sent.length, rpcArgs(d, "wave_alert_finish")[0].p_ok], [1, true]);
+
+  // без ключа — нічого; без прохання про фон — як раніше, з підсумком
+  const stranger = deps();
+  assertEquals((await run(stranger, { "x-mr-background": "1" })).status, 401);
+  assertEquals([stranger.db.calls.length, work.length], [0, 1]);
+  const usual = await run(deps(), { "x-mr-server-key": "svc" });
+  assertEquals([usual.status, (await usual.json()).data.sent, work.length], [200, 1, 1]);
+});
+
+Deno.test("v1-wave-alerts: збій у фоні не кидає необроблену помилку; нових людей бере не довше 30 секунд", async () => {
+  const work: Promise<void>[] = [];
+  const req = () => new Request("http://localhost/v1-wave-alerts", { method: "POST", headers: { "x-mr-server-key": "svc", "x-mr-background": "1" } });
+  const run = (d: unknown) => handle((r) => handleWaveAlerts(r, d as never))(req());
+  const db = mockDb({ ...RL_OK, "rpc.wave_alert_lease": { data: null, error: { code: "x" } } });
+  assertEquals((await run({ ...deps().deps, db, background: (w: Promise<void>) => work.push(w) })).status, 202);
+  await work[0];
+
+  for (const [step, people] of [[14_000, 2], [31_000, 1]]) {
+    let t = 0;
+    const d = deps({ clock: () => t += step });
+    await run({ ...d.deps, background: (w: Promise<void>) => work.push(w) });
+    await work.at(-1);
+    assertEquals(rpcArgs(d, "wave_alert_finish").length, people);
+  }
+});

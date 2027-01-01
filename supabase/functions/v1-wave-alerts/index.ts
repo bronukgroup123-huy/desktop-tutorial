@@ -1,7 +1,8 @@
 // ============================================================================
 // Edge Function: v1-wave-alerts — щоденні сповіщення «Почалась хвиля» (ADR-015 §15.8 п.19)
-// POST /functions/v1/v1-wave-alerts — з розкладу GitHub Actions, авторизація короткоживучим
-// OIDC token із точними claims репозиторію/workflow. Логіка — `_shared/v1/wave-alerts.ts`.
+// POST /functions/v1/v1-wave-alerts — щоранку з розкладу бази (server key, робота у фоні) і запасним
+// запуском GitHub Actions (короткоживучий OIDC token із точними claims репозиторію/workflow).
+// Логіка — `_shared/v1/wave-alerts.ts`.
 // ============================================================================
 
 import { ForecastEngine } from "../_shared/forecast/engine.ts";
@@ -15,6 +16,8 @@ import { handleWaveAlerts } from "../_shared/v1/wave-alerts.ts";
 
 import { proFeature } from "../_shared/v1/pro.ts";
 
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void };
+
 Deno.serve(handle((req) => {
   const serviceKeys = serverServiceKeys();
   const db = serviceClient(serviceKeys[0]);
@@ -27,6 +30,7 @@ Deno.serve(handle((req) => {
     hasAnalysisPro: proFeature(db, "analysis_pro"),
     serviceKeys,
     verifyScheduleToken: (token) => verifyGitHubActionsOidc(token, audience),
+    background: (work) => EdgeRuntime.waitUntil(work),
     allowAll: Deno.env.get("WAVE_ALERTS_FOR_ALL") === "true",
     terrain: (lat, lng, sizeKm) => fetchTerrain(lat, lng, sizeKm),
     forecast: async (input) => {

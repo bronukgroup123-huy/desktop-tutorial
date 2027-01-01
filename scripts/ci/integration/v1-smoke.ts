@@ -360,6 +360,22 @@ async function waveAlerts(): Promise<Record<string, unknown>> {
 const wavesFirst = await waveAlerts(), wavesAgain = await waveAlerts();
 check("wave alerts: one user, checked once", wavesFirst.users === 1 && wavesFirst.areas === 1 && wavesFirst.sent === 0 &&
   wavesFirst.remaining === 0 && wavesFirst.failed === 0 && wavesAgain.users === 0, [wavesFirst, wavesAgain]);
+// Розклад бази: відповідь одразу, а людину перевірено вже після неї.
+const waveDay = kyivDay(0);
+await seed("PATCH", `wave_alert_progress?day=eq.${waveDay}`, { day: "2026-01-01" });
+const waveTick = await fetch(`${API}/functions/v1/v1-wave-alerts`, {
+  method: "POST", headers: { apikey: ANON, "x-mr-server-key": SERVICE, "x-mr-background": "1" },
+});
+const waveStarted = await json(waveTick);
+check("wave alerts: background start", waveTick.status === 202 && (waveStarted.data as { started?: boolean } | undefined)?.started === true, [waveTick.status, waveStarted]);
+let waveChecked: unknown = null;
+for (let i = 0; i < 30; i++) {
+  const res = await fetch(`${API}/rest/v1/wave_alert_progress?select=day,done`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
+  waveChecked = await res.json();
+  if ((waveChecked as Array<{ day?: string; done?: boolean }>)[0]?.done && (waveChecked as Array<{ day?: string }>)[0]?.day === waveDay) break;
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+check("wave alerts: background work finished", JSON.stringify(waveChecked) === JSON.stringify([{ day: waveDay, done: true }]), waveChecked);
 
 // Comparison: one debit per selected slot, replay-safe and transactionally capped.
 const {id:compareUserId,token:compareUser}=await register();

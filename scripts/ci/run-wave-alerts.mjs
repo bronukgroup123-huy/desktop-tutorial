@@ -7,6 +7,9 @@ const WAVE_ALERT_TIMEOUT_MS = 280_000;
 const RUN_LIMIT_MS = 45 * 60_000;
 const PAUSE_MS = 60_000;
 const MAX_FAILURES_IN_ROW = 3;
+// Ранкову розсилку веде розклад бази (wave_alert_tick, до 10:00 за Києвом); цей запуск — запасний.
+const MORNING_ENDS_AT_HOUR = 10;
+const kyivHour = (ms) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", hour: "2-digit", hourCycle: "h23" }).format(ms));
 const FIELDS = ["users", "areas", "sent", "skipped", "remaining", "failed"];
 const SAFE_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const SAFE_PROJECT_REF = /^[a-z0-9]{10,40}$/;
@@ -125,6 +128,10 @@ export async function runWaveAlerts({
   const compact = JSON.stringify(total);
   write(`Wave alerts completed: ${compact}`);
   if (env.GITHUB_STEP_SUMMARY) appendSummary(env.GITHUB_STEP_SUMMARY, `### Сповіщення про хвилі: ${compact}\n`);
+  // Кілька людей могли ввімкнути сповіщення вже вдень; якщо ж так щодня — ранковий розклад не працює.
+  if (total.users > 0 && kyivHour(started) >= MORNING_ENDS_AT_HOUR) {
+    write(`::warning::Wave alerts: ${total.users} users were not checked by the morning database schedule`);
+  }
   if (total.failed > 0) write(`::warning::Wave alerts: ${total.failed} users could not be checked today`);
   if (total.unconfirmed > 0) write(`::warning::Wave alerts: delivery of ${total.unconfirmed} alerts is unconfirmed`);
   if (total.remaining > 0) throw new Error(`Wave alerts ran out of time, ${total.remaining} users left`);

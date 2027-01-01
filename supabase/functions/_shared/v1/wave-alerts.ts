@@ -1,10 +1,12 @@
 // ============================================================================
 // v1-wave-alerts — щоденні сповіщення «Почалась хвиля» (ADR-015 §15.8 п.19)
 //
-// POST v1-wave-alerts (GitHub Actions OIDC або сумісний server key; ~07:15 Київ)
-//   → 200 { data: { users, areas, sent, skipped, remaining, failed } }
+// POST v1-wave-alerts
+//   → 200 { data: { users, areas, sent, skipped, remaining, failed, unconfirmed } } — GitHub Actions (OIDC), запасний запуск;
+//   → 202 { data: { started: true } } — `x-mr-background: 1`, розклад бази щохвилини з 07:15 за Києвом (server key):
+//     людей перевіряємо вже після відповіді, бо черга запитів бази чекає на неї, а через ту саму чергу працює Наглядач.
 //
-// Один виклик перевіряє стільки людей, скільки встигає за ~хвилину; розклад викликає його, доки remaining > 0.
+// Один виклик перевіряє стільки людей, скільки встигає менш ніж за хвилину; розклад викликає його, доки є кого перевіряти.
 // Невдача — ще до двох спроб за день; хвилю позначено надісланою лише після прийнятого push.
 //
 // Для кожного користувача з пристроєм (сповіщення ввімкнено) і доступом (Pro або «Слідопит»):
@@ -36,12 +38,15 @@ export interface WaveAlertDeps extends AnalysisDeps {
   >;
   /** Годинник тривалості виклику (тести). */
   clock?: () => number;
+  /** Продовжити роботу після відповіді (EdgeRuntime.waitUntil); без нього робота — до відповіді. */
+  background?: (work: Promise<void>) => void;
   /** Тестування: сповіщати всіх, не лише Pro / «Слідопит». */
   allowAll?: boolean;
 }
 
 const SERVER_KEY_HEADER = "x-mr-server-key";
 const GITHUB_OIDC_HEADER = "x-mr-github-oidc";
+const BACKGROUND_HEADER = "x-mr-background";
 
 function shiftDays(date: string, n: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -160,6 +165,8 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
 /** Людей за один захід (паралельно) і час, після якого виклик не бере нових: решту візьме наступний. */
 const LEASE_USERS = 5;
 const TAKE_NEW_FOR_MS = 50_000;
+/** У фоні — менше: сервер зупиняє процес за 150 с від старту, а той самий процес може прийняти й наступний виклик. */
+const BACKGROUND_TAKE_NEW_FOR_MS = 30_000;
 
 export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promise<Response> {
   if (req.method !== "POST") throw new HttpError(405, "method_not_allowed", "Лише POST");
@@ -178,6 +185,27 @@ export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promi
   }
   const now = deps.now ? deps.now() : new Date();
   const today = kyivToday(now);
+  if (deps.background && req.headers.get(BACKGROUND_HEADER) === "1") {
+    deps.background(
+      checkPeople(deps, now, today, BACKGROUND_TAKE_NEW_FOR_MS).then(
+        (n) => console.info("[v1-wave-alerts] background", n),
+        (err) => logProviderFailure("error", "[v1-wave-alerts] background failed:", err),
+      ),
+    );
+    return ok({ started: true }, req, 202);
+  }
+  const n = await checkPeople(deps, now, today, TAKE_NEW_FOR_MS);
+
+  const left = await deps.db.rpc("wave_alert_remaining", { p_day: today });
+  const rest = left.data as { waiting?: unknown; failed?: unknown; unconfirmed?: unknown } | null;
+  if (left.error || typeof rest?.waiting !== "number" || typeof rest.failed !== "number" || typeof rest.unconfirmed !== "number") {
+    throw new HttpError(500, "db_error", "Не вдалося порахувати, скількох людей ще перевірити");
+  }
+  return ok({ ...n, remaining: rest.waiting, failed: rest.failed, unconfirmed: rest.unconfirmed }, req);
+}
+
+/** Бере людей групами, доки є кого й доки не минув `takeNewForMs`. */
+async function checkPeople(deps: WaveAlertDeps, now: Date, today: string, takeNewForMs: number): Promise<Counts & { users: number }> {
   const clock = deps.clock ?? Date.now;
   const started = clock();
 
@@ -202,12 +230,6 @@ export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promi
         : await deps.db.rpc("wave_alert_finish", { ...who, p_ok: outcome === "ok" });
       if (done.error) console.warn("[v1-wave-alerts] finish failed"); // оренда мине — перевірять ще раз
     }));
-  } while (clock() - started < TAKE_NEW_FOR_MS);
-
-  const left = await deps.db.rpc("wave_alert_remaining", { p_day: today });
-  const rest = left.data as { waiting?: unknown; failed?: unknown; unconfirmed?: unknown } | null;
-  if (left.error || typeof rest?.waiting !== "number" || typeof rest.failed !== "number" || typeof rest.unconfirmed !== "number") {
-    throw new HttpError(500, "db_error", "Не вдалося порахувати, скількох людей ще перевірити");
-  }
-  return ok({ users, ...n, remaining: rest.waiting, failed: rest.failed, unconfirmed: rest.unconfirmed }, req);
+  } while (clock() - started < takeNewForMs);
+  return { users, ...n };
 }
