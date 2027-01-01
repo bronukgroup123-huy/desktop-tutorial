@@ -63,6 +63,22 @@ Deno.test("PATCH: публікація знову — те саме показа
   assertEquals((a.p_display_lng as number) > lng + 0.003 && Math.abs((a.p_display_lat as number) - lat) <= 0.0005, true);
 });
 
+Deno.test("PATCH: поки рахували, поруч з'явилася інша своя точка, — місце рахуємо знову", async () => {
+  const neighbour = { lat: 50.4531, lng: 30.5211, label_lat: 50.4531, label_lng: 30.5211, shift_m: 400, own: false };
+  let asked = 0, written = 0;
+  const d = db({
+    "rpc.pick_neighbour_displays": () => ({ data: asked++ === 0 ? [] : [neighbour], error: null }),
+    "rpc.update_pick_guarded": () => written++ === 0
+      ? { data: { ok: false, code: "shift_changed" }, error: null }
+      : { data: { ok: true, pick: { id: PICK, pick_type: "public", verification_status: "pending", description: null } }, error: null },
+  });
+  assertEquals((await run(d, req("PATCH", URL_, { visibility: "public" }))).res.status, 200);
+  const tries = d.calls.filter((c) => c.key === "rpc.update_pick_guarded").map((c) => c.args[0] as Record<string, unknown>);
+  assertEquals(tries.length, 2);
+  assertEquals([tries[1].p_display_lat, tries[1].p_display_lng], [neighbour.lat, neighbour.lng]);
+  assertEquals(tries[1].p_shift_seen, { lat: EXACT.lat, lng: EXACT.lng, pick_id: PICK, known: [neighbour] });
+});
+
 Deno.test("PATCH: лише опис — без зсуву й без запиту картки; null прибирає опис", async () => {
   const d = db({ "rpc.update_pick_guarded": { data: { ok: true, pick: { id: PICK, pick_type: "private", verification_status: "pending", description: null } }, error: null } });
   const { res, json } = await run(d, req("PATCH", URL_, { description: null }));

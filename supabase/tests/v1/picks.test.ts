@@ -373,6 +373,31 @@ Deno.test("create: поруч уже є своя публічна точка —
   }
 });
 
+Deno.test("create: поки рахували, поруч з'явилася інша своя точка, — місце рахуємо знову, з її зсувом", async () => {
+  const neighbour = { lat: 50.4531, lng: 30.5211, label_lat: 50.4531, label_lng: 30.5211, shift_m: 400, own: false };
+  const publish = body({ visibility: "public", species_id: "boletus_edulis" });
+  const changed = { data: { allowed: false, created: false, code: "shift_changed" }, error: null };
+  let asked = 0, written = 0;
+  const d = db({
+    "rpc.pick_neighbour_displays": () => ({ data: asked++ === 0 ? [] : [neighbour], error: null }),
+    "rpc.create_pick_guarded": () => written++ === 0
+      ? changed
+      : { data: { allowed: true, created: true, pick: { id: PICK_ID, pick_type: "public", verification_status: "pending" } }, error: null },
+  });
+  const r = await run(d, req("POST", CREATE, publish));
+  const tries = d.calls.filter((c) => c.key === "rpc.create_pick_guarded").map((c) => c.args[0] as Record<string, unknown>);
+  assertEquals([r.res.status, tries.length, [...r.store.keys()]], [201, 2, [tries[0].p_photo_path]]);
+  // базі — саме те, на що спирався розрахунок
+  assertEquals(tries.map((t) => t.p_shift_seen), [[], [neighbour]].map((known) => ({ lat: KYIV.lat, lng: KYIV.lng, pick_id: null, known })));
+  assertEquals([tries[1].p_display_lat, tries[1].p_display_lng, tries[1].p_id], [neighbour.lat, neighbour.lng, tries[0].p_id]);
+
+  // змінюється щоразу — не безкінечно: точки немає, фото прибрано, людина може повторити
+  const busy = db({ "rpc.create_pick_guarded": changed });
+  const b = await run(busy, req("POST", CREATE, publish));
+  assertEquals([b.res.status, b.json.error, [...b.store.keys()]], [503, "try_again", [DRAFT]]);
+  assertEquals(busy.calls.filter((c) => c.key === "rpc.create_pick_guarded").length, 5);
+});
+
 Deno.test("create: контур лісу — показане місце в лісі; приватній точці контур не потрібен", async () => {
   // вузька смуга лісу на схід: звичайний зсув туди влучає рідко
   const strip = [[[KYIV.lng - 0.0005, KYIV.lat - 0.0005], [KYIV.lng + 0.009, KYIV.lat - 0.0005], [KYIV.lng + 0.009, KYIV.lat + 0.0005], [KYIV.lng - 0.0005, KYIV.lat + 0.0005]]];

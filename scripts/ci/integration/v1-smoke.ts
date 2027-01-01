@@ -481,6 +481,19 @@ const shown = (shifts.data as unknown as Array<Record<string, number>>)[0];
 check("public pick: label stays in the forest", shown && Math.abs(shown.label_lat - LAT) <= 0.00051 && shown.label_lng > LNG + 0.003 &&
   shown.shift_m >= 300 && shown.shift_m <= 500, shifts);
 
+// Дві знахідки поруч, опубліковані одночасно, — по різні боки межі клітинки зсуву: без звірки мали б два різні зсуви.
+{
+  const { id: authorId, token: author } = await register();
+  await call("race author home region", "PATCH", "v1-me", { token: author, body: { home_region_slug: "lvivska", ...(terms ? { accept_terms_version: terms } : {}) } });
+  await seed("PATCH", `users?id=eq.${authorId}`, { rating: 500 });
+  const edge = Math.round(LAT * 100) / 100;
+  const ai = { model_version: "ci", subject: "mushroom", top: [{ species_id: "boletus_edulis", level: "high" }], match: true, twin_alert: false };
+  const both = await Promise.all([edge - 0.0002, edge + 0.0002].map((lat) =>
+    createPick(author, { lat, visibility: "public", species_id: "boletus_edulis", ai_check: ai }, [201])));
+  const known = await compareRpc("pick_neighbour_displays", { p_user_id: authorId, p_lat: edge, p_lng: LNG });
+  check("public picks at the same moment share one shift", both.every((p) => p.visibility === "public") && (known.data as unknown as unknown[]).length === 1, known);
+}
+
 // AUD-001. Синтетичний похід без одержувачів чи зовнішніх сповіщень.
 {
   const id = crypto.randomUUID();
