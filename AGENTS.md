@@ -4,6 +4,8 @@ Before changing product code, read CLAUDE.md, docs/DECISIONS.md,
 docs/BACKEND_PLAN.md, and the current files in docs/agent/.
 
 - Treat accepted ADRs as product requirements.
+- Any PR changing data collection, storage, transfer, or deletion must update
+  `docs/legal/DATA_INVENTORY.md` in the same PR.
 - Keep Flutter a thin client. Enforce permissions and limits on the server.
 - Preserve Anonymous Sign-In, signed photo uploads, local ONNX recognition,
   location privacy, and the ban on unofficial mine-risk geometry.
