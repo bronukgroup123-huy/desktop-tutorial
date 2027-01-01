@@ -365,9 +365,16 @@ export function serverServiceKeys(
   return [...new Set(keys)];
 }
 
-export function serviceClient(apiKey = env("SUPABASE_SERVICE_ROLE_KEY")): SupabaseClient {
+/** `timeoutMs` обриває кожен запит, що триває довше (для роботи за розкладом). */
+export function serviceClient(apiKey = env("SUPABASE_SERVICE_ROLE_KEY"), timeoutMs?: number): SupabaseClient {
+  const bounded: typeof fetch = (input, init) =>
+    fetch(input, {
+      ...init,
+      signal: AbortSignal.any([AbortSignal.timeout(timeoutMs!), ...(init?.signal ? [init.signal] : [])]),
+    });
   return createClient(env("SUPABASE_URL"), apiKey, {
     auth: { persistSession: false, autoRefreshToken: false },
+    ...(timeoutMs ? { global: { fetch: bounded } } : {}),
   });
 }
 

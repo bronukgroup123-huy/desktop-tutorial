@@ -30,6 +30,7 @@ const draftPath = (user: string, name: string) => `${user}/${name}`;
 const pickPath = (id: string) => `picks/${id}.jpg`;
 
 const file = (name: string, ageHours: number, size = 100): StorageListEntry => ({
+  id: "",
   name,
   created_at: hoursAgo(ageHours),
   updated_at: hoursAgo(ageHours),
@@ -65,26 +66,42 @@ function fixture(options: FixtureOptions = {}) {
   };
   const files = Object.entries(options.entries ?? {})
     .flatMap(([dir, list]) => list.map((entry) => ({ ...entry, name: `${dir}/${entry.name}` })))
-    .sort((a, b) => a.name < b.name ? -1 : 1);
+    .sort((a, b) => a.name < b.name ? -1 : 1)
+    .map((entry, i) => ({ ...entry, id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}` }));
   const pickRows = options.pickRows ?? [];
   const existingUsers = new Set(options.existingUsers ?? [USER]);
   const liveBeforeRemove = new Set(options.liveBeforeRemove ?? []);
   const removeFailures = new Set(options.removeFailures ?? []);
+  /** Рядки звіту: є від початку запуску, як `photo_cleanup_runs`. */
   const recorded: Array<Record<string, unknown>> = [];
+  const state: { after: string | null; busy: boolean } = { after: null, busy: false };
   const removeCalls: string[] = [];
   const liveChecks: string[] = [];
-  const listCalls: string[] = [];
+  const listCalls: Array<string | null> = [];
 
   const deps: PhotoCleanupDeps = {
     serviceKeys: [KEY],
     now: () => NOW,
     loadConfig: () => Promise.resolve({ data: config, error: null }),
+    begin: (mode, cutoffAt) => {
+      if (state.busy) return Promise.resolve({ data: null, error: null });
+      state.busy = true;
+      recorded.push({ mode, cutoff_at: cutoffAt, resumed: state.after !== null, truncated: true, stopped_by: null });
+      return Promise.resolve({ data: { run_id: recorded.length, after_object: state.after }, error: null });
+    },
+    save: (run, after, counts, stoppedBy) => {
+      if (!state.busy || run !== recorded.length) return Promise.resolve({ data: false, error: null });
+      Object.assign(recorded[run - 1], counts, { truncated: stoppedBy !== "end", stopped_by: stoppedBy });
+      state.after = stoppedBy === "end" ? null : after;
+      if (stoppedBy) state.busy = false;
+      return Promise.resolve({ data: true, error: null });
+    },
     list: (after, limit) => {
       listCalls.push(after);
       if (options.listError) {
         return Promise.resolve({ data: null, error: { message: "storage unavailable" } });
       }
-      return Promise.resolve({ data: files.filter((entry) => entry.name > after).slice(0, limit), error: null });
+      return Promise.resolve({ data: files.filter((entry) => entry.id > (after ?? "")).slice(0, limit), error: null });
     },
     findByPhotoPaths: (paths) =>
       Promise.resolve({
@@ -110,16 +127,13 @@ function fixture(options: FixtureOptions = {}) {
     remove: (paths) => {
       const path = paths[0];
       removeCalls.push(path);
+      if (!removeFailures.has(path)) files.splice(files.findIndex((entry) => entry.name === path), 1);
       return Promise.resolve({
         error: removeFailures.has(path) ? { message: "remove failed" } : null,
       });
     },
-    record: (summary) => {
-      recorded.push(summary as unknown as Record<string, unknown>);
-      return Promise.resolve({ error: null });
-    },
   };
-  return { deps, recorded, removeCalls, liveChecks, listCalls };
+  return { deps, recorded, state, files, removeCalls, liveChecks, listCalls };
 }
 
 async function run(f: ReturnType<typeof fixture>, body: unknown = {}) {
@@ -301,12 +315,12 @@ Deno.test("B3.0b: лише точний handler-only server key", async () => {
   }
 });
 
-Deno.test("B3.0b: збій Storage list закривається 500 без фальшивого звіту", async () => {
+Deno.test("B3.0b: збій Storage list закривається 500, а звіт чесно каже про помилку", async () => {
   const f = fixture({ listError: true });
   const { response, json } = await run(f);
   assertEquals(response.status, 500);
   assertEquals(json.error, "storage_error");
-  assertEquals(f.recorded, []);
+  assertEquals(f.recorded.map((r) => [r.scanned_objects, r.stopped_by, r.truncated]), [[0, "error", true]]);
 });
 
 
@@ -348,19 +362,19 @@ Deno.test("cleanup: розклад отримує відповідь одраз�
   assertEquals((await call(f, "wrong")).status, 401);
   assertEquals([work.length, f.listCalls.length], [0, 0]);
   const res = await call(f);
-  assertEquals([res.status, (await res.json()).data, f.recorded.length], [202, { started: true }, 0]);
+  assertEquals([res.status, (await res.json()).data, f.recorded.some((r) => r.stopped_by)], [202, { started: true }, false]);
   open();
   await work[0];
-  assertEquals([f.removeCalls, f.recorded.map((r) => r.deleted_objects)], [[draftPath(USER, DRAFT_73)], [1]]);
+  assertEquals([f.removeCalls, f.recorded.map((r) => [r.deleted_objects, r.stopped_by])], [[draftPath(USER, DRAFT_73)], [[1, "end"]]]);
 
-  // збій у фоні не стає необробленою помилкою й не дає фальшивого звіту
+  // збій у фоні не стає необробленою помилкою, а звіт не видає себе за завершений
   const broken = fixture({ listError: true });
   assertEquals((await call(broken)).status, 202);
   await work[1];
-  assertEquals(broken.recorded, []);
+  assertEquals(broken.recorded.map((r) => [r.stopped_by, r.truncated]), [["error", true]]);
 });
 
-Deno.test("cleanup: довгий запуск зупиняється сам і залишає звіт", async () => {
+Deno.test("cleanup: довгий запуск зупиняється сам, залишає звіт, а наступний продовжує", async () => {
   const names = [DRAFT_73, DRAFT_LIVE, DRAFT_DELETED];
   const entries = { [USER]: names.map((name) => file(name, 100)) };
   // годинник іде лише під час видалення: 2 × 50 с — третього файлу вже не чіпаємо
@@ -373,33 +387,152 @@ Deno.test("cleanup: довгий запуск зупиняється сам і �
   };
   slowRemove.deps.clock = () => t;
   await run(slowRemove);
-  assertEquals(slowRemove.recorded.map((r) => [r.deleted_objects, r.candidate_objects, r.truncated]), [[2, 3, true]]);
+  assertEquals(slowRemove.recorded.map((r) => [r.deleted_objects, r.candidate_objects, r.stopped_by]), [[2, 3, "time"]]);
+  await run(slowRemove);
+  assertEquals(slowRemove.recorded.map((r) => [r.deleted_objects, r.resumed, r.stopped_by])[1], [1, true, "end"]);
 
-  // перегляд сховища довший за хвилину: далі не йдемо, звіт є
+  // перегляд сховища довший за межу: далі не йдемо, звіт є
   const slowList = fixture({ entries });
   let time = 0;
   const list = slowList.deps.list;
   slowList.deps.list = (after, limit) => {
-    time += 31_000;
+    time += 41_000;
     return list(after, limit);
   };
   slowList.deps.clock = () => time;
   slowList.deps.pageSize = 1;
   await run(slowList);
-  assertEquals(slowList.recorded.map((r) => [r.scanned_objects, r.truncated]), [[2, true]]);
+  assertEquals(slowList.recorded.map((r) => [r.scanned_objects, r.stopped_by, r.truncated]), [[2, "time", true]]);
 });
 
-Deno.test("cleanup: огляд доходить до останнього файлу, навіть якщо сервер віддає менші сторінки", async () => {
-  const users = Array.from({ length: 30 }, (_, i) => `${String(i + 10).repeat(4)}-1111-4111-8111-111111111111`);
-  const f = fixture({
-    config: { mode: "delete" },
-    entries: Object.fromEntries(users.map((user) => [user, [file(DRAFT_73, 100), file(DRAFT_LIVE, 100)]])),
-    existingUsers: users,
+const USERS = Array.from({ length: 30 }, (_, i) => `${String(i + 10).repeat(4)}-1111-4111-8111-111111111111`);
+const many = (config: Partial<PhotoCleanupConfig> = {}) =>
+  fixture({
+    config,
+    entries: Object.fromEntries(USERS.map((user) => [user, [file(DRAFT_73, 100), file(DRAFT_LIVE, 100)]])),
+    existingUsers: USERS,
   });
+/** Шляхи, стан яких запуск справді перевірив. */
+function watchChecked(f: ReturnType<typeof fixture>): string[] {
+  const checked: string[] = [];
+  const find = f.deps.findByPhotoPaths;
+  f.deps.findByPhotoPaths = (paths) => {
+    checked.push(...paths);
+    return find(paths);
+  };
+  return checked;
+}
+
+Deno.test("cleanup: кілька обмежених переглядів разом охоплюють кожен файл рівно раз, далі огляд починається знову", async () => {
+  const f = many();
+  const all = f.files.map((entry) => entry.name);
+  const checked = watchChecked(f);
+  // межа запуску — 7 файлів із 60, а сервер ще й віддає меншими сторінками
+  f.deps.maxScannedObjects = 7;
   const list = f.deps.list;
-  f.deps.list = (after, limit) => list(after, Math.min(limit, 7));
-  const { json } = await run(f);
-  assertEquals([json.data.scanned_objects, json.data.deleted_objects, json.data.truncated], [60, 60, false]);
-  assertEquals(new Set(f.removeCalls).size, 60);
-  assertEquals(f.removeCalls.at(-1), draftPath(users[29], DRAFT_LIVE));
+  f.deps.list = (after, limit) => list(after, Math.min(limit, 3));
+  for (let i = 0; i < 9; i++) {
+    assertEquals((await run(f)).json.data.stopped_by, i < 8 ? "objects" : "end");
+  }
+  assertEquals(checked, all);
+  assertEquals(f.recorded.map((r) => r.scanned_objects), [7, 7, 7, 7, 7, 7, 7, 7, 4]);
+  assertEquals(f.recorded.map((r) => r.resumed), [false, ...Array(8).fill(true)]);
+  assertEquals([f.removeCalls, f.state.after], [[], null]);
+  await run(f);
+  assertEquals([checked.slice(60), f.recorded[9].resumed], [all.slice(0, 7), false]);
+});
+
+Deno.test("cleanup: перелік шляхів вміщується в адресу запиту", async () => {
+  const f = many();
+  const find = f.deps.findByPhotoPaths;
+  const longest: number[] = [];
+  f.deps.findByPhotoPaths = (paths) => {
+    longest.push(encodeURIComponent(paths.join(",")).length);
+    return find(paths);
+  };
+  await run(f);
+  assertEquals([longest.length, Math.max(...longest) < 6_000], [2, true]);
+});
+
+Deno.test("cleanup: межа видалень не лишає файлів позаду", async () => {
+  const f = many({ mode: "delete", max_deletions_per_run: 25 });
+  const all = f.files.map((entry) => entry.name);
+  const stops = [];
+  for (let i = 0; i < 3; i++) stops.push((await run(f)).json.data.stopped_by);
+  assertEquals([stops, f.removeCalls, f.files.length], [["deletions", "deletions", "end"], all, 0]);
+});
+
+Deno.test("cleanup: сторінку, яку не вдалося перевірити, не видаляємо й не пропускаємо", async () => {
+  for (const broken of ["findByPhotoPaths", "findExistingUsers", "list", "save"] as const) {
+    const f = many({ mode: "delete" });
+    const all = f.files.map((entry) => entry.name);
+    f.deps.pageSize = 10;
+    const original = f.deps[broken] as (...args: unknown[]) => PromiseLike<unknown>;
+    let calls = 0;
+    (f.deps as unknown as Record<string, unknown>)[broken] = (...args: unknown[]) =>
+      ++calls === 3 ? Promise.resolve({ data: null, error: { message: "down" } }) : original(...args);
+    const first = await run(f);
+    assertEquals([broken, first.response.status, f.recorded[0].stopped_by], [broken, 500, "error"]);
+    // у звіті рівно те, що справді видалено
+    assertEquals([f.recorded[0].deleted_objects, f.removeCalls.length], broken === "save" ? [30, 30] : [20, 20]);
+    await run(f);
+    assertEquals([f.recorded[1].stopped_by, f.recorded[1].resumed, f.removeCalls, f.files.length], ["end", true, all, 0]);
+  }
+});
+
+Deno.test("cleanup: жоден завислий крок не тримає запуск; непевне не видаляємо, звіт правдивий", async () => {
+  const limits = { stepMs: 40, admitMs: 120, workMs: 200, reportMs: 400 };
+  const expected: Record<string, unknown[]> = {
+    // крок → код відповіді, причина зупинки, видалено, не підтверджено
+    loadConfig: [500],
+    begin: [500],
+    list: [500, "error", 0, 0],
+    findByPhotoPaths: [500, "error", 0, 0],
+    findByPickIds: [500, "error", 0, 0],
+    findExistingUsers: [500, "error", 0, 0],
+  };
+  for (const slow of ["loadConfig", "begin", "list", "findByPhotoPaths", "findByPickIds", "findExistingUsers", "hasLiveReference", "remove"] as const) {
+    const f = fixture({
+      config: { mode: "delete" },
+      entries: { [USER]: [DRAFT_73, DRAFT_LIVE, DRAFT_DELETED].map((name) => file(name, 100)), picks: [file(`${PICK_ORPHAN}.jpg`, 100)] },
+    });
+    f.deps.limits = limits;
+    (f.deps as unknown as Record<string, unknown>)[slow] = () => new Promise(() => {});
+    const started = Date.now();
+    const { response } = await run(f);
+    if (Date.now() - started > limits.reportMs + 200) throw new Error(`${slow}: the run outlived its limit`);
+    const row = f.recorded[0];
+    if (expected[slow]) {
+      assertEquals([slow, response.status, ...(row ? [row.stopped_by, row.deleted_objects, row.failed_deletions] : [])], [slow, ...expected[slow]]);
+      assertEquals(f.removeCalls, []);
+    } else {
+      // непевні файли пораховано як непідтверджені, жоден не названо видаленим
+      assertEquals([slow, response.status, row.deleted_objects, row.stopped_by], [slow, 200, 0, "time"]);
+      assertEquals([Number(row.failed_deletions) > 0, f.files.length, f.removeCalls], [true, 4, []]);
+    }
+  }
+});
+
+Deno.test("cleanup: звіт записується з повторної спроби; без неї запуск лишається незавершеним", async () => {
+  const limits = { stepMs: 30, admitMs: 100, workMs: 150, reportMs: 300 };
+  for (const failures of [1, 2, 3]) {
+    const f = many();
+    f.deps.limits = limits;
+    const save = f.deps.save;
+    let left = failures;
+    f.deps.save = (run, after, counts, stoppedBy) => {
+      if (!stoppedBy || left-- <= 0) return save(run, after, counts, stoppedBy);
+      return left % 2 ? new Promise(() => {}) : Promise.resolve({ data: null, error: { message: "down" } });
+    };
+    const { response } = await run(f);
+    const row = f.recorded[0];
+    assertEquals([response.status, row.scanned_objects, row.stopped_by, row.truncated], failures < 3 ? [200, 60, "end", false] : [500, 60, null, true]);
+  }
+});
+
+Deno.test("cleanup: другий запуск поруч нічого не робить", async () => {
+  const f = many({ mode: "delete" });
+  f.state.busy = true;
+  const { response, json } = await run(f);
+  assertEquals([response.status, json.data, f.listCalls, f.removeCalls], [200, { busy: true }, [], []]);
 });

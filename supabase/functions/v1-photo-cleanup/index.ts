@@ -10,9 +10,9 @@
 import { handle, serverServiceKeys, serviceClient } from "../_shared/http.ts";
 import { PICKS_BUCKET } from "../_shared/picks/image.ts";
 import {
+  CLEANUP_STEP_MS,
   handlePhotoCleanup,
   type PhotoCleanupConfig,
-  type PhotoCleanupSummary,
   type PickPhotoRow,
   type StorageListEntry,
 } from "../_shared/v1/photo-cleanup.ts";
@@ -21,7 +21,7 @@ declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void };
 
 Deno.serve(handle((req) => {
   const serviceKeys = serverServiceKeys();
-  const db = serviceClient(serviceKeys[0]);
+  const db = serviceClient(serviceKeys[0], CLEANUP_STEP_MS);
   const bucket = db.storage.from(PICKS_BUCKET);
 
   return handlePhotoCleanup(req, {
@@ -34,6 +34,21 @@ Deno.serve(handle((req) => {
         .eq("singleton", true)
         .single();
       return { data: data as PhotoCleanupConfig | null, error };
+    },
+    begin: async (mode, cutoffAt) => {
+      const { data, error } = await db
+        .rpc("photo_cleanup_begin", { p_mode: mode, p_cutoff: cutoffAt })
+        .maybeSingle();
+      return { data: data as { run_id: number; after_object: string | null } | null, error };
+    },
+    save: async (run, after, counts, stoppedBy) => {
+      const { data, error } = await db.rpc("photo_cleanup_save", {
+        p_run: run,
+        p_after: after,
+        p_summary: counts,
+        p_stopped_by: stoppedBy,
+      });
+      return { data: data as boolean | null, error };
     },
     list: async (after, limit) => {
       const { data, error } = await db.rpc("photo_cleanup_objects", { p_after: after, p_limit: limit });
@@ -75,10 +90,6 @@ Deno.serve(handle((req) => {
     },
     remove: async (paths) => {
       const { error } = await bucket.remove(paths);
-      return { error };
-    },
-    record: async (summary: PhotoCleanupSummary) => {
-      const { error } = await db.from("photo_cleanup_runs").insert(summary);
       return { error };
     },
   });
