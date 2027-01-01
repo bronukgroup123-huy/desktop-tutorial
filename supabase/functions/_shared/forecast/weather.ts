@@ -325,8 +325,14 @@ const HUMIDITY_UNKNOWN = 70;
  * літній/зимовий час їх 23 або 25). [pastDays] — скільки днів ряду минулі.
  */
 export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt: Date): WeatherSeries | null {
-  const allDates = data.daily?.time ?? [];
-  if (allDates.length === 0) return null;
+  const given: unknown[] = data.daily?.time ?? [];
+  if (given.length === 0) return null;
+  // Дні ряду йдуть поспіль від сьогодні: дату, яка в це не вкладається, клієнтові не віддаємо, а дані такого дня —
+  // невідомо чиї.
+  const todayIdx = Math.min(Math.max(pastDays, 0), given.length - 1);
+  const today = given[todayIdx];
+  if (!isDate(today)) return null;
+  const allDates = given.map((_, k) => new Date(Date.parse(`${today}T00:00:00Z`) + (k - todayIdx) * 86400_000).toISOString().slice(0, 10));
   const hourly = data.hourly;
   const byDay = hoursByDay(hourly?.time ?? []);
   const hourOf = (i: number) => String(hourly!.time[i]).slice(11, 13);
@@ -345,7 +351,7 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     return idx.length > 0 && idx.map(hourOf).join() === kyivHours(d) ? idx : [];
   };
   const known = allDates.map((d, k) => {
-    if (!isDate(d)) return null; // невідомо, який це день, — як день без даних
+    if (given[k] !== d) return null; // невідомо, який це день, — як день без даних
     const idx = wholeDay(d);
     const full = <T>(xs: T[]) => (idx.length > 0 && xs.length === idx.length ? xs : null);
     const t = full(pick(hourly?.temperature_2m, idx));
@@ -355,7 +361,6 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     const rain = daily(data.daily.precipitation_sum, k) ?? (r ? sumLast(r, r.length) : null);
     return max === null || min === null || rain === null ? null : { max, min, rain };
   });
-  const todayIdx = Math.min(Math.max(pastDays, 0), allDates.length - 1);
   const gaps = known.slice(0, todayIdx).filter((x) => x === null).length;
   if (known[todayIdx] === null || gaps > MAX_GAP_DAYS) return null;
   const firstUnknown = known.findIndex((x, k) => k > todayIdx && x === null);
