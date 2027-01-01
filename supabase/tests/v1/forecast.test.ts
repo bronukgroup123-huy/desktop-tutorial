@@ -90,6 +90,22 @@ Deno.test("v1-forecast: у своїй ділянці — прогноз і од�
   assertEquals(r.has("rpc.analysis_cancel"), false);
 });
 
+Deno.test("v1-forecast: прогноз віддаємо лише з позначкою «готово» в базі", async () => {
+  const down = { data: null, error: { message: "timeout" } };
+  // записати не вдалося — прогнозу немає, і списання скасовано
+  const lost = await call({}, { results: { "rpc.analysis_finish": down, "rpc.analysis_cancel": { data: "refunded", error: null } } });
+  assertEquals([lost.status, lost.json.data, lost.has("rpc.analysis_cancel")], [500, undefined, true]);
+  // загубилась лише відповідь: повтор це з'ясовує, а коли й він мовчить — стан операції
+  let n = 0;
+  const again = await call({}, { results: { "rpc.analysis_finish": () => { if (n++ === 0) throw new TypeError("connection reset"); return { data: null, error: null }; } } });
+  assertEquals([again.status, n, again.has("rpc.analysis_cancel")], [200, 2, false]);
+  const done = await call({}, { results: { "rpc.analysis_finish": down, "rpc.analysis_cancel": { data: "done", error: null } } });
+  assertEquals([done.status, done.json.data.top1.level], [200, "high"]);
+  // стану не дізнатися — не стверджуємо, що все добре
+  const unknown = await call({}, { results: { "rpc.analysis_finish": down, "rpc.analysis_cancel": down } });
+  assertEquals(unknown.status, 500);
+});
+
 Deno.test("v1-forecast: дні 4–7 — лише Pro, далі й у минулому — нікому", async () => {
   assertEquals((await call({ date: "2026-11-13" })).status, 200);
   const free = await call({ date: "2026-11-14" });

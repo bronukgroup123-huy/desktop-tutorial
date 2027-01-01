@@ -1,12 +1,14 @@
 -- ============================================================================
 -- Друга й третя звірки: Наглядач, черга тривог, списання аналізів, сповіщення про хвилі
 --   * cancel_hike_start + hike_start_cancels — «передумав» діє й тоді, коли сам старт дійде пізніше;
---   * hikes.track_seq / clock_offset_s — повтор того самого пакета місця не робить його свіжим;
+--   * hikes.track_seq / clock_offset_s, hike_track_apply — повтор того самого пакета місця не робить його свіжим, а
+--     пакети, що переплутались дорогою, не повертають старішого місця;
 --   * guardian_outbox_take / _result — запізніла відповідь старої спроби не заважає новій; guardian_outbox_done
---     попередньої версії сервера більше не змінює скасоване й не звільняє чужу оренду;
+--     попередньої версії сервера більше не змінює скасоване й не чіпає оренди та часу наступної спроби;
 --   * відкриті походи отримують рядки черги, яких не було до появи тригера;
 --   * analysis_operations — кожен аналіз — окрема операція: списано, збережено або повернуто рівно один раз;
---   * wave_alert_begin / wave_alert_end — хвилю бронюють на час; процес упав — бронь спливає, сповіщення не губиться.
+--   * wave_alert_begin / wave_alert_end — хвилю бронюють на час; процес упав — бронь спливає, сповіщення не губиться;
+--     wave_alert_defer — чекати на чужу бронь не коштує людині спроби; невідомий результат видно в підсумку.
 -- Попередня версія сервера працює далі зі своїми функціями. Нове — лише service_role.
 -- ============================================================================
 
@@ -91,6 +93,44 @@ $$;
 -- clock_offset_s — на скільки годинник телефону поспішає: той самий вимір завжди отримує той самий час.
 ALTER TABLE public.hikes ADD COLUMN track_seq BIGINT, ADD COLUMN clock_offset_s INT;
 
+-- Одна дія — одне блокування рядка. Місце рухається лише вперед за часом виміру, хоч у якому порядку дійшли пакети;
+-- номер, годинник, батарея й «GPS слабкий» — лише від новішого пакета. → рядок походу, як він є в базі після цього;
+-- порожньо — похід уже закрито. p_at NULL — місця в пакеті немає.
+CREATE FUNCTION public.hike_track_apply(
+  p_hike UUID, p_seq BIGINT, p_lat DOUBLE PRECISION, p_lng DOUBLE PRECISION, p_accuracy DOUBLE PRECISION, p_at TIMESTAMPTZ,
+  p_offset INT, p_battery INT, p_gps_issue BOOLEAN, p_now TIMESTAMPTZ
+)
+RETURNS SETOF public.hikes
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  h public.hikes;
+  moved BOOLEAN;
+  newer BOOLEAN;
+BEGIN
+  SELECT * INTO h FROM public.hikes x WHERE x.id = p_hike AND x.status <> 'closed' FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  moved := p_at IS NOT NULL AND (h.last_at IS NULL OR p_at > h.last_at);
+  -- Стара версія застосунку номера не надсилає: новіший той пакет, що приніс новіше місце.
+  newer := CASE WHEN p_seq IS NULL THEN p_at IS NULL OR moved ELSE h.track_seq IS NULL OR p_seq > h.track_seq END;
+  RETURN QUERY
+  UPDATE public.hikes x SET
+    last_lat = CASE WHEN moved THEN p_lat ELSE x.last_lat END,
+    last_lng = CASE WHEN moved THEN p_lng ELSE x.last_lng END,
+    last_accuracy = CASE WHEN moved THEN p_accuracy ELSE x.last_accuracy END,
+    last_at = CASE WHEN moved THEN p_at ELSE x.last_at END,
+    track_seq = CASE WHEN newer THEN coalesce(p_seq, x.track_seq) ELSE x.track_seq END,
+    clock_offset_s = CASE WHEN newer THEN coalesce(p_offset, x.clock_offset_s) ELSE x.clock_offset_s END,
+    battery = CASE WHEN newer THEN coalesce(p_battery, x.battery) ELSE x.battery END,
+    gps_issue_at = CASE WHEN newer AND p_gps_issue THEN p_now ELSE x.gps_issue_at END,
+    last_signal_at = greatest(x.last_signal_at, p_now)
+  WHERE x.id = h.id
+  RETURNING x.*;
+END;
+$$;
+
 -- ─── Черга тривог: номер спроби ────────────────────────────────────────────
 CREATE FUNCTION public.guardian_outbox_take(p_now TIMESTAMPTZ, p_hike UUID DEFAULT NULL, p_limit INT DEFAULT 100)
 RETURNS TABLE (id BIGINT, hike_id UUID, recipient_id UUID, kind TEXT, channel TEXT, owner_id UUID, expected_return TIMESTAMPTZ, attempt INT)
@@ -133,8 +173,9 @@ AS $$
   WHERE o.id = p_id AND o.status = 'pending' AND (p_ok OR o.attempts = p_attempt);
 $$;
 
--- Попередня версія сервера номера спроби не знає. Скасоване для неї лишається скасованим, а її невдача чужу оренду
--- не звільняє: рядок знову стане вільним, коли оренда мине.
+-- Попередня версія сервера номера спроби не знає. Скасоване для неї лишається скасованим, а її невдача не змінює
+-- нічого: чия це була спроба, невідомо, тож не чіпаємо ні чужої оренди, ні часу наступної спроби. Рядок знову стане
+-- вільним, коли мине оренда (50 секунд).
 CREATE OR REPLACE FUNCTION public.guardian_outbox_done(p_id BIGINT, p_ok BOOLEAN, p_now TIMESTAMPTZ)
 RETURNS VOID
 LANGUAGE sql
@@ -142,11 +183,8 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
   UPDATE public.guardian_outbox o
-  SET status = CASE WHEN p_ok THEN 'sent' ELSE o.status END,
-      sent_at = CASE WHEN p_ok THEN p_now END,
-      leased_until = CASE WHEN p_ok THEN NULL ELSE o.leased_until END,
-      next_attempt_at = p_now + CASE WHEN o.attempts < 10 THEN interval '30 seconds' ELSE interval '290 seconds' END
-  WHERE o.id = p_id AND o.status = 'pending';
+  SET status = 'sent', sent_at = p_now, leased_until = NULL
+  WHERE p_ok AND o.id = p_id AND o.status = 'pending';
 $$;
 
 -- Походи, що вже були у «Все добре?» / тривозі / SOS, коли з'являлися тригери: рядків для них ніхто не створив.
@@ -277,6 +315,9 @@ BEGIN
     RETURN;
   END IF;
   PERFORM public.analysis_sweep(p_user_id);
+  -- Перевіряємо вже після прибирання: воно могло забрати саме цю ділянку — обірвану, без прогнозу.
+  PERFORM 1 FROM public.analysis_areas a WHERE a.id = p_area_id AND a.user_id = p_user_id AND a.slot = p_slot FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'area_not_found'; END IF;
   IF p_limit IS NOT NULL THEN
     v_used := public.consume_analysis(p_user_id, p_slot, p_limit);
     IF v_used IS NULL THEN RETURN; END IF;
@@ -311,6 +352,9 @@ BEGIN
     RETURN;
   END IF;
   PERFORM public.analysis_sweep(p_user_id);
+  -- Рахуємо ділянки тут, після прибирання обірваних, а не до запиту. Після Pro їх може бути більше, ніж дозволено.
+  PERFORM 1 FROM public.users u WHERE u.id = p_user_id FOR UPDATE;
+  IF (SELECT count(*) FROM public.analysis_areas a WHERE a.user_id = p_user_id) >= p_max_slots THEN RETURN; END IF;
   SELECT a.id, a.slot INTO v_id, v_slot
   FROM public.create_analysis_area_guarded(p_user_id, p_max_slots, p_lat, p_lng, p_size_km, p_region_id) a;
   IF v_id IS NULL THEN RETURN; END IF;
@@ -350,11 +394,11 @@ ALTER TABLE public.wave_alerts
   ADD COLUMN leased_until TIMESTAMPTZ,
   ADD COLUMN attempts SMALLINT NOT NULL DEFAULT 1;
 
--- → номер броні; без нього — надсилати не треба: busy — просто зараз надсилає інший процес, інакше вже надіслано
--- або три спроби обірвались. Бронь, що спливла, — процес упав, і чи встиг він надіслати — невідомо. Пробуємо ще раз:
--- телефон замінює сповіщення з тією самою позначкою, тож дубль на екрані не з'явиться, а загублене — дійде.
+-- → номер броні (held). Без нього надсилати не треба: accepted — уже прийнято; busy — просто зараз надсилає інший
+-- процес; exhausted — три спроби обірвались, і чи дійшло хоч щось — невідомо. Бронь, що спливла, — процес упав. Пробуємо
+-- ще раз: телефон замінює сповіщення з тією самою позначкою, тож дубль на екрані не з'явиться, а загублене — дійде.
 CREATE FUNCTION public.wave_alert_begin(p_area_id UUID, p_species TEXT, p_wave_start DATE)
-RETURNS TABLE (lease UUID, attempt SMALLINT, busy BOOLEAN)
+RETURNS TABLE (lease UUID, attempt SMALLINT, outcome TEXT)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -366,9 +410,10 @@ BEGIN
   ON CONFLICT ON CONSTRAINT wave_alerts_pkey DO UPDATE
     SET lease = EXCLUDED.lease, leased_until = EXCLUDED.leased_until, attempts = w.attempts + 1
     WHERE w.state = 'pending' AND w.leased_until <= now() AND w.attempts < 3
-  RETURNING w.lease, w.attempts, false;
+  RETURNING w.lease, w.attempts, 'held'::text;
   IF FOUND THEN RETURN; END IF;
-  RETURN QUERY SELECT NULL::uuid, w.attempts, w.state = 'pending' AND w.leased_until > now()
+  RETURN QUERY SELECT NULL::uuid, w.attempts,
+    CASE WHEN w.state = 'accepted' THEN 'accepted' WHEN w.leased_until > now() THEN 'busy' ELSE 'exhausted' END
   FROM public.wave_alerts w WHERE w.area_id = p_area_id AND w.species = p_species AND w.wave_start = p_wave_start;
 END;
 $$;
@@ -394,12 +439,97 @@ BEGIN
 END;
 $$;
 
+-- Людину перевіряють до трьох разів на день. Чекати, поки хвилю надішле інший процес, — не невдача: таку перевірку не
+-- рахуємо, але не більше шести разів. Номер спроби однаково зростає: за ним відрізняємо запізнілі відповіді.
+ALTER TABLE public.wave_alert_progress ADD COLUMN deferrals SMALLINT NOT NULL DEFAULT 0;
+
+CREATE FUNCTION public.wave_alert_defer(p_user_id UUID, p_day DATE, p_attempt SMALLINT)
+RETURNS VOID
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  -- Чужа бронь триває до двох хвилин.
+  UPDATE public.wave_alert_progress p
+  SET deferrals = least(p.deferrals + 1, 6), leased_until = now() + interval '125 seconds'
+  WHERE p.user_id = p_user_id AND p.day = p_day AND p.attempts = p_attempt AND NOT p.done;
+$$;
+
+CREATE OR REPLACE FUNCTION public.wave_alert_finish(p_user_id UUID, p_day DATE, p_attempt SMALLINT, p_ok BOOLEAN)
+RETURNS VOID
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  -- після останньої спроби чекати нічого: оренда закінчується одразу
+  UPDATE public.wave_alert_progress
+  SET done = p_ok, leased_until = CASE WHEN attempts - deferrals >= 3 THEN now() ELSE now() + interval '1 minute' END
+  WHERE user_id = p_user_id AND day = p_day AND attempts = p_attempt AND NOT done;
+$$;
+
+CREATE OR REPLACE FUNCTION public.wave_alert_lease(p_day DATE, p_limit INTEGER)
+RETURNS TABLE (user_id UUID, tokens TEXT[], attempt SMALLINT)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  WITH next AS (
+    SELECT u.user_id
+    FROM (SELECT DISTINCT d.user_id FROM public.push_devices d WHERE d.wave_alerts) u
+    LEFT JOIN public.wave_alert_progress p ON p.user_id = u.user_id
+    WHERE EXISTS (SELECT 1 FROM public.analysis_areas a WHERE a.user_id = u.user_id)
+      AND (p.user_id IS NULL OR p.day < p_day
+           OR (p.day = p_day AND NOT p.done AND p.attempts - p.deferrals < 3 AND p.leased_until <= now()))
+    ORDER BY p.day NULLS FIRST, u.user_id
+    LIMIT least(greatest(p_limit, 0), 50)
+  ), taken AS (
+    INSERT INTO public.wave_alert_progress AS w (user_id, day, attempts, leased_until, done)
+    SELECT n.user_id, p_day, 1, now() + interval '10 minutes', false FROM next n
+    ON CONFLICT ON CONSTRAINT wave_alert_progress_pkey DO UPDATE
+      SET day = EXCLUDED.day,
+          attempts = CASE WHEN w.day < EXCLUDED.day THEN 1 ELSE w.attempts + 1 END,
+          deferrals = CASE WHEN w.day < EXCLUDED.day THEN 0 ELSE w.deferrals END,
+          leased_until = EXCLUDED.leased_until,
+          done = false
+      -- інший виклик міг узяти людину між вибіркою і записом
+      WHERE w.day < EXCLUDED.day
+         OR (w.day = EXCLUDED.day AND NOT w.done AND w.attempts - w.deferrals < 3 AND w.leased_until <= now())
+    RETURNING w.user_id, w.attempts
+  )
+  SELECT t.user_id, array_agg(d.token ORDER BY d.updated_at DESC), t.attempts
+  FROM taken t JOIN public.push_devices d ON d.user_id = t.user_id AND d.wave_alerts
+  GROUP BY t.user_id, t.attempts;
+$$;
+
+-- waiting — кого ще перевіряти сьогодні; failed — усі три спроби невдалі; unconfirmed — хвилі, чиє надсилання сьогодні
+-- обірвалось: дійшло сповіщення чи ні, невідомо.
+CREATE OR REPLACE FUNCTION public.wave_alert_remaining(p_day DATE)
+RETURNS JSONB
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT jsonb_build_object(
+    'waiting', count(*) FILTER (WHERE p.user_id IS NULL OR p.day < p_day
+                                 OR (p.day = p_day AND NOT p.done AND (p.attempts - p.deferrals < 3 OR p.leased_until > now()))),
+    'failed', count(*) FILTER (WHERE p.day = p_day AND NOT p.done AND p.attempts - p.deferrals >= 3 AND p.leased_until <= now()),
+    'unconfirmed', (SELECT count(*) FROM public.wave_alerts w
+                    WHERE w.state = 'pending' AND w.leased_until <= now()
+                      AND (w.leased_until AT TIME ZONE 'Europe/Kyiv')::date = p_day))
+  FROM (SELECT DISTINCT d.user_id FROM public.push_devices d WHERE d.wave_alerts) u
+  LEFT JOIN public.wave_alert_progress p ON p.user_id = u.user_id
+  WHERE EXISTS (SELECT 1 FROM public.analysis_areas a WHERE a.user_id = u.user_id);
+$$;
+CREATE INDEX wave_alerts_pending_idx ON public.wave_alerts (leased_until) WHERE state = 'pending';
+
 DO $$
 DECLARE fn TEXT;
 BEGIN
   FOREACH fn IN ARRAY ARRAY[
     'public.cancel_hike_start(UUID, TEXT, TIMESTAMPTZ)',
     'public.hike_start(UUID, TEXT, JSONB, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, UUID[])',
+    'public.hike_track_apply(UUID, BIGINT, DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION, TIMESTAMPTZ, INT, INT, BOOLEAN, TIMESTAMPTZ)',
     'public.guardian_outbox_take(TIMESTAMPTZ, UUID, INT)',
     'public.guardian_outbox_result(BIGINT, INT, BOOLEAN, TIMESTAMPTZ)',
     'public.analysis_lock(UUID)',
@@ -409,7 +539,8 @@ BEGIN
     'public.analysis_begin_new(UUID, UUID, INT, DOUBLE PRECISION, DOUBLE PRECISION, INT, INT, INT)',
     'public.analysis_finish(UUID, UUID, JSONB)',
     'public.wave_alert_begin(UUID, TEXT, DATE)',
-    'public.wave_alert_end(UUID, TEXT, DATE, UUID, BOOLEAN)'
+    'public.wave_alert_end(UUID, TEXT, DATE, UUID, BOOLEAN)',
+    'public.wave_alert_defer(UUID, DATE, SMALLINT)'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', fn);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', fn);

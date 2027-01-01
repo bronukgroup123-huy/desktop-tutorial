@@ -99,9 +99,9 @@ async function endWave(deps: WaveAlertDeps, args: Record<string, unknown>): Prom
   return false;
 }
 
-/** Ділянки однієї людини. `false` — щось не вдалося: ту саму людину перевірять ще раз. */
-async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: string, n: Counts): Promise<boolean> {
-  let good = true;
+/** Ділянки однієї людини. failed — щось не вдалося; busy — хвилю зараз надсилає інший процес: перевірять ще раз. */
+async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: string, n: Counts): Promise<"ok" | "failed" | "busy"> {
+  let good = true, busy = false;
   for (const row of await loadUserAreas(deps.db, t.user_id) as AreaRow[]) {
     n.areas++;
     try {
@@ -117,11 +117,14 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
       const claim = await deps.db.rpc("wave_alert_begin", wave);
       if (claim.error) throw claim.error;
       const held = (Array.isArray(claim.data) ? claim.data[0] : claim.data) as
-        | { lease: string | null; attempt: number; busy: boolean }
+        | { lease: string | null; attempt: number; outcome: "held" | "accepted" | "busy" | "exhausted" }
         | null
         | undefined;
       if (!held?.lease) {
-        if (held?.busy) good = false; // чи надішле той процес, ще невідомо — перевіримо пізніше
+        if (held?.outcome === "busy") busy = true; // чи надішле той процес, ще невідомо — перевіримо пізніше
+        // Повторювати більше не можна, але й «надіслано» це не означає: рахує wave_alert_remaining.
+        else if (held?.outcome === "exhausted") console.warn("[v1-wave-alerts] send outcome unknown, giving up", { attempts: held.attempt });
+        else if (held?.outcome !== "accepted") good = false;
         continue;
       }
       if (held.attempt > 1) console.warn("[v1-wave-alerts] previous send outcome unknown, retrying", { attempt: held.attempt });
@@ -151,7 +154,7 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
       good = false;
     }
   }
-  return good;
+  return !good ? "failed" : busy ? "busy" : "ok";
 }
 
 /** Людей за один захід (паралельно) і час, після якого виклик не бере нових: решту візьме наступний. */
@@ -187,26 +190,24 @@ export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promi
     if (leased.length === 0) break;
     users += leased.length;
     await Promise.all(leased.map(async (t) => {
-      let good = false;
+      let outcome: "ok" | "failed" | "busy" = "failed";
       try {
-        good = await alertUser(deps, t, now, today, n);
+        outcome = await alertUser(deps, t, now, today, n);
       } catch (err) {
         logProviderFailure("warn", "[v1-wave-alerts] user failed:", err);
       }
-      const done = await deps.db.rpc("wave_alert_finish", {
-        p_user_id: t.user_id,
-        p_day: today,
-        p_attempt: t.attempt,
-        p_ok: good,
-      });
+      const who = { p_user_id: t.user_id, p_day: today, p_attempt: t.attempt };
+      const done = outcome === "busy"
+        ? await deps.db.rpc("wave_alert_defer", who)
+        : await deps.db.rpc("wave_alert_finish", { ...who, p_ok: outcome === "ok" });
       if (done.error) console.warn("[v1-wave-alerts] finish failed"); // оренда мине — перевірять ще раз
     }));
   } while (clock() - started < TAKE_NEW_FOR_MS);
 
   const left = await deps.db.rpc("wave_alert_remaining", { p_day: today });
-  const rest = left.data as { waiting?: unknown; failed?: unknown } | null;
-  if (left.error || typeof rest?.waiting !== "number" || typeof rest.failed !== "number") {
+  const rest = left.data as { waiting?: unknown; failed?: unknown; unconfirmed?: unknown } | null;
+  if (left.error || typeof rest?.waiting !== "number" || typeof rest.failed !== "number" || typeof rest.unconfirmed !== "number") {
     throw new HttpError(500, "db_error", "Не вдалося порахувати, скількох людей ще перевірити");
   }
-  return ok({ users, ...n, remaining: rest.waiting, failed: rest.failed }, req);
+  return ok({ users, ...n, remaining: rest.waiting, failed: rest.failed, unconfirmed: rest.unconfirmed }, req);
 }

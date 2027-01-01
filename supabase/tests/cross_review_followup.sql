@@ -24,6 +24,9 @@ DECLARE
   petro CONSTANT UUID := 'c9000000-0000-4000-8000-000000000002';
   t0 CONSTANT TIMESTAMPTZ := '2026-11-20 08:00+00';
   route CONSTANT JSONB := '[{"lat":50.4,"lng":28.6,"label":"Старт"}]';
+  p public.hikes;
+  -- день, коли спливла бронь (оренду в тесті відсуваємо на секунду назад)
+  leased_day DATE := ((now() - interval '1 second') AT TIME ZONE 'Europe/Kyiv')::date;
   today CONSTANT DATE := (now() AT TIME ZONE 'Europe/Kyiv')::date;
   h UUID; back UUID; q BIGINT; n INT; a1 INT; a2 INT; i INT;
   r RECORD; area RECORD; region INT; lat FLOAT8; lng FLOAT8; l1 UUID; l2 UUID;
@@ -70,8 +73,28 @@ BEGIN
   PERFORM public.guardian_outbox_done(q, false, t0 + interval '3 minutes 5 seconds');
   IF EXISTS (SELECT 1 FROM public.guardian_outbox_take(t0 + interval '3 minutes 10 seconds', h) t WHERE t.id = q) THEN RAISE EXCEPTION 'Test 4c failed: old failure freed the lease'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.guardian_outbox_take(t0 + interval '4 minutes', h) t WHERE t.id = q) THEN RAISE EXCEPTION 'Test 4d failed: alarm lost'; END IF;
-  PERFORM public.guardian_outbox_done(q, true, t0 + interval '4 minutes');
+  -- …і не відсуває часу наступної спроби, який належить новішій: оренда мине — рядок одразу вільний і для розкладу.
+  PERFORM public.guardian_outbox_done(q, false, t0 + interval '4 minutes 45 seconds');
+  IF NOT EXISTS (SELECT 1 FROM public.guardian_outbox_take(t0 + interval '4 minutes 51 seconds') t WHERE t.id = q) THEN RAISE EXCEPTION 'Test 4f failed: old failure delayed the retry'; END IF;
+  PERFORM public.guardian_outbox_done(q, true, t0 + interval '5 minutes');
   IF (SELECT status FROM public.guardian_outbox WHERE id = q) IS DISTINCT FROM 'sent' THEN RAISE EXCEPTION 'Test 4e failed'; END IF;
+
+  -- 4в. Місце в поході: рухається лише вперед за часом виміру, хоч у якому порядку дійшли пакети.
+  SELECT * INTO p FROM public.hike_track_apply(h, 2, 50.2, 28.2, 5, t0 + interval '2 minutes', 7, 80, false, t0 + interval '2 minutes');
+  IF (p.last_lat, p.track_seq, p.clock_offset_s, p.battery::int) IS DISTINCT FROM (50.2::float8, 2::bigint, 7, 80) THEN RAISE EXCEPTION 'Test 4g failed: %', p; END IF;
+  -- новіший номер зі старішим місцем: номер і батарея нові, місце — ні
+  SELECT * INTO p FROM public.hike_track_apply(h, 3, 50.1, 28.1, 5, t0 + interval '1 minute', 9, 79, true, t0 + interval '3 minutes');
+  IF (p.last_lat, p.last_at, p.track_seq, p.clock_offset_s, p.battery::int, p.gps_issue_at) IS DISTINCT FROM (50.2::float8, t0 + interval '2 minutes', 3::bigint, 9, 79, t0 + interval '3 minutes') THEN RAISE EXCEPTION 'Test 4h failed: %', p; END IF;
+  -- запізнілий номер із новішим місцем: місце нове, решта — як була; «на зв'язку» назад не йде
+  SELECT * INTO p FROM public.hike_track_apply(h, 1, 50.3, 28.3, 5, t0 + interval '2 minutes 30 seconds', 0, 99, true, t0 + interval '2 minutes 50 seconds');
+  IF (p.last_lat, p.track_seq, p.clock_offset_s, p.battery::int, p.last_signal_at) IS DISTINCT FROM (50.3::float8, 3::bigint, 9, 79, t0 + interval '3 minutes') THEN RAISE EXCEPTION 'Test 4i failed: %', p; END IF;
+  -- стара версія без номера; пакет без місця
+  SELECT * INTO p FROM public.hike_track_apply(h, NULL, 50.1, 28.1, 5, t0, 0, 50, false, t0 + interval '4 minutes');
+  IF (p.last_lat, p.track_seq, p.clock_offset_s, p.battery::int) IS DISTINCT FROM (50.3::float8, 3::bigint, 9, 79) THEN RAISE EXCEPTION 'Test 4j failed: %', p; END IF;
+  SELECT * INTO p FROM public.hike_track_apply(h, 4, NULL, NULL, NULL, NULL, NULL, NULL, false, t0 + interval '5 minutes');
+  IF (p.last_lat, p.track_seq, p.clock_offset_s, p.battery::int, p.last_signal_at) IS DISTINCT FROM (50.3::float8, 4::bigint, 9, 79, t0 + interval '5 minutes') THEN RAISE EXCEPTION 'Test 4k failed: %', p; END IF;
+  UPDATE public.hikes SET status = 'closed', closed_at = t0 + interval '6 minutes', closed_reason = 'home' WHERE id = h;
+  IF EXISTS (SELECT 1 FROM public.hike_track_apply(h, 5, 50.4, 28.4, 5, t0 + interval '6 minutes', 0, 1, false, t0 + interval '6 minutes')) THEN RAISE EXCEPTION 'Test 4l failed: closed hike moved'; END IF;
 
   -- 5. Нова ділянка, списання й операція — одна дія; повтор того самого запиту нічого не додає.
   SELECT g.id, extensions.ST_Y(g.p), extensions.ST_X(g.p) INTO region, lat, lng
@@ -108,9 +131,11 @@ BEGIN
   END;
   IF EXISTS (SELECT 1 FROM public.analysis_areas WHERE user_id = me) OR public.analysis_used_today(me, 1) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 8b failed'; END IF;
   -- 9. Ліміт вичерпано — ділянки теж немає; обірваний розрахунок повертається перед наступним.
-  FOR i IN 1..5 LOOP PERFORM public.analysis_begin(gen_random_uuid(), me, NULL, 1, 5); END LOOP;
-  SELECT count(*) INTO n FROM public.analysis_begin(gen_random_uuid(), me, NULL, 1, 5);
+  area.id := (SELECT b.id FROM public.analysis_begin_new(gen_random_uuid(), me, 1, lat, lng, 5, region, 5) b);
+  FOR i IN 1..4 LOOP PERFORM public.analysis_begin(gen_random_uuid(), me, area.id, 1, 5); END LOOP;
+  SELECT count(*) INTO n FROM public.analysis_begin(gen_random_uuid(), me, area.id, 1, 5);
   IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 9 failed: over the limit'; END IF;
+  PERFORM public.delete_analysis_area(me, area.id);
   BEGIN
     PERFORM public.analysis_begin_new(gen_random_uuid(), me, 1, lat, lng, 5, region, 5);
     RAISE EXCEPTION 'Test 9b failed';
@@ -121,6 +146,25 @@ BEGIN
   UPDATE public.analysis_operations SET created_at = now() - interval '16 minutes' WHERE user_id = me AND state = 'reserved';
   a1 := (SELECT used FROM public.analysis_begin_new(gen_random_uuid(), me, 1, lat, lng, 5, region, 5));
   IF a1 IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 9d failed: %', a1; END IF;
+  -- 9б. Обірвана нова ділянка місця не займає: інша точка створюється, хоч ліміт — одна. А почати аналіз самої обірваної
+  -- не можна — її прибирає той самий виклик; чужої, видаленої чи з іншим номером — теж. Списань від відмов немає.
+  UPDATE public.analysis_operations SET created_at = now() - interval '16 minutes' WHERE user_id = me AND state = 'reserved';
+  SELECT * INTO r FROM public.analysis_begin_new(gen_random_uuid(), me, 1, lat, lng, 5, region, 5);
+  IF r.id IS NULL OR r.used IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 9e failed: %', r; END IF;
+  FOR i IN 1..3 LOOP
+    IF i = 3 THEN UPDATE public.analysis_operations SET created_at = now() - interval '16 minutes' WHERE user_id = me AND state = 'reserved'; END IF;
+    BEGIN
+      PERFORM public.analysis_begin(gen_random_uuid(), CASE i WHEN 1 THEN petro ELSE me END, r.id, CASE i WHEN 2 THEN 2 ELSE 1 END, 5);
+      RAISE EXCEPTION 'Test 9f failed: %', i;
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM IS DISTINCT FROM 'area_not_found' THEN RAISE; END IF;
+    END;
+    IF EXISTS (SELECT 1 FROM public.analysis_operations WHERE area_id = r.id AND NOT new_area) THEN RAISE EXCEPTION 'Test 9g failed'; END IF;
+  END LOOP;
+  -- відмова скасувала й прибирання — його зробить наступний успішний виклик
+  PERFORM public.analysis_sweep(me);
+  IF EXISTS (SELECT 1 FROM public.analysis_areas WHERE user_id = me) OR public.analysis_used_today(me, 1) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 9h failed'; END IF;
+  PERFORM public.analysis_begin_new(gen_random_uuid(), me, 1, lat, lng, 5, region, 5);
   -- 10. Збережено — повертати нічого, навіть якщо відповідь про збереження загубилась; чужу операцію не чіпаємо.
   SELECT o.id, o.area_id INTO r FROM public.analysis_operations o WHERE o.user_id = me AND o.state = 'reserved';
   IF public.analysis_cancel(r.id, petro) IS DISTINCT FROM 'refunded' OR (SELECT state FROM public.analysis_operations WHERE id = r.id) IS DISTINCT FROM 'reserved' THEN RAISE EXCEPTION 'Test 10 failed: foreign operation'; END IF;
@@ -131,7 +175,7 @@ BEGIN
 
   -- 10в. Бронь хвилі: одна; невдача знімає лише свою; процес упав — до трьох спроб; прийнято — більше ніколи.
   l1 := (SELECT lease FROM public.wave_alert_begin(r.area_id, 'x', today));
-  IF l1 IS NULL OR (SELECT (b.lease IS NULL, b.busy) FROM public.wave_alert_begin(r.area_id, 'x', today) b) IS DISTINCT FROM (true, true) THEN RAISE EXCEPTION 'Test 10c failed'; END IF;
+  IF l1 IS NULL OR (SELECT (b.lease IS NULL, b.outcome) FROM public.wave_alert_begin(r.area_id, 'x', today) b) IS DISTINCT FROM (true, 'busy'::text) THEN RAISE EXCEPTION 'Test 10c failed'; END IF;
   PERFORM public.wave_alert_end(r.area_id, 'x', today, l1, false);
   l1 := (SELECT lease FROM public.wave_alert_begin(r.area_id, 'x', today));
   UPDATE public.wave_alerts SET leased_until = now() - interval '1 second' WHERE area_id = r.area_id;
@@ -143,9 +187,15 @@ BEGIN
     PERFORM public.wave_alert_begin(r.area_id, 'x', today);
   END LOOP;
   IF (SELECT attempts FROM public.wave_alerts WHERE area_id = r.area_id) IS DISTINCT FROM 3::smallint THEN RAISE EXCEPTION 'Test 10f failed'; END IF;
+  -- три обірвані спроби — «невідомо», а не «надіслано»: це видно в підсумку дня
+  UPDATE public.wave_alerts SET leased_until = now() - interval '1 second' WHERE area_id = r.area_id;
+  IF (SELECT (b.lease IS NULL, b.outcome) FROM public.wave_alert_begin(r.area_id, 'x', today) b) IS DISTINCT FROM (true, 'exhausted'::text)
+     OR (public.wave_alert_remaining(leased_day)->>'unconfirmed')::int IS DISTINCT FROM 1
+     OR (public.wave_alert_remaining(leased_day - 1)->>'unconfirmed')::int IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 10h failed'; END IF;
   PERFORM public.wave_alert_end(r.area_id, 'x', today, l1, true);
   UPDATE public.wave_alerts SET attempts = 1 WHERE area_id = r.area_id;
-  IF (SELECT (b.lease IS NULL, b.busy) FROM public.wave_alert_begin(r.area_id, 'x', today) b) IS DISTINCT FROM (true, false) OR public.claim_wave_alert(r.area_id, 'x', today) IS DISTINCT FROM false
+  IF (SELECT (b.lease IS NULL, b.outcome) FROM public.wave_alert_begin(r.area_id, 'x', today) b) IS DISTINCT FROM (true, 'accepted'::text)
+     OR (public.wave_alert_remaining(leased_day)->>'unconfirmed')::int IS DISTINCT FROM 0 OR public.claim_wave_alert(r.area_id, 'x', today) IS DISTINCT FROM false
      OR public.wave_alert_sent(r.area_id, 'x', today) IS DISTINCT FROM true THEN RAISE EXCEPTION 'Test 10g failed: accepted wave sent again'; END IF;
 
   -- 11. Видалення акаунта прибирає й позначки скасувань.
@@ -159,17 +209,19 @@ DO $$
 DECLARE fn TEXT; role_name TEXT;
 BEGIN
   FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated'] LOOP
-    IF has_table_privilege(role_name, 'public.hike_start_cancels', 'SELECT, INSERT, UPDATE, DELETE')
-       OR has_table_privilege(role_name, 'public.analysis_operations', 'SELECT, INSERT, UPDATE, DELETE') THEN RAISE EXCEPTION 'Test 12 failed: table, %', role_name; END IF;
+    IF has_table_privilege(role_name, 'public.hike_start_cancels', 'SELECT, INSERT, UPDATE, DELETE') IS DISTINCT FROM FALSE
+       OR has_table_privilege(role_name, 'public.analysis_operations', 'SELECT, INSERT, UPDATE, DELETE') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 12 failed: table, %', role_name; END IF;
     FOREACH fn IN ARRAY ARRAY[
       'public.cancel_hike_start(UUID, TEXT, TIMESTAMPTZ)', 'public.guardian_outbox_take(TIMESTAMPTZ, UUID, INT)',
       'public.guardian_outbox_result(BIGINT, INT, BOOLEAN, TIMESTAMPTZ)', 'public.analysis_lock(UUID)',
       'public.analysis_cancel(UUID, UUID)', 'public.analysis_sweep(UUID)', 'public.analysis_begin(UUID, UUID, UUID, INT, INT)',
       'public.analysis_begin_new(UUID, UUID, INT, DOUBLE PRECISION, DOUBLE PRECISION, INT, INT, INT)',
       'public.analysis_finish(UUID, UUID, JSONB)', 'public.wave_alert_begin(UUID, TEXT, DATE)',
-      'public.wave_alert_end(UUID, TEXT, DATE, UUID, BOOLEAN)', 'public.guardian_outbox_done(BIGINT, BOOLEAN, TIMESTAMPTZ)'
+      'public.wave_alert_end(UUID, TEXT, DATE, UUID, BOOLEAN)', 'public.guardian_outbox_done(BIGINT, BOOLEAN, TIMESTAMPTZ)',
+      'public.wave_alert_defer(UUID, DATE, SMALLINT)', 'public.wave_alert_remaining(DATE)', 'public.wave_alert_lease(DATE, INTEGER)',
+      'public.hike_track_apply(UUID, BIGINT, DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION, TIMESTAMPTZ, INT, INT, BOOLEAN, TIMESTAMPTZ)'
     ] LOOP
-      IF has_function_privilege(role_name, fn, 'EXECUTE') THEN RAISE EXCEPTION 'Test 12b failed: %, %', fn, role_name; END IF;
+      IF has_function_privilege(role_name, fn, 'EXECUTE') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 12b failed: %, %', fn, role_name; END IF;
     END LOOP;
   END LOOP;
   RAISE NOTICE '✅ cross_review_followup: all checks passed';

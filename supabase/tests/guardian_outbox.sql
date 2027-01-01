@@ -79,9 +79,8 @@ BEGIN
 
   -- 4. Після 10 спроб — раз на 5 хв; повтор людини паузи не чекає.
   FOR i IN 1..12 LOOP
-    PERFORM public.guardian_outbox_claim(t0 + interval '5 hours' + i * interval '10 minutes');
-    PERFORM public.guardian_outbox_done(o.id, false, t0 + interval '5 hours' + i * interval '10 minutes')
-    FROM public.guardian_outbox o WHERE o.hike_id = h AND o.status = 'pending';
+    PERFORM public.guardian_outbox_result(o.id, o.attempt, false, t0 + interval '5 hours' + i * interval '10 minutes')
+    FROM public.guardian_outbox_take(t0 + interval '5 hours' + i * interval '10 minutes') o;
   END LOOP;
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '7 hours 1 minute');
   IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 4 failed: no pause after many attempts'; END IF;

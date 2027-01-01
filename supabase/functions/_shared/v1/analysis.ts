@@ -752,7 +752,13 @@ export function slotsBlock(areas: Array<{ id: string; slot: number; label?: stri
 async function getOverview(req: Request, user: AuthUser, deps: AnalysisDeps): Promise<Response> {
   const pro = await hasPro(deps, user);
   const limit = pro ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT;
-  const areas = await loadAreas(deps.db, user.id);
+  let areas = await loadAreas(deps.db, user.id);
+  // Ділянка без прогнозу могла лишитись від розрахунку, що обірвався: вона не має займати місця нової.
+  if (areas.some((a) => !a.last_result)) {
+    const swept = await deps.db.rpc("analysis_sweep", { p_user_id: user.id });
+    if (swept.error) logProviderFailure("warn", "[v1-analysis] sweep failed:", swept.error);
+    else areas = await loadAreas(deps.db, user.id);
+  }
 
   const shaped = [];
   for (const a of areas) {
@@ -996,10 +1002,8 @@ async function runAnalysis(
     if (t.sizeKm === PRO_SIZE_KM && !pro) {
       throw new HttpError(403, "pro_required", "Ділянка 10×10 км доступна в Pro. Безкоштовно — ділянка 5×5 км.");
     }
-    if (areas.length >= maxAreas(pro)) {
-      throw new HttpError(409, "area_limit_reached", createHint(areas.length, pro).create_hint_label);
-    }
-    // Ділянка й списання за її слот — одна транзакція: слот обирає база, тож паралельний запит нічого не плутає.
+    // Чи є вільне місце, вирішує база — після прибирання обірваних розрахунків. Ділянка й списання за її слот — одна
+    // транзакція, тож паралельний запит нічого не плутає.
     const created = await startOperation(deps, user.id, "analysis_begin_new", {
       p_max_slots: maxAreas(pro),
       p_lat: t.lat,
@@ -1015,7 +1019,6 @@ async function runAnalysis(
     }
     const row = created.row;
     if (!row?.id) {
-      // Паралельний запит зайняв останній слот.
       throw new HttpError(409, "area_limit_reached", createHint(maxAreas(pro), pro).create_hint_label);
     }
     area = { id: row.id, slot: Number(row.slot), lat: t.lat, lng: t.lng, sizeKm: t.sizeKm };
@@ -1601,13 +1604,20 @@ export async function takePointForecast(
   return {
     regionId,
     refund: async () => void await cancelOperation(d, user.id, op.id),
+    // Прогноз віддаємо лише тоді, коли в базі записано «готово»: інакше незакрите списання згодом повернулося б за вже
+    // показаний прогноз. Відповідь могла й загубитись, тож питаємо ще раз: повтор нічого не змінює.
     finish: async () => {
-      try {
-        const r = await d.db.rpc("analysis_finish", { p_op: op.id, p_user_id: user.id, p_result: null });
-        if (r.error) logProviderFailure("warn", "[v1-forecast] finish failed:", r.error);
-      } catch (err) {
-        logProviderFailure("warn", "[v1-forecast] finish failed:", err); // прогноз уже пораховано — віддаємо його
+      for (let i = 0; i < 2; i++) {
+        try {
+          const r = await d.db.rpc("analysis_finish", { p_op: op.id, p_user_id: user.id, p_result: null });
+          if (!r.error) return;
+          logProviderFailure("warn", "[v1-forecast] finish failed:", r.error);
+        } catch (err) {
+          logProviderFailure("warn", "[v1-forecast] finish failed:", err);
+        }
       }
+      if (await cancelOperation(d, user.id, op.id) === "done") return;
+      throw new HttpError(500, "internal_error", "Не вдалося порахувати прогноз. Спробуйте пізніше.");
     },
   };
 }
@@ -1665,6 +1675,7 @@ async function beginAnalysis(
   now: Date,
 ): Promise<Operation> {
   const { op, row, error } = await startOperation(deps, userId, "analysis_begin", { p_area_id: area.id, p_slot: area.slot, p_limit: limit });
+  if ((error as { message?: string } | null)?.message === "area_not_found") throw new HttpError(404, "not_found", "Ділянку не знайдено. Можливо, її видалено.");
   if (error) dbFail("analysis_begin", error);
   if (!row || (limit !== null && typeof row.used !== "number")) throw analysisLimitReached(limit ?? 0, now);
   return { id: op, slot: area.slot, used: limit === null ? null : row.used as number };

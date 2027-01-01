@@ -2055,9 +2055,11 @@ paths:
         `guardian_ids` (Наглядачі, що погодились; 1 безкоштовно, до 3 — Pro: 403 pro_required),
         `client_id` (повтор без дубля; повертається в `hike` власника). cancel_start — `client_id` старту без відповіді:
         наявний похід закривається, а запит, що ще в дорозі, його вже не створить (409 start_cancelled).
-        track — `hike_id`, `points` [{lat, lng, t, acc}] до 500, `battery`, `here` {lat, lng, acc, age_s} — де телефон зараз
-        (людина стоїть на місці — нових точок немає; у трек не пишеться, старіше за відоме місце ігнорується);
-        `seq` — номер пакета, щоразу більший (повтор і запізнілий пакет місця не освіжають; найбільший відомий — `hike.track_seq`);
+        track — `hike_id`, `points` [{lat, lng, t, acc}] до 500, `battery`, `here` {lat, lng, t, acc, age_s} — де телефон зараз
+        (людина стоїть на місці — нових точок немає; у трек не пишеться, старіше за відоме місце ігнорується; `t` — власний час
+        виміру, незмінний для того самого виміру, скільки б разів його не надсилали);
+        `seq` — номер пакета, щоразу більший (найбільший відомий — `hike.track_seq`). Місце рухається лише вперед за часом виміру,
+        хоч у якому порядку дійшли пакети; у відповіді — стан походу після запису;
         `newest_age_s` — скільки секунд тому записано останню точку: так сервер не плутає офлайн-трек зі свіжим
         місцем і не залежить від годинника телефону; точки з точністю гіршою за 100 м — у треку з позначкою, не «останнє місце». ok / extend / sos /
         sos_cancel / finish — `hike_id`. Push і Telegram Наглядачам — без координат. Після finish Наглядач трек не
@@ -2113,11 +2115,12 @@ paths:
                 newest_age_s: { type: integer, minimum: 0, maximum: 604800, description: 'track: вік останньої точки, с' }
                 here:
                   type: object
-                  description: 'track: останній точний вимір місця; age_s — скільки секунд тому'
-                  required: [lat, lng, acc, age_s]
+                  description: 'track: останній точний вимір місця; t — його власний час (як у points), age_s — скільки секунд тому телефон його отримав'
+                  required: [lat, lng, t, acc, age_s]
                   properties:
                     lat: { type: number }
                     lng: { type: number }
+                    t: { type: string, format: date-time }
                     acc: { type: number, maximum: 100 }
                     age_s: { type: integer, minimum: 0, maximum: 604800 }
                 battery: { type: integer, minimum: 0, maximum: 100 }

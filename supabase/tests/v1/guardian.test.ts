@@ -186,7 +186,9 @@ Deno.test("v1-guardian start: Наглядач не погодився → 403; 
 });
 
 Deno.test("v1-guardian track: точка з поганою точністю — у трек з позначкою, але не «останнє місце»", async () => {
-  const d = db({ "hikes.select": { data: hike(), error: null }, "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null } });
+  const d = db({
+    "hikes.select": { data: hike(), error: null }, "rpc.hike_track_apply": { data: [hike()], error: null }, "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
+  });
   const res = await run(d, req("POST", URL, {
     action: "track", hike_id: HIKE, battery: 41,
     points: [
@@ -200,10 +202,8 @@ Deno.test("v1-guardian track: точка з поганою точністю — 
   const up = d.calls.find((c) => c.key === "hike_points.upsert")!;
   const rows = up.args[0] as Array<{ low_accuracy: boolean }>;
   assertEquals(rows.map((r) => r.low_accuracy), [false, true]);
-  const patch = Object.assign({}, ...d.calls.filter((c) => c.key === "hikes.update").map((c) => c.args[0])) as Record<string, unknown>;
-  assertEquals(patch.last_lat, 50.42);
-  assertEquals(patch.battery, 41);
-  assertEquals(typeof patch.gps_issue_at, "string");
+  const put = d.calls.find((c) => c.key === "rpc.hike_track_apply")!.args[0] as Record<string, unknown>;
+  assertEquals([put.p_lat, put.p_battery, put.p_gps_issue], [50.42, 41, true]);
 });
 
 Deno.test("v1-guardian track: чужий похід → 404", async () => {
@@ -855,25 +855,25 @@ Deno.test("v1-guardian-tick: «Все добре?» не прийнято сер
   ]);
 });
 
-/** Похід у пам'яті: умови `or` і дублі точок — як у базі. */
+/** Похід у пам'яті: місце, номер пакета й дублі точок — за тими самими правилами, що й hike_track_apply у базі. */
 function liveHike(start: Partial<HikeRow> = {}) {
   const h = { ...hike({ last_lat: null, last_lng: null, last_accuracy: null, last_at: null }), ...start } as HikeRow & Record<string, unknown>;
   const points: Array<Record<string, unknown>> = [];
   const d = db({
     "hikes.select": () => ({ data: { ...h }, error: null }),
-    "hikes.update": (c) => {
-      const or = filter(c, "or") as string | undefined;
-      const [, col, limit] = or?.match(/^(\w+)\.is\.null,\w+\.lt\.(.+)$/) ?? [];
-      const have = col ? h[col] : null;
-      const free = have == null || (col === "track_seq" ? Number(have) < Number(limit) : new Date(String(have)) < new Date(limit));
-      if (free) Object.assign(h, c.args[0]);
-      return { data: free ? { id: HIKE } : null, error: null };
+    "rpc.hike_track_apply": (c) => {
+      const p = c.args[0] as Record<string, never>;
+      const moved = p.p_at !== null && (!h.last_at || new Date(p.p_at) > new Date(h.last_at));
+      const newer = p.p_seq === null ? p.p_at === null || moved : h.track_seq == null || p.p_seq > h.track_seq;
+      if (moved) Object.assign(h, { last_lat: p.p_lat, last_lng: p.p_lng, last_accuracy: p.p_accuracy, last_at: p.p_at });
+      if (newer) Object.assign(h, { track_seq: p.p_seq ?? h.track_seq, clock_offset_s: p.p_offset ?? h.clock_offset_s, battery: p.p_battery ?? h.battery });
+      return { data: [{ ...h }], error: null };
     },
     "hike_points.upsert": (c) => {
       for (const p of c.args[0] as Array<Record<string, unknown>>) if (!points.some((x) => x.recorded_at === p.recorded_at)) points.push(p);
       return { data: null, error: null };
     },
-    "hike_points.select": (c) => ({ data: points.filter((p) => p.lat === filter(c, "lat") && p.lng === filter(c, "lng")), error: null }),
+    "hike_points.select": (c) => ({ data: points.filter((p) => p.recorded_at === filter(c, "recorded_at") && p.lat === filter(c, "lat") && p.lng === filter(c, "lng")), error: null }),
     "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
   });
   /** [min] — хвилина на сервері (від 12:00), коли пакет дійшов. */
@@ -890,21 +890,64 @@ const fix = (lat: number, t: string) => ({ lat, lng: 28.62, t: `2026-11-20T${t}:
 
 Deno.test("v1-guardian track: той самий пакет удруге не робить місце свіжим", async () => {
   const l = liveHike();
-  const here = { lat: 50.5, lng: 28.62, acc: 8, age_s: 5 };
+  const at = (t: string, age_s = 5) => ({ ...fix(50.5, t), t: `2026-11-20T${t}Z`, age_s });
+  const here = at("11:59:55");
   await l.send(0, { seq: 1, points: [fix(50.4, "11:59")], newest_age_s: 60, here });
   assertEquals(l.place(), [50.5, "2026-11-20T11:59:55.000Z"]);
   const view = await l.send(5, { seq: 1, points: [fix(50.4, "11:59")], newest_age_s: 60, here });
   assertEquals([...l.place(), l.points.length, view.track_seq], [50.5, "2026-11-20T11:59:55.000Z", 1, 1]);
   // людина стоїть, телефон виміряв знову — це вже інший пакет, і місце свіже
-  await l.send(6, { seq: 2, points: [], here });
+  await l.send(6, { seq: 2, points: [], here: at("12:05:55") });
   assertEquals(l.place(), [50.5, "2026-11-20T12:05:55.000Z"]);
   // пішла далі, а старий пакет дійшов знову
   await l.send(8, { seq: 3, points: [fix(50.6, "12:08")], newest_age_s: 0 });
-  await l.send(9, { seq: 2, points: [], here });
+  await l.send(9, { seq: 2, points: [], here: at("12:05:55") });
   assertEquals(l.place(), [50.6, "2026-11-20T12:08:00.000Z"]);
   // «я тут» без номера від повтору не відрізнити — не враховуємо
   await l.send(20, { points: [], here });
   assertEquals(l.place()[0], 50.6);
+});
+
+Deno.test("v1-guardian track: той самий вимір під новим номером не робить місце свіжим; час виміру, а не доставки", async () => {
+  const l = liveHike();
+  const here = (age_s: number, t = "12:00:00") => ({ lat: 50.5, lng: 28.62, t: `2026-11-20T${t}Z`, acc: 8, age_s });
+  await l.send(0, { seq: 1, here: here(0) });
+  // відповідь загубилась, GPS мовчить — телефон шле той самий вимір далі, вік росте
+  for (const min of [1, 5, 30]) {
+    await l.send(min, { seq: 1 + min, here: here(min * 60) });
+    assertEquals([...l.place(), l.h.track_seq], [50.5, "2026-11-20T12:00:00.000Z", 1 + min]);
+  }
+  // пакет ішов півтори хвилини
+  await l.send(41.5, { seq: 50, here: here(0, "12:40:00") });
+  assertEquals(l.place()[1], "2026-11-20T12:40:00.000Z");
+  // застосунок перезапустили: місця ще немає, точки — вже записані
+  await l.send(45, { seq: 60, points: [fix(50.4, "12:10")] });
+  assertEquals(l.place(), [50.5, "2026-11-20T12:40:00.000Z"]);
+  // без часу виміру чи з майбутнього — не місце
+  await l.send(46, { seq: 61, here: { lat: 51, lng: 28.62, acc: 8, age_s: 0 } });
+  await l.send(46, { seq: 20, here: { ...here(0, "13:30:00"), lat: 51 } });
+  assertEquals([l.place()[0], l.h.track_seq], [50.5, 61]);
+});
+
+Deno.test("v1-guardian track: телефон поспішає, людина сидить — свіжі виміри без точок треку", async () => {
+  const l = liveHike();
+  const here = (t: string) => ({ lat: 50.5, lng: 28.62, t: `2026-11-20T${t}Z`, acc: 8, age_s: 0 });
+  await l.send(0, { seq: 1, here: here("13:00:00") });
+  await l.send(10, { seq: 2, here: here("13:10:00") });
+  assertEquals([...l.place(), l.h.clock_offset_s], [50.5, "2026-11-20T12:10:00.000Z", 3600]);
+  await l.send(25, { seq: 1, here: here("13:00:00") });
+  assertEquals(l.place()[1], "2026-11-20T12:10:00.000Z");
+});
+
+Deno.test("v1-guardian track: новіший вимір у пакеті з меншим номером — місце новіше, відповідь — стан бази", async () => {
+  for (const order of [[0, 1], [1, 0]]) {
+    const l = liveHike();
+    const packets = [{ seq: 2, points: [fix(50.1, "11:58")], newest_age_s: 120, battery: 40 }, { seq: 1, points: [fix(50.2, "11:59")], newest_age_s: 60, battery: 90 }];
+    await Promise.all(order.map((i) => l.send(0, packets[i])));
+    assertEquals([...l.place(), l.h.track_seq, l.h.battery], [50.2, "2026-11-20T11:59:00.000Z", 2, 40]);
+    const view = await l.send(1, packets[1]);
+    assertEquals([view.track_seq, l.h.battery], [2, 40]);
+  }
 });
 
 Deno.test("v1-guardian track: годинник телефону зміщений — офлайн, повтор і виправлення годинника", async () => {
@@ -939,6 +982,14 @@ Deno.test("v1-guardian track: стара версія застосунку (бе
   // і після цього давній пакет місця не повертає
   await l.send(75, A);
   assertEquals(l.place(), [50.6, "2026-11-20T13:10:00.000Z"]);
+});
+
+Deno.test("v1-guardian track: стара версія — годинник виправили, а людина повернулась на те саме місце", async () => {
+  const l = liveHike();
+  await l.send(0, { points: [fix(50.4, "13:00")] });
+  await l.send(10, { points: [fix(50.5, "13:10")] });
+  await l.send(30, { points: [fix(50.4, "12:30")] });
+  assertEquals([...l.place(), l.points.length], [50.4, "2026-11-20T12:30:00.000Z", 3]);
 });
 
 Deno.test("v1-guardian track: два пакети одночасно — лишається новіший, у будь-якому порядку", async () => {
@@ -1056,31 +1107,20 @@ Deno.test("v1-guardian cancel_start: закриває саме цей старт
   assertEquals([late.status, (await late.json()).error], [409, "start_cancelled"]);
 });
 
-Deno.test("v1-guardian track: людина стоїть на місці — місце свіже; повтор і старіший пакет його не псують", async () => {
-  const last = { last_lat: 50.42, last_lng: 28.62, last_accuracy: 9, last_at: "2026-11-20T09:30:00+00:00" };
-  const track = async (extra: Record<string, unknown>, saved = true) => {
-    const d = db({
-      "hikes.select": { data: hike(last), error: null },
-      "hikes.update": (c) => ({ data: "last_at" in (c.args[0] as object) && !saved ? null : { id: HIKE }, error: null }),
-      "hike_guardians.select": { data: [{ guardian_id: PETRO }], error: null },
-    });
-    const res = await run(d, req("POST", URL, { action: "track", hike_id: HIKE, seq: 7, ...extra }));
-    assertEquals(res.status, 200);
-    const up = d.calls.find((c) => c.key === "hikes.update" && "last_at" in (c.args[0] as object));
-    return { place: up?.args[0] as Record<string, unknown> | undefined, or: up && filter(up, "or"), points: d.calls.some((c) => c.key === "hike_points.upsert"), view: (await res.json()).data.hike };
-  };
-  // Та сама точка, але телефон каже її вік, — місце підтверджено.
-  const same = [{ lat: 50.42, lng: 28.62, t: "2026-11-20T09:58:00Z", acc: 9 }];
-  assertEquals((await track({ points: same, newest_age_s: 120 })).place?.last_at, "2026-11-20T09:58:00.000Z");
+Deno.test("v1-guardian track: людина стоїть на місці — місце свіже; хибне, неточне й старіше його не псують", async () => {
+  const l = liveHike({ last_lat: 50.42, last_lng: 28.62, last_accuracy: 9, last_at: "2026-11-20T11:30:00+00:00" });
+  // Та сама точка, але вимір новий, — місце підтверджено.
+  await l.send(0, { seq: 7, points: [fix(50.42, "11:58")], newest_age_s: 120 });
+  assertEquals(l.place(), [50.42, "2026-11-20T11:58:00.000Z"]);
   // Нових точок немає зовсім — лише «я тут»; у трек нічого не пишемо.
-  const here = await track({ here: { lat: 50.4201, lng: 28.62, acc: 12, age_s: 5 } });
-  assertEquals([here.place?.last_lat, here.place?.last_at, here.points], [50.4201, "2026-11-20T09:59:55.000Z", false]);
-  // Умова в самій базі: старіше місце не перепише новіше, хоч би як переплутались запити.
-  assertEquals(here.or, "track_seq.is.null,track_seq.lt.7");
-  const lost = await track({ here: { lat: 50.4201, lng: 28.62, acc: 12, age_s: 5 } }, false);
-  assertEquals(JSON.stringify(lost.view).includes("50.4201"), false);
-  // Старіше за відоме, неточне або хибне — ігноруємо.
-  for (const h of [{ lat: 50.5, lng: 28.6, acc: 5, age_s: 3600 }, { lat: 50.5, lng: 28.6, acc: 400, age_s: 1 }, { lat: 500, lng: 28.6, acc: 5, age_s: 1 }, { lat: 50.5, lng: 28.6, acc: 5 }, "тут"]) {
-    assertEquals((await track({ here: h })).place, undefined, JSON.stringify(h));
+  const here = { lat: 50.4201, lng: 28.62, t: "2026-11-20T11:59:55Z", acc: 12, age_s: 5 };
+  const view = await l.send(0, { seq: 8, here });
+  assertEquals([...l.place(), l.points.length, view.track_seq], [50.4201, "2026-11-20T11:59:55.000Z", 1, 8]);
+  for (const [i, h] of [
+    { ...here, lat: 50.5, t: "2026-11-20T11:00:00Z", age_s: 3600 }, { ...here, lat: 50.5, t: "2026-11-20T12:01:00Z", acc: 400 }, { ...here, lat: 500 },
+    { ...here, lat: 50.5, age_s: undefined }, { ...here, lat: 50.5, t: "щойно" }, "тут", null,
+  ].entries()) {
+    await l.send(1, { seq: 9 + i, here: h });
+    assertEquals(l.place(), [50.4201, "2026-11-20T11:59:55.000Z"], JSON.stringify(h));
   }
 });

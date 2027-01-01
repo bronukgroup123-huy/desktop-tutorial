@@ -989,80 +989,76 @@ export function validatePoints(raw: unknown, startedAt: Date, offsetS = 0): InPo
 }
 
 /**
- * Де телефон зараз (`here`): людина могла просто сидіти, і нових точок треку немає, а місце — свіже.
- * У трек не пишемо. Хибне або неточне — ігноруємо, а не відмовляємо: трек важливіший.
+ * Де телефон зараз (`here`): людина могла просто сидіти, і нових точок треку немає, а місце — свіже. `t` — час самого
+ * виміру: за ним той самий вимір, надісланий ще раз, лишається тим самим. У трек не пишемо. Хибне або неточне —
+ * ігноруємо, а не відмовляємо: трек важливіший.
  */
-function herePoint(raw: unknown, startedAt: Date, now: Date): InPoint | undefined {
+function herePoint(raw: unknown): { ms: number; ageS: number; raw: Record<string, unknown> } | null {
   const o = (raw ?? {}) as Record<string, unknown>;
-  const lat = num(o.lat, -90, 90), lng = num(o.lng, -180, 180), acc = num(o.acc, 0, LOW_ACCURACY_M), age = num(o.age_s, 0, 7 * 86400);
-  if (lat === null || lng === null || acc === null || age === null) return undefined;
-  const t = new Date(now.getTime() - age * 1000);
-  if (t.getTime() < startedAt.getTime() - 5 * 60000) return undefined;
-  return { lat, lng, accuracy: acc, recorded_at: t.toISOString(), low_accuracy: false };
+  const ageS = num(o.age_s, 0, 7 * 86400), ms = typeof o.t === "string" ? new Date(o.t).getTime() : NaN;
+  const fine = num(o.lat, -90, 90) !== null && num(o.lng, -180, 180) !== null && num(o.acc, 0, LOW_ACCURACY_M) !== null;
+  return fine && ageS !== null && Number.isFinite(ms) ? { ms, ageS, raw: o } : null;
 }
 
-/** Чи таку точку цього походу вже записано. Дізнатися не вдалося — вважаємо новою: місце важливіше. */
-async function pointKnown(db: GuardianDb, hikeId: string, p: { lat: unknown; lng: unknown }): Promise<boolean> {
+/**
+ * Чи саме цю точку вже записано з годинником [offsetS]. Самих координат мало: людина могла повернутись на те саме
+ * місце. Дізнатися не вдалося — вважаємо новою: місце важливіше.
+ */
+async function pointKnown(db: GuardianDb, hikeId: string, p: { ms: number; lat: unknown; lng: unknown }, offsetS: number): Promise<boolean> {
   const { data, error } = await db.from("hike_points").select("recorded_at")
-    .eq("hike_id", hikeId).eq("lat", p.lat as number).eq("lng", p.lng as number).limit(1);
+    .eq("hike_id", hikeId).eq("recorded_at", new Date(p.ms - offsetS * 1000).toISOString())
+    .eq("lat", p.lat as number).eq("lng", p.lng as number).limit(1);
   return !error && Array.isArray(data) && data.length > 0;
 }
 
 async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, now: Date) {
   const h = await myOpenHike(deps.db, me.id, b.hike_id);
-  // Номер пакета (нова версія застосунку): уже врахований або старіший — повтор чи запізнілий, місця він не змінює.
+  const started = new Date(h.started_at);
+  // Номер пакета (нова версія застосунку): уже врахований або старіший — повтор чи запізнілий, годинника він не уточнює.
   const seq = Number.isSafeInteger(b.seq) && (b.seq as number) > 0 ? b.seq as number : null;
-  const late = seq !== null && h.track_seq != null && seq <= h.track_seq;
   const known = h.clock_offset_s ?? null;
+  const settled = seq !== null && h.track_seq != null && seq <= h.track_seq && known !== null;
   const newest = newestPoint(b.points);
   let offset = known;
   let repeated = false;
-  if (newest && !(late && known !== null)) {
+  if (newest && !settled) {
     offset = clockOffset(newest.ms, now, seq === null ? null : num(b.newest_age_s, 0, 7 * 86400), known, seq === null);
     // Стара версія номера не надсилає. Годинник нібито змінився, а саме цю точку вже записано — це повтор пакета.
-    if (seq === null && known !== null && offset !== known) repeated = await pointKnown(deps.db, h.id, newest);
+    if (seq === null && known !== null && offset !== known) repeated = await pointKnown(deps.db, h.id, newest, known);
   }
-  const points = validatePoints(repeated ? [] : b.points ?? [], new Date(h.started_at), offset ?? 0);
+  const points = validatePoints(repeated ? [] : b.points ?? [], started, offset ?? 0);
   const battery = b.battery === undefined || b.battery === null ? null : num(b.battery, 0, 100);
   if (points.length > 0) {
     const { error } = await deps.db.from("hike_points")
       .upsert(points.map((p) => ({ hike_id: h.id, ...p })), { onConflict: "hike_id,recorded_at", ignoreDuplicates: true });
     if (error) dbFail("hike_points upsert", error);
   }
-  const patch: Record<string, unknown> = { last_signal_at: now.toISOString() };
-  if (battery !== null) patch.battery = Math.round(battery);
-  const good = points.filter((p) => !p.low_accuracy);
-  // «Я тут» без номера пакета не відрізнити від повтору.
-  const here = seq === null ? undefined : herePoint(b.here, new Date(h.started_at), now);
-  const place = late
-    ? undefined
-    : [good[good.length - 1], here].reduce<InPoint | undefined>((a, p) => p && (!a || p.recorded_at > a.recorded_at) ? p : a, undefined);
-  const next: Record<string, unknown> = {};
-  if (place && (!h.last_at || new Date(place.recorded_at) > new Date(h.last_at))) {
-    Object.assign(next, { last_lat: place.lat, last_lng: place.lng, last_accuracy: place.accuracy, last_at: place.recorded_at });
-  }
-  if (!late && !repeated && newest && offset !== known) next.clock_offset_s = offset;
-  if (seq !== null && !late) next.track_seq = seq;
-  let moved: Record<string, unknown> = {};
-  if (Object.keys(next).length > 0) {
-    // Умова — в самій базі: запізнілий паралельний запит не повертає старішого місця.
-    const q = deps.db.from("hikes").update(next).eq("id", h.id).neq("status", "closed");
-    const guarded = seq !== null
-      ? q.or(`track_seq.is.null,track_seq.lt.${seq}`)
-      : place && "last_at" in next
-      ? q.or(`last_at.is.null,last_at.lt.${place.recorded_at}`)
-      : q;
-    const { data, error } = await guarded.select("id").maybeSingle();
-    if (error) dbFail("hikes update", error);
-    if (data) moved = next;
-  }
-  if (points.some((p) => p.low_accuracy)) patch.gps_issue_at = now.toISOString();
-  const { data: open, error } = await deps.db.from("hikes").update(patch).eq("id", h.id).neq("status", "closed").select("id").maybeSingle();
-  if (error) dbFail("hikes update", error);
+  // «Я тут» без номера пакета не враховуємо: так надсилала лише проміжна версія, і часу виміру там немає.
+  const here = seq === null ? null : herePoint(b.here);
+  const hereOffset = here && !settled ? clockOffset(here.ms, now, here.ageS, known) : known ?? 0;
+  // Місце — найновіше за часом виміру. Чи новіше воно за відоме, вирішує база: паралельний запит міг її вже змінити.
+  const limit = now.getTime() + CLOCK_TOLERANCE_MS;
+  const place = [...points, ...here ? validatePoints([here.raw], started, hereOffset) : []]
+    .filter((p) => !p.low_accuracy && new Date(p.recorded_at).getTime() <= limit)
+    .reduce<InPoint | null>((a, p) => !a || p.recorded_at > a.recorded_at ? p : a, null);
+  const { data, error } = await deps.db.rpc("hike_track_apply", {
+    p_hike: h.id,
+    p_seq: seq,
+    p_lat: place?.lat ?? null,
+    p_lng: place?.lng ?? null,
+    p_accuracy: place?.accuracy ?? null,
+    p_at: place?.recorded_at ?? null,
+    p_offset: repeated ? null : newest ? offset : here ? hereOffset : null,
+    p_battery: battery === null ? null : Math.round(battery),
+    p_gps_issue: points.some((p) => p.low_accuracy),
+    p_now: now.toISOString(),
+  });
+  if (error) dbFail("hike_track_apply", error);
+  const saved = (Array.isArray(data) ? data[0] : data) as HikeRow | null | undefined;
   // Похід завершили, поки йшов цей запит (інший телефон, «Я вдома»), — та сама відповідь, що й для закритого.
-  if (!open) await myOpenHike(deps.db, me.id, h.id);
+  if (!saved) await myOpenHike(deps.db, me.id, h.id);
   const guards = await hikeGuardianIds(deps.db, h.id);
-  return { hike: ownerView({ ...h, ...moved, ...patch } as HikeRow, await loadUsers(deps.db, guards), guards, now), accepted: points.length };
+  return { hike: ownerView(saved ?? h, await loadUsers(deps.db, guards), guards, now), accepted: points.length };
 }
 
 function sosChanged(): HttpError {

@@ -195,6 +195,26 @@ Deno.test("buildSeries: порядок годин у відповіді не в�
   assertEquals([g.tmean[day], g.hours![d].h.length], [16, 23]);
 });
 
+Deno.test("buildSeries: день, якого немає в календарі, не ламає решти", () => {
+  const clean = buildSeries(openMeteo(), 30, new Date())!;
+  const swap = (k: number, date: unknown) => {
+    const r = openMeteo();
+    const was = r.daily.time[k];
+    (r.daily.time as unknown[])[k] = date;
+    r.hourly.time = r.hourly.time.map((t) => t.startsWith(was) ? `${date}${t.slice(10)}` : t);
+    return buildSeries(r, 30, new Date());
+  };
+  for (const bad of ["сьогодні", "2026-13-45", "2027-02-30", "2027-2-3", "", null]) {
+    // минулий день — як день без даних: решта та сама
+    const past = swap(10, bad)!;
+    assertEquals([past.dates.length, past.tmean[11], past.hours![past.dates[31]]], [37, clean.tmean[11], clean.hours![clean.dates[31]]], String(bad));
+    // день прогнозу — ряд закінчується перед ним; сьогодні — погоди немає
+    assertEquals([swap(33, bad)!.dates, swap(30, bad)], [clean.dates.slice(0, 33), null], String(bad));
+  }
+  // справжні незвичні дні лишаються: високосний і дні переходу часу
+  for (const good of ["2028-02-29", "2026-03-29", "2026-10-25"]) assertEquals(swap(36, good)!.dates.length, 37, good);
+});
+
 Deno.test("buildSeries: середня температура — не з однієї нічної години", () => {
   const r = openMeteo();
   const from = 30 * 24;

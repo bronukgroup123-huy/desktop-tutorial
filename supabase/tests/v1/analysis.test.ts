@@ -284,11 +284,39 @@ Deno.test("analysis POST: ділянку не пересувають — пов�
 });
 
 Deno.test("analysis POST: безкоштовно вже є ділянка → нова не створюється (409), аналіз не списується", async () => {
-  const d = db({ "analysis_areas.select": { data: [{ id: AREA, slot: 1, size_km: 5, center: EWKB }], error: null } });
+  const d = db({ "analysis_areas.select": { data: [{ id: AREA, slot: 1, size_km: 5, center: EWKB }], error: null }, "rpc.analysis_begin_new": { data: [], error: null } });
   const { res, json, inputs } = await run(d, req("POST", URL_, body()));
   assertEquals([res.status, json.error], [409, "area_limit_reached"]);
   assert(json.message.includes("видаліть стару"));
-  assertEquals([find(d, "rpc.analysis_begin"), find(d, "rpc.analysis_begin_new"), inputs.length], [undefined, undefined, 0]);
+  assertEquals([find(d, "rpc.analysis_begin"), inputs.length], [undefined, 0]);
+});
+
+Deno.test("analysis POST: місце займає обірваний розрахунок — вирішує база, і нова ділянка створюється", async () => {
+  const d = db({ "analysis_areas.select": { data: [{ id: AREA, slot: 1, size_km: 5, center: EWKB }], error: null } });
+  assertEquals((await run(d, req("POST", URL_, body()))).res.status, 200);
+  assert(find(d, "rpc.analysis_begin_new"));
+});
+
+Deno.test("analysis POST: ділянку прибрано, поки починали, → 404, нічого не списано й не скасовуємо", async () => {
+  const d = db({ "analysis_areas.select": { data: [{ id: AREA, slot: 1, size_km: 5, center: EWKB }], error: null }, "rpc.analysis_begin": { data: null, error: { code: "P0001", message: "area_not_found" } } });
+  const { res, json, inputs } = await run(d, req("POST", URL_, { area_id: AREA }));
+  assertEquals([res.status, json.error, inputs.length, find(d, "rpc.analysis_cancel")], [404, "not_found", 0, undefined]);
+});
+
+Deno.test("analysis GET: ділянка без прогнозу — спершу прибираємо обірване; з прогнозом — зайвого запиту немає", async () => {
+  const row = { id: AREA, slot: 1, size_km: 5, center: EWKB };
+  let swept = false;
+  const d = db({
+    "analysis_areas.select": () => ({ data: swept ? [] : [row], error: null }),
+    "rpc.analysis_sweep": () => { swept = true; return { data: null, error: null }; },
+  });
+  const { json } = await run(d, req("GET", URL_));
+  assertEquals([json.data.areas.length, json.data.can_create], [0, true]);
+  const full = db({ "analysis_areas.select": { data: [{ ...row, last_result: { result_version: 1 } }], error: null } });
+  await run(full, req("GET", URL_));
+  assertEquals(find(full, "rpc.analysis_sweep"), undefined);
+  const broken = db({ "analysis_areas.select": { data: [row], error: null }, "rpc.analysis_sweep": { data: null, error: { message: "timeout" } } });
+  assertEquals((await run(broken, req("GET", URL_))).json.data.areas.length, 1);
 });
 
 Deno.test("analysis POST: Pro — друга ділянка займає слот 2 (ліміт рахується на слот 2)", async () => {

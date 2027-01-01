@@ -269,7 +269,14 @@ function kyivOffsetH(utcMs: number): number {
 }
 
 const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
-/** Які години має доба за київським часом: навесні немає 03:00, восени 03:00 двічі, решта — по одній. */
+/** Такий день є в календарі: «2027-02-30» чи «сьогодні» — ні. */
+function isDate(d: unknown): d is string {
+  if (typeof d !== "string" || !/^\d{4}-\d\d-\d\d$/.test(d)) return false;
+  const ms = Date.parse(`${d}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === d;
+}
+
+/** Які години має доба за київським часом: навесні немає 03:00, восени 03:00 двічі, решта — по одній. Лише для [isDate]. */
 function kyivHours(date: string): string {
   const noon = Date.parse(`${date}T12:00:00Z`);
   const change = kyivOffsetH(noon) - kyivOffsetH(noon - 86400_000);
@@ -297,7 +304,7 @@ function hoursByDay(time: unknown[]): Map<string, number[]> {
   for (const [d, idx] of byDay) {
     // Дві осінні 03:00 лишаються в тому порядку, в якому прийшли.
     idx.sort((a, b) => hh(a) < hh(b) ? -1 : hh(a) > hh(b) ? 1 : a - b);
-    const free = broken.has(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`)) ? [] : kyivHours(d).split(",");
+    const free = broken.has(d) || !isDate(d) ? [] : kyivHours(d).split(",");
     const fits = idx.every((i) => {
       const at = free.indexOf(hh(i));
       if (at >= 0) free.splice(at, 1);
@@ -335,9 +342,10 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
   // Неповна доба — не доба: максимум, мінімум і дощ з неї не виводимо, бо бракувати могло саме зливи.
   const wholeDay = (d: string) => {
     const idx = byDay.get(d) ?? [];
-    return idx.map(hourOf).join() === kyivHours(d) ? idx : [];
+    return idx.length > 0 && idx.map(hourOf).join() === kyivHours(d) ? idx : [];
   };
   const known = allDates.map((d, k) => {
+    if (!isDate(d)) return null; // невідомо, який це день, — як день без даних
     const idx = wholeDay(d);
     const full = <T>(xs: T[]) => (idx.length > 0 && xs.length === idx.length ? xs : null);
     const t = full(pick(hourly?.temperature_2m, idx));
