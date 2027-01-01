@@ -953,8 +953,8 @@ export function validateSupabaseSetupCliAction(name, source) {
 
     const withIndent = stepIndent + 2;
     const withIndex = step.findIndex((line) => new RegExp(`^\\s{${withIndent}}with:\\s*(?:#.*)?$`).test(line));
-    // Деплой — перевірена 2.1.4; тести — версія, що вміє Postgres 17, як у production.
-    const reviewedVersion = ["test.yml", "integration.yml"].includes(name) ? "2.122.1" : "2.1.4";
+    // Деплой і тести — одна перевірена версія: тести мають бачити те саме, що піде у production.
+    const reviewedVersion = "2.122.1";
     const versionPattern = new RegExp(
       `^\\s{${withIndent + 2}}version:\\s*(["']?)${reviewedVersion.replaceAll(".", "\\.")}\\1\\s*(?:#.*)?$`,
     );

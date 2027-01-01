@@ -85,6 +85,10 @@ export function validateEdgeAuthMatrix({ deployedFunctions, matrix, jwtConfig })
     );
   }
 
+  // CLI змінює захист функції з незмінним кодом, лише коли значення записано явно.
+  const implicit = sorted(matrixFunctions.filter((name) => !jwtConfig.has(name)));
+  if (implicit.length) errors.push(`verify_jwt must be set explicitly for: ${implicit.join(", ")}`);
+
   for (const [name, verifyJwt] of jwtConfig.entries()) {
     if (!(name in matrix)) errors.push(`config references unclassified function: ${name}`);
     if (verifyJwt === false && !JWT_BYPASS_CLASSES.has(matrix[name])) {
@@ -120,6 +124,13 @@ export function checkRepository(root) {
   }
   if (!workflow.includes("JWT_ARGS=(--no-verify-jwt)") || !workflow.includes("JWT_ARGS=()")) {
     throw new Error("deploy workflow must choose JWT flags from the classified auth mode");
+  }
+
+  if (!/supabase functions deploy[^\n]* --use-docker /.test(workflow)) {
+    throw new Error("deploy workflow must bundle functions with Docker");
+  }
+  if (!workflow.includes("node scripts/ci/check-deployed-functions.mjs")) {
+    throw new Error("deploy workflow must verify the deployed login protection");
   }
 
   return validateEdgeAuthMatrix({ deployedFunctions, matrix, jwtConfig });

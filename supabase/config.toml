@@ -10,9 +10,8 @@ max_rows = 1000
 [db]
 port = 54322
 shadow_port = 54320
-# Production — Postgres 17. CLI 2.1.4, якою йде деплой, числа 17 не знає, а тести в CI ставлять його самі
-# (scripts/ci/README.md, «Postgres у тестах»).
-major_version = 15
+# Як у production (scripts/ci/README.md, «Postgres у тестах»).
+major_version = 17
 
 [studio]
 enabled = true
@@ -56,33 +55,67 @@ enabled = true
 [analytics]
 enabled = false
 
-# SEC-004: platform JWT verification is enabled by default. Only functions that
-# are intentionally public, mix public reads with handler-level auth, or verify
-# a server/API webhook secret in their own handler may bypass the gateway check.
+# SEC-004: platform JWT verification for every function, exactly as in supabase/functions/auth-matrix.json. Only
+# functions that are intentionally public, mix public reads with handler-level auth, or verify a server/API webhook
+# secret in their own handler may bypass the gateway check. The value is written for every function: the CLI applies
+# a changed value to a function whose code did not change only when it is set here.
 [functions.regions]
 verify_jwt = false
 
 [functions.v1-air-alerts]
 verify_jwt = false
 
+[functions.v1-analysis]
+verify_jwt = true
+
 [functions.v1-app-config]
 verify_jwt = false
 
+[functions.v1-billing]
+verify_jwt = true
+
+[functions.v1-billing-reconcile]
+verify_jwt = false
+
+[functions.v1-forecast]
+verify_jwt = true
+
+[functions.v1-forest-zones]
+verify_jwt = true
+
+[functions.v1-friends]
+verify_jwt = true
+
+[functions.v1-guardian]
+verify_jwt = true
+
+[functions.v1-guardian-tick]
+verify_jwt = true
+
+[functions.v1-me]
+verify_jwt = true
+
 [functions.v1-photo-cleanup]
 verify_jwt = false
+
+[functions.v1-picks]
+verify_jwt = true
+
+[functions.v1-quiz]
+verify_jwt = true
 
 [functions.v1-regions]
 # Mixed: individual onboarding bounds public; country aggregate verifies JWT and Pro in handler.
 verify_jwt = false
 
+[functions.v1-revenuecat-webhook]
+verify_jwt = false
+
+[functions.v1-shop]
+verify_jwt = true
+
 [functions.v1-telegram-webhook]
 verify_jwt = false
 
 [functions.v1-wave-alerts]
-verify_jwt = false
-
-[functions.v1-billing-reconcile]
-verify_jwt = false
-
-[functions.v1-revenuecat-webhook]
 verify_jwt = false

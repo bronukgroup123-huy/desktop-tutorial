@@ -23,6 +23,10 @@ verify_jwt = false
 verify_jwt = false
 [functions.webhookFn]
 verify_jwt = false
+[functions.userFn]
+verify_jwt = true
+[functions.serviceFn]
+verify_jwt = true
 `);
 
 test("valid matrix classifies every function and only bypasses explicit classes", () => {
@@ -59,6 +63,20 @@ test("public or webhook function missing from the bypass config is rejected", ()
         jwtConfig: config,
       }),
     /verify_jwt=false must exactly match the bypass allowlist/,
+  );
+});
+
+test("the setting of a protected function must be explicit", () => {
+  const config = new Map(validConfig);
+  config.delete("userFn");
+  assert.throws(
+    () =>
+      validateEdgeAuthMatrix({
+        deployedFunctions: Object.keys(validMatrix),
+        matrix: validMatrix,
+        jwtConfig: config,
+      }),
+    /verify_jwt must be set explicitly for: userFn/,
   );
 });
 
