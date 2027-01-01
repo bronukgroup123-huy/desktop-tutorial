@@ -677,6 +677,15 @@ const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 /** Перевірений виняток: вивід власного інструмента локальної бази для тестів. */
 const REVIEWED_EVAL = 'eval "$(supabase status -o env)"';
 
+/** Команда після `-c`: перше слово, що не є параметром оболонки чи його значенням. */
+function inlineScript(words) {
+  for (let index = 0; index < words.length; index += 1) {
+    if (/^[-+][a-zA-Z]*[oO]$/.test(words[index])) index += 1;
+    else if (!/^[-+]/.test(words[index])) return words[index];
+  }
+  return "$";
+}
+
 /**
  * Скрипт кроку: кожна команда docker — з закріпленим образом або така, що образів не тягне, а назви команд написано
  * прямо. Це правило проти недогляду, а не пісочниця: незрозуміле відхиляємо, щоб його переглянула людина.
@@ -684,22 +693,28 @@ const REVIEWED_EVAL = 'eval "$(supabase status -o env)"';
 function scriptProblems(script) {
   const docker = [], unclear = [];
   const base = (word) => word.slice(word.lastIndexOf("/") + 1);
+  const nested = (script) => {
+    const found = scriptProblems(script);
+    docker.push(...found.docker);
+    unclear.push(...found.unclear);
+  };
   for (const all of shellCommands(script.replaceAll(REVIEWED_EVAL, "true"))) {
+    // У `env` дозволено лише присвоєння: його параметри можуть розбирати рядок на нову команду.
+    if (all.some((word, index) => base(word) === "env" && all[index + 1]?.startsWith("-"))) unclear.push(all.join(" "));
     let words = all;
-    while (words.length && (SHELL_PREFIXES.has(words[0]) || /^\w+\+?=/.test(words[0]) || (words !== all && words[0].startsWith("-")))) words = words.slice(1);
+    while (words.length && (SHELL_PREFIXES.has(base(words[0])) || /^\w+\+?=/.test(words[0]) || (words !== all && words[0].startsWith("-")))) words = words.slice(1);
     if (!words.length) continue;
     const name = base(words[0]), line = words.join(" ");
     if (/[$*?]/.test(name) || /^[[{]./.test(name) && name !== "[[") unclear.push(line);
     if (["eval", "alias"].includes(name) || (["source", "."].includes(name) && base(words[1] ?? "$").includes("$"))) unclear.push(line);
-    if (SHELLS.has(name)) {
-      const inline = words.findIndex((word) => /^-[a-z]*c$/.test(word));
-      if (inline > 0) {
-        const nested = scriptProblems(words[inline + 1] ?? "$");
-        docker.push(...nested.docker);
-        unclear.push(...nested.unclear);
-      } else if (base(words.slice(1).find((word) => !word.startsWith("-")) ?? "$").includes("$")) unclear.push(line);
-    }
+    // Оболонка може стояти й після іншої команди (`timeout 60 bash -c …`), а `c` — серед інших її параметрів.
+    const shell = all.findIndex((word) => SHELLS.has(base(word)));
+    const inline = shell < 0 ? -1 : all.findIndex((word, index) => index > shell && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(word));
+    if (inline > 0) nested(inlineScript(all.slice(inline + 1)));
+    else if (SHELLS.has(name) && base(words.slice(1).find((word) => !word.startsWith("-")) ?? "$").includes("$")) unclear.push(line);
     words.forEach((word, index) => {
+      // Ціла команда одним словом — її виконає хтось інший, тож читаємо її так само.
+      if (word !== script && /\s/.test(word) && /(?:^|[\s/])(?:docker|podman|nerdctl|docker-compose)\s/.test(word)) nested(word);
       if (["podman", "nerdctl", "docker-compose"].includes(base(word))) docker.push("another container tool");
       if (/[$*?]/.test(base(word)) && PULLS.has(words[index + 1])) unclear.push(line);
       if (base(word) !== "docker") return;

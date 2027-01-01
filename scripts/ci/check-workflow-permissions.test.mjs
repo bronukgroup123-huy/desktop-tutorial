@@ -789,17 +789,26 @@ test("workflow container rules read the parsed document", () => {
     step("timeout 5 /usr/bin/docker run alpine:3"),
     step(`X="$(docker run alpine:3)"`),
     step("bash -c 'true; docker run alpine:3'"),
+    step("bash -euo pipefail -c 'docker run alpine:3'"),
+    step("bash -ce 'docker run alpine:3'"),
+    step("bash -c -o pipefail 'docker run alpine:3'"),
+    step("timeout 60 bash -c 'docker run alpine:3'"),
+    step("sudo -u runner sh -c 'docker pull alpine:3'"),
+    step("find . -exec sh -c 'docker run alpine:3' \\;"),
+    step("env -S 'docker run alpine:3'"),
+    step("timeout 5 env -S 'docker run alpine:3'"),
+    step("nice 'docker run alpine:3'"),
     step(`docker run -e "A b:1${digest}" alpine:3`),
     'jobs:\n  a:\n    steps:\n      - run: "docker run alpine:3"\n',
   ]) assert.throws(() => validateContainerStructure("x.yml", bad), /pinned by sha256 digest/, bad);
   // Команду, назви якої не видно з тексту, переглянути неможливо — лише переписати прямо.
   for (const unclear of [
     "$TOOL run alpine:3", '"${TOOL}" run alpine:3', "X=1 $TOOL run alpine:3", "if $TOOL run alpine:3; then true; fi", "timeout 5 $TOOL run alpine:3",
-    "/usr/bin/dock?r run alpine:3", 'eval "$SCRIPT"', "alias d=docker", "echo x | bash", "bash <(echo x)", "source <(echo x)", 'bash -c "$SCRIPT"', "`echo docker` run alpine:3", "${{ inputs.command }}",
+    "/usr/bin/dock?r run alpine:3", 'eval "$SCRIPT"', "alias d=docker", "echo x | bash", "bash <(echo x)", "source <(echo x)", 'bash -c "$SCRIPT"', 'bash -ec "$SCRIPT"', 'timeout 5 bash -c "$SCRIPT"', "bash -c", "env -i ls", "env -u A ls", "/usr/bin/env -S 'ls -l'", "env --split-string='docker run alpine:3'", "sudo env -S ls", "`echo docker` run alpine:3", "${{ inputs.command }}",
   ]) assert.throws(() => validateContainerStructure("x.yml", step(unclear)), /write the command plainly/, unclear);
   for (const plain of [
     '"$RUNNER_TEMP/venv/bin/pip" --version', 'if [[ "$A" == b && "$C" =~ $D ]]; then echo "$E"; fi', "case \"$A\" in\n            b|c) echo 1 ;;\n            *) echo 2 ;;\n          esac",
-    'ITEMS=("$A" b)\n          for x in "${ITEMS[@]}"; do echo "$x"; done', "echo $((A + 1)) | jq -r '.[] | select(.a)'", "bash scripts/ci/check.sh", "set -euo pipefail", '# $TOOL\n          test "$A" = "$B" || exit 1',
+    'ITEMS=("$A" b)\n          for x in "${ITEMS[@]}"; do echo "$x"; done', "echo $((A + 1)) | jq -r '.[] | select(.a)'", "bash scripts/ci/check.sh", "env A=1 B=2 ls", "timeout 60 bash scripts/ci/check.sh", "bash -eu -c 'ls -l'", `timeout 9 bash -ec 'docker run --rm a/b:1${digest} x'`, "set -euo pipefail", '# $TOOL\n          test "$A" = "$B" || exit 1',
   ]) assert.doesNotThrow(() => validateContainerStructure("x.yml", step(plain)), plain);
   assert.throws(() => validateContainerStructure("x.yml", "jobs:\n  a:\n    steps:\n      - run: echo\n        shell: docker run alpine:3 {0}\n"), /shell must be a standard one/);
 });
