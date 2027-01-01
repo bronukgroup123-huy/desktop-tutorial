@@ -267,6 +267,36 @@ test("unreviewed workflow write permission is rejected", () => {
   assert.throws(() => validateWorkflowPermissions("new.yml", source), /unreviewed top-level write/);
 });
 
+test("permissions are read from the parsed document at workflow and job level", () => {
+  const jobs = (body) => `permissions:\n  contents: read\njobs:\n  a:\n    runs-on: ubuntu-latest\n${body}`;
+  assert.doesNotThrow(() => validateWorkflowPermissions("new.yml", jobs("    permissions:\n      contents: read\n      issues: none\n")));
+  assert.doesNotThrow(() => validateWorkflowPermissions("new.yml", "permissions:\n    contents: read # a comment, another indent\njobs:\n  a:\n    runs-on: x\n"));
+  for (const bad of [
+    "permissions: write-all\njobs: {}\n",
+    "permissions: read-all\njobs: {}\n",
+    "permissions: {}\njobs: {}\n",
+    "permissions:\njobs: {}\n",
+    "permissions:\n  contents: write # a comment\njobs: {}\n",
+    "permissions:\n    contents: write\njobs: {}\n",
+    "permissions:\n  contents: 'write'\njobs: {}\n",
+    "permissions:\n  contents: read\n  actions: admin\njobs: {}\n",
+    "permissions:\n  contents: read\n  actions:\n    write\njobs: {}\n",
+    "permissions:\n  contents:\n    - read\njobs: {}\n",
+    "permissions:\n  contents: read\n",
+    jobs("    permissions:\n      contents: write\n"),
+    jobs("    permissions:\n        contents: 'write' # a comment\n"),
+    jobs("    permissions: write-all\n"),
+    jobs("    permissions:\n      contents: ${{ inputs.level }}\n"),
+  ]) assert.throws(() => validateWorkflowPermissions("new.yml", bad), /new\.yml/, bad);
+  // Право, переглянуте для одного завдання, не поширюється на інше завдання чи інше право.
+  const forests = workflow("forests.yml");
+  assert.doesNotThrow(() => validateWorkflowPermissions("forests.yml", forests));
+  for (const [from, to] of [["      contents: read\n", "      contents: write\n"], ["      contents: write\n", "      contents: write\n      packages: write\n"]]) {
+    assert.ok(forests.includes(from));
+    assert.throws(() => validateWorkflowPermissions("forests.yml", forests.replace(from, to)), /unreviewed write permission of job/);
+  }
+});
+
 test("production deploy cannot gain repository write access", () => {
   const source = "name: Deploy\npermissions:\n  contents: write\njobs: {}\n";
   assert.throws(
@@ -753,8 +783,25 @@ test("workflow container rules read the parsed document", () => {
     step("docker build ."),
     step("docker compose up"),
     step("podman run alpine:3"),
+    step("do'ck'er run alpine:3"),
+    step("doc\\ker pull alpine:3"),
+    step('sudo -E "docker" run alpine:3'),
+    step("timeout 5 /usr/bin/docker run alpine:3"),
+    step(`X="$(docker run alpine:3)"`),
+    step("bash -c 'true; docker run alpine:3'"),
+    step(`docker run -e "A b:1${digest}" alpine:3`),
     'jobs:\n  a:\n    steps:\n      - run: "docker run alpine:3"\n',
   ]) assert.throws(() => validateContainerStructure("x.yml", bad), /pinned by sha256 digest/, bad);
+  // Команду, назви якої не видно з тексту, переглянути неможливо — лише переписати прямо.
+  for (const unclear of [
+    "$TOOL run alpine:3", '"${TOOL}" run alpine:3', "X=1 $TOOL run alpine:3", "if $TOOL run alpine:3; then true; fi", "timeout 5 $TOOL run alpine:3",
+    "/usr/bin/dock?r run alpine:3", 'eval "$SCRIPT"', "alias d=docker", "echo x | bash", "bash <(echo x)", "source <(echo x)", 'bash -c "$SCRIPT"', "`echo docker` run alpine:3", "${{ inputs.command }}",
+  ]) assert.throws(() => validateContainerStructure("x.yml", step(unclear)), /write the command plainly/, unclear);
+  for (const plain of [
+    '"$RUNNER_TEMP/venv/bin/pip" --version', 'if [[ "$A" == b && "$C" =~ $D ]]; then echo "$E"; fi', "case \"$A\" in\n            b|c) echo 1 ;;\n            *) echo 2 ;;\n          esac",
+    'ITEMS=("$A" b)\n          for x in "${ITEMS[@]}"; do echo "$x"; done', "echo $((A + 1)) | jq -r '.[] | select(.a)'", "bash scripts/ci/check.sh", "set -euo pipefail", '# $TOOL\n          test "$A" = "$B" || exit 1',
+  ]) assert.doesNotThrow(() => validateContainerStructure("x.yml", step(plain)), plain);
+  assert.throws(() => validateContainerStructure("x.yml", "jobs:\n  a:\n    steps:\n      - run: echo\n        shell: docker run alpine:3 {0}\n"), /shell must be a standard one/);
 });
 
 test("workflows use only the plain YAML that the line rules can read", () => {

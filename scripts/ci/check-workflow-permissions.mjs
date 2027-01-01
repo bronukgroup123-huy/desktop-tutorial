@@ -39,27 +39,53 @@ function expect(errors, condition, message) {
   if (!condition) errors.push(message);
 }
 
-export function parseTopLevelPermissions(source) {
-  const lines = source.split(/\r?\n/);
-  const start = lines.findIndex((line) => /^permissions:\s*$/.test(line));
-  if (start < 0) return null;
-  const permissions = new Map();
-  for (let index = start + 1; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (!line.trim() || /^\s+#/.test(line)) continue;
-    if (!/^\s/.test(line)) break;
-    const match = /^ {2}([a-z-]+):\s*(read|write|none)\s*$/.exec(line);
-    if (match) permissions.set(match[1], match[2]);
-  }
-  return permissions;
+/** Права на запис окремих завдань — лише ці; нове завдання чи нове право додають сюди свідомо. */
+const REVIEWED_JOB_WRITES = new Map([
+  ["ai-model.yml/publish", ["contents"]],
+  ["android.yml/publish", ["contents"]],
+  ["basemap.yml/publish", ["contents"]],
+  ["catalog.yml/publish", ["contents"]],
+  ["codex-autonomy.yml/publish", ["contents", "pull-requests"]],
+  ["forest-type-pilot.yml/publish", ["contents"]],
+  ["forests.yml/publish", ["contents"]],
+  ["trails.yml/publish", ["contents"]],
+  ["twin-photos.yml/publish", ["contents"]],
+  ["wave-alerts.yml/alerts", ["id-token"]],
+]);
+
+/** Права, прочитані як YAML: лише перелік «право: read | write | none». Усе інше — відмова, а не пропуск. */
+function permissionEntries(where, node) {
+  if (!isMap(node)) throw new Error(`${where}: permissions must be an explicit mapping`);
+  return new Map(node.items.map(({ key, value }) => {
+    const level = isScalar(value) ? value.value : undefined;
+    if (!/^[a-z-]+$/.test(String(key.value)) || !["read", "write", "none"].includes(level)) {
+      throw new Error(`${where}: permission ${key.value} must be exactly read, write or none`);
+    }
+    return [String(key.value), level];
+  }));
+}
+
+export function parseTopLevelPermissions(source, name = "workflow") {
+  const doc = parsePlainYaml(name, source);
+  return doc.has("permissions") ? permissionEntries(name, doc.get("permissions", true)) : null;
+}
+
+/** Завдання процесу з власними правами: [назва, права]. */
+function jobPermissions(name, source) {
+  const jobs = parsePlainYaml(name, source).get("jobs", true);
+  if (!isMap(jobs)) throw new Error(`${name}: jobs must be a mapping`);
+  return jobs.items.flatMap(({ key, value }) =>
+    isMap(value) && value.has("permissions") ? [[String(key.value), permissionEntries(`${name}/${key.value}`, value.get("permissions", true))]] : []
+  );
 }
 
 export function validateNativeBundleIsolation(source) {
   const errors = [];
-  const permissions = parseTopLevelPermissions(source);
+  const permissions = parseTopLevelPermissions(source, "android-native-bundle.yml");
+  const events = parsePlainYaml("android-native-bundle.yml", source).get("on", true);
   expect(errors, permissions?.size === 1 && permissions?.get("contents") === "read",
     "android-native-bundle.yml: requires contents: read only");
-  expect(errors, /^  pull_request:\s*$/m.test(source) && !/^  (?:push|pull_request_target|workflow_dispatch|schedule):/m.test(source),
+  expect(errors, isMap(events) && events.items.length === 1 && events.has("pull_request"),
     "android-native-bundle.yml: must be PR-only");
   expect(errors, !/\bsecrets\s*(?:\.|\[)|\bsecrets\s*:/i.test(source),
     "android-native-bundle.yml: no production credentials");
@@ -70,7 +96,7 @@ export function validateNativeBundleIsolation(source) {
     /^\s+bash \.\.\/scripts\/ci\/check-android-bundle-pages\.sh build\/app\/outputs\/bundle\/release\/app-release\.aab\s*$/m.test(source) &&
     /^\s+python \.\.\/scripts\/ci\/check-billing-bundle\.py --test-apk build\/app\/outputs\/bundle\/release\/app-release\.aab\s*$/m.test(source),
     "android-native-bundle.yml: requires isolated test build and both artifact gates");
-  expect(errors, !/^ {4,}permissions\s*:/m.test(source) && !/^\s+[a-z-]+:\s*write\s*$/m.test(source),
+  expect(errors, jobPermissions("android-native-bundle.yml", source).length === 0,
     "android-native-bundle.yml: job-level permission overrides are forbidden");
   expect(errors, !/^\s+environment\s*:/m.test(source) && source.includes("persist-credentials: false"),
     "android-native-bundle.yml: no deployment environment or persisted checkout credential");
@@ -79,7 +105,7 @@ export function validateNativeBundleIsolation(source) {
 
 export function validateWorkflowPermissions(name, source) {
   const errors = [];
-  const permissions = parseTopLevelPermissions(source);
+  const permissions = parseTopLevelPermissions(source, name);
   expect(errors, permissions != null, `${name}: top-level permissions are missing`);
   if (!permissions) throw new Error(errors.join("\n"));
   expect(errors, permissions.size > 0, `${name}: top-level permissions must be an explicit mapping`);
@@ -88,6 +114,13 @@ export function validateWorkflowPermissions(name, source) {
   const reviewedWrites = REVIEWED_TOP_LEVEL_WRITE.get(name) ?? new Set();
   for (const permission of writes) {
     expect(errors, reviewedWrites.has(permission), `${name}: unreviewed top-level write permission: ${permission}`);
+  }
+
+  for (const [job, granted] of jobPermissions(name, source)) {
+    const reviewed = REVIEWED_JOB_WRITES.get(`${name}/${job}`) ?? [];
+    for (const [permission, level] of granted) {
+      expect(errors, level !== "write" || reviewed.includes(permission), `${name}: unreviewed write permission of job ${job}: ${permission}`);
+    }
   }
 
   if (name === "deploy.yml" || name === "smoke-test.yml") {
@@ -545,9 +578,11 @@ export function validatePythonPins(name, source) {
 const DOCKER_VALUE_FLAGS = new Set(["-v", "--volume", "-w", "--workdir", "-e", "--env", "--env-file", "-u", "--user", "--name", "--network", "--entrypoint", "-p", "--publish", "--platform", "--mount"]);
 const DOCKER_SWITCHES = new Set(["--rm", "-i", "-t", "-it", "-d", "--detach", "--read-only", "--init", "-q", "--quiet"]);
 
+const dockerImage = (args) =>
+  imageOf((args.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? []).map((word) => word.replace(/^(["'])(.*)\1$/, "$2")));
+
 /** Образ у команді docker — перше слово, що не є параметром; `null` — не розібрали. */
-function dockerImage(args) {
-  const words = (args.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? []).map((word) => word.replace(/^(["'])(.*)\1$/, "$2"));
+function imageOf(words) {
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index];
     if (!word.startsWith("-")) return word;
@@ -561,19 +596,121 @@ function dockerImage(args) {
 const DOCKER_LOCAL = new Set(["version", "info", "ps", "logs", "stop", "rm", "inspect"]);
 const PULLS = new Set(["run", "pull", "create"]);
 
-/** Скрипти кроків: кожна команда docker — з закріпленим образом або така, що образів не тягне. */
-function dockerProblems(script) {
-  const problems = [];
-  const text = script.replace(/\\\r?\n/g, " ").replace(/^\s*#.*$/gm, "");
-  if (/\b(?:podman|nerdctl|docker-compose)\b/.test(text)) problems.push("another container tool");
-  for (const [, args] of text.matchAll(/\bdocker["']?(?=\s|$)([^\n|;&]*)/g)) {
-    const words = args.trim().split(/\s+/);
-    if (["container", "image"].includes(words[0])) words.shift();
-    if (DOCKER_LOCAL.has(words[0])) continue;
-    // Параметр перед командою або невідома команда — не вгадуємо.
-    if (!PULLS.has(words[0]) || !PINNED_IMAGE.test(dockerImage(words.slice(1).join(" ")) ?? "")) problems.push(args.trim());
+/**
+ * Команди скрипту оболонки: кожна — перелік слів без лапок; `$` у слові означає частину, відому лише під час роботи.
+ * Читаємо звичний запис процесів (лапки, `$(…)`, `bash -c`, присвоєння, `case`), а не всю мову оболонки.
+ */
+function shellCommands(script) {
+  const commands = [];
+  let words = [], word = null, at = 0;
+  const add = (text) => { word = (word ?? "") + text; };
+  const endWord = () => { if (word !== null) words.push(word); word = null; };
+  const endCommand = () => { endWord(); if (words.length) commands.push(words); words = []; };
+  /** Вміст дужок від [from]; вкладені дужки й лапки враховано. */
+  const inside = (from, open, close) => {
+    let depth = 1, quote = "", index = from;
+    for (; index < script.length && depth > 0; index += 1) {
+      const c = script[index];
+      if (c === "\\" && quote !== "'") index += 1;
+      else if (quote) { if (c === quote) quote = ""; }
+      else if (c === "'" || c === '"') quote = c;
+      else if (c === open) depth += 1;
+      else if (c === close) depth -= 1;
+    }
+    return [script.slice(from, index - 1), index];
+  };
+  /** `$…` і зворотні лапки: підставлене значення — `$`, а вкладені команди читаємо окремо. */
+  const substitution = () => {
+    add("$");
+    if (script[at] === "`") {
+      const end = script.indexOf("`", at + 1);
+      commands.push(...shellCommands(script.slice(at + 1, end < 0 ? undefined : end)));
+      at = end < 0 ? script.length : end + 1;
+    } else if (script[at + 1] === "(") {
+      const [body, next] = inside(at + 2, "(", ")");
+      if (!body.startsWith("(")) commands.push(...shellCommands(body));
+      at = next;
+    } else if (script[at + 1] === "{") at = inside(at + 2, "{", "}")[1];
+    else at += 1 + (/^(?:\w+|[@*#?$!-])/.exec(script.slice(at + 1))?.[0].length ?? 0);
+  };
+  while (at < script.length) {
+    const c = script[at];
+    if (c === "\\") {
+      if (script[at + 1] !== "\n") add(script[at + 1] ?? ""); // перенесений рядок продовжує команду
+      at += 2;
+    } else if (c === "'") {
+      const end = script.indexOf("'", at + 1);
+      add(script.slice(at + 1, end < 0 ? undefined : end));
+      at = end < 0 ? script.length : end + 1;
+    } else if (c === '"') {
+      add("");
+      for (at += 1; at < script.length && script[at] !== '"';) {
+        if (script[at] === "$" || script[at] === "`") substitution();
+        else {
+          if (script[at] === "\\") at += 1;
+          if (script[at] !== "\n" || script[at - 1] !== "\\") add(script[at] ?? "");
+          at += 1;
+        }
+      }
+      at += 1;
+    } else if (c === "$" || c === "`") substitution();
+    else if (c === "#" && word === null) at = script.indexOf("\n", at) < 0 ? script.length : script.indexOf("\n", at);
+    else if (c === "(" && word?.endsWith("=")) at = inside(at + 1, "(", ")")[1]; // перелік у змінній
+    else if ((c === "<" || c === ">") && script[at + 1] === "(") { add("$"); at += 1; }
+    else if (/[&|()]/.test(c) && words.includes("[[") && !words.includes("]]")) { endWord(); at += 1; } // умова, а не команди
+    else if (c === ")") {
+      endWord();
+      // `зразок)` у case — не команда; дужки підоболонки закриваються після повної команди.
+      if (words.length === 1 && /[*?[]/.test(words[0])) words = [];
+      endCommand();
+      at += 1;
+    } else if (/[\n;&|(]/.test(c)) { endCommand(); at += 1; }
+    else if (/\s/.test(c)) { endWord(); at += 1; }
+    else { add(c); at += 1; }
   }
-  return problems;
+  endCommand();
+  return commands;
+}
+
+const SHELL_PREFIXES = new Set(["then", "do", "else", "elif", "if", "while", "until", "!", "{", "exec", "command", "builtin", "sudo", "env", "nohup", "time", "xargs"]);
+const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
+/** Перевірений виняток: вивід власного інструмента локальної бази для тестів. */
+const REVIEWED_EVAL = 'eval "$(supabase status -o env)"';
+
+/**
+ * Скрипт кроку: кожна команда docker — з закріпленим образом або така, що образів не тягне, а назви команд написано
+ * прямо. Це правило проти недогляду, а не пісочниця: незрозуміле відхиляємо, щоб його переглянула людина.
+ */
+function scriptProblems(script) {
+  const docker = [], unclear = [];
+  const base = (word) => word.slice(word.lastIndexOf("/") + 1);
+  for (const all of shellCommands(script.replaceAll(REVIEWED_EVAL, "true"))) {
+    let words = all;
+    while (words.length && (SHELL_PREFIXES.has(words[0]) || /^\w+\+?=/.test(words[0]) || (words !== all && words[0].startsWith("-")))) words = words.slice(1);
+    if (!words.length) continue;
+    const name = base(words[0]), line = words.join(" ");
+    if (/[$*?]/.test(name) || /^[[{]./.test(name) && name !== "[[") unclear.push(line);
+    if (["eval", "alias"].includes(name) || (["source", "."].includes(name) && base(words[1] ?? "$").includes("$"))) unclear.push(line);
+    if (SHELLS.has(name)) {
+      const inline = words.findIndex((word) => /^-[a-z]*c$/.test(word));
+      if (inline > 0) {
+        const nested = scriptProblems(words[inline + 1] ?? "$");
+        docker.push(...nested.docker);
+        unclear.push(...nested.unclear);
+      } else if (base(words.slice(1).find((word) => !word.startsWith("-")) ?? "$").includes("$")) unclear.push(line);
+    }
+    words.forEach((word, index) => {
+      if (["podman", "nerdctl", "docker-compose"].includes(base(word))) docker.push("another container tool");
+      if (/[$*?]/.test(base(word)) && PULLS.has(words[index + 1])) unclear.push(line);
+      if (base(word) !== "docker") return;
+      const args = words.slice(index + 1);
+      if (["container", "image"].includes(args[0])) args.shift();
+      if (DOCKER_LOCAL.has(args[0])) return;
+      // Параметр перед командою або невідома команда — не вгадуємо.
+      if (!PULLS.has(args[0]) || !PINNED_IMAGE.test(imageOf(args.slice(1)) ?? "")) docker.push(line);
+    });
+  }
+  return { docker, unclear };
 }
 
 const PINNED_IMAGE = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
@@ -588,13 +725,19 @@ export function validateContainerStructure(name, source) {
   };
   valuesOf(doc, "container").forEach(image);
   valuesOf(doc, "image").forEach(image);
+  // Своя оболонка — це теж команда, якої правила про скрипти не читають.
+  for (const node of valuesOf(doc, "shell")) {
+    expect(errors, isScalar(node) && ["bash", "sh", "python", "pwsh"].includes(node.value), `${name}: shell must be a standard one`);
+  }
   for (const node of valuesOf(doc, "run")) {
     if (!isScalar(node)) {
       if (isMap(node) || isSeq(node)) continue; // defaults.run — параметри оболонки, а не команда
       errors.push(`${name}: run must be a plain script`);
       continue;
     }
-    for (const problem of dockerProblems(String(node.value))) errors.push(`${name}: docker image must be pinned by sha256 digest: ${problem}`);
+    const { docker, unclear } = scriptProblems(String(node.value));
+    for (const problem of docker) errors.push(`${name}: docker image must be pinned by sha256 digest: ${problem}`);
+    for (const problem of unclear) errors.push(`${name}: write the command plainly so that it can be reviewed: ${problem}`);
   }
   if (errors.length) throw new Error(errors.join("\n"));
 }
