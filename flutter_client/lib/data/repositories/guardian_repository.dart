@@ -53,7 +53,7 @@ class GuardianRepository {
   /// [here] — де телефон зараз і скільки тому це виміряно: людина, що стоїть на місці, нових точок не дає.
   /// [seq] — номер пакета, щоразу більший: той самий або старіший пакет, що дійшов згодом, місця не змінить.
   Future<OwnerHike> track(String hikeId, List<({double lat, double lng, DateTime t, double acc})> points,
-      {required int seq, int? battery, Duration? newestAge, ({double lat, double lng, double acc, Duration age})? here}) async {
+      {required int seq, int? battery, Duration? newestAge, ({double lat, double lng, double acc, DateTime t, Duration age})? here}) async {
     final data = await _post({
       'action': 'track',
       'hike_id': hikeId,
@@ -61,7 +61,7 @@ class GuardianRepository {
       'points': [for (final p in points) {'lat': p.lat, 'lng': p.lng, 't': p.t.toUtc().toIso8601String(), 'acc': p.acc}],
       'battery': ?battery,
       'newest_age_s': ?newestAge?.inSeconds,
-      if (here != null) 'here': {'lat': here.lat, 'lng': here.lng, 'acc': here.acc, 'age_s': here.age.inSeconds},
+      if (here != null) 'here': {'lat': here.lat, 'lng': here.lng, 't': here.t.toUtc().toIso8601String(), 'acc': here.acc, 'age_s': here.age.inSeconds},
     });
     return OwnerHike.fromJson(data['hike'] as Map<String, dynamic>);
   }

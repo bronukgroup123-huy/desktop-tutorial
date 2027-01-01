@@ -15,6 +15,7 @@ import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/auth_repository.dart';
 import 'package:flutter_client/data/repositories/friends_repository.dart';
 import 'package:flutter_client/data/repositories/guardian_repository.dart';
+import 'package:flutter_client/data/repositories/me_repository.dart';
 import 'package:flutter_client/features/navigation/push_sync.dart';
 import 'package:flutter_client/features/profile/account_exit.dart';
 import 'package:flutter_client/features/recognize/recognition_history.dart';
@@ -26,6 +27,7 @@ import 'package:flutter_client/features/safety/hike/hike_geo.dart';
 import 'package:flutter_client/features/safety/safety_guides.dart';
 
 import 'data/fake_adapter.dart';
+import 'data/models_test.dart' show meJson;
 import 'safety_hike_test.dart' show FakeHikeDevice;
 import 'support/memory_store.dart';
 
@@ -254,6 +256,52 @@ void main() {
       expect((await AccountStore(files, a).read(AccountStore.checklist))?.data, {'x': 1});
     });
 
+    /// Профіль, який записує сам застосунок, коли входить [id].
+    Future<void> signIn(String id, [LocalStore? store]) => MeRepository(
+          makeClient((_) => FakeResponse(200, {'data': meJson(region: {'id': 10, 'slug': 'kyivska', 'name': 'kyivska'})})).$1,
+          store: store ?? files,
+          userId: () => id,
+        ).fetchMe();
+
+    test('не вдалося нічого: ні рішення, ні перенесення, ні видалення — новий вхід власника не змінює', () async {
+      final broken = _Flaky(files.dir, full: true, failMove: {...AccountStore.keys}, failDelete: true);
+      await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
+      await adoptLegacyPrivateData(broken, photos);
+      expect([await files.has(AccountStore.rescueCard), await files.readBytes(legacyOwnerKey)], [true, null]);
+      // A заходить ще раз, потім B, потім знову збій, потім B — уже профілем нової версії
+      await signIn(a);
+      await signIn(b);
+      await adoptLegacyPrivateData(broken, photos);
+      await signIn(b);
+      await adoptLegacyPrivateData(files, photos);
+      expect([await cardOf(a), await cardOf(b)], [{'name': 'Олена'}, null]);
+      expect(await files.has(AccountStore.rescueCard), isFalse);
+    });
+
+    test('сховище не читалось під час запуску — нічого не втрачено й не віддано, хоч увійшов інший', () async {
+      await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
+      for (final broken in [_Flaky(files.dir, failHas: true), _Flaky(files.dir, failRead: true)]) {
+        await adoptLegacyPrivateData(broken, photos);
+        expect(await files.has(AccountStore.rescueCard), isTrue);
+      }
+      await signIn(b);
+      await adoptLegacyPrivateData(files, photos);
+      expect([await cardOf(a), await cardOf(b)], [{'name': 'Олена'}, null]);
+    });
+
+    test('власника не прочитати — профіль не переписуємо: відповідь ще знадобиться', () async {
+      await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
+      await signIn(b, _Flaky(files.dir, failRead: true));
+      expect(((await files.read('me_profile'))!.data as Map)['user_id'], a);
+    });
+
+    test('профіль стерто, увійшов інший — дані невідомо чиї, йому не дістаються', () async {
+      await files.delete('me_profile');
+      await signIn(b);
+      await adoptLegacyPrivateData(files, photos);
+      expect([await cardOf(b), await files.has(AccountStore.rescueCard)], [null, false]);
+    });
+
     test('диск переповнено, рішення не записалось — дані однаково переходять до власника', () async {
       await brokenThenOther(_Flaky(files.dir, full: true));
       expect(await cardOf(a), {'name': 'Олена'});
@@ -323,11 +371,19 @@ void main() {
 
 /// Телефон, на якому частина дій із файлами не вдається.
 class _Flaky extends LocalStore {
-  _Flaky(super.dir, {this.failMove = const {}, this.failDelete = false, this.full = false});
+  _Flaky(super.dir, {this.failMove = const {}, this.failDelete = false, this.full = false, this.failHas = false, this.failRead = false});
 
   final Set<String> failMove;
   final bool failDelete;
   final bool full;
+  final bool failHas;
+  final bool failRead;
+
+  @override
+  Future<bool> has(String key) => failHas ? throw const FileSystemException('io') : super.has(key);
+
+  @override
+  Future<StoredEntry?> read(String key) => failRead ? throw const FileSystemException('io') : super.read(key);
 
   @override
   Future<void> move(String from, String to) =>

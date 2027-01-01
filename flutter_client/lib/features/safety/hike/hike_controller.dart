@@ -246,10 +246,11 @@ class HikeController extends Notifier<HikeState> {
   /// Скільки тому це було. Час самої точки — від супутника чи мережі, з годинником телефону він не збігається.
   Duration? get newestAge => _age(_newestAt);
 
-  /// Останній точний вимір місця і його вік; після перезапуску — невідомо.
-  ({double lat, double lng, double acc, Duration age})? get currentFix {
+  /// Останній точний вимір місця: [t] — його власний час (той самий вимір завжди має той самий), [age] — скільки тому
+  /// телефон його отримав; після перезапуску — невідомо.
+  ({double lat, double lng, double acc, DateTime t, Duration age})? get currentFix {
     final p = state.here, age = _age(_hereAt);
-    return p == null || age == null ? null : (lat: p.lat, lng: p.lng, acc: p.acc, age: age);
+    return p == null || age == null ? null : (lat: p.lat, lng: p.lng, acc: p.acc, t: p.t, age: age);
   }
 
   static Duration? _age(DateTime? at) {

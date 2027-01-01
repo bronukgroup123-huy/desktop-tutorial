@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers.dart';
+import 'legacy_owner.dart';
 import 'local_store.dart';
 
 /// Чиї приватні дані зараз показує телефон (UUID акаунта); `null` — нічиї.
@@ -99,7 +100,7 @@ const legacyOwnerKey = 'legacy_owner';
 /// показати чужу медичну картку чи маршрут гірше, ніж утратити свою.
 ///
 /// Рішення записуємо до перенесення. Якщо щось не перенеслось, наступний запуск закінчить із тим самим власником,
-/// хоч би хто ввійшов між запусками.
+/// хоч би хто ввійшов між запусками. Не записалось і рішення — власника пам'ятає сам профіль ([legacyOwnerOf]).
 Future<void> adoptLegacyPrivateData(LocalStore store, Directory recognitions) async {
   final Uint8List? saved;
   final List<String> left;
@@ -121,10 +122,12 @@ Future<void> adoptLegacyPrivateData(LocalStore store, Directory recognitions) as
     owner = utf8.decode(saved, allowMalformed: true);
   } else {
     try {
-      owner = ((await store.read('me_profile'))?.data as Map?)?['user_id'] as String?;
-    } catch (_) {}
+      owner = await legacyOwnerOf(store);
+    } catch (_) {
+      return; // профіль не читається — власника ще може бути видно наступного разу
+    }
   }
-  if (owner == null || !_uuid.hasMatch(owner)) owner = null;
+  if (!_uuid.hasMatch(owner)) owner = null;
   // Не записалось (диск переповнено) — усе одно переносимо: перейменування місця не потребує.
   if (saved == null) await _quietly(() => store.writeBytes(legacyOwnerKey, utf8.encode(owner ?? '')));
 

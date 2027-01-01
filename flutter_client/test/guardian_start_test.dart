@@ -256,12 +256,17 @@ void main() {
     await session().sync();
     now = now.add(const Duration(minutes: 40));
     c.read(hikeProvider.notifier).debugPosition((lat: 50.45001, lng: 30.52, t: now, acc: 6));
+    final measured = now.toUtc().toIso8601String();
     now = now.add(const Duration(seconds: 30));
     // неточний вимір свіжим місцем не стає
     c.read(hikeProvider.notifier).debugPosition((lat: 50.46, lng: 30.52, t: now, acc: 500));
     await session().sync();
     expect(server.tracks.last['points'], isEmpty);
-    expect(server.tracks.last['here'], {'lat': 50.45001, 'lng': 30.52, 'acc': 6.0, 'age_s': 30});
+    expect(server.tracks.last['here'], {'lat': 50.45001, 'lng': 30.52, 't': measured, 'acc': 6.0, 'age_s': 30});
+    // нового виміру немає — той самий час, а не «щойно»: за ним сервер упізнає той самий вимір
+    now = now.add(const Duration(minutes: 1));
+    await session().sync();
+    expect(server.tracks.last['here'], {'lat': 50.45001, 'lng': 30.52, 't': measured, 'acc': 6.0, 'age_s': 90});
   });
 
   test('точки, вік і місце — один знімок: нова точка, доки читали батарею, нічого не псує', () async {
