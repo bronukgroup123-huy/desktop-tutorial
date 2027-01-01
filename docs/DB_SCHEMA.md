@@ -694,6 +694,7 @@ RLS: увімкнено; політик немає — доступ лише ser
 | `clock_offset_s` | integer |  |  |
 
 `track_seq` — номер останнього врахованого пакета місця; `clock_offset_s` — на скільки поспішає годинник телефону.
+Обидва, місце, батарею й час сигналу пише лише `hike_track_apply(…)` (service_role): місце — тільки новіше за часом виміру, решту — тільки новіший пакет.
 
 Ключі: `FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`.
 RLS: увімкнено; політики: SELECT authenticated.
@@ -1147,6 +1148,6 @@ Sandbox-звірка у staging ніколи не читає production; product
 права не змінюються. Реальна оплата, staging та пристрої потребують приймання власником.
 
 ## Сповіщення про хвилі частинами (2026-12-31)
-- `wave_alert_progress`: PK `user_id` (FK users, каскад), київський `day`, `attempts` (до 3), `leased_until`, `done`. RLS, без прав клієнтів; координат і тексту сповіщень немає.
-- `wave_alert_lease(date,integer)` бере наступних людей в оренду на 10 хвилин, `wave_alert_finish(uuid,date,smallint,boolean)` закриває спробу або повертає людину за хвилину, `wave_alert_remaining(date)` — скільки ще чекає й скільки не вдалося. `wave_alert_begin(uuid,text,date)` бронює хвилю на час надсилання (один процес, до трьох спроб), `wave_alert_end(uuid,text,date,uuid,boolean)` позначає прийняту або знімає свою бронь. Усі — лише service_role.
+- `wave_alert_progress`: PK `user_id` (FK users, каскад), київський `day`, `attempts` (номер спроби), `deferrals` (скільки з них — очікування на інший процес, до 6; справжніх спроб — до 3), `leased_until`, `done`. RLS, без прав клієнтів; координат і тексту сповіщень немає.
+- `wave_alert_lease(date,integer)` бере наступних людей в оренду на 10 хвилин, `wave_alert_finish(uuid,date,smallint,boolean)` закриває спробу або повертає людину за хвилину, `wave_alert_remaining(date)` — скільки ще чекає (`waiting`), скільки не вдалося (`failed`) і скільки хвиль сьогодні надіслано невідомо чи дійшло (`unconfirmed`); `wave_alert_defer(uuid,date,smallint)` відкладає людину, чию хвилю зараз надсилає інший процес. `wave_alert_begin(uuid,text,date)` бронює хвилю на час надсилання (один процес, до трьох спроб; `outcome`: held / busy / accepted / exhausted), `wave_alert_end(uuid,text,date,uuid,boolean)` позначає прийняту або знімає свою бронь. Усі — лише service_role.
 - `pick_neighbour_displays(uuid,double precision,double precision,uuid)` — зсуви й мітки точок автора в межах 500 м для `v1-picks`; лише service_role, бо зі зсувом видно справжнє місце.
