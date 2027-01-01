@@ -10,6 +10,7 @@ import 'package:image/image.dart' as img;
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent, AuthState, Session, User;
 
 import 'package:flutter_client/data/local/account_store.dart';
+import 'package:flutter_client/data/local/legacy_owner.dart' show legacyOwnerField;
 import 'package:flutter_client/data/local/local_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/auth_repository.dart';
@@ -293,6 +294,48 @@ void main() {
       await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
       await signIn(b, _Flaky(files.dir, failRead: true));
       expect(((await files.read('me_profile'))!.data as Map)['user_id'], a);
+    });
+
+    test('нічого не вдалося, власник натиснув «Вийти» — його дані чекають на нього, а не зникають', () async {
+      final broken = _Flaky(files.dir, full: true, failMove: {...AccountStore.keys}, failDelete: true);
+      await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
+      await adoptLegacyPrivateData(broken, photos);
+      final c = ProviderContainer(overrides: [
+        authRepositoryProvider.overrideWithValue(_Auth(a)),
+        localStoreProvider.overrideWithValue(files),
+        hikeDeviceProvider.overrideWithValue(FakeHikeDevice()),
+        apiClientProvider.overrideWithValue(makeClient((_) => const FakeResponse(200, {'data': {}})).$1),
+      ]);
+      addTearDown(c.dispose);
+      await c.read(signOutProvider)();
+      await signIn(b);
+      await adoptLegacyPrivateData(files, photos);
+      expect([await cardOf(a), await cardOf(b)], [{'name': 'Олена'}, null]);
+    });
+
+    MeRepository account(String id) => MeRepository(makeClient((_) => const FakeResponse(200, {'data': {}})).$1, store: files, userId: () => id);
+
+    test('інший акаунт видалено — дані першого не зникають, а профіль видаленого стерто', () async {
+      await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
+      await adoptLegacyPrivateData(_Flaky(files.dir, full: true, failMove: {...AccountStore.keys}, failDelete: true), photos);
+      await signIn(b);
+      await account(b).deleteAccount();
+      expect((await files.read('me_profile'))?.data, {legacyOwnerField: a});
+      expect(await account(a).cached(), isNull);
+      await adoptLegacyPrivateData(files, photos);
+      expect([await cardOf(a), await cardOf(b)], [{'name': 'Олена'}, null]);
+    });
+
+    test('видалено акаунт самого власника — його дані попередньої версії теж зникають', () async {
+      for (final decided in [false, true]) {
+        await files.write(AccountStore.rescueCard, {'name': 'Олена'});
+        await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
+        if (decided) await files.writeBytes(legacyOwnerKey, utf8.encode(a));
+        await account(a).deleteAccount();
+        expect(await files.read('me_profile'), isNull);
+        await adoptLegacyPrivateData(files, photos);
+        expect([await cardOf(a), await files.has(AccountStore.rescueCard), await files.readBytes(legacyOwnerKey)], [null, false, null]);
+      }
     });
 
     test('профіль стерто, увійшов інший — дані невідомо чиї, йому не дістаються', () async {

@@ -76,10 +76,11 @@ class MeRepository {
     });
   }
 
-  /// Забути збережений профіль (вихід з акаунта).
+  /// Забути збережений профіль: акаунт видалено. «Вийти» його не стирає — за ним власник знайде свої дані.
   Future<void> clearCache() async {
+    final account = captureCacheSession().userId;
     await _offline.clear(); // друзі, навчання, точки, спори
-    await _store?.delete(cacheKey);
+    if (_store != null) await eraseProfile(_store, account);
     await _store?.delete(trophiesCacheKey);
     await _store?.delete(certifiedCacheKey);
   }
