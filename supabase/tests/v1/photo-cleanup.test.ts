@@ -338,3 +338,65 @@ Deno.test("cleanup: live thumbnail kept, deleted thumbnail removed after grace",
   assertEquals(json.data.deleted_pick_photos, 1);
   assertEquals(f.removeCalls, [deleted]);
 });
+
+Deno.test("cleanup: розклад отримує відповідь одразу, звіт — після роботи у фоні; без ключа фону немає", async () => {
+  const work: Promise<void>[] = [];
+  const call = (f: ReturnType<typeof fixture>, key = KEY) => {
+    const req = request(key);
+    req.headers.set("x-mr-background", "1");
+    return handle((r) => handlePhotoCleanup(r, { ...f.deps, background: (w) => void work.push(w) }))(req);
+  };
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: { "": [folder(USER)], [USER]: [file(DRAFT_73, 73)] },
+  });
+  const remove = f.deps.remove;
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => open = resolve);
+  f.deps.remove = async (paths) => {
+    await gate;
+    return await remove(paths);
+  };
+  assertEquals((await call(f, "wrong")).status, 401);
+  assertEquals([work.length, f.listCalls.length], [0, 0]);
+  const res = await call(f);
+  assertEquals([res.status, (await res.json()).data, f.recorded.length], [202, { started: true }, 0]);
+  open();
+  await work[0];
+  assertEquals([f.removeCalls, f.recorded.map((r) => r.deleted_objects)], [[draftPath(USER, DRAFT_73)], [1]]);
+
+  // збій у фоні не стає необробленою помилкою й не дає фальшивого звіту
+  const broken = fixture({ listError: true });
+  assertEquals((await call(broken)).status, 202);
+  await work[1];
+  assertEquals(broken.recorded, []);
+});
+
+Deno.test("cleanup: довгий запуск зупиняється сам і залишає звіт", async () => {
+  const names = [DRAFT_73, DRAFT_LIVE, DRAFT_DELETED];
+  const entries = { "": [folder(USER)], [USER]: names.map((name) => file(name, 100)) };
+  // годинник іде лише під час видалення: 2 × 50 с — третього файлу вже не чіпаємо
+  const slowRemove = fixture({ config: { mode: "delete" }, entries });
+  let t = 0;
+  const remove = slowRemove.deps.remove;
+  slowRemove.deps.remove = (paths) => {
+    t += 50_000;
+    return remove(paths);
+  };
+  slowRemove.deps.clock = () => t;
+  await run(slowRemove);
+  assertEquals(slowRemove.recorded.map((r) => [r.deleted_objects, r.candidate_objects, r.truncated]), [[2, 3, true]]);
+
+  // перегляд сховища довший за хвилину: далі не йдемо, звіт є
+  const slowList = fixture({ entries: { ...entries, picks: [file(`${PICK_ORPHAN}.jpg`, 100)], "": [folder(USER), folder("picks")] } });
+  let s = 0;
+  const list = slowList.deps.list;
+  slowList.deps.list = (prefix, options) => {
+    s += 31_000;
+    return list(prefix, options);
+  };
+  slowList.deps.clock = () => s;
+  await run(slowList);
+  assertEquals(slowList.listCalls, ["", USER]);
+  assertEquals(slowList.recorded.map((r) => [r.scanned_objects, r.truncated]), [[3, true]]);
+});
