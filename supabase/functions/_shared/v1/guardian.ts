@@ -953,6 +953,23 @@ function newestPoint(raw: unknown): { ms: number; lat: unknown; lng: unknown } |
 }
 
 /**
+ * Точки йдуть у порядку запису. Час пішов назад — між ними перевели годинник телефону (і застосунок перезапустили,
+ * інакше він виправив би час сам): давніші точки зсуваємо так, щоб вони закінчились перед новішими. Вік і зсув
+ * пакета стосуються останньої точки.
+ */
+function straighten(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  const out = raw.slice();
+  let back = 0;
+  for (let i = raw.length - 2; i >= 0; i--) {
+    const ms = new Date(raw[i]?.t).getTime(), next = new Date(raw[i + 1]?.t).getTime();
+    if (ms - next > CLOCK_TOLERANCE_MS) back += ms - next + 1000;
+    if (back > 0 && Number.isFinite(ms)) out[i] = { ...raw[i], t: new Date(ms - back).toISOString() };
+  }
+  return out;
+}
+
+/**
  * На скільки секунд годинник телефону поспішає. Значення зберігається з походом, тож той самий вимір, надісланий
  * удруге, отримує той самий час, а не «щойно». [ageS] — скільки тому телефон отримав найновішу точку (нова версія
  * застосунку); без нього точний час невідомий, і ми виправляємо лише очевидне.
@@ -1018,15 +1035,19 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   const seq = Number.isSafeInteger(b.seq) && (b.seq as number) > 0 ? b.seq as number : null;
   const known = h.clock_offset_s ?? null;
   const settled = seq !== null && h.track_seq != null && seq <= h.track_seq && known !== null;
-  const newest = newestPoint(b.points);
+  const sent = seq === null ? b.points : straighten(b.points);
+  const newest = newestPoint(sent);
   let offset = known;
   let repeated = false;
   if (newest && !settled) {
     offset = clockOffset(newest.ms, now, seq === null ? null : num(b.newest_age_s, 0, 7 * 86400), known, seq === null);
-    // Стара версія номера не надсилає. Годинник нібито змінився, а саме цю точку вже записано — це повтор пакета.
-    if (seq === null && known !== null && offset !== known) repeated = await pointKnown(deps.db, h.id, newest, known);
+    // Годинник нібито змінився, а саме цю точку вже записано: це повтор пакета, і про годинник він нічого не каже.
+    if (known !== null && offset !== known && await pointKnown(deps.db, h.id, newest, known)) {
+      offset = known;
+      repeated = seq === null; // стара версія: у пакеті немає нічого нового
+    }
   }
-  const points = validatePoints(repeated ? [] : b.points ?? [], started, offset ?? 0);
+  const points = validatePoints(repeated ? [] : sent ?? [], started, offset ?? 0);
   const battery = b.battery === undefined || b.battery === null ? null : num(b.battery, 0, 100);
   if (points.length > 0) {
     const { error } = await deps.db.from("hike_points")
@@ -1035,7 +1056,10 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   }
   // «Я тут» без номера пакета не враховуємо: так надсилала лише проміжна версія, і часу виміру там немає.
   const here = seq === null ? null : herePoint(b.here);
-  const hereOffset = here && !settled ? clockOffset(here.ms, now, here.ageS, known) : known ?? 0;
+  // Той самий вимір, що вже є останнім місцем: його час відомий, хоч би що казав вік (годинник могли перевести).
+  const hereKnown = here !== null && known !== null && h.last_at !== null && h.last_lat === here.raw.lat && h.last_lng === here.raw.lng &&
+    new Date(h.last_at).getTime() === here.ms - known * 1000;
+  const hereOffset = here && !settled && !hereKnown ? clockOffset(here.ms, now, here.ageS, known) : known ?? 0;
   // Місце — найновіше за часом виміру. Чи новіше воно за відоме, вирішує база: паралельний запит міг її вже змінити.
   const limit = now.getTime() + CLOCK_TOLERANCE_MS;
   const place = [...points, ...here ? validatePoints([here.raw], started, hereOffset) : []]

@@ -8,6 +8,7 @@ import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/guardian_repository.dart';
 import 'package:flutter_client/features/safety/guardian/guardian_session.dart';
+import 'package:flutter_client/features/safety/hike/hike_clock.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
 import 'package:flutter_client/features/safety/hike/hike_device.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -243,9 +244,9 @@ void main() {
   });
 
   test('людина стоїть на місці: нових точок треку немає, а місце — свіже', () async {
-    addTearDown(() => HikeController.now = _realNow);
-    var now = DateTime(2026, 11, 20, 10);
-    HikeController.now = () => now;
+    final t0 = DateTime(2026, 11, 20, 10);
+    var now = t0;
+    _fakeClock(() => now, () => now.difference(t0));
     c.read(hikeProvider.notifier).addPoint(50.45, 30.52);
     await c.read(hikeProvider.notifier).start(beforeStart: () async {
       await begin();
@@ -269,10 +270,60 @@ void main() {
     expect(server.tracks.last['here'], {'lat': 50.45001, 'lng': 30.52, 't': measured, 'acc': 6.0, 'age_s': 90});
   });
 
+  for (final shift in const [Duration(minutes: -10), Duration(hours: -1), Duration(hours: 1)]) {
+    test('годинник телефону перевели ($shift): вік і час виміру не змінюються', () async {
+      final t0 = DateTime(2026, 11, 20, 10);
+      var passed = Duration.zero, moved = Duration.zero;
+      _fakeClock(() => t0.add(passed + moved), () => passed);
+      final hike = c.read(hikeProvider.notifier)..addPoint(50.45, 30.52);
+      await hike.start(beforeStart: () async {
+        await begin();
+        return true;
+      });
+      await session().sync();
+      hike.debugPosition((lat: 50.45, lng: 30.52, t: t0, acc: 8));
+      // зв'язку немає; годинник перевели, нового виміру ще немає
+      moved = shift;
+      passed = const Duration(minutes: 15);
+      await session().sync();
+      final stale = server.tracks.last, utc = t0.toUtc();
+      expect([stale['newest_age_s'], (stale['here'] as Map)['age_s'], (stale['here'] as Map)['t']], [900, 900, utc.toIso8601String()]);
+      // новий вимір — за переведеним годинником, а в треку він на тій самій шкалі
+      passed = const Duration(minutes: 20);
+      hike.debugPosition((lat: 50.451, lng: 30.52, t: t0.add(passed + moved), acc: 8));
+      expect(c.read(hikeProvider).track.last.t, t0.add(passed));
+      await session().sync();
+      expect([server.tracks.last['newest_age_s'], (server.tracks.last['here'] as Map)['t']], [0, utc.add(passed).toIso8601String()]);
+    });
+  }
+
+  test('час виміру від супутника переведення годинника не змінює', () async {
+    final t0 = DateTime(2026, 11, 20, 10);
+    var passed = Duration.zero, moved = Duration.zero;
+    // годинник телефону поспішав на годину, потім його виправили
+    _fakeClock(() => t0.add(const Duration(hours: 1) + passed + moved), () => passed);
+    final hike = c.read(hikeProvider.notifier)..addPoint(50.45, 30.52);
+    await hike.start();
+    hike.debugPosition((lat: 50.45, lng: 30.52, t: t0, acc: 8));
+    passed = const Duration(minutes: 5);
+    moved = const Duration(hours: -1);
+    hike.debugPosition((lat: 50.451, lng: 30.52, t: t0.add(passed), acc: 8));
+    expect([for (final p in c.read(hikeProvider).track) p.t], [t0, t0.add(passed)]);
+    expect(hike.newestAge, Duration.zero);
+  });
+
+  test('час від увімкнення телефону читається й іде вперед', () async {
+    final a = bootTime();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    final d = bootTime()! - a!;
+    expect(d, greaterThanOrEqualTo(const Duration(milliseconds: 19)));
+    expect(d, lessThan(const Duration(seconds: 10)));
+  });
+
   test('точки, вік і місце — один знімок: нова точка, доки читали батарею, нічого не псує', () async {
-    addTearDown(() => HikeController.now = _realNow);
-    var now = DateTime(2026, 11, 20, 10);
-    HikeController.now = () => now;
+    final t0 = DateTime(2026, 11, 20, 10);
+    var now = t0;
+    _fakeClock(() => now, () => now.difference(t0));
     final hike = c.read(hikeProvider.notifier)..addPoint(50.45, 30.52);
     await hike.start(beforeStart: () async {
       await begin();
@@ -315,9 +366,9 @@ void main() {
   });
 
   test('трек: з останньою точкою йде її вік, після перезапуску — ні', () async {
-    addTearDown(() => HikeController.now = _realNow);
-    var now = DateTime(2026, 11, 20, 10);
-    HikeController.now = () => now;
+    final t0 = DateTime(2026, 11, 20, 10);
+    var now = t0;
+    _fakeClock(() => now, () => now.difference(t0));
     c.read(hikeProvider.notifier).addPoint(50.45, 30.52);
     await c.read(hikeProvider.notifier).start(beforeStart: () async {
       await begin();
@@ -335,3 +386,13 @@ void main() {
 }
 
 final _realNow = HikeController.now;
+
+/// Годинник телефону й час від його увімкнення, який переведення годинника не змінює.
+void _fakeClock(DateTime Function() wall, Duration Function() boot) {
+  addTearDown(() {
+    HikeController.now = _realNow;
+    HikeController.boot = bootTime;
+  });
+  HikeController.now = wall;
+  HikeController.boot = boot;
+}

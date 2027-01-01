@@ -965,6 +965,35 @@ Deno.test("v1-guardian track: годинник телефону зміщений
   assertEquals(l.place(), [50.7, "2026-11-20T12:50:00.000Z"]);
 });
 
+Deno.test("v1-guardian track: годинник перевели назад — той самий вимір із хибним віком не стає свіжим", async () => {
+  const l = liveHike();
+  const here = (age_s: number) => ({ lat: 50.5, lng: 28.62, t: "2026-11-20T12:00:00Z", acc: 8, age_s });
+  await l.send(0, { seq: 1, here: here(0) });
+  // GPS мовчить, годинник перевели на 10 хв назад: телефон каже «вимір зроблено 5 хв тому», хоча минуло 15
+  await l.send(15, { seq: 2, here: here(300) });
+  assertEquals([...l.place(), l.h.clock_offset_s], [50.5, "2026-11-20T12:00:00.000Z", 0]);
+  // те саме з точкою треку, на яку не дійшла відповідь
+  await l.send(16, { seq: 3, points: [fix(50.6, "12:16")], newest_age_s: 0 });
+  await l.send(40, { seq: 4, points: [fix(50.6, "12:16")], newest_age_s: 840 });
+  assertEquals([...l.place(), l.points.length], [50.6, "2026-11-20T12:16:00.000Z", 1]);
+  // новий вимір за новим годинником — одразу свіжий
+  await l.send(41, { seq: 5, here: { ...here(0), lat: 50.7, t: "2026-11-20T12:31:00Z" } });
+  assertEquals(l.place(), [50.7, "2026-11-20T12:41:00.000Z"]);
+});
+
+Deno.test("v1-guardian track: у пакеті точки до й після переведення годинника — місце за останньою", async () => {
+  const l = liveHike();
+  // годинник поспішав на годину; після 12:05 його виправили, і застосунок перезапустили
+  const points = [fix(50.1, "13:00"), fix(50.2, "13:05"), fix(50.3, "12:07"), fix(50.4, "12:10")];
+  await l.send(10, { seq: 1, points, newest_age_s: 0 });
+  assertEquals([...l.place(), l.h.clock_offset_s], [50.4, "2026-11-20T12:10:00.000Z", 0]);
+  const order = [...l.points].sort((a, b) => String(a.recorded_at).localeCompare(String(b.recorded_at)));
+  assertEquals(order.map((p) => p.lat), [50.1, 50.2, 50.3, 50.4]);
+  assert(l.points.every((p) => String(p.recorded_at) <= "2026-11-20T12:10:00.000Z"), "немає точок із майбутнього");
+  await l.send(12, { seq: 2, points, newest_age_s: 120 });
+  assertEquals([l.place()[1], l.points.length], ["2026-11-20T12:10:00.000Z", 4]);
+});
+
 Deno.test("v1-guardian track: стара версія застосунку (без номера й віку) — повтор не повертає старого місця", async () => {
   const l = liveHike();
   const A = { points: [fix(50.4, "13:00")] }, B = { points: [fix(50.5, "13:03")] };

@@ -3,6 +3,7 @@ import 'package:flutter_client/core/app_clock.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/features/safety/hike/compass_screen.dart';
+import 'package:flutter_client/features/safety/hike/hike_clock.dart';
 import 'package:flutter_client/features/safety/hike/hike_controller.dart';
 import 'package:flutter_client/features/safety/hike/hike_device.dart';
 import 'package:flutter_client/features/safety/hike/hike_geo.dart';
@@ -19,7 +20,10 @@ import 'support/memory_store.dart';
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
-  tearDown(() => HikeController.now = clock.now);
+  tearDown(() {
+    HikeController.now = clock.now;
+    HikeController.boot = bootTime;
+  });
 
   late FakeHikeDevice device;
   late ProviderContainer c;
@@ -34,6 +38,7 @@ void main() {
       trailGraphProvider.overrideWith((ref, slug) async => graph),
     ]);
     HikeController.now = () => DateTime(2026, 9, 20, 10).add(Duration(minutes: minute));
+    HikeController.boot = () => Duration(minutes: minute);
   });
   tearDown(() => c.dispose());
 
