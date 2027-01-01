@@ -585,22 +585,21 @@ test("Supabase CLI actions use the reviewed action major and fixed CLI", () => {
   const source = [
     "      - uses: supabase/setup-cli@v3",
     "        with:",
-    "          version: 2.1.4",
+    "          version: 2.122.1",
   ].join("\n");
   assert.doesNotThrow(() => validateSupabaseSetupCliAction("valid.yml", source));
 });
 
-test("tests use the CLI that knows the production Postgres, the deploy keeps its own", () => {
+test("deploy and tests use the same reviewed CLI", () => {
   const step = (version) => `      - uses: supabase/setup-cli@v3\n        with:\n          version: ${version}`;
-  for (const name of ["test.yml", "integration.yml"]) {
+  for (const name of ["deploy.yml", "test.yml", "integration.yml"]) {
     assert.doesNotThrow(() => validateSupabaseSetupCliAction(name, step("2.122.1")));
     assert.throws(() => validateSupabaseSetupCliAction(name, step("2.1.4")), /CLI 2\.122\.1 pin/);
   }
-  assert.throws(() => validateSupabaseSetupCliAction("deploy.yml", step("2.122.1")), /CLI 2\.1\.4 pin/);
 });
 
 test("Supabase CLI actions accept an equivalent quoted fixed CLI pin", () => {
-  for (const version of ['"2.1.4"', "'2.1.4'"]) {
+  for (const version of ['"2.122.1"', "'2.122.1'"]) {
     const source = [
       "      - uses: supabase/setup-cli@v3",
       "        with:",
@@ -615,7 +614,7 @@ test("Supabase CLI guard supports steps whose name precedes uses", () => {
     "      - name: Install Supabase CLI",
     "        uses: supabase/setup-cli@v3",
     "        with:",
-    "          version: 2.1.4",
+    "          version: 2.122.1",
   ].join("\n");
   assert.doesNotThrow(() => validateSupabaseSetupCliAction("named.yml", source));
 });
@@ -626,11 +625,11 @@ test("Supabase CLI pin cannot be inherited from a following id-first step", () =
     "      - id: other",
     "        uses: some/action@v1",
     "        with:",
-    "          version: 2.1.4",
+    "          version: 2.122.1",
   ].join("\n");
   assert.throws(
     () => validateSupabaseSetupCliAction("missing-pin.yml", source),
-    /must keep the reviewed CLI 2\.1\.4 pin/,
+    /must keep the reviewed CLI 2\.122\.1 pin/,
   );
 });
 
@@ -638,11 +637,11 @@ test("Supabase CLI pin must be declared under the action with block", () => {
   const source = [
     "      - uses: supabase/setup-cli@v3",
     "        env:",
-    "          version: 2.1.4",
+    "          version: 2.122.1",
   ].join("\n");
   assert.throws(
     () => validateSupabaseSetupCliAction("wrong-property.yml", source),
-    /must keep the reviewed CLI 2\.1\.4 pin/,
+    /must keep the reviewed CLI 2\.122\.1 pin/,
   );
 });
 
@@ -650,7 +649,7 @@ test("legacy Supabase setup action majors are rejected", () => {
   const source = [
     "      - uses: supabase/setup-cli@v1",
     "        with:",
-    "          version: 2.1.4",
+    "          version: 2.122.1",
   ].join("\n");
   assert.throws(
     () => validateSupabaseSetupCliAction("legacy.yml", source),
@@ -666,7 +665,7 @@ test("Supabase CLI v3 cannot replace the reviewed v2 CLI pin implicitly", () => 
   ].join("\n");
   assert.throws(
     () => validateSupabaseSetupCliAction("floating.yml", source),
-    /must keep the reviewed CLI 2\.1\.4 pin/,
+    /must keep the reviewed CLI 2\.122\.1 pin/,
   );
 });
 

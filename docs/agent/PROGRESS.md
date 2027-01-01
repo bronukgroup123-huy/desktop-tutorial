@@ -2653,3 +2653,17 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   model-training cache bound to the exact encoder file; NULL-safe SQL assertions.
 - Hidden animations pause while another screen covers them; the visible mushroom keeps moving (owner decision).
 - Deno 787, SQL 61 files, Flutter 1184, CI scripts 142 tests. Not checked: phones, real store purchases.
+
+## 2027-01-01 — deploy uses the same Supabase CLI as the tests (2.122.1)
+
+- #406 deployed (`6c938daa`): both migrations applied, all functions live. The batch run of wave alerts after #396 finished
+  with `remaining 0, failed 0, unconfirmed 0`.
+- Deploy CLI 2.1.4 → 2.122.1, `major_version = 17` in `config.toml`; the version swap steps are gone from the tests.
+- The new CLI prints another migration table, so the history guard reads JSON (`check-migration-history.mjs`) and stops on
+  anything it cannot read or on a migration that only the server knows.
+- It also keeps the server's login protection unless the value is explicit, and skips functions with unchanged code.
+  `verify_jwt` is now written for all 20 functions; the last deploy step compares the server with the auth matrix.
+- Functions are bundled in Docker; the deploy stops first if Docker is missing.
+- Checked against a local fake of the Supabase API with the real workflow steps: wrong protection is corrected although the
+  code did not change; the photo codec works from the new bundle. The real project was not touched: the first deploy after the
+  merge is the acceptance (RELEASE_TODO).
