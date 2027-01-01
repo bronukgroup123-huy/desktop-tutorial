@@ -34,6 +34,9 @@ class _Repo extends PicksRepository {
   bool online = false;
   final sent = <NewPick>[];
 
+  /// Сервер відповів відмовою.
+  ApiException? refusal;
+
   /// Точка вже є: відповідь на першу спробу не дійшла.
   DateTime? savedAt;
 
@@ -43,6 +46,7 @@ class _Repo extends PicksRepository {
   @override
   Future<CreatedPick> createPick(NewPick pick, PickPhoto photo) async {
     sent.add(pick);
+    if (refusal != null) throw refusal!;
     if (!online) throw const ApiException(code: ApiException.networkError);
     return CreatedPick.fromJson({'id': '11111111-1111-4111-8111-111111111111', 'visibility': 'private', 'status_label': 'Лише ви', 'marker_color': '#9e9e9e', 'captured_at': ?savedAt?.toUtc().toIso8601String(), 'photo_matches': ?photoMatches});
   }
@@ -286,6 +290,27 @@ void main() {
           [repo.sent[0].point, repo.sent[0].capturedAt, 'p1', 'boletus_edulis']);
       expect(await saved(tester, none), isEmpty);
       expect(await tester.runAsync(() => PickDraftStore(testOwner).original('11111111-1111-4111-8111-111111111111')), isNotNull);
+    });
+
+    testWidgets('сервер просить повторити (503) — форма відкрита, чернетка й id ті самі, повтор надсилає', (tester) async {
+      await open(tester, fresh);
+      await saved(tester, one);
+      repo.refusal = const ApiException(code: 'try_again', statusCode: 503, serverMessage: 'Не вдалося опублікувати точку. Спробуйте ще раз.');
+      await tester.ensureVisible(find.text('Підтвердити знахідкою'));
+      await tester.tap(find.text('Підтвердити знахідкою'));
+      await settle(tester, () => present(find.textContaining('Спробуйте ще раз')));
+      expect(find.text('Не вдалося опублікувати точку. Спробуйте ще раз.'), findsOneWidget);
+      expect(find.byType(NewPickScreen), findsOneWidget);
+      expect(await saved(tester, one), hasLength(1));
+
+      await settle(tester, () => !present(find.textContaining('Спробуйте ще раз'))); // повідомлення закривало кнопку
+      repo
+        ..refusal = null
+        ..online = true;
+      await send(tester);
+      expect(repo.sent.map((p) => p.clientId).toSet(), hasLength(1));
+      expect(repo.sent, hasLength(2));
+      expect(await saved(tester, none), isEmpty);
     });
 
     testWidgets('відповідь загубилась, далі перезняли — нове фото не стає оригіналом старої точки', (tester) async {

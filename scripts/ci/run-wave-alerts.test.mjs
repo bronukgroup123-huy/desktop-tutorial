@@ -167,6 +167,19 @@ test("running out of time fails the job; users that kept failing are a warning",
   assert(some.state.lines.some((l) => l.startsWith("::warning::") && l.includes("2 users")));
 });
 
+test("warns when the morning database schedule left people unchecked", async () => {
+  const warned = async (at, answer) => {
+    const s = server([answer]);
+    s.state.clock = Date.parse(at);
+    await runWaveAlerts(s.options);
+    return s.state.lines.some((l) => l.startsWith("::warning::") && l.includes("morning database schedule"));
+  };
+  assert.equal(await warned("2027-01-15T08:00:00Z", batch({})), true); // 10:00 взимку
+  assert.equal(await warned("2027-07-15T07:00:00Z", batch({})), true); // 10:00 влітку
+  assert.equal(await warned("2027-01-15T07:59:00Z", batch({})), false);
+  assert.equal(await warned("2027-01-15T13:00:00Z", batch({ users: 0, areas: 0, sent: 0 })), false);
+});
+
 test("invalid success payloads fail closed", async () => {
   let calls = 0;
   await assert.rejects(

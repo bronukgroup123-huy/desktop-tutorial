@@ -360,6 +360,22 @@ async function waveAlerts(): Promise<Record<string, unknown>> {
 const wavesFirst = await waveAlerts(), wavesAgain = await waveAlerts();
 check("wave alerts: one user, checked once", wavesFirst.users === 1 && wavesFirst.areas === 1 && wavesFirst.sent === 0 &&
   wavesFirst.remaining === 0 && wavesFirst.failed === 0 && wavesAgain.users === 0, [wavesFirst, wavesAgain]);
+// Розклад бази: відповідь одразу, а людину перевірено вже після неї.
+const waveDay = kyivDay(0);
+await seed("PATCH", `wave_alert_progress?day=eq.${waveDay}`, { day: "2026-01-01" });
+const waveTick = await fetch(`${API}/functions/v1/v1-wave-alerts`, {
+  method: "POST", headers: { apikey: ANON, "x-mr-server-key": SERVICE, "x-mr-background": "1" },
+});
+const waveStarted = await json(waveTick);
+check("wave alerts: background start", waveTick.status === 202 && (waveStarted.data as { started?: boolean } | undefined)?.started === true, [waveTick.status, waveStarted]);
+let waveChecked: unknown = null;
+for (let i = 0; i < 30; i++) {
+  const res = await fetch(`${API}/rest/v1/wave_alert_progress?select=day,done`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
+  waveChecked = await res.json();
+  if ((waveChecked as Array<{ day?: string; done?: boolean }>)[0]?.done && (waveChecked as Array<{ day?: string }>)[0]?.day === waveDay) break;
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+check("wave alerts: background work finished", JSON.stringify(waveChecked) === JSON.stringify([{ day: waveDay, done: true }]), waveChecked);
 
 // Comparison: one debit per selected slot, replay-safe and transactionally capped.
 const {id:compareUserId,token:compareUser}=await register();
@@ -464,6 +480,43 @@ const shifts = await compareRpc("pick_neighbour_displays", { p_user_id: userId, 
 const shown = (shifts.data as unknown as Array<Record<string, number>>)[0];
 check("public pick: label stays in the forest", shown && Math.abs(shown.label_lat - LAT) <= 0.00051 && shown.label_lng > LNG + 0.003 &&
   shown.shift_m >= 300 && shown.shift_m <= 500, shifts);
+
+// Дві знахідки поруч, опубліковані одночасно, — по різні боки межі клітинки зсуву: без звірки мали б два різні зсуви.
+{
+  const { id: authorId, token: author } = await register();
+  await call("race author home region", "PATCH", "v1-me", { token: author, body: { home_region_slug: "lvivska", ...(terms ? { accept_terms_version: terms } : {}) } });
+  await seed("PATCH", `users?id=eq.${authorId}`, { rating: 500 });
+  const edge = Math.round(LAT * 100) / 100;
+  // Тісне місце поза контуром лісу: тут спільний зсув завжди можливий (винятки для лісу й малого гаю — ADR-019 §19.6).
+  const ai = { model_version: "ci", subject: "mushroom", top: [{ species_id: "boletus_edulis", level: "high" }], match: true, twin_alert: false };
+  const both = await Promise.all([edge - 0.0002, edge + 0.0002].map((lat) =>
+    createPick(author, { lat, visibility: "public", species_id: "boletus_edulis", ai_check: ai }, [201])));
+  const known = await compareRpc("pick_neighbour_displays", { p_user_id: authorId, p_lat: edge, p_lng: LNG });
+  check("public picks at the same moment share one shift", both.every((p) => p.visibility === "public") && (known.data as unknown as unknown[]).length === 1, known);
+
+  // Те саме для «нова + публікація приватної» й двох публікацій приватних: інші автори, те саме місце.
+  for (const kinds of ["create+update", "update+update"]) {
+    const { id, token } = await register();
+    await call("race author home region", "PATCH", "v1-me", { token, body: { home_region_slug: "lvivska", ...(terms ? { accept_terms_version: terms } : {}) } });
+    await seed("PATCH", `users?id=eq.${id}`, { rating: 500 });
+    const hidden = (lat: number) => createPick(token, { lat, visibility: "private", species_id: "boletus_edulis" }, [201]);
+    const publish = (pick: Record<string, unknown>) =>
+      call("publish a private pick", "PATCH", `v1-picks/${pick.id}`, { token, body: { visibility: "public", ai_check: ai } });
+    const second = await hidden(edge + 0.0002);
+    const first = kinds === "update+update" ? await hidden(edge - 0.0002) : null;
+    await Promise.all([
+      first ? publish(first) : createPick(token, { lat: edge - 0.0002, visibility: "public", species_id: "boletus_edulis", ai_check: ai }, [201]),
+      publish(second),
+    ]);
+    const shifts = await compareRpc("pick_neighbour_displays", { p_user_id: id, p_lat: edge, p_lng: LNG });
+    check(`public picks at the same moment share one shift: ${kinds}`, (shifts.data as unknown as unknown[]).length === 1, shifts);
+
+    // Функція попередньої версії викликає RPC без нового параметра: під час оновлення це має працювати.
+    const old = await compareRpc("update_pick_guarded", { p_user_id: id, p_pick_id: second.id, p_visibility: "private", p_set_description: false,
+      p_description: null, p_display_lat: null, p_display_lng: null, p_ai_check: null });
+    check(`previous function version keeps working: ${kinds}`, old.status === 200 && old.data.ok === true, old);
+  }
+}
 
 // AUD-001. Синтетичний похід без одержувачів чи зовнішніх сповіщень.
 {

@@ -510,6 +510,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Error' } # try_again: нічого не записано, можна повторити
         '429':
           description: '`private_limit_reached` (5 приватних одночасно), `weekly_limit_reached` (тижневий ліміт точок) або `rate_limited` (+ `Retry-After`)'
           content:
@@ -882,6 +883,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' } # try_again: нічого не записано, можна повторити
         '429': { $ref: '#/components/responses/Error' }
     delete:
       operationId: deletePick

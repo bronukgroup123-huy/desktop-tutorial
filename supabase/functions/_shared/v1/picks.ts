@@ -523,6 +523,7 @@ const LIMIT_STATUS: Record<string, number> = {
   registration_required: 403,
   report_limit_reached: 429,
   pick_not_found: 404,
+  try_again: 503,
 };
 
 /** Відмова БД-функції лімітів → помилка API з її кодом і текстом. */
@@ -659,9 +660,8 @@ async function createPick(
   const id = (deps.newId ?? (() => crypto.randomUUID()))();
 
   // 10. Публічна точка: чужі бачать лише стабільно зсунуте місце (ADR-018 §18.5).
-  const display = input.visibility === "public"
-    ? await displayPoint(deps, user.id, input, input.forestContour)
-    : null;
+  const place = () => input.visibility === "public" ? displayPoint(deps, user.id, input, input.forestContour) : Promise.resolve(null);
+  const first = await place();
 
   let stored = photo;
   // Old APKs delete their local photo after upload. Do not silently destroy
@@ -704,7 +704,7 @@ async function createPick(
   };
   let inserted: { data: unknown; error: unknown };
   try {
-    inserted = await deps.db.rpc("create_pick_guarded", {
+    inserted = await writePlaced(first, place, (at) => deps.db.rpc("create_pick_guarded", {
       p_id: id,
       p_user_id: user.id,
       p_client_id: input.clientId,
@@ -717,9 +717,8 @@ async function createPick(
       p_ai_check: aiCheck,
       p_twin_alert: input.aiCheck?.twin_alert === true,
       p_captured_at: input.capturedAt.toISOString(),
-      p_display_lat: display?.lat ?? null,
-      p_display_lng: display?.lng ?? null,
-    });
+      ...at,
+    }));
   } catch (err) {
     inserted = { data: null, error: err };
   }
@@ -807,7 +806,7 @@ async function displayPoint(
   at: { lat: number; lng: number },
   forestContour: unknown,
   pickId: string | null = null,
-): Promise<{ lat: number; lng: number }> {
+): Promise<Placement> {
   const { data, error } = await deps.db.rpc("pick_neighbour_displays", {
     p_user_id: userId,
     p_lat: at.lat,
@@ -815,12 +814,44 @@ async function displayPoint(
     p_pick_id: pickId,
   });
   if (error || !Array.isArray(data)) dbFail("pick_neighbour_displays", error ?? "not a list");
-  return chooseDisplay(
+  const display = chooseDisplay(
     at,
     parseForestContour(forestContour, at),
     data as KnownDisplay[],
     await fuzzOffset(fuzzSeed(userId, at.lat, at.lng), deps.fuzzSecret),
   );
+  return {
+    p_display_lat: display.lat,
+    p_display_lng: display.lng,
+    p_shift_seen: { lat: at.lat, lng: at.lng, pick_id: pickId, known: data },
+  };
+}
+
+/** Показане місце й те, на що спирався розрахунок: базі для звірки перед записом. */
+interface Placement {
+  p_display_lat: number | null;
+  p_display_lng: number | null;
+  p_shift_seen: unknown;
+}
+const NOT_PLACED: Placement = { p_display_lat: null, p_display_lng: null, p_shift_seen: null };
+const PLACE_ATTEMPTS = 5;
+
+/**
+ * Записати точку з показаним місцем. Поки рахували, автор міг опублікувати іншу точку поруч: тоді база нічого не
+ * записує (`shift_changed`), і місце рахуємо знову — з її зсувом. Інакше дві точки мали б різні зсуви, а це видає справжнє місце.
+ */
+async function writePlaced(
+  first: Placement | null,
+  place: () => Promise<Placement | null>,
+  write: (at: Placement) => PromiseLike<{ data: unknown; error: unknown }>,
+): Promise<{ data: unknown; error: unknown }> {
+  let at = first;
+  for (let attempt = 1;; attempt++) {
+    const res = await write(at ?? NOT_PLACED);
+    if (res.error || (res.data as { code?: unknown } | null)?.code !== "shift_changed") return res;
+    if (attempt === PLACE_ATTEMPTS) return { data: { ...(res.data as object), code: "try_again", message: "Не вдалося опублікувати точку. Спробуйте ще раз." }, error: null };
+    at = await place();
+  }
 }
 
 // ─── Підтвердження відповіддю знахідкою (B3.8, ADR-019 §19.5) ──────────────
@@ -973,7 +1004,7 @@ async function updatePick(req: Request, pickId: string, user: AuthUser, deps: Pi
   if (input.visibility === "public") assertRegistered(user);
 
   // Для публікації потрібне зсунуте місце: його рахує сервер із точних координат (ADR-018 §18.5).
-  let display: { lat: number; lng: number } | null = null;
+  let place: () => Promise<Placement | null> = () => Promise.resolve(null);
   if (input.visibility === "public") {
     const regionId = requireHomeRegion(await loadHomeRegionId(deps.db, user.id));
     const { data, error } = await deps.db.rpc("get_pick_card_guarded", { p_user_id: user.id, p_region_id: regionId, p_pick_id: pickId });
@@ -982,19 +1013,19 @@ async function updatePick(req: Request, pickId: string, user: AuthUser, deps: Pi
     if (!card || card.is_mine !== true || typeof card.lat !== "number" || typeof card.lng !== "number") {
       throw new HttpError(404, "pick_not_found", "Точку не знайдено");
     }
-    display = await displayPoint(deps, user.id, { lat: card.lat, lng: card.lng }, input.forestContour, pickId);
+    const exact = { lat: card.lat, lng: card.lng };
+    place = () => displayPoint(deps, user.id, exact, input.forestContour, pickId);
   }
 
-  const { data, error } = await deps.db.rpc("update_pick_guarded", {
+  const { data, error } = await writePlaced(await place(), place, (at) => deps.db.rpc("update_pick_guarded", {
     p_user_id: user.id,
     p_pick_id: pickId,
     p_visibility: input.visibility,
     p_set_description: input.description !== undefined,
     p_description: input.description ?? null,
-    p_display_lat: display?.lat ?? null,
-    p_display_lng: display?.lng ?? null,
+    ...at,
     p_ai_check: input.aiCheck,
-  });
+  }));
   if (error) dbFail("update_pick_guarded", error);
   const res = data as { ok?: boolean; code?: string; message?: string; pick?: PickRow & { description?: string | null } } | null;
   if (!res) dbFail("update_pick_guarded", "empty result");
