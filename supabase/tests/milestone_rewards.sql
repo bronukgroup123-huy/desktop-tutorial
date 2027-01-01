@@ -53,7 +53,7 @@ BEGIN
 
   -- 1. гість — стрічки немає, листівка не записується
   f := public.reward_feed(guest);
-  IF (f ->> 'ok')::boolean OR f ->> 'code' <> 'registration_required' THEN RAISE EXCEPTION 'Test 1 failed: %', f; END IF;
+  IF (f ->> 'ok')::boolean IS DISTINCT FROM false OR f ->> 'code' IS DISTINCT FROM 'registration_required' THEN RAISE EXCEPTION 'Test 1 failed: %', f; END IF;
   IF (public.record_milestone(guest, 'postcard') ->> 'recorded')::boolean
      OR EXISTS (SELECT 1 FROM public.milestone_events WHERE user_id = guest) THEN
     RAISE EXCEPTION 'Test 1b failed';
@@ -62,7 +62,7 @@ BEGIN
   -- 2. перший виклик: стара історія (нарахування до появи стрічки) не програється
   INSERT INTO public.spores_ledger (user_id, delta, reason, ref) VALUES (a, 50, 'certificate', 'knowledge');
   f := public.reward_feed(a);
-  IF NOT (f ->> 'ok')::boolean OR jsonb_array_length(f -> 'items') <> 0
+  IF (f ->> 'ok')::boolean IS NOT TRUE OR jsonb_array_length(f -> 'items') IS DISTINCT FROM 0
      OR (f ->> 'seen')::bigint <> (SELECT max(id) FROM public.spores_ledger WHERE user_id = a) THEN
     RAISE EXCEPTION 'Test 2 failed: %', f;
   END IF;
@@ -70,28 +70,28 @@ BEGIN
   -- 3. перша покупка → +10 одразу в стрічці; друга покупка — нічого
   INSERT INTO public.user_items (user_id, item_id, price) VALUES (a, item, 30);
   f := public.reward_feed(a);
-  IF pg_temp.fed(f, 'first_purchase') <> 10 OR (f ->> 'balance')::int <> 60 OR pg_temp.spores(a) <> 60 THEN
+  IF pg_temp.fed(f, 'first_purchase') IS DISTINCT FROM 10 OR (f ->> 'balance')::int IS DISTINCT FROM 60 OR pg_temp.spores(a) IS DISTINCT FROM 60 THEN
     RAISE EXCEPTION 'Test 3 failed: %', f;
   END IF;
   INSERT INTO public.user_items (user_id, item_id, price) VALUES (a, item2, 30);
   PERFORM public.reward_feed(a);
-  IF pg_temp.claims(a, 'first_purchase') <> 1 OR pg_temp.spores(a) <> 60 THEN RAISE EXCEPTION 'Test 3b failed'; END IF;
+  IF pg_temp.claims(a, 'first_purchase') IS DISTINCT FROM 1 OR pg_temp.spores(a) IS DISTINCT FROM 60 THEN RAISE EXCEPTION 'Test 3b failed'; END IF;
 
   -- 4. показано: позначка вперед — стрічка порожня; назад і за межі свого журналу — ні
   last_id := ((f -> 'items' -> -1) ->> 'id')::bigint;
   PERFORM public.reward_feed_seen(a, last_id);
   f := public.reward_feed(a);
-  IF jsonb_array_length(f -> 'items') <> 0 THEN RAISE EXCEPTION 'Test 4 failed: %', f; END IF;
+  IF jsonb_array_length(f -> 'items') IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 4 failed: %', f; END IF;
   PERFORM public.reward_feed_seen(a, 1);
-  IF (SELECT rewards_seen_id FROM public.users WHERE id = a) <> last_id THEN RAISE EXCEPTION 'Test 4b failed: back'; END IF;
+  IF (SELECT rewards_seen_id FROM public.users WHERE id = a) IS DISTINCT FROM last_id THEN RAISE EXCEPTION 'Test 4b failed: back'; END IF;
   PERFORM public.reward_feed_seen(a, last_id + 1000000);
-  IF (SELECT rewards_seen_id FROM public.users WHERE id = a) <> last_id THEN RAISE EXCEPTION 'Test 4c failed: beyond'; END IF;
+  IF (SELECT rewards_seen_id FROM public.users WHERE id = a) IS DISTINCT FROM last_id THEN RAISE EXCEPTION 'Test 4c failed: beyond'; END IF;
 
   -- 5. без ретроспективи: перша покупка до запуску — нагороди немає й за нові покупки
   INSERT INTO public.user_items (user_id, item_id, price, bought_at) VALUES (b, item, 30, launch - INTERVAL '1 day');
   INSERT INTO public.user_items (user_id, item_id, price) VALUES (b, item2, 30);
   PERFORM public.queue_milestone_reward_claims();
-  IF pg_temp.claims(b, 'first_purchase') <> 0 THEN RAISE EXCEPTION 'Test 5 failed'; END IF;
+  IF pg_temp.claims(b, 'first_purchase') IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 5 failed'; END IF;
 
   -- 6. перший друг — кожному свій, через cron; дружба з гостем — ні
   INSERT INTO public.friendships (user_a, user_b, status, requested_by, responded_at)
@@ -102,38 +102,38 @@ BEGIN
   PERFORM public.process_reward_claims();
   IF NOT EXISTS (SELECT 1 FROM public.spores_ledger WHERE user_id = a AND reason = 'first_friend' AND delta = 15)
      OR NOT EXISTS (SELECT 1 FROM public.spores_ledger WHERE user_id = c AND reason = 'first_friend' AND delta = 15)
-     OR pg_temp.claims(b, 'first_friend') <> 0 OR pg_temp.claims(guest, 'first_friend') <> 0 THEN
+     OR pg_temp.claims(b, 'first_friend') IS DISTINCT FROM 0 OR pg_temp.claims(guest, 'first_friend') IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 6 failed';
   END IF;
   f := public.reward_feed(a);
-  IF pg_temp.fed(f, 'first_friend') <> 15 THEN RAISE EXCEPTION 'Test 6b failed: %', f; END IF;
+  IF pg_temp.fed(f, 'first_friend') IS DISTINCT FROM 15 THEN RAISE EXCEPTION 'Test 6b failed: %', f; END IF;
 
   -- 7. новий рівень: сума балів перейшла 51 → +20 раз; 201 — ще +20; поріг, перейдений до запуску, — ні
   INSERT INTO public.rating_events (user_id, delta, reason) VALUES (a, 30, 'quiz_module'), (a, 25, 'quiz_module');
   f := public.reward_feed(a);
-  IF pg_temp.fed(f, 'level_up') <> 20
+  IF pg_temp.fed(f, 'level_up') IS DISTINCT FROM 20
      OR NOT EXISTS (SELECT 1 FROM public.reward_claims WHERE user_id = a AND kind = 'level_up' AND ref = 'level_51' AND status = 'awarded') THEN
     RAISE EXCEPTION 'Test 7 failed: %', f;
   END IF;
   INSERT INTO public.rating_events (user_id, delta, reason) VALUES (a, 10, 'quiz_module');
   PERFORM public.reward_feed(a);
-  IF pg_temp.claims(a, 'level_up') <> 1 THEN RAISE EXCEPTION 'Test 7b failed: twice'; END IF;
+  IF pg_temp.claims(a, 'level_up') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 7b failed: twice'; END IF;
   INSERT INTO public.rating_events (user_id, delta, reason) VALUES (a, 150, 'quiz_module');
   PERFORM public.reward_feed(a);
-  IF pg_temp.claims(a, 'level_up') <> 2
+  IF pg_temp.claims(a, 'level_up') IS DISTINCT FROM 2
      OR NOT EXISTS (SELECT 1 FROM public.reward_claims WHERE user_id = a AND ref = 'level_201') THEN
     RAISE EXCEPTION 'Test 7c failed';
   END IF;
   INSERT INTO public.rating_events (user_id, delta, reason, created_at) VALUES (b, 60, 'quiz_module', launch - INTERVAL '1 day');
   INSERT INTO public.rating_events (user_id, delta, reason) VALUES (b, 5, 'quiz_module');
   PERFORM public.queue_milestone_reward_claims();
-  IF pg_temp.claims(b, 'level_up') <> 0 THEN RAISE EXCEPTION 'Test 7d failed: retro level'; END IF;
+  IF pg_temp.claims(b, 'level_up') IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 7d failed: retro level'; END IF;
 
   -- 8. листівка: подія від застосунку (повтор — та сама) → +5 раз
   PERFORM public.record_milestone(a, 'postcard');
   PERFORM public.record_milestone(a, 'postcard');
   f := public.reward_feed(a);
-  IF (SELECT count(*) FROM public.milestone_events WHERE user_id = a) <> 1 OR pg_temp.fed(f, 'first_postcard') <> 5 THEN
+  IF (SELECT count(*) FROM public.milestone_events WHERE user_id = a) IS DISTINCT FROM 1 OR pg_temp.fed(f, 'first_postcard') <> 5 THEN
     RAISE EXCEPTION 'Test 8 failed: %', f;
   END IF;
   BEGIN
@@ -154,8 +154,8 @@ BEGIN
   INSERT INTO public.reward_claims (user_id, kind, ref, event_at, status, amount, decided_at)
   VALUES (a, 'safe_hike', 'd4f00001-0000-4000-8000-0000000000f1', now(), 'awarded', 15, now());
   f := public.reward_feed(a);
-  IF pg_temp.fed(f, 'first_test') <> 5 OR pg_temp.fed(f, 'first_area') <> 10 OR pg_temp.fed(f, 'first_find') <> 10
-     OR pg_temp.fed(f, 'first_share') <> 10 OR pg_temp.fed(f, 'first_hike') <> 15 THEN
+  IF pg_temp.fed(f, 'first_test') IS DISTINCT FROM 5 OR pg_temp.fed(f, 'first_area') IS DISTINCT FROM 10 OR pg_temp.fed(f, 'first_find') IS DISTINCT FROM 10
+     OR pg_temp.fed(f, 'first_share') IS DISTINCT FROM 10 OR pg_temp.fed(f, 'first_hike') IS DISTINCT FROM 15 THEN
     RAISE EXCEPTION 'Test 9 failed: %', f;
   END IF;
   -- у стрічці — лише нарахування (не покупки й не скасування), по порядку
@@ -163,7 +163,7 @@ BEGIN
     RAISE EXCEPTION 'Test 9b failed: %', f;
   END IF;
   PERFORM public.reward_feed(a);
-  IF (SELECT count(*) FROM public.reward_claims WHERE user_id = a AND ref = 'first') <> 8 THEN
+  IF (SELECT count(*) FROM public.reward_claims WHERE user_id = a AND ref = 'first') IS DISTINCT FROM 8 THEN
     RAISE EXCEPTION 'Test 9c failed: % first claims', (SELECT count(*) FROM public.reward_claims WHERE user_id = a AND ref = 'first');
   END IF;
 
@@ -172,7 +172,7 @@ BEGIN
   INSERT INTO public.analysis_areas (user_id, slot, center, size_km, region_id)
   VALUES (c, 1, 'SRID=4326;POINT(30.5 50.4)', 5, rid);
   PERFORM public.reward_feed(c);
-  IF pg_temp.claims(c, 'first_area') <> 0 THEN RAISE EXCEPTION 'Test 10 failed'; END IF;
+  IF pg_temp.claims(c, 'first_area') IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 10 failed'; END IF;
   UPDATE public.reward_rules SET enabled = true WHERE kind = 'first_area';
 
   RAISE NOTICE 'OK перші кроки й рівні: суми, раз, без ретроспективи, лише акаунти, стрічка й позначка, вимикач';

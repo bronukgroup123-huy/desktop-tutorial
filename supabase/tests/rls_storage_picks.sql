@@ -43,7 +43,7 @@ DECLARE
   n INT;
 BEGIN
   SELECT count(*) INTO n FROM storage.objects WHERE bucket_id = 'mushroom-photos';
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 2a failed: owner sees % objects, expected 1', n; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 2a failed: owner sees % objects, expected 1', n; END IF;
 
   IF EXISTS (
     SELECT 1 FROM storage.objects
@@ -65,7 +65,7 @@ BEGIN
   END;
   UPDATE storage.objects SET metadata = '{"tampered":true}' WHERE bucket_id = 'mushroom-photos' AND name LIKE 'd1000000-%';
   GET DIAGNOSTICS n = ROW_COUNT;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 2h failed: user updated own draft directly'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 2h failed: user updated own draft directly'; END IF;
 
   BEGIN
     INSERT INTO storage.objects (bucket_id, name, owner_id)
@@ -93,7 +93,7 @@ BEGIN
   WHERE bucket_id = 'mushroom-photos'
     AND name = 'd2000000-0000-4000-8000-000000000002/22222222-2222-4222-8222-222222222222.jpg';
   GET DIAGNOSTICS n = ROW_COUNT;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 2e failed: user updated a foreign draft'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 2e failed: user updated a foreign draft'; END IF;
 
   -- Нове сховище й так забороняє DELETE у SQL; вимикаємо його запобіжник, щоб перевірити саме RLS.
   PERFORM set_config('storage.allow_delete_query', 'true', true);
@@ -101,7 +101,7 @@ BEGIN
   WHERE bucket_id = 'mushroom-photos'
     AND name = 'picks/33333333-3333-4333-8333-333333333333.jpg';
   GET DIAGNOSTICS n = ROW_COUNT;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 2f failed: user deleted a server-only final photo'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 2f failed: user deleted a server-only final photo'; END IF;
 END $$;
 
 RESET ROLE;
@@ -116,7 +116,7 @@ DO $$
 DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n FROM storage.objects WHERE bucket_id = 'mushroom-photos';
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 3 failed: second user sees % objects, expected 1', n; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 3 failed: second user sees % objects, expected 1', n; END IF;
 END $$;
 
 RESET ROLE;
@@ -127,7 +127,7 @@ DO $$
 DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n FROM storage.objects WHERE bucket_id = 'mushroom-photos';
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 4a failed: anon sees % private objects', n; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 4a failed: anon sees % private objects', n; END IF;
   BEGIN
     INSERT INTO storage.objects (bucket_id, name)
     VALUES ('mushroom-photos', 'anonymous/file.jpg');

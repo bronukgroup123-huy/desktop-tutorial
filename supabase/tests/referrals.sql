@@ -36,29 +36,29 @@ BEGIN
   -- 1. код: 8 символів без 0/O/1/I, той самий при повторі
   r := public.my_referral_code(inviter);
   code := r->>'code';
-  IF r->>'ok' <> 'true' OR code !~ '^[A-HJ-NP-Z2-9]{8}$' OR public.my_referral_code(inviter)->>'code' <> code
-     OR (r->>'bonuses_left')::int <> 5 THEN
+  IF r->>'ok' IS DISTINCT FROM 'true' OR code !~ '^[A-HJ-NP-Z2-9]{8}$' OR public.my_referral_code(inviter)->>'code' IS DISTINCT FROM code
+     OR (r->>'bonuses_left')::int IS DISTINCT FROM 5 THEN
     RAISE EXCEPTION 'Test 1 failed: %', r;
   END IF;
 
   -- 2. відмови: невідомий, свій, старий акаунт, заблокований
-  IF public.redeem_referral(invitee, 'ZZZZZZZZ')->>'code' <> 'invalid_code' THEN RAISE EXCEPTION 'Test 2a failed'; END IF;
-  IF public.redeem_referral(inviter, code)->>'code' <> 'own_code' THEN RAISE EXCEPTION 'Test 2b failed'; END IF;
-  IF public.redeem_referral(old, code)->>'code' <> 'too_late' THEN RAISE EXCEPTION 'Test 2c failed'; END IF;
+  IF public.redeem_referral(invitee, 'ZZZZZZZZ')->>'code' IS DISTINCT FROM 'invalid_code' THEN RAISE EXCEPTION 'Test 2a failed'; END IF;
+  IF public.redeem_referral(inviter, code)->>'code' IS DISTINCT FROM 'own_code' THEN RAISE EXCEPTION 'Test 2b failed'; END IF;
+  IF public.redeem_referral(old, code)->>'code' IS DISTINCT FROM 'too_late' THEN RAISE EXCEPTION 'Test 2c failed'; END IF;
   INSERT INTO public.friendships (user_a, user_b, status, requested_by, blocked_by)
   VALUES (LEAST(inviter, blk), GREATEST(inviter, blk), 'blocked', inviter, inviter);
-  IF public.redeem_referral(blk, code)->>'code' <> 'invalid_code' THEN RAISE EXCEPTION 'Test 2d failed'; END IF;
+  IF public.redeem_referral(blk, code)->>'code' IS DISTINCT FROM 'invalid_code' THEN RAISE EXCEPTION 'Test 2d failed'; END IF;
 
   -- 3. активувати: малими літерами з пробілами — теж; удруге — already_redeemed
   r := public.redeem_referral(invitee, ' ' || lower(code) || ' ');
-  IF r->>'ok' <> 'true' OR r->>'inviter_handle' <> 'Запрошувач' OR r->>'friends_now' <> 'true'
+  IF r->>'ok' IS DISTINCT FROM 'true' OR r->>'inviter_handle' IS DISTINCT FROM 'Запрошувач' OR r->>'friends_now' IS DISTINCT FROM 'true'
      OR NOT public.are_friends(inviter, invitee) THEN
     RAISE EXCEPTION 'Test 3a failed (account — friends at once): %', r;
   END IF;
-  IF public.redeem_referral(invitee, code)->>'code' <> 'already_redeemed' THEN RAISE EXCEPTION 'Test 3b failed'; END IF;
+  IF public.redeem_referral(invitee, code)->>'code' IS DISTINCT FROM 'already_redeemed' THEN RAISE EXCEPTION 'Test 3b failed'; END IF;
   -- гість теж може активувати
   r := public.redeem_referral(guest, code);
-  IF r->>'ok' <> 'true' OR r->>'friends_now' <> 'false' THEN RAISE EXCEPTION 'Test 3c failed: %', r; END IF;
+  IF r->>'ok' IS DISTINCT FROM 'true' OR r->>'friends_now' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Test 3c failed: %', r; END IF;
 
   -- 4. cron: гість — досі не друг; бонусу ще немає (походу не було); після входу гостя — друзі
   PERFORM public.award_due_referrals();
@@ -88,7 +88,7 @@ BEGIN
   VALUES (invitee, 'closed', '[{"lat":50,"lng":24}]', now(), now(), 'home');
   PERFORM public.award_due_referrals();
   PERFORM public.award_due_referrals();
-  IF (SELECT rating FROM public.users WHERE id = invitee) <> 10 OR (SELECT rating FROM public.users WHERE id = inviter) <> 10 THEN
+  IF (SELECT rating FROM public.users WHERE id = invitee) IS DISTINCT FROM 10 OR (SELECT rating FROM public.users WHERE id = inviter) IS DISTINCT FROM 10 THEN
     RAISE EXCEPTION 'Test 5 failed: ratings % / %',
       (SELECT rating FROM public.users WHERE id = invitee), (SELECT rating FROM public.users WHERE id = inviter);
   END IF;
@@ -101,13 +101,13 @@ BEGIN
     VALUES (u, 'closed', '[{"lat":50,"lng":24}]', now(), now(), 'home');
   END LOOP;
   PERFORM public.award_due_referrals();
-  IF (SELECT count(*) FROM public.rating_events WHERE user_id = inviter AND reason = 'referral') <> 5 THEN
+  IF (SELECT count(*) FROM public.rating_events WHERE user_id = inviter AND reason = 'referral') IS DISTINCT FROM 5 THEN
     RAISE EXCEPTION 'Test 6a failed: inviter bonuses %', (SELECT count(*) FROM public.rating_events WHERE user_id = inviter AND reason = 'referral');
   END IF;
-  IF (SELECT count(*) FROM public.rating_events WHERE reason = 'referral' AND user_id::text LIKE 'b8100000-%') <> 6 THEN
+  IF (SELECT count(*) FROM public.rating_events WHERE reason = 'referral' AND user_id::text LIKE 'b8100000-%') IS DISTINCT FROM 6 THEN
     RAISE EXCEPTION 'Test 6b failed: each invitee gets the bonus';
   END IF;
-  IF (public.my_referral_code(inviter)->>'bonuses_left')::int <> 0 OR (public.my_referral_code(inviter)->>'invited')::int <> 8 THEN
+  IF (public.my_referral_code(inviter)->>'bonuses_left')::int IS DISTINCT FROM 0 OR (public.my_referral_code(inviter)->>'invited')::int IS DISTINCT FROM 8 THEN
     RAISE EXCEPTION 'Test 6c failed: %', public.my_referral_code(inviter);
   END IF;
 

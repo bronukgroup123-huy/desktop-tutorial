@@ -35,74 +35,74 @@ DECLARE
 BEGIN
   -- 1. Запит → у мене «outgoing», в нього «incoming», push отримувачу.
   res := public.friend_action(u1, u2, 'request', t0);
-  IF res->>'relation' <> 'outgoing' OR res->>'notify' <> 'request' THEN RAISE EXCEPTION 'Test 1 failed: %', res; END IF;
-  IF public.friend_relation(u2, u1) <> 'incoming' THEN RAISE EXCEPTION 'Test 1b failed'; END IF;
+  IF res->>'relation' IS DISTINCT FROM 'outgoing' OR res->>'notify' IS DISTINCT FROM 'request' THEN RAISE EXCEPTION 'Test 1 failed: %', res; END IF;
+  IF public.friend_relation(u2, u1) IS DISTINCT FROM 'incoming' THEN RAISE EXCEPTION 'Test 1b failed'; END IF;
   -- повторний запит — без дубля й без push
   res := public.friend_action(u1, u2, 'request', t0);
   IF res->>'notify' IS NOT NULL THEN RAISE EXCEPTION 'Test 1c failed: %', res; END IF;
 
   -- 2. Прийняти → друзі, push тому, хто запитував.
   res := public.friend_action(u2, u1, 'accept', t0);
-  IF res->>'relation' <> 'friends' OR res->>'notify' <> 'accepted' THEN RAISE EXCEPTION 'Test 2 failed: %', res; END IF;
-  IF NOT public.are_friends(u1, u2) OR public.friend_count(u1) <> 1 THEN RAISE EXCEPTION 'Test 2b failed'; END IF;
+  IF res->>'relation' IS DISTINCT FROM 'friends' OR res->>'notify' IS DISTINCT FROM 'accepted' THEN RAISE EXCEPTION 'Test 2 failed: %', res; END IF;
+  IF NOT public.are_friends(u1, u2) OR public.friend_count(u1) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 2b failed'; END IF;
 
   -- 3. Видалити — мовчки, рядка немає.
   res := public.friend_action(u2, u1, 'remove', t0);
-  IF res->>'relation' <> 'none' OR public.are_friends(u1, u2) THEN RAISE EXCEPTION 'Test 3 failed: %', res; END IF;
+  IF res->>'relation' IS DISTINCT FROM 'none' OR public.are_friends(u1, u2) THEN RAISE EXCEPTION 'Test 3 failed: %', res; END IF;
 
   -- 4. Зустрічний запит = прийняти.
   PERFORM public.friend_action(u1, u3, 'request', t0);
   res := public.friend_action(u3, u1, 'request', t0);
-  IF res->>'relation' <> 'friends' OR res->>'notify' <> 'accepted' THEN RAISE EXCEPTION 'Test 4 failed: %', res; END IF;
+  IF res->>'relation' IS DISTINCT FROM 'friends' OR res->>'notify' IS DISTINCT FROM 'accepted' THEN RAISE EXCEPTION 'Test 4 failed: %', res; END IF;
 
   -- 5. Відхилено → повтор від того самого — лише через 30 днів; відхилити можна лише чужий запит.
   PERFORM public.friend_action(u2, u1, 'request', t0);
   res := public.friend_action(u2, u1, 'accept', t0);
-  IF res->>'code' <> 'no_request' THEN RAISE EXCEPTION 'Test 5a failed: %', res; END IF;
+  IF res->>'code' IS DISTINCT FROM 'no_request' THEN RAISE EXCEPTION 'Test 5a failed: %', res; END IF;
   PERFORM public.friend_action(u1, u2, 'decline', t0);
-  IF public.friend_relation(u2, u1) <> 'none' THEN RAISE EXCEPTION 'Test 5b failed'; END IF;
+  IF public.friend_relation(u2, u1) IS DISTINCT FROM 'none' THEN RAISE EXCEPTION 'Test 5b failed'; END IF;
   res := public.friend_action(u2, u1, 'request', t0 + interval '29 days');
-  IF res->>'code' <> 'request_cooldown' THEN RAISE EXCEPTION 'Test 5c failed: %', res; END IF;
+  IF res->>'code' IS DISTINCT FROM 'request_cooldown' THEN RAISE EXCEPTION 'Test 5c failed: %', res; END IF;
   res := public.friend_action(u2, u1, 'request', t0 + interval '31 days');
-  IF res->>'relation' <> 'outgoing' THEN RAISE EXCEPTION 'Test 5d failed: %', res; END IF;
+  IF res->>'relation' IS DISTINCT FROM 'outgoing' THEN RAISE EXCEPTION 'Test 5d failed: %', res; END IF;
   -- скасувати свій запит
   PERFORM public.friend_action(u2, u1, 'cancel', t0 + interval '31 days');
-  IF public.friend_relation(u1, u2) <> 'none' THEN RAISE EXCEPTION 'Test 5e failed'; END IF;
+  IF public.friend_relation(u1, u2) IS DISTINCT FROM 'none' THEN RAISE EXCEPTION 'Test 5e failed'; END IF;
 
   -- 6. Блок: усе зникає в обидва боки.
   PERFORM public.friend_action(u3, u1, 'remove', t0);
   PERFORM public.friend_action(u1, u3, 'request', t0);
   res := public.friend_action(u3, u1, 'block', t0);
-  IF res->>'relation' <> 'blocked' THEN RAISE EXCEPTION 'Test 6a failed: %', res; END IF;
-  IF public.friend_relation(u1, u3) <> 'hidden' OR public.friend_relation(u3, u1) <> 'blocked' THEN RAISE EXCEPTION 'Test 6b failed'; END IF;
+  IF res->>'relation' IS DISTINCT FROM 'blocked' THEN RAISE EXCEPTION 'Test 6a failed: %', res; END IF;
+  IF public.friend_relation(u1, u3) IS DISTINCT FROM 'hidden' OR public.friend_relation(u3, u1) IS DISTINCT FROM 'blocked' THEN RAISE EXCEPTION 'Test 6b failed'; END IF;
   res := public.friend_action(u1, u3, 'request', t0);
-  IF res->>'code' <> 'user_not_found' THEN RAISE EXCEPTION 'Test 6c failed: %', res; END IF;
+  IF res->>'code' IS DISTINCT FROM 'user_not_found' THEN RAISE EXCEPTION 'Test 6c failed: %', res; END IF;
   res := public.friend_action(u1, u3, 'unblock', t0);
-  IF res->>'code' <> 'user_not_found' THEN RAISE EXCEPTION 'Test 6d failed (blocked person unblocks): %', res; END IF;
+  IF res->>'code' IS DISTINCT FROM 'user_not_found' THEN RAISE EXCEPTION 'Test 6d failed (blocked person unblocks): %', res; END IF;
   SELECT count(*) INTO n FROM public.search_users_by_handle(u1, 'пет');
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 6e failed: blocker visible in search'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 6e failed: blocker visible in search'; END IF;
   SELECT count(*) INTO n FROM public.search_users_by_handle(u3, 'олен') s WHERE s.id = u1;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 6f failed: blocked visible in search'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 6f failed: blocked visible in search'; END IF;
   SELECT count(*) INTO n FROM public.friend_list(u1) WHERE id = u3;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 6g failed: blocker in my list'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 6g failed: blocker in my list'; END IF;
   SELECT count(*) INTO n FROM public.friend_list(u3) WHERE id = u1 AND kind = 'blocked';
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 6h failed: blocked list'; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 6h failed: blocked list'; END IF;
   res := public.friend_action(u3, u1, 'request', t0);
-  IF res->>'code' <> 'blocked_by_you' THEN RAISE EXCEPTION 'Test 6i failed: %', res; END IF;
+  IF res->>'code' IS DISTINCT FROM 'blocked_by_you' THEN RAISE EXCEPTION 'Test 6i failed: %', res; END IF;
   PERFORM public.friend_action(u3, u1, 'unblock', t0);
-  IF public.friend_relation(u1, u3) <> 'none' THEN RAISE EXCEPTION 'Test 6j failed'; END IF;
+  IF public.friend_relation(u1, u3) IS DISTINCT FROM 'none' THEN RAISE EXCEPTION 'Test 6j failed'; END IF;
 
   -- 7. Пошук: початок ніка, без урахування регістру, без себе; «_» і «%» — звичайні символи.
   SELECT count(*) INTO n FROM public.search_users_by_handle(u3, 'олен');
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 7a failed: % results', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 7a failed: % results', n; END IF;
   SELECT count(*) INTO n FROM public.search_users_by_handle(u1, 'олен');
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 7b failed: self in search'; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 7b failed: self in search'; END IF;
   SELECT count(*) INTO n FROM public.search_users_by_handle(u3, '%');
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 7c failed: wildcard not escaped'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 7c failed: wildcard not escaped'; END IF;
 
   -- 8. Не можна додати себе / неіснуючого.
-  IF public.friend_action(u1, u1, 'request', t0)->>'code' <> 'invalid_target' THEN RAISE EXCEPTION 'Test 8a failed'; END IF;
-  IF public.friend_action(u1, gen_random_uuid(), 'request', t0)->>'code' <> 'user_not_found' THEN RAISE EXCEPTION 'Test 8b failed'; END IF;
+  IF public.friend_action(u1, u1, 'request', t0)->>'code' IS DISTINCT FROM 'invalid_target' THEN RAISE EXCEPTION 'Test 8a failed'; END IF;
+  IF public.friend_action(u1, gen_random_uuid(), 'request', t0)->>'code' IS DISTINCT FROM 'user_not_found' THEN RAISE EXCEPTION 'Test 8b failed'; END IF;
 END $$;
 
 -- 9. Ліміт: 20 запитів на добу.
@@ -120,7 +120,7 @@ BEGIN
     IF (res->>'ok')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 9a failed at %: %', i, res; END IF;
   END LOOP;
   res := public.friend_action(u1, ids[21], 'request', t0 + interval '30 minutes');
-  IF res->>'code' <> 'daily_limit' THEN RAISE EXCEPTION 'Test 9b failed: %', res; END IF;
+  IF res->>'code' IS DISTINCT FROM 'daily_limit' THEN RAISE EXCEPTION 'Test 9b failed: %', res; END IF;
   res := public.friend_action(u1, ids[21], 'request', t0 + interval '25 hours');
   IF (res->>'ok')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 9c failed: %', res; END IF;
 END $$;
@@ -138,10 +138,10 @@ BEGIN
     VALUES (LEAST(u2, x), GREATEST(u2, x), 'accepted', x);
   END LOOP;
   res := public.friend_action(u2, u3, 'request');
-  IF res->>'code' <> 'friends_limit' THEN RAISE EXCEPTION 'Test 10a failed: %', res; END IF;
+  IF res->>'code' IS DISTINCT FROM 'friends_limit' THEN RAISE EXCEPTION 'Test 10a failed: %', res; END IF;
   PERFORM public.friend_action(u3, u2, 'request');
   res := public.friend_action(u2, u3, 'accept');
-  IF res->>'code' <> 'friends_limit' THEN RAISE EXCEPTION 'Test 10b failed: %', res; END IF;
+  IF res->>'code' IS DISTINCT FROM 'friends_limit' THEN RAISE EXCEPTION 'Test 10b failed: %', res; END IF;
 END $$;
 
 RESET ROLE;
@@ -155,7 +155,7 @@ DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n FROM public.friendships
   WHERE 'f1000000-0000-4000-8000-000000000001' NOT IN (user_a, user_b);
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 11a failed: sees others'' pairs'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 11a failed: sees others'' pairs'; END IF;
   BEGIN
     INSERT INTO public.friendships (user_a, user_b, status, requested_by)
     VALUES ('f1000000-0000-4000-8000-000000000001', 'f3000000-0000-4000-8000-000000000003', 'accepted',

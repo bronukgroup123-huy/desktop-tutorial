@@ -39,18 +39,18 @@ BEGIN
 
   -- 1. гість — відмова і в стані, і при спробі забрати
   res := public.cat_gift(guest, false);
-  IF (res ->> 'ok')::boolean OR res ->> 'code' <> 'registration_required' THEN
+  IF (res ->> 'ok')::boolean IS DISTINCT FROM false OR res ->> 'code' IS DISTINCT FROM 'registration_required' THEN
     RAISE EXCEPTION 'Test 1 failed: %', res;
   END IF;
   res := public.cat_gift(guest, true);
-  IF (res ->> 'ok')::boolean OR res ->> 'code' <> 'registration_required' OR pg_temp.spores(guest) <> 0
+  IF (res ->> 'ok')::boolean IS DISTINCT FROM false OR res ->> 'code' IS DISTINCT FROM 'registration_required' OR pg_temp.spores(guest) IS DISTINCT FROM 0
      OR EXISTS (SELECT 1 FROM public.reward_claims WHERE user_id = guest) THEN
     RAISE EXCEPTION 'Test 1b failed: %', res;
   END IF;
 
   -- 2. час подарунка — детермінований і у вікні 08:00–21:00 за Києвом
   v_at := public.cat_gift_at(acc, v_day, '{"from_minute": 480, "to_minute": 1260}');
-  IF v_at <> public.cat_gift_at(acc, v_day, '{"from_minute": 480, "to_minute": 1260}')
+  IF v_at IS DISTINCT FROM public.cat_gift_at(acc, v_day, '{"from_minute": 480, "to_minute": 1260}')
      OR (v_at AT TIME ZONE 'Europe/Kyiv') < v_day + TIME '08:00'
      OR (v_at AT TIME ZONE 'Europe/Kyiv') >= v_day + TIME '21:00' THEN
     RAISE EXCEPTION 'Test 2 failed: %', v_at;
@@ -64,14 +64,14 @@ BEGIN
 
   -- 3. стан: готовий, не забрано; забрати — +2..5 одразу, у журналі cat_gift / дата за Києвом
   res := public.cat_gift(acc, false);
-  IF NOT (res ->> 'ok')::boolean OR NOT (res ->> 'ready')::boolean OR (res ->> 'claimed')::boolean
-     OR (res ->> 'min')::int <> 2 OR (res ->> 'max')::int <> 5 THEN
+  IF (res ->> 'ok')::boolean IS NOT TRUE OR (res ->> 'ready')::boolean IS NOT TRUE OR (res ->> 'claimed')::boolean IS DISTINCT FROM false
+     OR (res ->> 'min')::int IS DISTINCT FROM 2 OR (res ->> 'max')::int IS DISTINCT FROM 5 THEN
     RAISE EXCEPTION 'Test 3 failed: %', res;
   END IF;
   res := public.cat_gift(acc, true);
   v_amount := (res ->> 'amount')::int;
-  IF NOT (res ->> 'awarded')::boolean OR NOT (res ->> 'claimed')::boolean OR (res ->> 'ready')::boolean
-     OR v_amount NOT BETWEEN 2 AND 5 OR (res ->> 'balance')::int <> v_amount OR pg_temp.spores(acc) <> v_amount THEN
+  IF (res ->> 'awarded')::boolean IS NOT TRUE OR (res ->> 'claimed')::boolean IS NOT TRUE OR (res ->> 'ready')::boolean IS DISTINCT FROM false
+     OR v_amount NOT BETWEEN 2 AND 5 OR (res ->> 'balance')::int IS DISTINCT FROM v_amount OR pg_temp.spores(acc) IS DISTINCT FROM v_amount THEN
     RAISE EXCEPTION 'Test 3b failed: %', res;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.spores_ledger
@@ -81,13 +81,13 @@ BEGIN
 
   -- 4. повтор того ж дня і cron — нічого більше
   res := public.cat_gift(acc, true);
-  IF (res ->> 'awarded')::boolean OR NOT (res ->> 'claimed')::boolean OR (res ->> 'ready')::boolean
-     OR (res ->> 'amount')::int <> v_amount OR pg_temp.spores(acc) <> v_amount THEN
+  IF (res ->> 'awarded')::boolean IS DISTINCT FROM false OR (res ->> 'claimed')::boolean IS NOT TRUE OR (res ->> 'ready')::boolean IS DISTINCT FROM false
+     OR (res ->> 'amount')::int IS DISTINCT FROM v_amount OR pg_temp.spores(acc) IS DISTINCT FROM v_amount THEN
     RAISE EXCEPTION 'Test 4 failed: %', res;
   END IF;
   PERFORM public.process_reward_claims();
-  IF pg_temp.spores(acc) <> v_amount
-     OR (SELECT count(*) FROM public.reward_claims WHERE user_id = acc AND kind = 'cat_gift') <> 1 THEN
+  IF pg_temp.spores(acc) IS DISTINCT FROM v_amount
+     OR (SELECT count(*) FROM public.reward_claims WHERE user_id = acc AND kind = 'cat_gift') IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'Test 4b failed: %', pg_temp.spores(acc);
   END IF;
 
@@ -95,7 +95,7 @@ BEGIN
   INSERT INTO public.reward_claims (user_id, kind, ref, event_at, status, step, amount, decided_at)
   VALUES (acc2, 'cat_gift', (v_day - 1)::text, now() - INTERVAL '1 day', 'awarded', 'award', 3, now() - INTERVAL '1 day');
   res := public.cat_gift(acc2, true);
-  IF NOT (res ->> 'awarded')::boolean OR (res ->> 'amount')::int NOT BETWEEN 2 AND 5 THEN
+  IF (res ->> 'awarded')::boolean IS NOT TRUE OR (res ->> 'amount')::int NOT BETWEEN 2 AND 5 THEN
     RAISE EXCEPTION 'Test 5 failed: %', res;
   END IF;
 
@@ -103,12 +103,12 @@ BEGIN
   UPDATE public.reward_rules SET params = params || '{"from_minute": 1439, "to_minute": 1440}' WHERE kind = 'cat_gift';
   IF (now() AT TIME ZONE 'Europe/Kyiv')::time < TIME '23:59' THEN
     res := public.cat_gift(acc3, false);
-    IF NOT (res ->> 'ok')::boolean OR (res ->> 'ready')::boolean OR (res ->> 'claimed')::boolean
+    IF (res ->> 'ok')::boolean IS NOT TRUE OR (res ->> 'ready')::boolean IS DISTINCT FROM false OR (res ->> 'claimed')::boolean IS DISTINCT FROM false
        OR (res ->> 'available_at')::timestamptz <= now() THEN
       RAISE EXCEPTION 'Test 6 failed: %', res;
     END IF;
     res := public.cat_gift(acc3, true);
-    IF (res ->> 'ok')::boolean OR res ->> 'code' <> 'not_ready' OR pg_temp.spores(acc3) <> 0
+    IF (res ->> 'ok')::boolean IS DISTINCT FROM false OR res ->> 'code' IS DISTINCT FROM 'not_ready' OR pg_temp.spores(acc3) IS DISTINCT FROM 0
        OR EXISTS (SELECT 1 FROM public.reward_claims WHERE user_id = acc3) THEN
       RAISE EXCEPTION 'Test 6b failed: %', res;
     END IF;
@@ -117,7 +117,7 @@ BEGIN
   -- 7. вимикач: відмова, стан — недоступно
   UPDATE public.reward_rules SET enabled = false, params = params || '{"from_minute": 0, "to_minute": 1}' WHERE kind = 'cat_gift';
   res := public.cat_gift(acc3, true);
-  IF (res ->> 'ok')::boolean OR res ->> 'code' <> 'reward_disabled' OR pg_temp.spores(acc3) <> 0 THEN
+  IF (res ->> 'ok')::boolean IS DISTINCT FROM false OR res ->> 'code' IS DISTINCT FROM 'reward_disabled' OR pg_temp.spores(acc3) IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 7 failed: %', res;
   END IF;
   IF (public.cat_gift(acc3, false) ->> 'available')::boolean THEN RAISE EXCEPTION 'Test 7b failed'; END IF;
@@ -125,7 +125,7 @@ BEGIN
   -- 8. інші нагороди й далі нараховують суму з правила (заявка без amount)
   UPDATE public.users SET knowledge_certified_at = now() WHERE id = acc3;
   res := public.certificate_reward(acc3, true);
-  IF NOT (res ->> 'awarded')::boolean OR pg_temp.spores(acc3) <> 50 THEN
+  IF (res ->> 'awarded')::boolean IS NOT TRUE OR pg_temp.spores(acc3) IS DISTINCT FROM 50 THEN
     RAISE EXCEPTION 'Test 8 failed: %', res;
   END IF;
 

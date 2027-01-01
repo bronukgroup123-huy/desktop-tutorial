@@ -28,7 +28,7 @@ DECLARE
 BEGIN
   -- 1. акаунт: карта → +10 одразу, у журналі download/basemap
   res := public.record_download(acc, 'basemap');
-  IF NOT (res ->> 'awarded')::boolean OR (res ->> 'amount')::int <> 10 OR (res ->> 'balance')::int <> 10 THEN
+  IF (res ->> 'awarded')::boolean IS NOT TRUE OR (res ->> 'amount')::int IS DISTINCT FROM 10 OR (res ->> 'balance')::int IS DISTINCT FROM 10 THEN
     RAISE EXCEPTION 'Test 1 failed: %', res;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.spores_ledger WHERE user_id = acc AND reason = 'download' AND ref = 'basemap' AND delta = 10) THEN
@@ -37,19 +37,19 @@ BEGIN
 
   -- 2. повтор того самого — нічого
   res := public.record_download(acc, 'basemap');
-  IF (res ->> 'awarded')::boolean OR pg_temp.spores(acc) <> 10 THEN RAISE EXCEPTION 'Test 2 failed: %', res; END IF;
+  IF (res ->> 'awarded')::boolean IS DISTINCT FROM false OR pg_temp.spores(acc) IS DISTINCT FROM 10 THEN RAISE EXCEPTION 'Test 2 failed: %', res; END IF;
 
   -- 3. фото довідника й ШІ — ще по 10, разом 30; далі — стеля
   PERFORM public.record_download(acc, 'catalog_photos');
   res := public.record_download(acc, 'ai_model');
-  IF pg_temp.spores(acc) <> 30 OR (res ->> 'balance')::int <> 30 THEN RAISE EXCEPTION 'Test 3 failed: %', pg_temp.spores(acc); END IF;
+  IF pg_temp.spores(acc) IS DISTINCT FROM 30 OR (res ->> 'balance')::int IS DISTINCT FROM 30 THEN RAISE EXCEPTION 'Test 3 failed: %', pg_temp.spores(acc); END IF;
   PERFORM public.queue_download_reward_claims();
   PERFORM public.process_reward_claims();
-  IF pg_temp.spores(acc) <> 30 THEN RAISE EXCEPTION 'Test 3b failed: cron added more'; END IF;
+  IF pg_temp.spores(acc) IS DISTINCT FROM 30 THEN RAISE EXCEPTION 'Test 3b failed: cron added more'; END IF;
 
   -- 4. гість: подія є, спор немає, заявки немає
   res := public.record_download(guest, 'basemap');
-  IF NOT (res ->> 'guest')::boolean OR (res ->> 'awarded')::boolean OR pg_temp.spores(guest) <> 0 THEN
+  IF (res ->> 'guest')::boolean IS NOT TRUE OR (res ->> 'awarded')::boolean IS DISTINCT FROM false OR pg_temp.spores(guest) IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 4 failed: %', res;
   END IF;
   PERFORM public.queue_download_reward_claims();
@@ -62,7 +62,7 @@ BEGIN
   UPDATE auth.users SET is_anonymous = false, email = 'g@test.local' WHERE id = guest;
   PERFORM public.queue_download_reward_claims();
   PERFORM public.process_reward_claims();
-  IF pg_temp.spores(guest) <> 10 THEN RAISE EXCEPTION 'Test 5 failed: %', pg_temp.spores(guest); END IF;
+  IF pg_temp.spores(guest) IS DISTINCT FROM 10 THEN RAISE EXCEPTION 'Test 5 failed: %', pg_temp.spores(guest); END IF;
 
   -- 6. невідомий вид — помилка, нічого не записано
   failed := false;
@@ -75,7 +75,7 @@ BEGIN
   -- 7. вимикач: подія записується, спори — ні
   UPDATE public.reward_rules SET enabled = false WHERE kind = 'download';
   res := public.record_download(off, 'basemap');
-  IF (res ->> 'awarded')::boolean OR pg_temp.spores(off) <> 0
+  IF (res ->> 'awarded')::boolean IS DISTINCT FROM false OR pg_temp.spores(off) IS DISTINCT FROM 0
      OR NOT EXISTS (SELECT 1 FROM public.download_events WHERE user_id = off AND item = 'basemap') THEN
     RAISE EXCEPTION 'Test 7 failed: %', res;
   END IF;

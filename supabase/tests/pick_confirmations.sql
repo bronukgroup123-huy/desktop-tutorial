@@ -46,10 +46,10 @@ BEGIN
   UPDATE public.mushroom_picks SET twin_alert = true WHERE id = twin;
 
   -- рання перевірка: своя точка, інший вид, неіснуюча
-  IF public.can_confirm_pick(author, target, sp)->>'code' <> 'own_pick' THEN RAISE EXCEPTION 'Test 1 failed: own'; END IF;
+  IF public.can_confirm_pick(author, target, sp)->>'code' IS DISTINCT FROM 'own_pick' THEN RAISE EXCEPTION 'Test 1 failed: own'; END IF;
   r := public.can_confirm_pick(helper, target, 'cantharellus_cibarius');
-  IF r->>'code' <> 'species_mismatch' OR r->>'message' NOT LIKE '%того самого виду%' THEN RAISE EXCEPTION 'Test 2 failed: %', r; END IF;
-  IF public.can_confirm_pick(helper, gen_random_uuid(), sp)->>'code' <> 'pick_not_found' THEN RAISE EXCEPTION 'Test 3 failed'; END IF;
+  IF r->>'code' IS DISTINCT FROM 'species_mismatch' OR r->>'message' NOT LIKE '%того самого виду%' THEN RAISE EXCEPTION 'Test 2 failed: %', r; END IF;
+  IF public.can_confirm_pick(helper, gen_random_uuid(), sp)->>'code' IS DISTINCT FROM 'pick_not_found' THEN RAISE EXCEPTION 'Test 3 failed'; END IF;
   IF (public.can_confirm_pick(helper, target, sp)->>'allowed')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 4 failed'; END IF;
 
   -- спроба 1: ≈ 330 м від справжнього місця — не зараховано, точка-відповідь лишається
@@ -59,8 +59,8 @@ BEGIN
           extensions.ST_SetSRID(extensions.ST_MakePoint(lo, la + 0.004), 4326)::extensions.geography, sp, sp, 'public', 'pending',
           '{"exif":{"verified":true},"location":{"mocked":false}}');
   r := public.confirm_pick(helper, target, reply);
-  IF (r->>'counted')::boolean OR r->>'reason' <> 'too_far' OR (r->>'confirmations')::int <> 0 THEN RAISE EXCEPTION 'Test 5 failed: %', r; END IF;
-  IF (SELECT reply_to FROM public.mushroom_picks WHERE id = reply) <> target THEN RAISE EXCEPTION 'Test 5b failed: reply_to'; END IF;
+  IF (r->>'counted')::boolean IS DISTINCT FROM false OR r->>'reason' IS DISTINCT FROM 'too_far' OR (r->>'confirmations')::int IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 5 failed: %', r; END IF;
+  IF (SELECT reply_to FROM public.mushroom_picks WHERE id = reply) IS DISTINCT FROM target THEN RAISE EXCEPTION 'Test 5b failed: reply_to'; END IF;
 
   -- спроба 2: ≈ 110 м, але без перевіреного EXIF — не зараховано
   reply := gen_random_uuid();
@@ -69,10 +69,10 @@ BEGIN
           extensions.ST_SetSRID(extensions.ST_MakePoint(lo, la + 0.002), 4326)::extensions.geography, sp, sp, 'public', 'pending',
           '{"exif":{"verified":false}}');
   r := public.confirm_pick(helper, target, reply);
-  IF (r->>'counted')::boolean OR r->>'reason' <> 'exif_unverified' THEN RAISE EXCEPTION 'Test 6 failed: %', r; END IF;
+  IF (r->>'counted')::boolean IS DISTINCT FROM false OR r->>'reason' IS DISTINCT FROM 'exif_unverified' THEN RAISE EXCEPTION 'Test 6 failed: %', r; END IF;
 
   -- спроби вичерпано (захист зсунутого місця від перебору)
-  IF public.can_confirm_pick(helper, target, sp)->>'code' <> 'attempts_exhausted' THEN RAISE EXCEPTION 'Test 7 failed'; END IF;
+  IF public.can_confirm_pick(helper, target, sp)->>'code' IS DISTINCT FROM 'attempts_exhausted' THEN RAISE EXCEPTION 'Test 7 failed'; END IF;
 
   -- третій грибник: ≈ 110 м, EXIF є — зараховано, точка підтверджена, бали
   reply := gen_random_uuid();
@@ -81,19 +81,19 @@ BEGIN
           extensions.ST_SetSRID(extensions.ST_MakePoint(lo, la + 0.002), 4326)::extensions.geography, sp, sp, 'public', 'pending',
           '{"exif":{"verified":true},"location":{"mocked":false}}');
   r := public.confirm_pick(third, target, reply);
-  IF (r->>'counted')::boolean IS NOT TRUE OR (r->>'verified')::boolean IS NOT TRUE OR (r->>'confirmations')::int <> 1 THEN
+  IF (r->>'counted')::boolean IS NOT TRUE OR (r->>'verified')::boolean IS NOT TRUE OR (r->>'confirmations')::int IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'Test 8 failed: %', r;
   END IF;
-  IF (SELECT verification_status FROM public.mushroom_picks WHERE id = target) <> 'verified' THEN RAISE EXCEPTION 'Test 8b failed'; END IF;
-  IF (SELECT rating FROM public.users WHERE id = third) <> 3 OR (SELECT rating FROM public.users WHERE id = author) <> 2 THEN
+  IF (SELECT verification_status FROM public.mushroom_picks WHERE id = target) IS DISTINCT FROM 'verified' THEN RAISE EXCEPTION 'Test 8b failed'; END IF;
+  IF (SELECT rating FROM public.users WHERE id = third) IS DISTINCT FROM 3 OR (SELECT rating FROM public.users WHERE id = author) IS DISTINCT FROM 2 THEN
     RAISE EXCEPTION 'Test 8c failed: rating third=% author=%',
       (SELECT rating FROM public.users WHERE id = third), (SELECT rating FROM public.users WHERE id = author);
   END IF;
-  IF public.can_confirm_pick(third, target, sp)->>'code' <> 'already_confirmed' THEN RAISE EXCEPTION 'Test 9 failed'; END IF;
+  IF public.can_confirm_pick(third, target, sp)->>'code' IS DISTINCT FROM 'already_confirmed' THEN RAISE EXCEPTION 'Test 9 failed'; END IF;
 
   -- картка: кількість, дата, «ви підтвердили»
   card := public.get_pick_card(third, rid, target);
-  IF (card->>'confirmations')::int <> 1 OR card->>'last_confirmed_at' IS NULL OR (card->>'confirmed_by_me')::boolean IS NOT TRUE THEN
+  IF (card->>'confirmations')::int IS DISTINCT FROM 1 OR card->>'last_confirmed_at' IS NULL OR (card->>'confirmed_by_me')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 10 failed: %', card;
   END IF;
 
@@ -104,8 +104,8 @@ BEGIN
           extensions.ST_SetSRID(extensions.ST_MakePoint(lo + 0.05, la + 0.002), 4326)::extensions.geography, sp, sp, 'public', 'pending',
           '{"exif":{"verified":true},"location":{"mocked":false}}');
   r := public.confirm_pick(third, twin, reply);
-  IF (r->>'counted')::boolean IS NOT TRUE OR (r->>'verified')::boolean THEN RAISE EXCEPTION 'Test 11 failed: %', r; END IF;
-  IF (SELECT verification_status FROM public.mushroom_picks WHERE id = twin) <> 'pending' THEN
+  IF (r->>'counted')::boolean IS NOT TRUE OR (r->>'verified')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'Test 11 failed: %', r; END IF;
+  IF (SELECT verification_status FROM public.mushroom_picks WHERE id = twin) IS DISTINCT FROM 'pending' THEN
     RAISE EXCEPTION 'Test 11b failed: twin_alert verified after one answer';
   END IF;
 END $$;
@@ -137,10 +137,10 @@ BEGIN
             '{"exif":{"verified":true},"location":{"mocked":false}}');
     r := public.confirm_pick(third, t, reply);
     IF i = 1 AND (r->>'counted')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 12 failed: %', r; END IF;
-    IF i = 2 AND ((r->>'counted')::boolean OR r->>'reason' <> 'pair_limit') THEN RAISE EXCEPTION 'Test 12b failed: %', r; END IF;
+    IF i = 2 AND ((r->>'counted')::boolean OR r->>'reason' IS DISTINCT FROM 'pair_limit') THEN RAISE EXCEPTION 'Test 12b failed: %', r; END IF;
   END LOOP;
   -- бали тому, хто підтвердив: до 3 на добу (зараховано 3 → 9 балів, не більше)
-  IF (SELECT rating FROM public.users WHERE id = third) <> 9 THEN
+  IF (SELECT rating FROM public.users WHERE id = third) IS DISTINCT FROM 9 THEN
     RAISE EXCEPTION 'Test 13 failed: rating %', (SELECT rating FROM public.users WHERE id = third);
   END IF;
 END $$;
@@ -172,7 +172,7 @@ BEGIN
           extensions.ST_SetSRID(extensions.ST_MakePoint(lo + 0.5, la + 0.002), 4326)::extensions.geography, sp, sp, 'public', 'pending',
           '{"exif":{"verified":true},"location":{"mocked":true}}');
   r := public.confirm_pick(helper, t, reply);
-  IF (r->>'counted')::boolean OR r->>'reason' <> 'mock_location' THEN RAISE EXCEPTION 'Test 15 failed: %', r; END IF;
+  IF (r->>'counted')::boolean IS DISTINCT FROM false OR r->>'reason' IS DISTINCT FROM 'mock_location' THEN RAISE EXCEPTION 'Test 15 failed: %', r; END IF;
 
   reply := gen_random_uuid();
   INSERT INTO public.mushroom_picks (id, user_id, geom, display_geom, mushroom_type, species_id, pick_type, verification_status, ai_check)
@@ -180,7 +180,7 @@ BEGIN
           extensions.ST_SetSRID(extensions.ST_MakePoint(lo + 0.6, la + 0.002), 4326)::extensions.geography, sp, sp, 'public', 'pending',
           '{"exif":{"verified":true}}');
   r := public.confirm_pick(helper, t2, reply);
-  IF (r->>'counted')::boolean OR r->>'reason' <> 'location_unknown' THEN RAISE EXCEPTION 'Test 16 failed: %', r; END IF;
+  IF (r->>'counted')::boolean IS DISTINCT FROM false OR r->>'reason' IS DISTINCT FROM 'location_unknown' THEN RAISE EXCEPTION 'Test 16 failed: %', r; END IF;
   IF (SELECT verification_status FROM public.mushroom_picks WHERE id IN (t, t2) AND verification_status <> 'pending' LIMIT 1) IS NOT NULL THEN
     RAISE EXCEPTION 'Test 16b failed: pick verified without real location';
   END IF;

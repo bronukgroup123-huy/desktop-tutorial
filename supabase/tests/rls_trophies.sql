@@ -43,13 +43,13 @@ BEGIN
   ) AS v(sp, ac, vs, ts);
 
   SELECT count(*) INTO n FROM public.trophy_finds(u);
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 1 failed: % finds (only EXIF-verified, not rejected)', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 1 failed: % finds (only EXIF-verified, not rejected)', n; END IF;
   SELECT * INTO r FROM public.trophy_finds(u) LIMIT 1;  -- найстаріша — Червона книга
-  IF r.species_id <> 'zz_red_species' OR NOT r.moderated OR NOT r.red_listed THEN RAISE EXCEPTION 'Test 2 failed: %', r; END IF;
+  IF r.species_id IS DISTINCT FROM 'zz_red_species' OR NOT r.moderated OR NOT r.red_listed THEN RAISE EXCEPTION 'Test 2 failed: %', r; END IF;
   IF abs(r.lat - 50.4) > 1e-6 OR abs(r.lng - 28.6) > 1e-6 THEN RAISE EXCEPTION 'Test 3 failed: coords %', r; END IF;
   SELECT * INTO r FROM public.trophy_finds(u) OFFSET 1;
-  IF r.ai_species <> 'boletus_edulis' OR r.ai_level <> 'high' OR r.moderated THEN RAISE EXCEPTION 'Test 4 failed: %', r; END IF;
-  IF r.local_at <> '2026-09-11 10:00'::timestamp THEN RAISE EXCEPTION 'Test 5 failed: local time %', r.local_at; END IF;
+  IF r.ai_species IS DISTINCT FROM 'boletus_edulis' OR r.ai_level IS DISTINCT FROM 'high' OR r.moderated THEN RAISE EXCEPTION 'Test 4 failed: %', r; END IF;
+  IF r.local_at IS DISTINCT FROM '2026-09-11 10:00'::timestamp THEN RAISE EXCEPTION 'Test 5 failed: local time %', r.local_at; END IF;
 
   -- Похід: ~1,1 км на північ (11 відрізків по ~100 м), 12 точок, 3 год → справжній
   INSERT INTO public.friendships (user_a, user_b, status, requested_by) VALUES (u, g, 'accepted', u);
@@ -65,9 +65,9 @@ BEGIN
   VALUES (h, 51.0, 29.0, 400, true, '2026-11-20 09:07+02');  -- стрибок GPS — не рахується
   UPDATE public.hikes SET status = 'closed', closed_at = '2026-11-20 11:00+02', closed_reason = 'home', used_home_nav = true WHERE id = h;
   SELECT walked_m, points_count INTO r FROM public.hikes WHERE id = h;
-  IF r.walked_m NOT BETWEEN 1050 AND 1150 OR r.points_count <> 12 THEN RAISE EXCEPTION 'Test 6 failed: summary %', r; END IF;
+  IF r.walked_m NOT BETWEEN 1050 AND 1150 OR r.points_count IS DISTINCT FROM 12 THEN RAISE EXCEPTION 'Test 6 failed: summary %', r; END IF;
   SELECT count(*) INTO n FROM public.hike_points WHERE hike_id = h;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 7 failed: track kept'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 7 failed: track kept'; END IF;
 
   -- Того ж дня ще один справжній похід — у залік не йде (один на день); і 10-хвилинний «похід» — не справжній
   INSERT INTO public.hikes (owner_id, route, started_at, expected_return, walked_m, points_count, status, closed_at, closed_reason)
@@ -75,18 +75,18 @@ BEGIN
          (u, '[{"lat":50.4,"lng":28.6,"label":"Старт"}]', '2026-11-21 09:00+02', '2026-11-21 11:00+02', 1500, 20, 'closed', '2026-11-21 09:10+02', 'home');
 
   s := public.trophy_stats(u, '2026-11-21 12:00+02');
-  IF (s->>'hikes_safe')::int <> 1 THEN RAISE EXCEPTION 'Test 8 failed: hikes_safe %', s; END IF;
-  IF (s->>'hikes_on_time')::int <> 1 THEN RAISE EXCEPTION 'Test 9 failed: on_time %', s; END IF;
-  IF (s->>'hikes_checklist')::int <> 1 OR (s->>'hikes_home_nav')::int <> 1 THEN RAISE EXCEPTION 'Test 10 failed: flags %', s; END IF;
-  IF (s->>'has_guardian')::int <> 1 OR (s->>'friends')::int <> 1 THEN RAISE EXCEPTION 'Test 11 failed: social %', s; END IF;
+  IF (s->>'hikes_safe')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 8 failed: hikes_safe %', s; END IF;
+  IF (s->>'hikes_on_time')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 9 failed: on_time %', s; END IF;
+  IF (s->>'hikes_checklist')::int IS DISTINCT FROM 1 OR (s->>'hikes_home_nav')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 10 failed: flags %', s; END IF;
+  IF (s->>'has_guardian')::int IS DISTINCT FROM 1 OR (s->>'friends')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 11 failed: social %', s; END IF;
 
   -- Повернувся на 3 год раніше запланованого — не «вчасно»
   UPDATE public.hikes SET expected_return = '2026-11-20 14:00+02' WHERE id = h;
   s := public.trophy_stats(u, '2026-11-21 12:00+02');
-  IF (s->>'hikes_on_time')::int <> 1 THEN RAISE EXCEPTION 'Test 12 failed: early return counted as on time? %', s; END IF; -- лишився другий похід того дня (14:59 ≤ 15:00)
+  IF (s->>'hikes_on_time')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 12 failed: early return counted as on time? %', s; END IF; -- лишився другий похід того дня (14:59 ≤ 15:00)
 
   s := public.trophy_stats(g, '2026-11-21 12:00+02');
-  IF (s->>'guarded_hikes')::int <> 1 THEN RAISE EXCEPTION 'Test 13 failed: guarded %', s; END IF;
+  IF (s->>'guarded_hikes')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 13 failed: guarded %', s; END IF;
 
   INSERT INTO public.user_trophies (user_id, trophy_id) VALUES (u, 'first_find');
   BEGIN

@@ -34,7 +34,7 @@ BEGIN
   PERFORM public.save_analysis_history(owner, area, today, ARRAY['flammulina_velutipes']);
   -- Чужий користувач не може писати в чужу ділянку.
   PERFORM public.save_analysis_history(other, area, today, ARRAY['boletus_edulis']);
-  IF (SELECT species FROM public.analysis_history WHERE area_id = area AND day = today) <> ARRAY['flammulina_velutipes'] THEN
+  IF (SELECT species FROM public.analysis_history WHERE area_id = area AND day = today) IS DISTINCT FROM ARRAY['flammulina_velutipes'] THEN
     RAISE EXCEPTION 'Test 1 failed: history overwritten by another user';
   END IF;
 
@@ -50,8 +50,8 @@ BEGIN
      'boletus_edulis', 'boletus_edulis', 'private', now());
 
   SELECT count(*), count(*) FILTER (WHERE matched) INTO n, m FROM public.area_finds(owner, area, today - 1, today);
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 2 failed: expected 2 own finds in the area, got %', n; END IF;
-  IF m <> 1 THEN RAISE EXCEPTION 'Test 3 failed: expected 1 matched find, got %', m; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 2 failed: expected 2 own finds in the area, got %', n; END IF;
+  IF m IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 3 failed: expected 1 matched find, got %', m; END IF;
 
   -- ШІ бачить «не гриб» — у звірку з прогнозом не йде; «не впевнений» — йде.
   INSERT INTO public.mushroom_picks (user_id, geom, mushroom_type, species_id, pick_type, captured_at, ai_check)
@@ -59,11 +59,11 @@ BEGIN
          'flammulina_velutipes', 'flammulina_velutipes', 'private', now(), jsonb_build_object('subject', v)
   FROM unnest(ARRAY['not_mushroom', 'unclear']) v;
   SELECT count(*), count(*) FILTER (WHERE matched) INTO n, m FROM public.area_finds(owner, area, today - 1, today);
-  IF n <> 3 OR m <> 2 THEN RAISE EXCEPTION 'Test 3b failed: finds %, matched %', n, m; END IF;
+  IF n IS DISTINCT FROM 3 OR m IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 3b failed: finds %, matched %', n, m; END IF;
 
   -- Чужа ділянка — нічого.
   SELECT count(*) INTO n FROM public.area_finds(other, area, today - 1, today);
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 4 failed: other user sees finds of a foreign area'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 4 failed: other user sees finds of a foreign area'; END IF;
 END $$;
 
 -- Клієнт не читає історію прогнозу і не викликає функції.

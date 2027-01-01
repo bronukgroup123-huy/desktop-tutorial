@@ -59,12 +59,12 @@ DECLARE
 BEGIN
   j := public.export_user_data(u1);
 
-  IF j->>'format_version' <> '2' OR j->'profile'->>'id' <> u1::TEXT THEN
+  IF j->>'format_version' IS DISTINCT FROM '2' OR j->'profile'->>'id' IS DISTINCT FROM u1::TEXT THEN
     RAISE EXCEPTION 'Test 1 failed: header/profile %', j->'profile';
   END IF;
 
   -- свої точки — обидві (і видалена), чужої немає
-  IF jsonb_array_length(j->'picks') <> 2 THEN
+  IF jsonb_array_length(j->'picks') IS DISTINCT FROM 2 THEN
     RAISE EXCEPTION 'Test 2 failed: picks %', j->'picks';
   END IF;
   IF j->'picks' @> '[{"description":"Чужа"}]' THEN
@@ -80,7 +80,7 @@ BEGIN
   END IF;
 
   -- друзі: лише прийнятий, заблокованого іншим немає
-  IF jsonb_array_length(j->'friends') <> 1 OR j->'friends'->0->>'handle' <> 'Мама_ліс'
+  IF jsonb_array_length(j->'friends') IS DISTINCT FROM 1 OR j->'friends'->0->>'handle' IS DISTINCT FROM 'Мама_ліс'
      OR (j->'friends'->0->>'requested_by_me')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 4 failed: friends %', j->'friends';
   END IF;
@@ -89,8 +89,8 @@ BEGIN
     RAISE EXCEPTION 'Test 5 failed: guardian links %', j->'guardian_links';
   END IF;
 
-  IF jsonb_array_length(j->'hikes') <> 1 OR jsonb_array_length(j->'hikes'->0->'track') <> 2
-     OR j->'hikes'->0->'guardians' <> '["Мама_ліс"]'::jsonb THEN
+  IF jsonb_array_length(j->'hikes') IS DISTINCT FROM 1 OR jsonb_array_length(j->'hikes'->0->'track') IS DISTINCT FROM 2
+     OR j->'hikes'->0->'guardians' IS DISTINCT FROM '["Мама_ліс"]'::jsonb THEN
     RAISE EXCEPTION 'Test 6 failed: hikes %', j->'hikes';
   END IF;
 
@@ -98,12 +98,12 @@ BEGIN
   IF j::TEXT LIKE '%secret-push-token-61%' OR j::TEXT LIKE '%secret-fcm-token-61%' THEN
     RAISE EXCEPTION 'Test 7 failed: push token exported';
   END IF;
-  IF jsonb_array_length(j->'devices') <> 2 THEN
+  IF jsonb_array_length(j->'devices') IS DISTINCT FROM 2 THEN
     RAISE EXCEPTION 'Test 7b failed: devices %', j->'devices';
   END IF;
 
   -- порожні розділи — порожні масиви, не NULL
-  IF j->'trophies' <> '[]'::jsonb OR j->'analysis_areas' <> '[]'::jsonb OR j->'reports_sent' <> '[]'::jsonb THEN
+  IF j->'trophies' IS DISTINCT FROM '[]'::jsonb OR j->'analysis_areas' IS DISTINCT FROM '[]'::jsonb OR j->'reports_sent' IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'Test 8 failed: empty sections %', j;
   END IF;
 
@@ -126,19 +126,19 @@ BEGIN
   VALUES ('e1000000-0000-4000-8000-0000000061a3', u1, u2, 'e1000000-0000-4000-8000-0000000061a1', true, NULL);
 
   j := public.export_user_data(u1);
-  IF jsonb_array_length(j->'trip_feedback') <> 1 OR j->'trip_feedback'->0->>'answer' <> 'found'
-     OR (j->'feedback_trust')::numeric <> 1 THEN
+  IF jsonb_array_length(j->'trip_feedback') IS DISTINCT FROM 1 OR j->'trip_feedback'->0->>'answer' IS DISTINCT FROM 'found'
+     OR (j->'feedback_trust')::numeric IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'Test 11 failed: trip_feedback %', j->'trip_feedback';
   END IF;
-  IF jsonb_array_length(j->'pick_confirmations') <> 1 OR (j->'pick_confirmations'->0->>'counted')::boolean IS NOT TRUE
+  IF jsonb_array_length(j->'pick_confirmations') IS DISTINCT FROM 1 OR (j->'pick_confirmations'->0->>'counted')::boolean IS NOT TRUE
      OR j->'pick_confirmations'->0 ? 'pick_id' THEN
     RAISE EXCEPTION 'Test 12 failed: pick_confirmations %', j->'pick_confirmations';
   END IF;
-  IF j->'my_picks_confirmed' <> '[]'::jsonb THEN RAISE EXCEPTION 'Test 13 failed: %', j->'my_picks_confirmed'; END IF;
+  IF j->'my_picks_confirmed' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'Test 13 failed: %', j->'my_picks_confirmed'; END IF;
 
   -- автор бачить лише факт і дату підтвердження своєї точки — без того, хто підтвердив
   j := public.export_user_data(u2);
-  IF jsonb_array_length(j->'my_picks_confirmed') <> 1 OR j::TEXT LIKE '%' || u1::TEXT || '%' THEN
+  IF jsonb_array_length(j->'my_picks_confirmed') IS DISTINCT FROM 1 OR j::TEXT LIKE '%' || u1::TEXT || '%' THEN
     RAISE EXCEPTION 'Test 14 failed: %', j->'my_picks_confirmed';
   END IF;
 END $$;
@@ -166,8 +166,8 @@ BEGIN
 
   SET LOCAL ROLE service_role;
   j := public.export_user_data(u1);
-  IF (j->>'format_version')::int <> 2 THEN RAISE EXCEPTION 'Test 15 failed: format_version %', j->'format_version'; END IF;
-  IF (j->'spores'->>'balance')::int <> 65 OR jsonb_array_length(j->'spores'->'ledger') <> 2
+  IF (j->>'format_version')::int IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 15 failed: format_version %', j->'format_version'; END IF;
+  IF (j->'spores'->>'balance')::int IS DISTINCT FROM 65 OR jsonb_array_length(j->'spores'->'ledger') IS DISTINCT FROM 2
      OR NOT (j->'spores'->'ledger') @> '[{"reason":"safe_hike","ref":"hike-1"}]'
      OR NOT (j->'spores'->'ledger') @> '[{"reason":"referral","ref":null}]'
      OR NOT (j->'spores'->'claims') @> '[{"kind":"referral","ref":null,"status":"awarded"}]' THEN
@@ -176,14 +176,14 @@ BEGIN
   IF NOT (j->'spores'->'shop_items') @> '[{"item_id":"marker_red","price":30,"equipped":true}]' THEN
     RAISE EXCEPTION 'Test 17 failed: shop %', j->'spores'->'shop_items';
   END IF;
-  IF j->'referral'->>'my_code' <> 'ABCDEFGH' OR NOT (j->'referral'->'invited') @> '[{"handle":"Сусід"}]'
-     OR j->'referral'->'invited_by' <> 'null'::jsonb THEN
+  IF j->'referral'->>'my_code' IS DISTINCT FROM 'ABCDEFGH' OR NOT (j->'referral'->'invited') @> '[{"handle":"Сусід"}]'
+     OR j->'referral'->'invited_by' IS DISTINCT FROM 'null'::jsonb THEN
     RAISE EXCEPTION 'Test 18 failed: referral %', j->'referral';
   END IF;
-  IF NOT (j->'point_shares'->'shared_by_me') @> '[{"with":"Мама_ліс"}]' OR j->'point_shares'->'shared_with_me' <> '[]'::jsonb THEN
+  IF NOT (j->'point_shares'->'shared_by_me') @> '[{"with":"Мама_ліс"}]' OR j->'point_shares'->'shared_with_me' IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'Test 19 failed: point_shares %', j->'point_shares';
   END IF;
-  IF NOT (j->'quiz'->'attempts') @> '[{"module_id":"app","practice":true}]' OR jsonb_typeof(j->'forecast_views') <> 'array' THEN
+  IF NOT (j->'quiz'->'attempts') @> '[{"module_id":"app","practice":true}]' OR jsonb_typeof(j->'forecast_views') IS DISTINCT FROM 'array' THEN
     RAISE EXCEPTION 'Test 20 failed: quiz/forecast_views %', j->'quiz';
   END IF;
   -- інші люди — лише за ніком: id запрошеного (u3) не з'являється ніде в експорті
@@ -194,7 +194,7 @@ BEGIN
      OR public.export_user_data(u3)->'referral'->'invited_by' = 'null'::jsonb THEN
     RAISE EXCEPTION 'Test 22 failed: invited_by %', public.export_user_data(u3)->'referral';
   END IF;
-  IF jsonb_array_length(public.export_user_data(u2)->'point_shares'->'shared_with_me') <> 1 THEN
+  IF jsonb_array_length(public.export_user_data(u2)->'point_shares'->'shared_with_me') IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'Test 23 failed: shared_with_me';
   END IF;
   RESET ROLE;

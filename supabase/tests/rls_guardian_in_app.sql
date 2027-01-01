@@ -38,24 +38,24 @@ DECLARE
 BEGIN
   -- 1. До часу повернення — нічого.
   SELECT count(*) INTO n FROM public.hike_tick('2026-11-20 13:59+00');
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 1 failed: % events before return time', n; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 1 failed: % events before return time', n; END IF;
 
   -- 2. Час повернення — «Все добре?» грибнику, один раз.
   SELECT string_agg(kind, ',') INTO k FROM public.hike_tick('2026-11-20 14:00+00');
   IF k IS DISTINCT FROM 'check' THEN RAISE EXCEPTION 'Test 2 failed: %', k; END IF;
   SELECT count(*) INTO n FROM public.hike_tick('2026-11-20 14:10+00');
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 2b failed: repeated check'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 2b failed: repeated check'; END IF;
 
   -- 3. Без відповіді 15 хв — тривога Наглядачам.
   SELECT string_agg(kind, ',') INTO k FROM public.hike_tick('2026-11-20 14:15+00');
   IF k IS DISTINCT FROM 'alert' THEN RAISE EXCEPTION 'Test 3 failed: %', k; END IF;
-  IF (SELECT status FROM public.hikes WHERE id = h) <> 'alert' THEN RAISE EXCEPTION 'Test 3b failed'; END IF;
+  IF (SELECT status FROM public.hikes WHERE id = h) IS DISTINCT FROM 'alert' THEN RAISE EXCEPTION 'Test 3b failed'; END IF;
 
   -- 4. Через 48 год після часу повернення — автозакриття, трек видалено.
   SELECT string_agg(kind, ',') INTO k FROM public.hike_tick('2026-11-22 14:01+00');
   IF k IS DISTINCT FROM 'autoclose' THEN RAISE EXCEPTION 'Test 4 failed: %', k; END IF;
   SELECT count(*) INTO n FROM public.hike_points WHERE hike_id = h;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 4b failed: track kept after close'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 4b failed: track kept after close'; END IF;
   IF (SELECT last_lat FROM public.hikes WHERE id = h) IS NOT NULL THEN RAISE EXCEPTION 'Test 4c failed: last position kept'; END IF;
 
   -- 4c2. Запізнілий пакет після «Я вдома»: ні точок шляху, ні останнього місця.
@@ -120,9 +120,9 @@ DO $$
 DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n FROM public.hikes;
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 7a failed: guardian sees % hikes (closed must be hidden)', n; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 7a failed: guardian sees % hikes (closed must be hidden)', n; END IF;
   SELECT count(*) INTO n FROM public.hike_points;
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 7b failed: guardian sees % points', n; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 7b failed: guardian sees % points', n; END IF;
   BEGIN
     INSERT INTO public.hike_points (hike_id, lat, lng, recorded_at)
     SELECT id, 1, 1, now() FROM public.hikes LIMIT 1;
@@ -144,9 +144,9 @@ DO $$
 DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n FROM public.hikes;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 8a failed: stranger sees hikes'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 8a failed: stranger sees hikes'; END IF;
   SELECT count(*) INTO n FROM public.hike_points;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 8b failed: stranger sees track'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 8b failed: stranger sees track'; END IF;
 END $$;
 RESET ROLE;
 
@@ -158,9 +158,9 @@ BEGIN
   DELETE FROM public.friendships
   WHERE user_a = 'a7000000-0000-4000-8000-000000000001' AND user_b = 'a7000000-0000-4000-8000-000000000002';
   SELECT count(*) INTO n FROM public.guardian_links;
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 9a failed: link kept'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 9a failed: link kept'; END IF;
   SELECT count(*) INTO n FROM public.hike_guardians g JOIN public.hikes h ON h.id = g.hike_id WHERE h.status <> 'closed';
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 9b failed: still guardian of open hike'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 9b failed: still guardian of open hike'; END IF;
 END $$;
 RESET ROLE;
 

@@ -8,8 +8,8 @@ DO $$
 DECLARE
   command_text TEXT;
 BEGIN
-  IF NOT (SELECT relrowsecurity AND relforcerowsecurity
-          FROM pg_class WHERE oid = 'public.photo_cleanup_runs'::regclass) THEN
+  IF (SELECT relrowsecurity AND relforcerowsecurity
+          FROM pg_class WHERE oid = 'public.photo_cleanup_runs'::regclass) IS NOT TRUE THEN
     RAISE EXCEPTION 'FAIL photo_cleanup_runs без ENABLE/FORCE RLS';
   END IF;
 
@@ -43,7 +43,7 @@ INSERT INTO public.photo_cleanup_runs (
 ) VALUES ('dry_run', now() - interval '72 hours', 10, 4, 1, 3, 12345, 0, false);
 DO $$
 BEGIN
-  IF (SELECT candidate_objects FROM public.photo_cleanup_runs ORDER BY id DESC LIMIT 1) <> 3 THEN
+  IF (SELECT candidate_objects FROM public.photo_cleanup_runs ORDER BY id DESC LIMIT 1) IS DISTINCT FROM 3 THEN
     RAISE EXCEPTION 'FAIL service_role не читає свій агрегований результат';
   END IF;
   RAISE NOTICE 'OK service_role записує лише агрегати';

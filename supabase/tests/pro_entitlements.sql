@@ -27,7 +27,7 @@ DECLARE
 BEGIN
   IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 0 OR cardinality(public.get_pro_features(b)) IS DISTINCT FROM 0
       OR cardinality(public.get_pro_features(guest)) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'FAIL new users have Pro'; END IF;
-  IF NOT ('analysis_pro' = ANY(public.get_pro_features(master))) THEN RAISE EXCEPTION 'FAIL master'; END IF;
+  IF ('analysis_pro' = ANY(public.get_pro_features(master))) IS NOT TRUE THEN RAISE EXCEPTION 'FAIL master'; END IF;
   INSERT INTO public.entitlements (user_id,source,state,valid_until,environment) VALUES
     (a,'revenuecat','active',clock_timestamp()+interval '1 day','production'),
     (b,'revenuecat','active',clock_timestamp()+interval '1 day','sandbox'),
@@ -40,14 +40,14 @@ BEGIN
     IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'FAIL inactive state %',st; END IF;
   END LOOP;
   UPDATE public.entitlements SET state='grace_period' WHERE user_id=a;
-  IF NOT ('guardians_3' = ANY(public.get_pro_features(a))) THEN RAISE EXCEPTION 'FAIL grace'; END IF;
+  IF ('guardians_3' = ANY(public.get_pro_features(a))) IS NOT TRUE THEN RAISE EXCEPTION 'FAIL grace'; END IF;
   UPDATE public.entitlements SET valid_until=clock_timestamp()-interval '1 second',state='active' WHERE user_id=a;
   IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'FAIL expired date'; END IF;
   INSERT INTO public.entitlements(user_id,source,state,valid_until,environment)
     VALUES (a,'support','active',clock_timestamp()+interval '1 day','production');
   IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 13 THEN RAISE EXCEPTION 'FAIL independent support'; END IF;
   UPDATE public.entitlements SET state='refunded' WHERE user_id=a AND source='revenuecat';
-  IF NOT ('analysis_pro' = ANY(public.get_pro_features(a))) THEN RAISE EXCEPTION 'FAIL independent source lost'; END IF;
+  IF ('analysis_pro' = ANY(public.get_pro_features(a))) IS NOT TRUE THEN RAISE EXCEPTION 'FAIL independent source lost'; END IF;
   INSERT INTO public.entitlements(user_id,source,state,valid_until,environment)
     VALUES (master,'revenuecat','refunded',clock_timestamp()+interval '1 day','production');
   IF cardinality(public.get_pro_features(master)) IS DISTINCT FROM 13 OR NOT ('badge_premium'=ANY(public.get_pro_features(master))) THEN RAISE EXCEPTION 'FAIL master lost'; END IF;
@@ -73,7 +73,7 @@ BEGIN
     IF (res->>'created')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'FAIL Pro pick %: %',i,res; END IF;
     UPDATE public.mushroom_picks SET created_at=clock_timestamp()-interval '8 days' WHERE id=p;
   END LOOP;
-  IF (SELECT allowed FROM public.can_create_pick(a,'private')) THEN RAISE EXCEPTION 'FAIL sixteenth private pick'; END IF;
+  IF (SELECT allowed FROM public.can_create_pick(a,'private')) IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL sixteenth private pick'; END IF;
   -- Visibility conversion obeys the same capacity and keeps the unchanged public rules.
   INSERT INTO public.rating_events(user_id,delta,reason) SELECT a,1,'pick_exif' FROM generate_series(1,201);
   res:=public.create_pick(pubp,a,gen_random_uuid(),50.4,30.5,'picks/p.jpg','public','boletus_edulis',NULL,
@@ -101,7 +101,7 @@ BEGIN
     IF SQLERRM <> 'pro_required' THEN RAISE; END IF;
   END;
   PERFORM public.hike_start(a,'free-one',route,t,t+interval '2 hours',true,ARRAY[b]);
-  IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 0 OR (SELECT allowed FROM public.can_create_pick(a,'private'))
+  IF cardinality(public.get_pro_features(a)) IS DISTINCT FROM 0 OR (SELECT allowed FROM public.can_create_pick(a,'private')) IS DISTINCT FROM false
     THEN RAISE EXCEPTION 'FAIL downgrade'; END IF;
   IF (SELECT count(*) FROM public.mushroom_picks WHERE user_id=a AND pick_type='private' AND deleted_at IS NULL) IS DISTINCT FROM 15
     THEN RAISE EXCEPTION 'FAIL downgrade data removed'; END IF;

@@ -26,7 +26,7 @@ BEGIN
       bad := bad || format(E'\n  %s без фіксованого search_path', r.fn);
     END IF;
   END LOOP;
-  IF bad <> '' THEN
+  IF bad IS DISTINCT FROM '' THEN
     RAISE EXCEPTION 'FAIL SECURITY DEFINER:%', bad;
   END IF;
   -- service_role, як і раніше, може викликати адміністративний імпорт

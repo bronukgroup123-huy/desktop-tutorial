@@ -44,7 +44,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.hikes WHERE owner_id = me) THEN RAISE EXCEPTION 'Test 1b failed: hike left behind'; END IF;
 
   h := (public.hike_start(me, 'c1', route, t0, t0 + interval '4 hours', true, ARRAY[petro])).id;
-  IF (SELECT count(*) FROM public.hike_guardians WHERE hike_id = h) <> 1 THEN RAISE EXCEPTION 'Test 1c failed'; END IF;
+  IF (SELECT count(*) FROM public.hike_guardians WHERE hike_id = h) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 1c failed'; END IF;
   IF EXISTS (SELECT 1 FROM public.guardian_outbox WHERE hike_id = h) THEN RAISE EXCEPTION 'Test 1d failed: start is not an alarm'; END IF;
 
   -- 2. Тривога за розкладом: у черзі обидва канали; невдача → повтор наступної хвилини.
@@ -54,7 +54,7 @@ BEGIN
   IF r.string_agg IS DISTINCT FROM 'check:push:true' THEN RAISE EXCEPTION 'Test 2a failed: %', r.string_agg; END IF;
   PERFORM public.guardian_outbox_done(o.id, false, t0 + interval '4 hours') FROM public.guardian_outbox o WHERE o.hike_id = h;
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '4 hours 1 minute');
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 2a2 failed: % rows on retry', n; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 2a2 failed: % rows on retry', n; END IF;
   PERFORM public.hike_tick(t0 + interval '4 hours 15 minutes');
   IF (SELECT status FROM public.guardian_outbox WHERE hike_id = h AND kind = 'check') IS DISTINCT FROM 'cancelled' THEN RAISE EXCEPTION 'Test 2a3 failed'; END IF;
   SELECT string_agg(o.channel, ',') INTO r FROM public.guardian_outbox o WHERE o.hike_id = h AND o.kind = 'alert_owner' AND o.recipient_id = me AND o.status = 'pending';
@@ -62,15 +62,15 @@ BEGIN
   -- Далі — лише рядки Наглядачів.
   UPDATE public.guardian_outbox SET status = 'sent' WHERE hike_id = h AND kind = 'alert_owner';
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '4 hours 15 minutes');
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 2 failed: % rows', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 2 failed: % rows', n; END IF;
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '4 hours 15 minutes 5 seconds');
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 2b failed: leased rows claimed twice'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 2b failed: leased rows claimed twice'; END IF;
   PERFORM public.guardian_outbox_done(o.id, false, t0 + interval '4 hours 15 minutes') FROM public.guardian_outbox o WHERE o.hike_id = h;
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '4 hours 16 minutes');
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 2c failed: % rows on retry', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 2c failed: % rows on retry', n; END IF;
   -- Процес помер, результату немає — рядок звільняється сам.
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '4 hours 17 minutes');
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 2d failed: % rows after a lost worker', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 2d failed: % rows after a lost worker', n; END IF;
 
   -- 3. Прийняте сервісом удруге не надсилається.
   PERFORM public.guardian_outbox_done(o.id, o.channel = 'push', t0 + interval '4 hours 17 minutes') FROM public.guardian_outbox o WHERE o.hike_id = h;
@@ -84,9 +84,9 @@ BEGIN
     FROM public.guardian_outbox o WHERE o.hike_id = h AND o.status = 'pending';
   END LOOP;
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '7 hours 1 minute');
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 4 failed: no pause after many attempts'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 4 failed: no pause after many attempts'; END IF;
   SELECT count(*) INTO n FROM public.guardian_outbox_claim(t0 + interval '7 hours 1 minute', h);
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 4b failed: manual retry waits'; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 4b failed: manual retry waits'; END IF;
 
   -- 5. «Все добре» — недоставлену тривогу скасовано; SOS — нова; новий цикл SOS — теж нова.
   UPDATE public.hikes SET status = 'active' WHERE id = h;
@@ -94,11 +94,11 @@ BEGIN
   UPDATE public.hikes SET status = 'sos' WHERE id = h;
   UPDATE public.hikes SET battery = 50 WHERE id = h; -- інші зміни черги не чіпають
   SELECT count(*) INTO n FROM public.guardian_outbox WHERE hike_id = h AND kind = 'sos' AND status = 'pending';
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 5b failed: %', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 5b failed: %', n; END IF;
   UPDATE public.hikes SET status = 'active', sos_revision = 1 WHERE id = h;
   UPDATE public.hikes SET status = 'sos' WHERE id = h;
   SELECT count(*) INTO n FROM public.guardian_outbox WHERE hike_id = h AND kind = 'sos' AND status = 'pending' AND sos_revision = 1;
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 5c failed: %', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 5c failed: %', n; END IF;
 
   -- 6. Наглядач зник під час походу → його рядки скасовано, власнику — сповіщення.
   DELETE FROM public.guardian_links WHERE owner_id = me AND guardian_id = petro;
@@ -106,7 +106,7 @@ BEGIN
     RAISE EXCEPTION 'Test 6 failed: former guardian still notified';
   END IF;
   SELECT count(*) INTO n FROM public.guardian_outbox WHERE hike_id = h AND recipient_id = me AND kind = 'guardian_left' AND status = 'pending';
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 6b failed: owner not told (%)', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 6b failed: owner not told (%)', n; END IF;
 
   -- 7. Похід завершено — черга порожня.
   UPDATE public.hikes SET status = 'closed', closed_at = t0 + interval '8 hours', closed_reason = 'home' WHERE id = h;
@@ -117,7 +117,7 @@ BEGIN
   h := (public.hike_start(me, 'c2', route, t0, t0 + interval '4 hours', false, ARRAY[petro])).id;
   PERFORM public.delete_user_account(petro);
   SELECT count(*) INTO n FROM public.guardian_outbox WHERE hike_id = h AND kind = 'guardian_left' AND recipient_id = me;
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 8 failed: %', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 8 failed: %', n; END IF;
   PERFORM public.delete_user_account(me);
   IF EXISTS (SELECT 1 FROM public.guardian_outbox WHERE hike_id = h) THEN RAISE EXCEPTION 'Test 8b failed'; END IF;
 END $$;

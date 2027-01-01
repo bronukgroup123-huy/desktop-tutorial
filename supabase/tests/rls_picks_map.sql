@@ -78,7 +78,7 @@ BEGIN
 
   -- …і тільки зі зсунутим місцем: координати ≠ точним, is_exact = false
   FOR item IN SELECT * FROM jsonb_array_elements(res) LOOP
-    IF (item->>'is_exact')::boolean OR (item->>'is_mine')::boolean THEN
+    IF (item->>'is_exact')::boolean IS DISTINCT FROM false OR (item->>'is_mine')::boolean IS DISTINCT FROM false THEN
       RAISE EXCEPTION 'Test 2b failed: foreign pick marked exact/mine: %', item;
     END IF;
     IF abs((item->>'lat')::float8 - extensions.ST_Y(sh)) > 1e-9 OR abs((item->>'lng')::float8 - extensions.ST_X(sh)) > 1e-9 THEN
@@ -97,20 +97,20 @@ BEGIN
   res := public.get_picks_map(viewer, rid,
     extensions.ST_X(ex) - 0.001, extensions.ST_Y(ex) - 0.001,
     extensions.ST_X(ex) + 0.001, extensions.ST_Y(ex) + 0.001, false, 500);
-  IF jsonb_array_length(res) <> 0 THEN
+  IF jsonb_array_length(res) IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 3 failed: bbox around the exact place returned % picks (location probing)', jsonb_array_length(res);
   END IF;
   -- Рамка навколо ЗСУНУТОГО місця — точки є.
   res := public.get_picks_map(viewer, rid,
     extensions.ST_X(sh) - 0.001, extensions.ST_Y(sh) - 0.001,
     extensions.ST_X(sh) + 0.001, extensions.ST_Y(sh) + 0.001, false, 500);
-  IF jsonb_array_length(res) <> 2 THEN
+  IF jsonb_array_length(res) IS DISTINCT FROM 2 THEN
     RAISE EXCEPTION 'Test 3b failed: bbox around the shown place returned % picks, expected 2', jsonb_array_length(res);
   END IF;
 
   -- ─── 4. Інша область — нічого ──────────────────────────────────────────────
   res := public.get_picks_map(viewer, (SELECT max(id) FROM public.regions), NULL, NULL, NULL, NULL, true, 500);
-  IF rid <> (SELECT max(id) FROM public.regions) AND jsonb_array_length(res) <> 0 THEN
+  IF rid IS DISTINCT FROM (SELECT max(id) FROM public.regions) AND jsonb_array_length(res) IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 4 failed: picks of another region returned';
   END IF;
 
@@ -126,20 +126,20 @@ BEGIN
     RAISE EXCEPTION 'Test 5b failed: author with private sees [%], expected [01,02,03,05]', ids;
   END IF;
   FOR item IN SELECT * FROM jsonb_array_elements(res) LOOP
-    IF NOT (item->>'is_exact')::boolean OR abs((item->>'lat')::float8 - extensions.ST_Y(ex)) > 1e-9 THEN
+    IF (item->>'is_exact')::boolean IS NOT TRUE OR abs((item->>'lat')::float8 - extensions.ST_Y(ex)) > 1e-9 THEN
       RAISE EXCEPTION 'Test 5c failed: own pick is not exact: %', item;
     END IF;
   END LOOP;
 
   -- ─── 6. Ліміт: повертається p_limit + 1, щоб знати про «ще є» ──────────────
   res := public.get_picks_map(author, rid, NULL, NULL, NULL, NULL, true, 2);
-  IF jsonb_array_length(res) <> 3 THEN
+  IF jsonb_array_length(res) IS DISTINCT FROM 3 THEN
     RAISE EXCEPTION 'Test 6 failed: limit 2 returned % rows, expected 3', jsonb_array_length(res);
   END IF;
 
   -- ─── 7. Картка ─────────────────────────────────────────────────────────────
   card := public.get_pick_card(viewer, rid, '00000000-0000-4000-8000-000000003301');
-  IF card IS NULL OR (card->>'is_exact')::boolean OR card->>'description' <> 'Під сосною'
+  IF card IS NULL OR (card->>'is_exact')::boolean IS DISTINCT FROM false OR card->>'description' IS DISTINCT FROM 'Під сосною'
      OR card->>'name_ua' IS NULL OR abs((card->>'lat')::float8 - extensions.ST_Y(sh)) > 1e-9 THEN
     RAISE EXCEPTION 'Test 7 failed: foreign public card is wrong: %', card;
   END IF;
@@ -160,8 +160,8 @@ BEGIN
   END IF;
 
   card := public.get_pick_card(author, rid, '00000000-0000-4000-8000-000000003305');
-  IF card IS NULL OR NOT (card->>'is_exact')::boolean OR abs((card->>'lat')::float8 - extensions.ST_Y(ex)) > 1e-9
-     OR card->>'description' <> 'Моє таємне місце' THEN
+  IF card IS NULL OR (card->>'is_exact')::boolean IS NOT TRUE OR abs((card->>'lat')::float8 - extensions.ST_Y(ex)) > 1e-9
+     OR card->>'description' IS DISTINCT FROM 'Моє таємне місце' THEN
     RAISE EXCEPTION 'Test 7g failed: own private card is wrong: %', card;
   END IF;
 

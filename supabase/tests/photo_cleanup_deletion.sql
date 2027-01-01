@@ -9,15 +9,15 @@ DECLARE
   command_text TEXT;
   missing_columns INTEGER;
 BEGIN
-  IF NOT (SELECT relrowsecurity AND relforcerowsecurity
-          FROM pg_class WHERE oid = 'public.photo_cleanup_config'::regclass) THEN
+  IF (SELECT relrowsecurity AND relforcerowsecurity
+          FROM pg_class WHERE oid = 'public.photo_cleanup_config'::regclass) IS NOT TRUE THEN
     RAISE EXCEPTION 'FAIL photo_cleanup_config без ENABLE/FORCE RLS';
   END IF;
 
-  IF (SELECT mode FROM public.photo_cleanup_config WHERE singleton) <> 'dry_run'
-     OR (SELECT draft_grace_hours FROM public.photo_cleanup_config WHERE singleton) <> 72
-     OR (SELECT deleted_pick_grace_days FROM public.photo_cleanup_config WHERE singleton) <> 30
-     OR (SELECT max_deletions_per_run FROM public.photo_cleanup_config WHERE singleton) <> 500 THEN
+  IF (SELECT mode FROM public.photo_cleanup_config WHERE singleton) IS DISTINCT FROM 'dry_run'
+     OR (SELECT draft_grace_hours FROM public.photo_cleanup_config WHERE singleton) IS DISTINCT FROM 72
+     OR (SELECT deleted_pick_grace_days FROM public.photo_cleanup_config WHERE singleton) IS DISTINCT FROM 30
+     OR (SELECT max_deletions_per_run FROM public.photo_cleanup_config WHERE singleton) IS DISTINCT FROM 500 THEN
     RAISE EXCEPTION 'FAIL небезпечний або неправильний default cleanup config';
   END IF;
 
@@ -46,7 +46,7 @@ BEGIN
       AND c.table_name = 'photo_cleanup_runs'
       AND c.column_name = expected.column_name
   );
-  IF missing_columns <> 0 THEN
+  IF missing_columns IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'FAIL бракує колонок агрегованого звіту';
   END IF;
 
@@ -82,7 +82,7 @@ INSERT INTO public.photo_cleanup_runs (
 );
 DO $$
 BEGIN
-  IF (SELECT mode FROM public.photo_cleanup_runs ORDER BY id DESC LIMIT 1) <> 'delete' THEN
+  IF (SELECT mode FROM public.photo_cleanup_runs ORDER BY id DESC LIMIT 1) IS DISTINCT FROM 'delete' THEN
     RAISE EXCEPTION 'FAIL service_role не може записати delete aggregate';
   END IF;
 END $$;

@@ -20,7 +20,7 @@ BEGIN
       IF n > 0 THEN bad := bad || format(' %s=%s', c, n); END IF;
     END IF;
   END LOOP;
-  IF bad <> '' THEN RAISE EXCEPTION 'FAIL auth.users має NULL у текстових полях:%', bad; END IF;
+  IF bad IS DISTINCT FROM '' THEN RAISE EXCEPTION 'FAIL auth.users має NULL у текстових полях:%', bad; END IF;
   IF NOT EXISTS (SELECT 1 FROM auth.users WHERE id = '00000000-0000-0000-0000-0000000000d1') THEN
     RAISE EXCEPTION 'FAIL демо-користувача немає — тест нічого не перевіряє';
   END IF;

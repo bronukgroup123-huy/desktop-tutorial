@@ -79,7 +79,7 @@ BEGIN
     VALUES (id1, b, extensions.ST_Project(spot, 50 + i * 3000, 0), extensions.ST_Project(spot, 400, 0), sp, sp, 'public', 'pending',
             '{"exif":{"verified":false},"location":{"mocked":false}}');
     r := public.confirm_pick(b, first, id1);
-    IF r->>'reason' <> 'exif_unverified' THEN RAISE EXCEPTION 'Test 7 failed (%): %', i, r; END IF;
+    IF r->>'reason' IS DISTINCT FROM 'exif_unverified' THEN RAISE EXCEPTION 'Test 7 failed (%): %', i, r; END IF;
   END LOOP;
 
   -- поширення: приватна → публічна → приватна
@@ -96,7 +96,7 @@ BEGIN
   IF NOT public.pick_shared_with(id1, b) THEN RAISE EXCEPTION 'Test 11 failed: cannot share again: %', r; END IF;
 
   -- зсув у межах лісу (20261231100000): усі зсуви автора поруч, однакові — раз; своя точка — перша; чужих немає
-  IF public.pick_neighbour_displays(b, la + 0.05, lo) <> '[]'::jsonb THEN RAISE EXCEPTION 'Test 12 failed: far'; END IF;
+  IF public.pick_neighbour_displays(b, la + 0.05, lo) IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'Test 12 failed: far'; END IF;
   r := public.pick_neighbour_displays(a, la, lo, first);
   IF (r->0->>'own')::boolean IS NOT TRUE OR (r->0->>'shift_m')::float8 NOT BETWEEN 399 AND 401
      OR extensions.ST_Distance(extensions.ST_Project(spot, 400, radians(70)),

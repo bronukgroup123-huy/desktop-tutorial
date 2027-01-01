@@ -36,49 +36,49 @@ DECLARE
 BEGIN
   -- 1. купити: −60, назавжди, одразу вибрано
   r := public.shop_buy(u, 'bg_birch_grove');
-  IF r ->> 'ok' <> 'true' OR (r ->> 'balance')::int <> 40 THEN RAISE EXCEPTION 'Test 1a failed: %', r; END IF;
-  IF (SELECT spores FROM public.users WHERE id = u) <> 40
+  IF r ->> 'ok' IS DISTINCT FROM 'true' OR (r ->> 'balance')::int IS DISTINCT FROM 40 THEN RAISE EXCEPTION 'Test 1a failed: %', r; END IF;
+  IF (SELECT spores FROM public.users WHERE id = u) IS DISTINCT FROM 40
      OR NOT EXISTS (SELECT 1 FROM public.spores_ledger WHERE user_id = u AND reason = 'shop' AND ref = 'bg_birch_grove' AND delta = -60)
-     OR (SELECT item_id FROM public.user_equipped WHERE user_id = u AND kind = 'profile_bg') <> 'bg_birch_grove' THEN
+     OR (SELECT item_id FROM public.user_equipped WHERE user_id = u AND kind = 'profile_bg') IS DISTINCT FROM 'bg_birch_grove' THEN
     RAISE EXCEPTION 'Test 1b failed';
   END IF;
 
   -- 2. повтор — already_owned, нічого не списано
   r := public.shop_buy(u, 'bg_birch_grove');
-  IF r ->> 'code' <> 'already_owned' OR (SELECT spores FROM public.users WHERE id = u) <> 40 THEN RAISE EXCEPTION 'Test 2 failed: %', r; END IF;
+  IF r ->> 'code' <> 'already_owned' OR (SELECT spores FROM public.users WHERE id = u) IS DISTINCT FROM 40 THEN RAISE EXCEPTION 'Test 2 failed: %', r; END IF;
 
   -- 3. не вистачає — not_enough_spores, баланс і куплене без змін
   r := public.shop_buy(u, 'bg_fireflies');
-  IF r ->> 'code' <> 'not_enough_spores' OR (r ->> 'price')::int <> 150 OR (r ->> 'balance')::int <> 40
+  IF r ->> 'code' IS DISTINCT FROM 'not_enough_spores' OR (r ->> 'price')::int IS DISTINCT FROM 150 OR (r ->> 'balance')::int IS DISTINCT FROM 40
      OR EXISTS (SELECT 1 FROM public.user_items WHERE user_id = u AND item_id = 'bg_fireflies') THEN
     RAISE EXCEPTION 'Test 3 failed: %', r;
   END IF;
 
   -- 4. вимкнений / невідомий — item_not_found; не в сезон — out_of_season; у сезон — можна
-  IF public.shop_buy(u, 'card_winter') ->> 'code' <> 'item_not_found' THEN RAISE EXCEPTION 'Test 4a failed'; END IF;
-  IF public.shop_buy(u, 'nope') ->> 'code' <> 'item_not_found' THEN RAISE EXCEPTION 'Test 4b failed'; END IF;
-  IF public.shop_buy(u, 'bg_winter') ->> 'code' <> 'out_of_season' THEN RAISE EXCEPTION 'Test 4c failed'; END IF;
+  IF public.shop_buy(u, 'card_winter') ->> 'code' IS DISTINCT FROM 'item_not_found' THEN RAISE EXCEPTION 'Test 4a failed'; END IF;
+  IF public.shop_buy(u, 'nope') ->> 'code' IS DISTINCT FROM 'item_not_found' THEN RAISE EXCEPTION 'Test 4b failed'; END IF;
+  IF public.shop_buy(u, 'bg_winter') ->> 'code' IS DISTINCT FROM 'out_of_season' THEN RAISE EXCEPTION 'Test 4c failed'; END IF;
   -- у сезон — проходить перевірку сезону (далі зупиняє лише нестача «спор»)
-  IF public.shop_buy(u, 'bg_autumn') ->> 'code' <> 'not_enough_spores' THEN RAISE EXCEPTION 'Test 4d failed'; END IF;
+  IF public.shop_buy(u, 'bg_autumn') ->> 'code' IS DISTINCT FROM 'not_enough_spores' THEN RAISE EXCEPTION 'Test 4d failed'; END IF;
 
   -- 5. гість — registration_required (ні купити, ні вибрати)
-  IF public.shop_buy(g, 'marker_red') ->> 'code' <> 'registration_required' THEN RAISE EXCEPTION 'Test 5a failed'; END IF;
-  IF public.shop_equip(g, 'pick_marker', NULL) ->> 'code' <> 'registration_required' THEN RAISE EXCEPTION 'Test 5b failed'; END IF;
+  IF public.shop_buy(g, 'marker_red') ->> 'code' IS DISTINCT FROM 'registration_required' THEN RAISE EXCEPTION 'Test 5a failed'; END IF;
+  IF public.shop_equip(g, 'pick_marker', NULL) ->> 'code' IS DISTINCT FROM 'registration_required' THEN RAISE EXCEPTION 'Test 5b failed'; END IF;
 
   -- 6. вибір: друге куплене того ж виду замінює; чуже / не свого виду — not_owned; NULL — стандартний
   r := public.shop_buy(u, 'marker_red');                 -- 40 → 10
-  IF r ->> 'ok' <> 'true' THEN RAISE EXCEPTION 'Test 6a failed: %', r; END IF;
-  IF public.shop_equip(u, 'pick_marker', 'marker_gold') ->> 'code' <> 'not_owned' THEN RAISE EXCEPTION 'Test 6b failed'; END IF;
-  IF public.shop_equip(u, 'trophy_shelf', 'marker_red') ->> 'code' <> 'not_owned' THEN RAISE EXCEPTION 'Test 6c failed'; END IF;
-  IF public.shop_equip(u, 'hat', 'marker_red') ->> 'code' <> 'invalid_kind' THEN RAISE EXCEPTION 'Test 6d failed'; END IF;
+  IF r ->> 'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Test 6a failed: %', r; END IF;
+  IF public.shop_equip(u, 'pick_marker', 'marker_gold') ->> 'code' IS DISTINCT FROM 'not_owned' THEN RAISE EXCEPTION 'Test 6b failed'; END IF;
+  IF public.shop_equip(u, 'trophy_shelf', 'marker_red') ->> 'code' IS DISTINCT FROM 'not_owned' THEN RAISE EXCEPTION 'Test 6c failed'; END IF;
+  IF public.shop_equip(u, 'hat', 'marker_red') ->> 'code' IS DISTINCT FROM 'invalid_kind' THEN RAISE EXCEPTION 'Test 6d failed'; END IF;
   r := public.shop_equip(u, 'profile_bg', NULL);   -- окремим оператором: інакше EXISTS бачить знімок до виклику
   IF r ->> 'ok' <> 'true' OR EXISTS (SELECT 1 FROM public.user_equipped WHERE user_id = u AND kind = 'profile_bg') THEN
     RAISE EXCEPTION 'Test 6e failed: unequip';
   END IF;
-  IF public.shop_equip(u, 'profile_bg', 'bg_birch_grove') ->> 'ok' <> 'true' THEN RAISE EXCEPTION 'Test 6f failed'; END IF;
+  IF public.shop_equip(u, 'profile_bg', 'bg_birch_grove') ->> 'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Test 6f failed'; END IF;
 
   -- 7. журнал = баланс: 100 − 60 − 30 = 10
-  IF (SELECT sum(delta) FROM public.spores_ledger WHERE user_id = u) <> 10 OR (SELECT spores FROM public.users WHERE id = u) <> 10 THEN
+  IF (SELECT sum(delta) FROM public.spores_ledger WHERE user_id = u) IS DISTINCT FROM 10 OR (SELECT spores FROM public.users WHERE id = u) IS DISTINCT FROM 10 THEN
     RAISE EXCEPTION 'Test 7 failed';
   END IF;
   RAISE NOTICE 'OK Лавка: купівля, повтор, нестача, сезон, гість, вибір';
@@ -93,14 +93,14 @@ DECLARE
   u CONSTANT UUID := 'd9000001-0000-4000-8000-0000000097a1';
   r JSONB := public.my_shop('d9000001-0000-4000-8000-0000000097a1');
 BEGIN
-  IF (r ->> 'balance')::int <> 10
+  IF (r ->> 'balance')::int IS DISTINCT FROM 10
      OR NOT (r -> 'items') @> '[{"id":"bg_birch_grove","owned":true,"equipped":true,"enabled":false}]'
      OR (r -> 'items') @> '[{"id":"bg_pine_forest"}]'
      OR NOT (r -> 'items') @> '[{"id":"marker_red","owned":true,"equipped":true}]'
-     OR r -> 'items' -> 0 ->> 'kind' <> 'profile_bg' THEN
+     OR r -> 'items' -> 0 ->> 'kind' IS DISTINCT FROM 'profile_bg' THEN
     RAISE EXCEPTION 'Test 8a failed: %', r;
   END IF;
-  IF public.shop_equip(u, 'profile_bg', 'bg_birch_grove') ->> 'ok' <> 'true' THEN RAISE EXCEPTION 'Test 8b failed'; END IF;
+  IF public.shop_equip(u, 'profile_bg', 'bg_birch_grove') ->> 'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Test 8b failed'; END IF;
   RAISE NOTICE 'OK Лавка: куплене лишається';
 END $$;
 
