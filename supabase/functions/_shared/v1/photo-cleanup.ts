@@ -11,9 +11,8 @@ import { HttpError, ok, readJson } from "../http.ts";
 import { answerFirst, type Background } from "./background.ts";
 
 const SERVER_KEY_HEADER = "x-mr-server-key";
-const DEFAULT_PAGE_SIZE = 100;
-const DEFAULT_MAX_SCANNED_OBJECTS = 5_000;
-const MAX_ROOT_ENTRIES = 5_000;
+const DEFAULT_PAGE_SIZE = 500;
+const DEFAULT_MAX_SCANNED_OBJECTS = 20_000;
 const QUERY_BATCH_SIZE = 100;
 const MAX_DELETIONS_HARD_LIMIT = 500;
 // Сервер обриває функцію приблизно після 150 с разом із фоновою роботою, і тоді звіту не буде. Тож після цих меж
@@ -37,12 +36,12 @@ export interface PhotoCleanupConfig {
   max_deletions_per_run: number;
 }
 
+/** Файл сховища без живої знахідки (`photo_cleanup_objects`); `name` — повний шлях. */
 export interface StorageListEntry {
-  id?: string | null;
   name: string;
+  size?: unknown;
   created_at?: string | null;
   updated_at?: string | null;
-  metadata?: { size?: unknown } | null;
 }
 
 export interface PickPhotoRow {
@@ -51,15 +50,10 @@ export interface PickPhotoRow {
   deleted_at: string | null;
 }
 
-interface ListOptions {
-  limit: number;
-  offset: number;
-  sortBy: { column: "name"; order: "asc" };
-}
-
 export interface PhotoCleanupSummary {
   mode: PhotoCleanupMode;
   cutoff_at: string;
+  /** Файли без живої знахідки: файли живих знахідок відсіює база. */
   scanned_objects: number;
   eligible_objects: number;
   referenced_objects: number;
@@ -82,8 +76,8 @@ export interface PhotoCleanupDeps {
   serviceKeys: readonly string[];
   loadConfig(): PromiseLike<{ data: PhotoCleanupConfig | null; error: unknown }>;
   list(
-    prefix: string,
-    options: ListOptions,
+    after: string,
+    limit: number,
   ): PromiseLike<{ data: StorageListEntry[] | null; error: unknown }>;
   findByPhotoPaths(
     paths: string[],
@@ -154,7 +148,7 @@ async function loadConfig(deps: PhotoCleanupDeps): Promise<PhotoCleanupConfig> {
 }
 
 function objectBytes(entry: StorageListEntry): number {
-  const size = entry.metadata?.size;
+  const size = entry.size;
   return typeof size === "number" && Number.isSafeInteger(size) && size >= 0 ? size : 0;
 }
 
@@ -166,92 +160,46 @@ function objectTimestamp(entry: StorageListEntry): number | null {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
-async function listPage(
-  deps: PhotoCleanupDeps,
-  prefix: string,
-  limit: number,
-  offset: number,
-): Promise<StorageListEntry[]> {
-  const { data, error } = await deps.list(prefix, {
-    limit,
-    offset,
-    sortBy: { column: "name", order: "asc" },
-  });
-  if (error || !data) {
-    throw new HttpError(500, "storage_error", "Не вдалося перевірити сховище фото");
-  }
-  return data;
-}
-
-async function loadKnownFolders(
-  deps: PhotoCleanupDeps,
-  pageSize: number,
-): Promise<{ userFolders: string[]; hasPicksFolder: boolean; truncated: boolean }> {
-  const users = new Set<string>();
-  let hasPicksFolder = false;
-  for (let offset = 0; offset < MAX_ROOT_ENTRIES; offset += pageSize) {
-    const page = await listPage(deps, "", pageSize, offset);
-    for (const entry of page) {
-      if (entry.id != null) continue;
-      if (USER_FOLDER_RE.test(entry.name)) users.add(entry.name.toLowerCase());
-      else if (entry.name === "picks") hasPicksFolder = true;
-    }
-    if (page.length < pageSize) {
-      return { userFolders: [...users].sort(), hasPicksFolder, truncated: false };
-    }
-  }
-  return { userFolders: [...users].sort(), hasPicksFolder, truncated: true };
-}
-
+/** Усі файли без живої знахідки, сторінками за назвою; межі — кількість і час. */
 async function scanObjects(
   deps: PhotoCleanupDeps,
   pageSize: number,
   maxScanned: number,
   outOfTime: () => boolean,
 ): Promise<{ objects: ScannedObject[]; scanned: number; truncated: boolean }> {
-  const root = await loadKnownFolders(deps, pageSize);
   const objects: ScannedObject[] = [];
   let scanned = 0;
-  let truncated = root.truncated;
-
-  const scanFolder = async (prefix: string, type: "draft" | "pick") => {
-    for (let offset = 0;; offset += pageSize) {
-      if (outOfTime()) {
-        truncated = true;
-        return false;
-      }
-      const page = await listPage(deps, prefix, pageSize, offset);
-      for (const entry of page) {
-        if (entry.id == null) continue;
-        if (scanned >= maxScanned) {
-          truncated = true;
-          return false;
-        }
-        scanned++;
-        const match = (type === "draft" ? DRAFT_FILE_RE : PICK_FILE_RE).exec(entry.name);
-        const timestampMs = objectTimestamp(entry);
-        if (!match || timestampMs === null) continue;
-        objects.push({
-          path: `${prefix}/${entry.name}`,
-          bytes: objectBytes(entry),
-          timestampMs,
-          type,
-          ...(type === "draft" ? { ownerId: prefix } : { pickId: match[1].toLowerCase() }),
-        });
-      }
-      if (page.length < pageSize) return true;
-      if (scanned >= maxScanned) {
-        truncated = true;
-        return false;
-      }
+  let after = "";
+  // До порожньої сторінки, а не до неповної: сервер може віддати менше рядків, ніж просили.
+  while (true) {
+    if (outOfTime()) return { objects, scanned, truncated: true };
+    const { data, error } = await deps.list(after, pageSize);
+    if (error || !data) {
+      throw new HttpError(500, "storage_error", "Не вдалося перевірити сховище фото");
     }
-  };
-
-  for (const folder of root.userFolders) {
-    if (!(await scanFolder(folder, "draft"))) break;
+    if (data.length === 0) return { objects, scanned, truncated: false };
+    for (const entry of data) {
+      if (scanned >= maxScanned) return { objects, scanned, truncated: true };
+      scanned++;
+      const object = parseObject(entry);
+      if (object) objects.push(object);
+    }
+    after = data[data.length - 1].name;
   }
-  if (!truncated && root.hasPicksFolder) await scanFolder("picks", "pick");
-  return { objects, scanned, truncated };
+}
+
+/** Лише `<користувач>/<чернетка>.<ext>` і `picks/<знахідка>.<ext>`; решту не чіпаємо. */
+function parseObject(entry: StorageListEntry): ScannedObject | null {
+  const [folder, file, ...rest] = entry.name.split("/");
+  const timestampMs = objectTimestamp(entry);
+  if (!file || rest.length > 0 || timestampMs === null) return null;
+  const common = { path: entry.name, bytes: objectBytes(entry), timestampMs };
+  if (folder === "picks") {
+    const match = PICK_FILE_RE.exec(file);
+    return match && { ...common, type: "pick", pickId: match[1].toLowerCase() };
+  }
+  if (!USER_FOLDER_RE.test(folder) || !DRAFT_FILE_RE.test(file)) return null;
+  return { ...common, type: "draft", ownerId: folder.toLowerCase() };
 }
 
 async function batched<T>(

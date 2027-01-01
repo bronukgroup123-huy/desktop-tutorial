@@ -35,8 +35,8 @@ Deno.serve(handle((req) => {
         .single();
       return { data: data as PhotoCleanupConfig | null, error };
     },
-    list: async (prefix, options) => {
-      const { data, error } = await bucket.list(prefix, options);
+    list: async (after, limit) => {
+      const { data, error } = await db.rpc("photo_cleanup_objects", { p_after: after, p_limit: limit });
       return { data: data as StorageListEntry[] | null, error };
     },
     findByPhotoPaths: async (paths) => {

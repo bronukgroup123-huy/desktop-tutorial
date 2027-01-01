@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import { handle } from "../../functions/_shared/http.ts";
 import {
   handlePhotoCleanup,
@@ -29,13 +29,11 @@ const daysAgo = (days: number) => hoursAgo(days * 24);
 const draftPath = (user: string, name: string) => `${user}/${name}`;
 const pickPath = (id: string) => `picks/${id}.jpg`;
 
-const folder = (name: string): StorageListEntry => ({ id: null, name });
 const file = (name: string, ageHours: number, size = 100): StorageListEntry => ({
-  id: crypto.randomUUID(),
   name,
   created_at: hoursAgo(ageHours),
   updated_at: hoursAgo(ageHours),
-  metadata: { size },
+  size,
 });
 
 function request(key = KEY, body: unknown = {}): Request {
@@ -48,6 +46,7 @@ function request(key = KEY, body: unknown = {}): Request {
 
 interface FixtureOptions {
   config?: Partial<PhotoCleanupConfig>;
+  /** Тека → файли. Файли живих знахідок теж віддаємо: функція має захистити їх і без відсіву бази. */
   entries?: Record<string, StorageListEntry[]>;
   pickRows?: PickPhotoRow[];
   existingUsers?: string[];
@@ -64,11 +63,9 @@ function fixture(options: FixtureOptions = {}) {
     max_deletions_per_run: 500,
     ...options.config,
   };
-  const entries = options.entries ?? {
-    "": [folder(USER), folder("picks")],
-    [USER]: [],
-    picks: [],
-  };
+  const files = Object.entries(options.entries ?? {})
+    .flatMap(([dir, list]) => list.map((entry) => ({ ...entry, name: `${dir}/${entry.name}` })))
+    .sort((a, b) => a.name < b.name ? -1 : 1);
   const pickRows = options.pickRows ?? [];
   const existingUsers = new Set(options.existingUsers ?? [USER]);
   const liveBeforeRemove = new Set(options.liveBeforeRemove ?? []);
@@ -82,18 +79,12 @@ function fixture(options: FixtureOptions = {}) {
     serviceKeys: [KEY],
     now: () => NOW,
     loadConfig: () => Promise.resolve({ data: config, error: null }),
-    list: (prefix, listOptions) => {
-      listCalls.push(prefix);
+    list: (after, limit) => {
+      listCalls.push(after);
       if (options.listError) {
         return Promise.resolve({ data: null, error: { message: "storage unavailable" } });
       }
-      return Promise.resolve({
-        data: (entries[prefix] ?? []).slice(
-          listOptions.offset,
-          listOptions.offset + listOptions.limit,
-        ),
-        error: null,
-      });
+      return Promise.resolve({ data: files.filter((entry) => entry.name > after).slice(0, limit), error: null });
     },
     findByPhotoPaths: (paths) =>
       Promise.resolve({
@@ -142,7 +133,8 @@ Deno.test("B3.0b: чужий формат шляху не стає кандид�
   const f = fixture({
     config: { mode: "delete" },
     entries: {
-      "": [folder(USER), folder("picks"), folder("catalog")],
+      catalog: [file(DRAFT_73, 500)],
+      [`${USER}/old`]: [file(DRAFT_73, 500)],
       [USER]: [
         file("notes.txt", 500),
         file("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpeg", 500),
@@ -154,14 +146,13 @@ Deno.test("B3.0b: чужий формат шляху не стає кандид�
   assertEquals(response.status, 200);
   assertEquals(json.data.candidate_objects, 0);
   assertEquals(f.removeCalls, []);
-  assert(!f.listCalls.includes("catalog"));
+  assertEquals(json.data.scanned_objects, 5);
 });
 
 Deno.test("B3.0b: чернетка 71 год лишається, 73 год видаляється", async () => {
   const f = fixture({
     config: { mode: "delete" },
     entries: {
-      "": [folder(USER)],
       [USER]: [file(DRAFT_71, 71, 71), file(DRAFT_73, 73, 73)],
     },
   });
@@ -178,7 +169,6 @@ Deno.test("B3.0b: чернетка, згадана живою або видал�
   const f = fixture({
     config: { mode: "delete" },
     entries: {
-      "": [folder(USER)],
       [USER]: [file(DRAFT_LIVE, 100), file(DRAFT_DELETED, 100)],
     },
     pickRows: [
@@ -196,7 +186,6 @@ Deno.test("B3.0b: фото точки, видаленої 29 днів тому, 
   const f = fixture({
     config: { mode: "delete" },
     entries: {
-      "": [folder("picks")],
       picks: [file(`${PICK_29}.jpg`, 800, 29), file(`${PICK_31}.jpg`, 800, 31)],
     },
     pickRows: [
@@ -216,7 +205,6 @@ Deno.test("B3.0b: файли без власника класифікуютьс�
   const f = fixture({
     config: { mode: "delete" },
     entries: {
-      "": [folder(DELETED_USER), folder("picks")],
       [DELETED_USER]: [file(DRAFT_73, 100)],
       picks: [file(`${PICK_ORPHAN}.jpg`, 100)],
     },
@@ -232,7 +220,7 @@ Deno.test("B3.0b: живе посилання, що з'явилось перед
   const path = draftPath(USER, DRAFT_73);
   const f = fixture({
     config: { mode: "delete" },
-    entries: { "": [folder(USER)], [USER]: [file(DRAFT_73, 100)] },
+    entries: { [USER]: [file(DRAFT_73, 100)] },
     liveBeforeRemove: [path],
   });
   const { json } = await run(f);
@@ -246,7 +234,7 @@ Deno.test("B3.0b: max_deletions_per_run обмежує видалення і с�
   const names = [DRAFT_73, DRAFT_LIVE, DRAFT_DELETED];
   const f = fixture({
     config: { mode: "delete", max_deletions_per_run: 2 },
-    entries: { "": [folder(USER)], [USER]: names.map((name) => file(name, 100)) },
+    entries: { [USER]: names.map((name) => file(name, 100)) },
   });
   const { json } = await run(f);
   assertEquals(f.removeCalls.length, 2);
@@ -257,7 +245,7 @@ Deno.test("B3.0b: max_deletions_per_run обмежує видалення і с�
 Deno.test("B3.0b: dry_run рахує види, але ніколи не викликає remove", async () => {
   const f = fixture({
     config: { mode: "dry_run" },
-    entries: { "": [folder(USER)], [USER]: [file(DRAFT_73, 73, 73)] },
+    entries: { [USER]: [file(DRAFT_73, 73, 73)] },
   });
   const { json } = await run(f, { mode: "delete" });
   assertEquals(json.data.mode, "dry_run");
@@ -272,7 +260,7 @@ Deno.test("B3.0b: збій remove одного файлу не зупиняє н
   const second = draftPath(USER, DRAFT_LIVE);
   const f = fixture({
     config: { mode: "delete" },
-    entries: { "": [folder(USER)], [USER]: [file(DRAFT_73, 100), file(DRAFT_LIVE, 100)] },
+    entries: { [USER]: [file(DRAFT_73, 100), file(DRAFT_LIVE, 100)] },
     removeFailures: [first],
   });
   const { json } = await run(f);
@@ -285,7 +273,7 @@ Deno.test("B3.0b: живе фото точки не видаляється", asy
   const path = pickPath(PICK_LIVE);
   const f = fixture({
     config: { mode: "delete" },
-    entries: { "": [folder("picks")], picks: [file(`${PICK_LIVE}.jpg`, 800)] },
+    entries: { picks: [file(`${PICK_LIVE}.jpg`, 800)] },
     pickRows: [{ id: PICK_LIVE, photo_url: path, deleted_at: null }],
   });
   const { json } = await run(f);
@@ -327,7 +315,7 @@ Deno.test("cleanup: live thumbnail kept, deleted thumbnail removed after grace",
   const deleted = `picks/${PICK_31}-thumb.jpg`;
   const f = fixture({
     config: { mode: "delete" },
-    entries: { "": [folder("picks")], picks: [file(`${PICK_LIVE}-thumb.jpg`, 1000), file(`${PICK_31}-thumb.jpg`, 1000)] },
+    entries: { picks: [file(`${PICK_LIVE}-thumb.jpg`, 1000), file(`${PICK_31}-thumb.jpg`, 1000)] },
     pickRows: [
       { id: PICK_LIVE, photo_url: live, deleted_at: null },
       { id: PICK_31, photo_url: deleted, deleted_at: daysAgo(31) },
@@ -348,7 +336,7 @@ Deno.test("cleanup: розклад отримує відповідь одраз�
   };
   const f = fixture({
     config: { mode: "delete" },
-    entries: { "": [folder(USER)], [USER]: [file(DRAFT_73, 73)] },
+    entries: { [USER]: [file(DRAFT_73, 73)] },
   });
   const remove = f.deps.remove;
   let open = () => {};
@@ -374,7 +362,7 @@ Deno.test("cleanup: розклад отримує відповідь одраз�
 
 Deno.test("cleanup: довгий запуск зупиняється сам і залишає звіт", async () => {
   const names = [DRAFT_73, DRAFT_LIVE, DRAFT_DELETED];
-  const entries = { "": [folder(USER)], [USER]: names.map((name) => file(name, 100)) };
+  const entries = { [USER]: names.map((name) => file(name, 100)) };
   // годинник іде лише під час видалення: 2 × 50 с — третього файлу вже не чіпаємо
   const slowRemove = fixture({ config: { mode: "delete" }, entries });
   let t = 0;
@@ -388,15 +376,30 @@ Deno.test("cleanup: довгий запуск зупиняється сам і �
   assertEquals(slowRemove.recorded.map((r) => [r.deleted_objects, r.candidate_objects, r.truncated]), [[2, 3, true]]);
 
   // перегляд сховища довший за хвилину: далі не йдемо, звіт є
-  const slowList = fixture({ entries: { ...entries, picks: [file(`${PICK_ORPHAN}.jpg`, 100)], "": [folder(USER), folder("picks")] } });
-  let s = 0;
+  const slowList = fixture({ entries });
+  let time = 0;
   const list = slowList.deps.list;
-  slowList.deps.list = (prefix, options) => {
-    s += 31_000;
-    return list(prefix, options);
+  slowList.deps.list = (after, limit) => {
+    time += 31_000;
+    return list(after, limit);
   };
-  slowList.deps.clock = () => s;
+  slowList.deps.clock = () => time;
+  slowList.deps.pageSize = 1;
   await run(slowList);
-  assertEquals(slowList.listCalls, ["", USER]);
-  assertEquals(slowList.recorded.map((r) => [r.scanned_objects, r.truncated]), [[3, true]]);
+  assertEquals(slowList.recorded.map((r) => [r.scanned_objects, r.truncated]), [[2, true]]);
+});
+
+Deno.test("cleanup: огляд доходить до останнього файлу, навіть якщо сервер віддає менші сторінки", async () => {
+  const users = Array.from({ length: 30 }, (_, i) => `${String(i + 10).repeat(4)}-1111-4111-8111-111111111111`);
+  const f = fixture({
+    config: { mode: "delete" },
+    entries: Object.fromEntries(users.map((user) => [user, [file(DRAFT_73, 100), file(DRAFT_LIVE, 100)]])),
+    existingUsers: users,
+  });
+  const list = f.deps.list;
+  f.deps.list = (after, limit) => list(after, Math.min(limit, 7));
+  const { json } = await run(f);
+  assertEquals([json.data.scanned_objects, json.data.deleted_objects, json.data.truncated], [60, 60, false]);
+  assertEquals(new Set(f.removeCalls).size, 60);
+  assertEquals(f.removeCalls.at(-1), draftPath(users[29], DRAFT_LIVE));
 });
