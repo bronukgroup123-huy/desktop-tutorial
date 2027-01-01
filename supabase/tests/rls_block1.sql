@@ -96,7 +96,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
-  IF NOT public.is_registered() THEN RAISE EXCEPTION 'Test 3e failed: registered user not recognised'; END IF;
+  IF public.is_registered() IS NOT TRUE THEN RAISE EXCEPTION 'Test 3e failed: registered user not recognised'; END IF;
 END $$;
 
 -- ─── 4. Гість: точки — лише через API (там public заборонено); сесії Наглядача — ні ─
@@ -106,7 +106,7 @@ SELECT set_config('request.jwt.claims',
 
 DO $$
 BEGIN
-  IF public.is_registered() THEN RAISE EXCEPTION 'Test 4 failed: guest treated as registered'; END IF;
+  IF public.is_registered() IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 4 failed: guest treated as registered'; END IF;
 
   BEGIN
     INSERT INTO public.mushroom_picks (user_id, geom, mushroom_type, pick_type, species_id, display_geom)

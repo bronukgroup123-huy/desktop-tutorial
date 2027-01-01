@@ -28,7 +28,7 @@ BEGIN
   -- чужий не змінює й не видаляє
   res := public.update_pick(stranger, p_known, 'public', true, 'чужий', 50.41, 30.51);
   IF res->>'code' IS DISTINCT FROM 'pick_not_found' THEN RAISE EXCEPTION 'FAIL чужий змінив точку: %', res; END IF;
-  IF public.delete_pick(stranger, p_known) THEN RAISE EXCEPTION 'FAIL чужий видалив точку'; END IF;
+  IF public.delete_pick(stranger, p_known) IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'FAIL чужий видалив точку'; END IF;
   IF (SELECT description FROM public.mushroom_picks WHERE id = p_known) IS DISTINCT FROM 'старий опис' THEN
     RAISE EXCEPTION 'FAIL чужий змінив опис';
   END IF;
@@ -60,9 +60,9 @@ BEGIN
   IF res->>'code' IS DISTINCT FROM 'weekly_limit_reached' THEN RAISE EXCEPTION 'FAIL перемикання обійшло тижневий ліміт: %', res; END IF;
 
   -- soft delete: точка лишається в таблиці, але її не змінити й не видалити вдруге
-  IF NOT public.delete_pick(owner, p_unknown) THEN RAISE EXCEPTION 'FAIL власник не видалив'; END IF;
+  IF public.delete_pick(owner, p_unknown) IS NOT TRUE THEN RAISE EXCEPTION 'FAIL власник не видалив'; END IF;
   IF (SELECT deleted_at IS NULL FROM public.mushroom_picks WHERE id = p_unknown) THEN RAISE EXCEPTION 'FAIL не soft delete'; END IF;
-  IF public.delete_pick(owner, p_unknown) THEN RAISE EXCEPTION 'FAIL видалено двічі'; END IF;
+  IF public.delete_pick(owner, p_unknown) IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'FAIL видалено двічі'; END IF;
   res := public.update_pick(owner, p_unknown, NULL, true, 'після видалення');
   IF res->>'code' IS DISTINCT FROM 'pick_not_found' THEN RAISE EXCEPTION 'FAIL змінено видалену точку'; END IF;
 

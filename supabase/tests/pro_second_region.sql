@@ -56,9 +56,9 @@ BEGIN
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'outside_home_region' THEN RAISE; END IF; END;
  UPDATE public.entitlements SET state='active' WHERE user_id=a;
  IF public.get_accessible_region_ids(a)<>ARRAY[h,e] THEN RAISE EXCEPTION 'restore'; END IF;
- IF has_function_privilege('authenticated','public.select_extra_region(uuid,integer)','EXECUTE')
- OR has_function_privilege('anon','public.get_accessible_region_ids(uuid)','EXECUTE')
- OR has_function_privilege('authenticated','public.accessible_region_for_point(uuid,double precision,double precision)','EXECUTE')
+ IF has_function_privilege('authenticated','public.select_extra_region(uuid,integer)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_function_privilege('anon','public.get_accessible_region_ids(uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.accessible_region_for_point(uuid,double precision,double precision)','EXECUTE') IS DISTINCT FROM FALSE
  THEN RAISE EXCEPTION 'public privileges'; END IF;
 END $$;
 ROLLBACK;

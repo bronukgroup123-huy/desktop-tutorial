@@ -91,13 +91,13 @@ BEGIN
  OR (SELECT count(*) FROM public.hike_points WHERE hike_id=open_hike) IS DISTINCT FROM 2
  OR (SELECT status FROM public.hikes WHERE id=open_hike) IS DISTINCT FROM 'sos' THEN RAISE EXCEPTION 'FAIL keep valid/SOS'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.hikes WHERE id=expired_pro) THEN RAISE EXCEPTION 'FAIL metadata'; END IF;
- IF has_table_privilege('authenticated','public.hike_archive_pro_history','SELECT')
- OR has_table_privilege('anon','public.hike_archive_pro_history','INSERT')
- OR has_function_privilege('authenticated','public.refresh_hike_archive_pro_history(uuid)','EXECUTE')
- OR has_table_privilege('authenticated','public.hike_archive_points','SELECT')
- OR has_table_privilege('anon','public.hike_archive_points','INSERT')
- OR has_function_privilege('authenticated','public.get_hike_gpx_track(uuid,uuid)','EXECUTE')
- OR has_function_privilege('authenticated','public.list_hike_archives(uuid,timestamp with time zone,uuid)','EXECUTE') THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
+ IF has_table_privilege('authenticated','public.hike_archive_pro_history','SELECT') IS DISTINCT FROM FALSE
+ OR has_table_privilege('anon','public.hike_archive_pro_history','INSERT') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.refresh_hike_archive_pro_history(uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_table_privilege('authenticated','public.hike_archive_points','SELECT') IS DISTINCT FROM FALSE
+ OR has_table_privilege('anon','public.hike_archive_points','INSERT') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.get_hike_gpx_track(uuid,uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.list_hike_archives(uuid,timestamp with time zone,uuid)','EXECUTE') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
 END $$;
 
 -- An ordinary lapse without a webhook uses the actual last expiry, not the

@@ -154,7 +154,7 @@ BEGIN
   RETURNING id INTO other;
   IF (public.quiz_submit(u4, (a->>'attempt_id')::uuid, '{}')->>'passed')::boolean THEN RAISE EXCEPTION 'Test 12e failed'; END IF;
   b := public.quiz_submit(u4, other, pg_temp.right_answers(other));
-  IF b->>'code' IS DISTINCT FROM 'retry_later' OR b->>'next_scored_at' IS NULL OR b ? 'review' THEN RAISE EXCEPTION 'Test 12f failed: %', b - 'review'; END IF;
+  IF b->>'code' IS DISTINCT FROM 'retry_later' OR b->>'next_scored_at' IS NULL OR (b ? 'review') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 12f failed: %', b - 'review'; END IF;
 END $$;
 
 -- скарги: три зареєстровані людини — питання сховане й не потрапляє в нові спроби

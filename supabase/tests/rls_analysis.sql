@@ -55,10 +55,10 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   DELETE FROM public.entitlements WHERE user_id = owner;
-  IF NOT public.delete_analysis_area(owner, area2) OR public.delete_analysis_area(owner, area2) THEN
+  IF public.delete_analysis_area(owner, area2) IS NOT TRUE OR public.delete_analysis_area(owner, area2) IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 1f failed: delete did not report correctly';
   END IF;
-  IF public.delete_analysis_area('b2b2b2b2-0000-4000-8000-0000000029b2', area) THEN
+  IF public.delete_analysis_area('b2b2b2b2-0000-4000-8000-0000000029b2', area) IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 1g failed: another user deleted the area';
   END IF;
   PERFORM public.save_analysis_result(owner, area, '{"date":"2026-11-12"}'::jsonb);
@@ -106,8 +106,8 @@ BEGIN
     RAISE EXCEPTION 'Test 2k failed: another user consumed an edit of my area';
   END IF;
   -- уточнення зберігається разом із результатом; «скинути до карти» — NULL
-  IF NOT public.save_forest_override(owner, area, '{"types":[{"forest_type":"coniferous","species":["pine"]}],"extra":[]}'::jsonb,
-                                     '{"date":"2026-11-13"}'::jsonb) THEN
+  IF public.save_forest_override(owner, area, '{"types":[{"forest_type":"coniferous","species":["pine"]}],"extra":[]}'::jsonb,
+                                     '{"date":"2026-11-13"}'::jsonb) IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 2l failed: override rejected';
   END IF;
   -- окремим запитом: у тому самому записаного ще не видно
@@ -115,7 +115,7 @@ BEGIN
      OR (SELECT last_result->>'date' FROM public.analysis_areas WHERE id = area) IS DISTINCT FROM '2026-11-13' THEN
     RAISE EXCEPTION 'Test 2l failed: override not saved';
   END IF;
-  IF public.save_forest_override('b2b2b2b2-0000-4000-8000-0000000029b2', area, NULL, '{}'::jsonb) THEN
+  IF public.save_forest_override('b2b2b2b2-0000-4000-8000-0000000029b2', area, NULL, '{}'::jsonb) IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 2m failed: another user overwrote the override';
   END IF;
   PERFORM public.save_forest_override(owner, area, NULL, '{}'::jsonb);

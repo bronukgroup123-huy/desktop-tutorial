@@ -135,7 +135,7 @@ DO $$
 DECLARE r record; i int;
 BEGIN
   SELECT * INTO r FROM public.can_create_pick('aaaa0001-0000-4000-8000-00000000e001', 'public');
-  IF r.allowed OR r.code IS DISTINCT FROM 'level_required' THEN RAISE EXCEPTION 'FAIL Мандрівник публікує: %', r.code; END IF;
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'level_required' THEN RAISE EXCEPTION 'FAIL Мандрівник публікує: %', r.code; END IF;
 
   FOR i IN 1..7 LOOP
     INSERT INTO public.mushroom_picks (user_id, geom, mushroom_type, pick_type, species_id, display_geom, deleted_at)
@@ -143,7 +143,7 @@ BEGIN
             'boletus_edulis', 'SRID=4326;POINT(30.504 50.403)', CASE WHEN i = 1 THEN now() END);
   END LOOP;
   SELECT * INTO r FROM public.can_create_pick('aaaa0002-0000-4000-8000-00000000e002', 'public');
-  IF r.allowed OR r.code IS DISTINCT FROM 'weekly_limit_reached' THEN
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'weekly_limit_reached' THEN
     RAISE EXCEPTION 'FAIL Лісовик: 8-ма публічна за 7 днів (видалена теж рахується): % %', r.allowed, r.code;
   END IF;
 
@@ -153,12 +153,12 @@ BEGIN
             'boletus_edulis', 'SRID=4326;POINT(30.504 50.403)');
   END LOOP;
   SELECT * INTO r FROM public.can_create_pick('aaaa0003-0000-4000-8000-00000000e003', 'public');
-  IF NOT r.allowed THEN RAISE EXCEPTION 'FAIL Хранитель: 15-та публічна заборонена: %', r.code; END IF;
+  IF r.allowed IS NOT TRUE THEN RAISE EXCEPTION 'FAIL Хранитель: 15-та публічна заборонена: %', r.code; END IF;
   INSERT INTO public.mushroom_picks (user_id, geom, mushroom_type, pick_type, species_id, display_geom)
   VALUES ('aaaa0003-0000-4000-8000-00000000e003', 'SRID=4326;POINT(30.5 50.4)', 'boletus_edulis', 'public',
           'boletus_edulis', 'SRID=4326;POINT(30.504 50.403)');
   SELECT * INTO r FROM public.can_create_pick('aaaa0003-0000-4000-8000-00000000e003', 'public');
-  IF r.allowed OR r.code IS DISTINCT FROM 'weekly_limit_reached' THEN RAISE EXCEPTION 'FAIL Хранитель: 16-та дозволена'; END IF;
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'weekly_limit_reached' THEN RAISE EXCEPTION 'FAIL Хранитель: 16-та дозволена'; END IF;
   RAISE NOTICE 'OK публічні: з Лісовика 7, Хранитель 15 за 7 днів';
 END $$;
 RESET ROLE;

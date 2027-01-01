@@ -21,16 +21,16 @@ BEGIN
     RAISE EXCEPTION 'FAIL небезпечний або неправильний default cleanup config';
   END IF;
 
-  IF has_table_privilege('anon', 'public.photo_cleanup_config', 'SELECT')
-     OR has_table_privilege('authenticated', 'public.photo_cleanup_config', 'SELECT')
-     OR has_table_privilege('service_role', 'public.photo_cleanup_config', 'UPDATE')
-     OR NOT has_table_privilege('service_role', 'public.photo_cleanup_config', 'SELECT') THEN
+  IF has_table_privilege('anon', 'public.photo_cleanup_config', 'SELECT') IS DISTINCT FROM FALSE
+     OR has_table_privilege('authenticated', 'public.photo_cleanup_config', 'SELECT') IS DISTINCT FROM FALSE
+     OR has_table_privilege('service_role', 'public.photo_cleanup_config', 'UPDATE') IS DISTINCT FROM FALSE
+     OR has_table_privilege('service_role', 'public.photo_cleanup_config', 'SELECT') IS NOT TRUE THEN
     RAISE EXCEPTION 'FAIL cleanup config має зайві або недостатні права';
   END IF;
 
-  IF has_function_privilege('anon', 'public.photo_cleanup_existing_users(uuid[])', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.photo_cleanup_existing_users(uuid[])', 'EXECUTE')
-     OR NOT has_function_privilege('service_role', 'public.photo_cleanup_existing_users(uuid[])', 'EXECUTE') THEN
+  IF has_function_privilege('anon', 'public.photo_cleanup_existing_users(uuid[])', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('authenticated', 'public.photo_cleanup_existing_users(uuid[])', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('service_role', 'public.photo_cleanup_existing_users(uuid[])', 'EXECUTE') IS NOT TRUE THEN
     RAISE EXCEPTION 'FAIL helper існування Auth-користувачів має неправильні права';
   END IF;
 

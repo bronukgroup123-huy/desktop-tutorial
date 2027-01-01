@@ -130,10 +130,10 @@ BEGIN
   END IF;
 
   -- 9. клієнт викликати не може
-  IF has_function_privilege('authenticated', 'public.cat_gift(uuid, boolean)', 'EXECUTE')
-     OR has_function_privilege('anon', 'public.cat_gift(uuid, boolean)', 'EXECUTE')
-     OR NOT has_function_privilege('service_role', 'public.cat_gift(uuid, boolean)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.cat_gift_at(uuid, date, jsonb)', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'public.cat_gift(uuid, boolean)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('anon', 'public.cat_gift(uuid, boolean)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('service_role', 'public.cat_gift(uuid, boolean)', 'EXECUTE') IS NOT TRUE
+     OR has_function_privilege('authenticated', 'public.cat_gift_at(uuid, date, jsonb)', 'EXECUTE') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 9 failed: wrong grants';
   END IF;
 

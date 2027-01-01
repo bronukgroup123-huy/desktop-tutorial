@@ -143,7 +143,7 @@ BEGIN
      OR card->>'name_ua' IS NULL OR abs((card->>'lat')::float8 - extensions.ST_Y(sh)) > 1e-9 THEN
     RAISE EXCEPTION 'Test 7 failed: foreign public card is wrong: %', card;
   END IF;
-  IF card ? 'user_id' THEN RAISE EXCEPTION 'Test 7b failed: card exposes the author'; END IF;
+  IF (card ? 'user_id') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 7b failed: card exposes the author'; END IF;
 
   IF public.get_pick_card(viewer, rid, '00000000-0000-4000-8000-000000003305') IS NOT NULL THEN
     RAISE EXCEPTION 'Test 7c failed: foreign private pick card returned';

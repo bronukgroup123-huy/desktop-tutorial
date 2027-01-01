@@ -74,11 +74,11 @@ BEGIN
   -- 5. людина повернула фото: старі скарги не рахуються
   IF (SELECT reasons <> '{"person": 1, "not_mushroom": 2}'::jsonb OR photo <> 'picks/a.jpg' FROM public.hidden_pick_photos() WHERE pick_id = pick) IS DISTINCT FROM false
     THEN RAISE EXCEPTION 'FAIL 5a: %', (SELECT to_jsonb(h) FROM public.hidden_pick_photos() h WHERE pick_id = pick); END IF;
-  IF NOT public.restore_pick_photo(pick) THEN RAISE EXCEPTION 'FAIL 5b'; END IF;
-  IF public.restore_pick_photo(pick) OR EXISTS (SELECT 1 FROM public.hidden_pick_photos() WHERE pick_id = pick) THEN RAISE EXCEPTION 'FAIL 5c'; END IF;
+  IF public.restore_pick_photo(pick) IS NOT TRUE THEN RAISE EXCEPTION 'FAIL 5b'; END IF;
+  IF public.restore_pick_photo(pick) IS DISTINCT FROM FALSE OR EXISTS (SELECT 1 FROM public.hidden_pick_photos() WHERE pick_id = pick) THEN RAISE EXCEPTION 'FAIL 5c'; END IF;
   IF public.get_pick_card(u[5], region, pick)->>'photo_path' IS NULL THEN RAISE EXCEPTION 'FAIL 5d: фото не повернулось'; END IF;
-  IF has_function_privilege('anon', 'public.restore_pick_photo(uuid)', 'EXECUTE') OR has_function_privilege('authenticated', 'public.restore_pick_photo(uuid)', 'EXECUTE')
-     OR has_function_privilege('anon', 'public.hidden_pick_photos()', 'EXECUTE') OR has_function_privilege('authenticated', 'public.hidden_pick_photos()', 'EXECUTE')
+  IF has_function_privilege('anon', 'public.restore_pick_photo(uuid)', 'EXECUTE') IS DISTINCT FROM FALSE OR has_function_privilege('authenticated', 'public.restore_pick_photo(uuid)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('anon', 'public.hidden_pick_photos()', 'EXECUTE') IS DISTINCT FROM FALSE OR has_function_privilege('authenticated', 'public.hidden_pick_photos()', 'EXECUTE') IS DISTINCT FROM FALSE
     THEN RAISE EXCEPTION 'FAIL 5e: перегляд фото доступний клієнту'; END IF;
   res := public.report_pick_photo(u[2], region, pick, 'person');
   IF (res->>'hidden')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL 5'; END IF;

@@ -71,9 +71,9 @@ BEGIN
   IF (public.certificate_reward(off, false) ->> 'available')::boolean THEN RAISE EXCEPTION 'Test 5b failed'; END IF;
 
   -- 6. клієнт викликати не може
-  IF has_function_privilege('authenticated', 'public.certificate_reward(uuid, boolean)', 'EXECUTE')
-     OR has_function_privilege('anon', 'public.certificate_reward(uuid, boolean)', 'EXECUTE')
-     OR NOT has_function_privilege('service_role', 'public.certificate_reward(uuid, boolean)', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'public.certificate_reward(uuid, boolean)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('anon', 'public.certificate_reward(uuid, boolean)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('service_role', 'public.certificate_reward(uuid, boolean)', 'EXECUTE') IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 6 failed: wrong grants';
   END IF;
 

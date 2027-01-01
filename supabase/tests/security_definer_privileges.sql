@@ -30,7 +30,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL SECURITY DEFINER:%', bad;
   END IF;
   -- service_role, як і раніше, може викликати адміністративний імпорт
-  IF NOT has_function_privilege('service_role', 'public.import_forest_zones_batch(jsonb)', 'EXECUTE') THEN
+  IF has_function_privilege('service_role', 'public.import_forest_zones_batch(jsonb)', 'EXECUTE') IS NOT TRUE THEN
     RAISE EXCEPTION 'FAIL service_role втратив import_forest_zones_batch';
   END IF;
   RAISE NOTICE 'OK SECURITY DEFINER: недоступні ролям API, search_path зафіксовано';

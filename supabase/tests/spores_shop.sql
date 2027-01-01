@@ -94,9 +94,9 @@ DECLARE
   r JSONB := public.my_shop('d9000001-0000-4000-8000-0000000097a1');
 BEGIN
   IF (r ->> 'balance')::int IS DISTINCT FROM 10
-     OR NOT (r -> 'items') @> '[{"id":"bg_birch_grove","owned":true,"equipped":true,"enabled":false}]'
-     OR (r -> 'items') @> '[{"id":"bg_pine_forest"}]'
-     OR NOT (r -> 'items') @> '[{"id":"marker_red","owned":true,"equipped":true}]'
+     OR ((r -> 'items') @> '[{"id":"bg_birch_grove","owned":true,"equipped":true,"enabled":false}]') IS NOT TRUE
+     OR ((r -> 'items') @> '[{"id":"bg_pine_forest"}]') IS DISTINCT FROM FALSE
+     OR ((r -> 'items') @> '[{"id":"marker_red","owned":true,"equipped":true}]') IS NOT TRUE
      OR r -> 'items' -> 0 ->> 'kind' IS DISTINCT FROM 'profile_bg' THEN
     RAISE EXCEPTION 'Test 8a failed: %', r;
   END IF;

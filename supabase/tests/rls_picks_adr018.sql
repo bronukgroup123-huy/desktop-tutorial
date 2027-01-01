@@ -203,14 +203,14 @@ DECLARE r RECORD; res JSONB; first_id UUID; n INT; i INT;
 BEGIN
   -- Мандрівник (0 балів): public — ні, private — так
   SELECT * INTO r FROM public.can_create_pick('b2b2b2b2-0000-4000-8000-0000000018b2', 'public');
-  IF r.allowed OR r.code IS DISTINCT FROM 'level_required' OR r.message IS NULL THEN
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'level_required' OR r.message IS NULL THEN
     RAISE EXCEPTION 'Test 5a failed: expected level_required, got (%, %)', r.allowed, r.code;
   END IF;
   SELECT * INTO r FROM public.can_create_pick('b2b2b2b2-0000-4000-8000-0000000018b2', 'private');
-  IF NOT r.allowed THEN RAISE EXCEPTION 'Test 5b failed: private pick not allowed (%, %)', r.code, r.message; END IF;
+  IF r.allowed IS NOT TRUE THEN RAISE EXCEPTION 'Test 5b failed: private pick not allowed (%, %)', r.code, r.message; END IF;
 
   SELECT * INTO r FROM public.can_create_pick('b2b2b2b2-0000-4000-8000-0000000018b2', 'friends');
-  IF r.allowed OR r.code IS DISTINCT FROM 'validation_error' THEN
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'validation_error' THEN
     RAISE EXCEPTION 'Test 5c failed: unknown visibility accepted (%, %)', r.allowed, r.code;
   END IF;
 
@@ -255,7 +255,7 @@ BEGIN
     RAISE EXCEPTION 'Test 5i failed: 6th private pick returned %', res;
   END IF;
   SELECT * INTO r FROM public.can_create_pick('b2b2b2b2-0000-4000-8000-0000000018b2', 'private');
-  IF r.allowed OR r.code IS DISTINCT FROM 'private_limit_reached' THEN
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'private_limit_reached' THEN
     RAISE EXCEPTION 'Test 5j failed: expected private_limit_reached, got (%, %)', r.allowed, r.code;
   END IF;
   -- повтор уже створеної точки дозволений і після вичерпання ліміту
@@ -268,7 +268,7 @@ BEGIN
 
   -- Лісовик (201 бал): public дозволено; точка — pending і з display_geom
   SELECT * INTO r FROM public.can_create_pick('a1a1a1a1-0000-4000-8000-0000000018a1', 'public');
-  IF NOT r.allowed THEN RAISE EXCEPTION 'Test 5l failed: Lisovyk cannot publish (%, %)', r.code, r.message; END IF;
+  IF r.allowed IS NOT TRUE THEN RAISE EXCEPTION 'Test 5l failed: Lisovyk cannot publish (%, %)', r.code, r.message; END IF;
 
   res := public.create_pick(
     '00000000-0000-4000-8000-000000001802', 'a1a1a1a1-0000-4000-8000-0000000018a1',
@@ -290,12 +290,12 @@ BEGIN
     IF (res->>'created')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 5o failed: public pick % not created: %', i, res; END IF;
   END LOOP;
   SELECT * INTO r FROM public.can_create_pick('a1a1a1a1-0000-4000-8000-0000000018a1', 'public');
-  IF r.allowed OR r.code IS DISTINCT FROM 'weekly_limit_reached' THEN
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'weekly_limit_reached' THEN
     RAISE EXCEPTION 'Test 5p failed: expected public weekly_limit_reached, got (%, %)', r.allowed, r.code;
   END IF;
   -- окремі лічильники: приватні для нього ще доступні (ADR-011)
   SELECT * INTO r FROM public.can_create_pick('a1a1a1a1-0000-4000-8000-0000000018a1', 'private');
-  IF NOT r.allowed THEN RAISE EXCEPTION 'Test 5q failed: private counter shared with public'; END IF;
+  IF r.allowed IS NOT TRUE THEN RAISE EXCEPTION 'Test 5q failed: private counter shared with public'; END IF;
 
   RAISE NOTICE '✅ rls_picks_adr018: all checks passed';
 END $$;

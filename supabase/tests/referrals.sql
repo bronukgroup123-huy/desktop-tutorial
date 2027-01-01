@@ -52,7 +52,7 @@ BEGIN
   -- 3. активувати: малими літерами з пробілами — теж; удруге — already_redeemed
   r := public.redeem_referral(invitee, ' ' || lower(code) || ' ');
   IF r->>'ok' IS DISTINCT FROM 'true' OR r->>'inviter_handle' IS DISTINCT FROM 'Запрошувач' OR r->>'friends_now' IS DISTINCT FROM 'true'
-     OR NOT public.are_friends(inviter, invitee) THEN
+     OR public.are_friends(inviter, invitee) IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 3a failed (account — friends at once): %', r;
   END IF;
   IF public.redeem_referral(invitee, code)->>'code' IS DISTINCT FROM 'already_redeemed' THEN RAISE EXCEPTION 'Test 3b failed'; END IF;
@@ -62,8 +62,8 @@ BEGIN
 
   -- 4. cron: гість — досі не друг; бонусу ще немає (походу не було); після входу гостя — друзі
   PERFORM public.award_due_referrals();
-  IF NOT public.are_friends(inviter, invitee) THEN RAISE EXCEPTION 'Test 4a failed: not friends'; END IF;
-  IF public.are_friends(inviter, guest) THEN RAISE EXCEPTION 'Test 4b failed: guest became a friend'; END IF;
+  IF public.are_friends(inviter, invitee) IS NOT TRUE THEN RAISE EXCEPTION 'Test 4a failed: not friends'; END IF;
+  IF public.are_friends(inviter, guest) IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 4b failed: guest became a friend'; END IF;
   IF EXISTS (SELECT 1 FROM public.rating_events WHERE reason = 'referral') THEN RAISE EXCEPTION 'Test 4c failed: bonus before a hike'; END IF;
 END $$;
 
@@ -81,7 +81,7 @@ DECLARE
   i INT; u UUID;
 BEGIN
   PERFORM public.award_due_referrals();
-  IF NOT public.are_friends(inviter, guest) THEN RAISE EXCEPTION 'Test 4d failed: signed-in guest not a friend'; END IF;
+  IF public.are_friends(inviter, guest) IS NOT TRUE THEN RAISE EXCEPTION 'Test 4d failed: signed-in guest not a friend'; END IF;
 
   -- 5. перший похід — +10 обом; повторний cron не дублює
   INSERT INTO public.hikes (owner_id, status, route, expected_return, closed_at, closed_reason)

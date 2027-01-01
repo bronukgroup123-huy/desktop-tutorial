@@ -52,8 +52,8 @@ BEGIN
  BEGIN PERFORM public.reserve_area_compare(a,req2,ARRAY[x,y],d);
    RAISE EXCEPTION 'FAIL quota'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'analysis_limit_reached' THEN RAISE; END IF; END;
  IF public.analysis_used_today(a,1) IS DISTINCT FROM 1 OR public.analysis_used_today(a,2) IS DISTINCT FROM 10 THEN RAISE EXCEPTION 'FAIL atomic debit'; END IF;
- IF has_table_privilege('authenticated','public.analysis_comparisons','SELECT')
- OR has_table_privilege('anon','public.analysis_comparisons','INSERT')
- OR has_function_privilege('authenticated','public.reserve_area_compare(uuid,uuid,uuid[],date)','EXECUTE') THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
+ IF has_table_privilege('authenticated','public.analysis_comparisons','SELECT') IS DISTINCT FROM FALSE
+ OR has_table_privilege('anon','public.analysis_comparisons','INSERT') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.reserve_area_compare(uuid,uuid,uuid[],date)','EXECUTE') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
 END $$;
 ROLLBACK;

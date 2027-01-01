@@ -44,11 +44,11 @@ BEGIN
   -- 2. Прийняти → друзі, push тому, хто запитував.
   res := public.friend_action(u2, u1, 'accept', t0);
   IF res->>'relation' IS DISTINCT FROM 'friends' OR res->>'notify' IS DISTINCT FROM 'accepted' THEN RAISE EXCEPTION 'Test 2 failed: %', res; END IF;
-  IF NOT public.are_friends(u1, u2) OR public.friend_count(u1) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 2b failed'; END IF;
+  IF public.are_friends(u1, u2) IS NOT TRUE OR public.friend_count(u1) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 2b failed'; END IF;
 
   -- 3. Видалити — мовчки, рядка немає.
   res := public.friend_action(u2, u1, 'remove', t0);
-  IF res->>'relation' IS DISTINCT FROM 'none' OR public.are_friends(u1, u2) THEN RAISE EXCEPTION 'Test 3 failed: %', res; END IF;
+  IF res->>'relation' IS DISTINCT FROM 'none' OR public.are_friends(u1, u2) IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 3 failed: %', res; END IF;
 
   -- 4. Зустрічний запит = прийняти.
   PERFORM public.friend_action(u1, u3, 'request', t0);

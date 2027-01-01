@@ -117,11 +117,11 @@ BEGIN
   FOREACH r IN ARRAY ARRAY['anon','authenticated'] LOOP
     FOREACH t IN ARRAY ARRAY['public.entitlements','public.billing_events'] LOOP
       FOREACH p IN ARRAY ARRAY['SELECT','INSERT','UPDATE','DELETE'] LOOP
-        IF has_table_privilege(r,t,p) THEN RAISE EXCEPTION 'FAIL % % %',r,t,p; END IF;
+        IF has_table_privilege(r,t,p) IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'FAIL % % %',r,t,p; END IF;
       END LOOP;
     END LOOP;
-    IF has_function_privilege(r,'public.get_pro_features(uuid)','EXECUTE')
-       OR has_function_privilege(r,'public.apply_pro_region_change(uuid,int,int)','EXECUTE')
+    IF has_function_privilege(r,'public.get_pro_features(uuid)','EXECUTE') IS DISTINCT FROM FALSE
+       OR has_function_privilege(r,'public.apply_pro_region_change(uuid,int,int)','EXECUTE') IS DISTINCT FROM FALSE
       THEN RAISE EXCEPTION 'FAIL RPC privileges'; END IF;
   END LOOP;
 END $$;

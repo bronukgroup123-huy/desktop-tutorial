@@ -49,12 +49,12 @@ BEGIN
   IF (SELECT count(*) FROM public.trophy_finds(u)) IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'Test 5 failed'; END IF;
 
   -- без EXIF не рахується нічого
-  IF public.pick_photo_counts('{"subject":"mushroom"}', 'verified') OR public.pick_photo_counts(NULL, 'verified') THEN
+  IF public.pick_photo_counts('{"subject":"mushroom"}', 'verified') IS DISTINCT FROM FALSE OR public.pick_photo_counts(NULL, 'verified') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 6 failed';
   END IF;
-  IF has_function_privilege('authenticated', 'public.pick_photo_counts(jsonb, text)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.trophy_finds(uuid)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.queue_milestone_reward_claims(uuid)', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'public.pick_photo_counts(jsonb, text)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('authenticated', 'public.trophy_finds(uuid)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('authenticated', 'public.queue_milestone_reward_claims(uuid)', 'EXECUTE') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 7 failed: client may run server functions';
   END IF;
 END $$;

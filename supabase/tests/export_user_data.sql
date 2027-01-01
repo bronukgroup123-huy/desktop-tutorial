@@ -67,14 +67,14 @@ BEGIN
   IF jsonb_array_length(j->'picks') IS DISTINCT FROM 2 THEN
     RAISE EXCEPTION 'Test 2 failed: picks %', j->'picks';
   END IF;
-  IF j->'picks' @> '[{"description":"Чужа"}]' THEN
+  IF (j->'picks' @> '[{"description":"Чужа"}]') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 2b failed: foreign pick exported';
   END IF;
   SELECT p INTO pick FROM jsonb_array_elements(j->'picks') p WHERE p->>'description' = 'Під дубом';
   IF abs((pick->>'lat')::float - 50.4) > 1e-9 OR abs((pick->>'lng')::float - 28.6) > 1e-9 THEN
     RAISE EXCEPTION 'Test 3 failed: coordinates %', pick;
   END IF;
-  IF NOT j->'picks' @> '[{"species_id":null}]' OR (SELECT count(*) FROM jsonb_array_elements(j->'picks') p
+  IF (j->'picks' @> '[{"species_id":null}]') IS NOT TRUE OR (SELECT count(*) FROM jsonb_array_elements(j->'picks') p
       WHERE p->>'deleted_at' IS NOT NULL) <> 1 THEN
     RAISE EXCEPTION 'Test 3b failed: deleted pick missing';
   END IF;
@@ -85,7 +85,7 @@ BEGIN
     RAISE EXCEPTION 'Test 4 failed: friends %', j->'friends';
   END IF;
 
-  IF NOT j->'guardian_links' @> '[{"role":"my_guardian","handle":"Мама_ліс"}]' THEN
+  IF (j->'guardian_links' @> '[{"role":"my_guardian","handle":"Мама_ліс"}]') IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 5 failed: guardian links %', j->'guardian_links';
   END IF;
 
@@ -131,7 +131,7 @@ BEGIN
     RAISE EXCEPTION 'Test 11 failed: trip_feedback %', j->'trip_feedback';
   END IF;
   IF jsonb_array_length(j->'pick_confirmations') IS DISTINCT FROM 1 OR (j->'pick_confirmations'->0->>'counted')::boolean IS NOT TRUE
-     OR j->'pick_confirmations'->0 ? 'pick_id' THEN
+     OR (j->'pick_confirmations'->0 ? 'pick_id') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 12 failed: pick_confirmations %', j->'pick_confirmations';
   END IF;
   IF j->'my_picks_confirmed' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'Test 13 failed: %', j->'my_picks_confirmed'; END IF;
@@ -168,22 +168,22 @@ BEGIN
   j := public.export_user_data(u1);
   IF (j->>'format_version')::int IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 15 failed: format_version %', j->'format_version'; END IF;
   IF (j->'spores'->>'balance')::int IS DISTINCT FROM 65 OR jsonb_array_length(j->'spores'->'ledger') IS DISTINCT FROM 2
-     OR NOT (j->'spores'->'ledger') @> '[{"reason":"safe_hike","ref":"hike-1"}]'
-     OR NOT (j->'spores'->'ledger') @> '[{"reason":"referral","ref":null}]'
-     OR NOT (j->'spores'->'claims') @> '[{"kind":"referral","ref":null,"status":"awarded"}]' THEN
+     OR ((j->'spores'->'ledger') @> '[{"reason":"safe_hike","ref":"hike-1"}]') IS NOT TRUE
+     OR ((j->'spores'->'ledger') @> '[{"reason":"referral","ref":null}]') IS NOT TRUE
+     OR ((j->'spores'->'claims') @> '[{"kind":"referral","ref":null,"status":"awarded"}]') IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 16 failed: spores %', j->'spores';
   END IF;
-  IF NOT (j->'spores'->'shop_items') @> '[{"item_id":"marker_red","price":30,"equipped":true}]' THEN
+  IF ((j->'spores'->'shop_items') @> '[{"item_id":"marker_red","price":30,"equipped":true}]') IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 17 failed: shop %', j->'spores'->'shop_items';
   END IF;
-  IF j->'referral'->>'my_code' IS DISTINCT FROM 'ABCDEFGH' OR NOT (j->'referral'->'invited') @> '[{"handle":"Сусід"}]'
+  IF j->'referral'->>'my_code' IS DISTINCT FROM 'ABCDEFGH' OR ((j->'referral'->'invited') @> '[{"handle":"Сусід"}]') IS NOT TRUE
      OR j->'referral'->'invited_by' IS DISTINCT FROM 'null'::jsonb THEN
     RAISE EXCEPTION 'Test 18 failed: referral %', j->'referral';
   END IF;
-  IF NOT (j->'point_shares'->'shared_by_me') @> '[{"with":"Мама_ліс"}]' OR j->'point_shares'->'shared_with_me' IS DISTINCT FROM '[]'::jsonb THEN
+  IF ((j->'point_shares'->'shared_by_me') @> '[{"with":"Мама_ліс"}]') IS NOT TRUE OR j->'point_shares'->'shared_with_me' IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'Test 19 failed: point_shares %', j->'point_shares';
   END IF;
-  IF NOT (j->'quiz'->'attempts') @> '[{"module_id":"app","practice":true}]' OR jsonb_typeof(j->'forecast_views') IS DISTINCT FROM 'array' THEN
+  IF ((j->'quiz'->'attempts') @> '[{"module_id":"app","practice":true}]') IS NOT TRUE OR jsonb_typeof(j->'forecast_views') IS DISTINCT FROM 'array' THEN
     RAISE EXCEPTION 'Test 20 failed: quiz/forecast_views %', j->'quiz';
   END IF;
   -- інші люди — лише за ніком: id запрошеного (u3) не з'являється ніде в експорті

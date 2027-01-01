@@ -19,13 +19,13 @@ BEGIN
     AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e'); -- таблиці розширень
   IF bad IS NOT NULL THEN RAISE EXCEPTION 'client roles can write: %', bad; END IF;
 
-  IF has_sequence_privilege('authenticated', 'public.zz_future_table_id_seq', 'USAGE') THEN
+  IF has_sequence_privilege('authenticated', 'public.zz_future_table_id_seq', 'USAGE') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'client roles can use new sequences';
   END IF;
-  IF NOT has_table_privilege('service_role', 'public.zz_future_table', 'INSERT') THEN
+  IF has_table_privilege('service_role', 'public.zz_future_table', 'INSERT') IS NOT TRUE THEN
     RAISE EXCEPTION 'service_role lost write access to new tables';
   END IF;
-  IF NOT has_table_privilege('authenticated', 'public.users', 'SELECT') THEN
+  IF has_table_privilege('authenticated', 'public.users', 'SELECT') IS NOT TRUE THEN
     RAISE EXCEPTION 'reading own profile row is gone';
   END IF;
   SELECT string_agg(p.oid::regprocedure::text, ', ') INTO bad FROM pg_proc p

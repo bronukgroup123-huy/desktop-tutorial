@@ -82,19 +82,19 @@ BEGIN
   UPDATE public.reward_rules SET enabled = true WHERE kind = 'download';
 
   -- 8. екран «Спори»: правило видно серед «за що»
-  IF NOT (public.my_spores(acc, 20) -> 'rules') @> '[{"kind": "download", "amount": 10}]' THEN
+  IF ((public.my_spores(acc, 20) -> 'rules') @> '[{"kind": "download", "amount": 10}]') IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 8 failed: rule not in my_spores';
   END IF;
 
   -- 9. доступ: клієнт не може ні записати подію, ні нарахувати; service_role — лише записати
-  IF has_function_privilege('authenticated', 'public.record_download(uuid, text)', 'EXECUTE')
-     OR has_function_privilege('anon', 'public.record_download(uuid, text)', 'EXECUTE')
-     OR has_function_privilege('service_role', 'public.queue_download_reward_claims()', 'EXECUTE')
-     OR NOT has_function_privilege('service_role', 'public.record_download(uuid, text)', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'public.record_download(uuid, text)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('anon', 'public.record_download(uuid, text)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('service_role', 'public.queue_download_reward_claims()', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('service_role', 'public.record_download(uuid, text)', 'EXECUTE') IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 9 failed: function privileges';
   END IF;
-  IF has_table_privilege('authenticated', 'public.download_events', 'SELECT')
-     OR has_table_privilege('authenticated', 'public.download_events', 'INSERT') THEN
+  IF has_table_privilege('authenticated', 'public.download_events', 'SELECT') IS DISTINCT FROM FALSE
+     OR has_table_privilege('authenticated', 'public.download_events', 'INSERT') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 9 failed: table privileges';
   END IF;
 

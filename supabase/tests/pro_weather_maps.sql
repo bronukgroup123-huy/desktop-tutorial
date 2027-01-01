@@ -33,9 +33,9 @@ BEGIN
  UPDATE public.entitlements SET state='refunded' WHERE user_id=a;
  BEGIN PERFORM public.get_analysis_forest_grid(a,x); RAISE EXCEPTION 'FAIL refunded';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'pro_required' THEN RAISE; END IF; END;
- IF has_function_privilege('anon','public.get_analysis_forest_grid(uuid,uuid)','EXECUTE')
- OR has_function_privilege('authenticated','public.get_analysis_forest_grid(uuid,uuid)','EXECUTE')
- OR has_function_privilege('authenticated','public.assert_weather_map_access(uuid,uuid)','EXECUTE')
- OR has_table_privilege('authenticated','public.weather_cache','SELECT') THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
+ IF has_function_privilege('anon','public.get_analysis_forest_grid(uuid,uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.get_analysis_forest_grid(uuid,uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.assert_weather_map_access(uuid,uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_table_privilege('authenticated','public.weather_cache','SELECT') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
 END $$;
 ROLLBACK;

@@ -42,8 +42,8 @@ BEGIN
  IF EXISTS(SELECT 1 FROM public.ukraine_overview_cache) THEN RAISE EXCEPTION 'FAIL invalidation'; END IF;
  result:=public.get_ukraine_overview(m);
  IF result<>original OR NOT EXISTS(SELECT 1 FROM public.ukraine_overview_cache) THEN RAISE EXCEPTION 'FAIL rebuild'; END IF;
- IF has_table_privilege('authenticated','public.ukraine_overview_cache','SELECT')
- OR has_function_privilege('authenticated','public.get_ukraine_overview(uuid)','EXECUTE')
- OR has_function_privilege('anon','public.build_ukraine_overview_cache()','EXECUTE') THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
+ IF has_table_privilege('authenticated','public.ukraine_overview_cache','SELECT') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.get_ukraine_overview(uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_function_privilege('anon','public.build_ukraine_overview_cache()','EXECUTE') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
 END $$;
 ROLLBACK;

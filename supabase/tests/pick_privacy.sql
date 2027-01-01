@@ -87,13 +87,13 @@ BEGIN
   INSERT INTO public.mushroom_picks (id, user_id, geom, mushroom_type, species_id, pick_type, verification_status)
   VALUES (id1, a, spot, sp, sp, 'private', 'pending');
   r := public.share_pick(a, id1, ARRAY[b]);
-  IF NOT public.pick_shared_with(id1, b) THEN RAISE EXCEPTION 'Test 8 failed: %', r; END IF;
+  IF public.pick_shared_with(id1, b) IS NOT TRUE THEN RAISE EXCEPTION 'Test 8 failed: %', r; END IF;
   r := public.update_pick(a, id1, 'public', false, NULL, la + 0.0036, lo, '{"subject":"mushroom"}');
-  IF (r->>'ok')::boolean IS NOT TRUE OR public.pick_shared_with(id1, b) THEN RAISE EXCEPTION 'Test 9 failed: %', r; END IF;
+  IF (r->>'ok')::boolean IS NOT TRUE OR public.pick_shared_with(id1, b) IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 9 failed: %', r; END IF;
   r := public.update_pick(a, id1, 'private');
-  IF (r->>'ok')::boolean IS NOT TRUE OR public.pick_shared_with(id1, b) THEN RAISE EXCEPTION 'Test 10 failed: old share came back'; END IF;
+  IF (r->>'ok')::boolean IS NOT TRUE OR public.pick_shared_with(id1, b) IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 10 failed: old share came back'; END IF;
   r := public.share_pick(a, id1, ARRAY[b]);
-  IF NOT public.pick_shared_with(id1, b) THEN RAISE EXCEPTION 'Test 11 failed: cannot share again: %', r; END IF;
+  IF public.pick_shared_with(id1, b) IS NOT TRUE THEN RAISE EXCEPTION 'Test 11 failed: cannot share again: %', r; END IF;
 
   -- зсув у межах лісу (20261231100000): усі зсуви автора поруч, однакові — раз; своя точка — перша; чужих немає
   IF public.pick_neighbour_displays(b, la + 0.05, lo) IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'Test 12 failed: far'; END IF;
@@ -115,8 +115,8 @@ BEGIN
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(public.pick_neighbour_displays(b, la, lo)) e
              WHERE abs((e->>'shift_m')::float8 - 402) < 0.1) THEN RAISE EXCEPTION 'Test 16 failed: shift of another author'; END IF;
   RESET ROLE;
-  IF has_function_privilege('authenticated', 'public.pick_neighbour_displays(uuid,double precision,double precision,uuid)', 'EXECUTE')
-     OR has_function_privilege('anon', 'public.pick_neighbour_displays(uuid,double precision,double precision,uuid)', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'public.pick_neighbour_displays(uuid,double precision,double precision,uuid)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('anon', 'public.pick_neighbour_displays(uuid,double precision,double precision,uuid)', 'EXECUTE') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 17 failed: clients can read shifts';
   END IF;
 
@@ -126,12 +126,12 @@ END $$;
 RESET ROLE;
 DO $$
 BEGIN
-  IF has_table_privilege('authenticated', 'public.pick_shifts', 'SELECT') OR has_table_privilege('anon', 'public.pick_shifts', 'SELECT') THEN
+  IF has_table_privilege('authenticated', 'public.pick_shifts', 'SELECT') IS DISTINCT FROM FALSE OR has_table_privilege('anon', 'public.pick_shifts', 'SELECT') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'shift of public picks is readable by clients';
   END IF;
-  IF has_function_privilege('authenticated', 'public.pick_display_from_neighbour(uuid,double precision,double precision)', 'EXECUTE')
-     OR has_function_privilege('anon', 'public.pick_display_from_neighbour(uuid,double precision,double precision)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.confirm_pick(uuid,uuid,uuid)', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'public.pick_display_from_neighbour(uuid,double precision,double precision)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('anon', 'public.pick_display_from_neighbour(uuid,double precision,double precision)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('authenticated', 'public.confirm_pick(uuid,uuid,uuid)', 'EXECUTE') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 12 failed: client can call server functions';
   END IF;
 END $$;

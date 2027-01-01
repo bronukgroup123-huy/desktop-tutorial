@@ -251,7 +251,7 @@ DECLARE
 BEGIN
   -- 8. скасування: від'ємний запис, повтор — false
   SELECT * INTO c FROM public.reward_claims x WHERE x.user_id = a AND x.kind = 'safe_hike' AND x.status = 'awarded';
-  IF NOT public.revoke_reward_claim(c.id) OR public.revoke_reward_claim(c.id) THEN RAISE EXCEPTION 'Test 8a failed'; END IF;
+  IF public.revoke_reward_claim(c.id) IS NOT TRUE OR public.revoke_reward_claim(c.id) IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 8a failed'; END IF;
   IF pg_temp.spores(a) <> 13 OR (SELECT status FROM public.reward_claims WHERE id = c.id) IS DISTINCT FROM 'revoked'
      OR NOT EXISTS (SELECT 1 FROM public.spores_ledger WHERE user_id = a AND reason = 'revoke' AND delta = -15) THEN
     RAISE EXCEPTION 'Test 8b failed: balance %', pg_temp.spores(a);
@@ -262,8 +262,8 @@ BEGIN
   INSERT INTO public.reward_claims (user_id, kind, ref, event_at, status, amount)
   VALUES (debt, 'safe_hike', 'spent', now(), 'awarded', 15), (debt, 'trophy', 'spent', now(), 'awarded', 5);
   INSERT INTO public.spores_ledger (user_id, delta, reason, ref) VALUES (debt, 15, 'safe_hike', 'spent'), (debt, 5, 'trophy', 'spent'), (debt, -12, 'shop', 'x');
-  IF NOT public.revoke_reward_claim((pg_temp.claim(debt, 'safe_hike', 'spent')).id)
-     OR NOT public.revoke_reward_claim((pg_temp.claim(debt, 'trophy', 'spent')).id) THEN
+  IF public.revoke_reward_claim((pg_temp.claim(debt, 'safe_hike', 'spent')).id) IS NOT TRUE
+     OR public.revoke_reward_claim((pg_temp.claim(debt, 'trophy', 'spent')).id) IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 8c failed: revoke refused';
   END IF;
   IF pg_temp.spores(debt) <> 0 OR (SELECT sum(delta) FROM public.spores_ledger WHERE user_id = debt) IS DISTINCT FROM 0
@@ -281,7 +281,7 @@ BEGIN
   INSERT INTO auth.users (id, email) VALUES ('8e000000-0000-4000-8000-000000000001', 'empty-ledger@test.local');
   INSERT INTO public.reward_claims (user_id, kind, ref, event_at, status, amount)
   VALUES ('8e000000-0000-4000-8000-000000000001', 'checklist', 'no-ledger', now(), 'awarded', 5);
-  IF NOT public.revoke_reward_claim((SELECT id FROM public.reward_claims WHERE ref = 'no-ledger')) THEN RAISE EXCEPTION 'Test 8e failed'; END IF;
+  IF public.revoke_reward_claim((SELECT id FROM public.reward_claims WHERE ref = 'no-ledger')) IS NOT TRUE THEN RAISE EXCEPTION 'Test 8e failed'; END IF;
 
   -- 9. повторний запуск нічого не дублює
   n_ledger := (SELECT count(*) FROM public.spores_ledger);
@@ -310,7 +310,7 @@ BEGIN
   -- 12. екран: баланс, історія, що в дорозі й не зараховано, правила
   r := public.my_spores(a);
   IF (r ->> 'balance')::int IS DISTINCT FROM 13 OR jsonb_array_length(r -> 'history') IS DISTINCT FROM 5
-     OR NOT (r -> 'claims') @> '[{"kind":"safe_hike","status":"rejected","reason":"daily_cap"}]'
+     OR ((r -> 'claims') @> '[{"kind":"safe_hike","status":"rejected","reason":"daily_cap"}]') IS NOT TRUE
      OR jsonb_array_length(r -> 'rules') IS DISTINCT FROM 16 OR r -> 'rules' -> 0 ->> 'kind' IS DISTINCT FROM 'safe_hike'
      OR r -> 'rules' -> 3 ->> 'kind' IS DISTINCT FROM 'referral'
      -- решта (download, certificate, cat_gift і разові «перші кроки») не мають місця в порядку my_spores — ідуть
