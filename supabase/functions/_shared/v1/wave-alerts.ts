@@ -19,6 +19,7 @@
 import { logProviderFailure } from "../log-safe.ts";
 import { HttpError, ok } from "../http.ts";
 import { type AnalysisDeps, alertAnalysis, type AreaRow, kyivToday, loadUserAreas } from "./analysis.ts";
+import { answerFirst, type Background } from "./background.ts";
 
 export interface WaveAlert {
   species: string;
@@ -39,14 +40,13 @@ export interface WaveAlertDeps extends AnalysisDeps {
   /** Годинник тривалості виклику (тести). */
   clock?: () => number;
   /** Продовжити роботу після відповіді (EdgeRuntime.waitUntil); без нього робота — до відповіді. */
-  background?: (work: Promise<void>) => void;
+  background?: Background;
   /** Тестування: сповіщати всіх, не лише Pro / «Слідопит». */
   allowAll?: boolean;
 }
 
 const SERVER_KEY_HEADER = "x-mr-server-key";
 const GITHUB_OIDC_HEADER = "x-mr-github-oidc";
-const BACKGROUND_HEADER = "x-mr-background";
 
 function shiftDays(date: string, n: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -185,15 +185,13 @@ export async function handleWaveAlerts(req: Request, deps: WaveAlertDeps): Promi
   }
   const now = deps.now ? deps.now() : new Date();
   const today = kyivToday(now);
-  if (deps.background && req.headers.get(BACKGROUND_HEADER) === "1") {
-    deps.background(
-      checkPeople(deps, now, today, BACKGROUND_TAKE_NEW_FOR_MS).then(
-        (n) => console.info("[v1-wave-alerts] background", n),
-        (err) => logProviderFailure("error", "[v1-wave-alerts] background failed:", err),
-      ),
-    );
-    return ok({ started: true }, req, 202);
-  }
+  const started = answerFirst(
+    req,
+    deps.background,
+    "v1-wave-alerts",
+    () => checkPeople(deps, now, today, BACKGROUND_TAKE_NEW_FOR_MS),
+  );
+  if (started) return started;
   const n = await checkPeople(deps, now, today, TAKE_NEW_FOR_MS);
 
   const left = await deps.db.rpc("wave_alert_remaining", { p_day: today });

@@ -600,3 +600,44 @@ Deno.test("billing cron: a slow database and provider cannot outlive the run; un
     open.forEach(clearTimeout);
   }
 });
+
+Deno.test("billing cron: the schedule is answered before the sync; a stranger starts nothing; a failure is only logged", async () => {
+  const work: Promise<void>[] = [];
+  const request = (secret = "fixture-server") =>
+    new Request("https://example.test/reconcile", {
+      method: "POST",
+      headers: { "x-mr-server-key": secret, "x-mr-background": "1" },
+    });
+  const f = fixture();
+  f.deps.background = (w) => void work.push(w);
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => open = resolve);
+  const lookup = f.deps.lookup!;
+  f.deps.lookup = async (...args: Parameters<typeof lookup>) => {
+    await gate;
+    return await lookup(...args);
+  };
+  equal((await handleBillingReconcile(request("wrong"), f.deps)).status, 401);
+  equal([work.length, f.calls.length], [0, 0]);
+  const r = await handleBillingReconcile(request(), f.deps);
+  equal([r.status, (await r.json()).data, work.length], [202, { started: true }, 1]);
+  equal(f.calls.some((c) => c.name === "finish_billing_sync"), false);
+  open();
+  await work[0];
+  equal(f.calls.some((c) => c.name === "finish_billing_sync"), true);
+
+  const broken = fixture();
+  broken.deps.background = (w) => void work.push(w);
+  broken.deps.db.rpc = () => Promise.resolve({ data: null, error: { code: "42883", message: "private row detail" } });
+  const logs: unknown[][] = [];
+  const previous = console.error;
+  console.error = (...args: unknown[]) => logs.push(args);
+  try {
+    equal((await handleBillingReconcile(request(), broken.deps)).status, 202);
+    await work[1];
+  } finally {
+    console.error = previous;
+  }
+  equal(logs.map((x) => x[0]), ["[billing] billing_due_users failed", "[billing-reconcile] background failed:"]);
+  equal(JSON.stringify(logs).includes("private"), false);
+});

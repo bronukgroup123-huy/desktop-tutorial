@@ -377,6 +377,26 @@ for (let i = 0; i < 30; i++) {
 }
 check("wave alerts: background work finished", JSON.stringify(waveChecked) === JSON.stringify([{ day: waveDay, done: true }]), waveChecked);
 
+// Прибирання фото за розкладом: відповідь одразу, звіт (лише перегляд, без видалення) — після неї.
+const cleanupTick = await fetch(`${API}/functions/v1/v1-photo-cleanup`, {
+  method: "POST", headers: { apikey: ANON, "x-mr-server-key": SERVICE, "x-mr-background": "1" },
+});
+check("photo cleanup: background start", cleanupTick.status === 202, [cleanupTick.status, await json(cleanupTick)]);
+let cleanupRuns: unknown = null;
+for (let i = 0; i < 30; i++) {
+  const res = await fetch(`${API}/rest/v1/photo_cleanup_runs?select=mode,deleted_objects,truncated`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
+  cleanupRuns = await res.json();
+  if (Array.isArray(cleanupRuns) && cleanupRuns.length > 0) break;
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+check("photo cleanup: background report", JSON.stringify(cleanupRuns) === JSON.stringify([{ mode: "dry_run", deleted_objects: 0, truncated: false }]), cleanupRuns);
+// Звірка оплат без налаштованого магазину: одразу відповідає, що працювати нема з чим.
+const syncTick = await fetch(`${API}/functions/v1/v1-billing-reconcile`, {
+  method: "POST", headers: { apikey: ANON, "x-mr-server-key": SERVICE, "x-mr-background": "1" },
+});
+const syncAnswer = await json(syncTick);
+check("billing sync: not configured", syncTick.status === 200 && (syncAnswer.data as { configured?: boolean } | undefined)?.configured === false, [syncTick.status, syncAnswer]);
+
 // Comparison: one debit per selected slot, replay-safe and transactionally capped.
 const {id:compareUserId,token:compareUser}=await register();
 await call("compare account home region","PATCH","v1-me",{token:compareUser,body:{home_region_slug:"lvivska",...(terms ? {accept_terms_version:terms}:{})}});

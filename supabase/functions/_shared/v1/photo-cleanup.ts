@@ -8,6 +8,7 @@
 // ============================================================================
 
 import { HttpError, ok, readJson } from "../http.ts";
+import { answerFirst, type Background } from "./background.ts";
 
 const SERVER_KEY_HEADER = "x-mr-server-key";
 const DEFAULT_PAGE_SIZE = 100;
@@ -15,6 +16,10 @@ const DEFAULT_MAX_SCANNED_OBJECTS = 5_000;
 const MAX_ROOT_ENTRIES = 5_000;
 const QUERY_BATCH_SIZE = 100;
 const MAX_DELETIONS_HARD_LIMIT = 500;
+// Сервер обриває функцію приблизно після 150 с разом із фоновою роботою, і тоді звіту не буде. Тож після цих меж
+// зупиняємось самі: звіт із `truncated`, решта — наступного запуску.
+const SCAN_FOR_MS = 60_000;
+const DELETE_FOR_MS = 100_000;
 
 const UUID =
   "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -95,6 +100,9 @@ export interface PhotoCleanupDeps {
   remove(paths: string[]): PromiseLike<{ error: unknown }>;
   record(summary: PhotoCleanupSummary): PromiseLike<{ error: unknown }>;
   now?: () => Date;
+  /** Годинник тривалості запуску (тести). */
+  clock?: () => number;
+  background?: Background;
   pageSize?: number;
   maxScannedObjects?: number;
 }
@@ -199,6 +207,7 @@ async function scanObjects(
   deps: PhotoCleanupDeps,
   pageSize: number,
   maxScanned: number,
+  outOfTime: () => boolean,
 ): Promise<{ objects: ScannedObject[]; scanned: number; truncated: boolean }> {
   const root = await loadKnownFolders(deps, pageSize);
   const objects: ScannedObject[] = [];
@@ -207,6 +216,10 @@ async function scanObjects(
 
   const scanFolder = async (prefix: string, type: "draft" | "pick") => {
     for (let offset = 0;; offset += pageSize) {
+      if (outOfTime()) {
+        truncated = true;
+        return false;
+      }
       const page = await listPage(deps, prefix, pageSize, offset);
       for (const entry of page) {
         if (entry.id == null) continue;
@@ -365,13 +378,20 @@ export async function handlePhotoCleanup(
 
   // Тіло читаємо лише для коректної JSON-валідації. Mode звідси навмисно не беремо.
   await readJson(req);
+  return answerFirst(req, deps.background, "v1-photo-cleanup", () => cleanUp(deps)) ??
+    ok(await cleanUp(deps), req);
+}
+
+async function cleanUp(deps: PhotoCleanupDeps): Promise<PhotoCleanupSummary> {
+  const clock = deps.clock ?? Date.now;
+  const started = clock();
   const config = await loadConfig(deps);
   const now = deps.now ? deps.now() : new Date();
   const draftCutoff = new Date(now.getTime() - config.draft_grace_hours * 3_600_000);
   const deletedPickCutoffMs = now.getTime() - config.deleted_pick_grace_days * 86_400_000;
   const pageSize = positiveInt(deps.pageSize, DEFAULT_PAGE_SIZE, 1_000);
   const maxScanned = positiveInt(deps.maxScannedObjects, DEFAULT_MAX_SCANNED_OBJECTS, 50_000);
-  const scan = await scanObjects(deps, pageSize, maxScanned);
+  const scan = await scanObjects(deps, pageSize, maxScanned, () => clock() - started >= SCAN_FOR_MS);
   const classified = await classifyCandidates(
     deps,
     scan.objects,
@@ -391,7 +411,7 @@ export async function handlePhotoCleanup(
   if (config.mode === "delete") {
     for (let index = 0; index < classified.candidates.length; index++) {
       const deleted = deletedDrafts + deletedPickPhotos + deletedOrphans;
-      if (deleted >= config.max_deletions_per_run) {
+      if (deleted >= config.max_deletions_per_run || clock() - started >= DELETE_FOR_MS) {
         truncated = true;
         break;
       }
@@ -443,5 +463,5 @@ export async function handlePhotoCleanup(
     throw new HttpError(500, "db_error", "Не вдалося записати результат очищення");
   }
   console.info("[v1-photo-cleanup] aggregate summary", summary);
-  return ok(summary, req);
+  return summary;
 }

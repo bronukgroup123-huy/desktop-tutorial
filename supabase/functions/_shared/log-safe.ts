@@ -66,6 +66,7 @@ const SOURCE_FILES = new Set([
   "_shared/v1/analysis.ts",
   "_shared/v1/app-config.ts",
   "_shared/v1/avatars.ts",
+  "_shared/v1/background.ts",
   "_shared/v1/forecast-labels.ts",
   "_shared/v1/forecast.ts",
   "_shared/v1/forest-styles.ts",

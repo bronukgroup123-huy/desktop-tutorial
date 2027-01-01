@@ -3,6 +3,7 @@ import { type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import { logProviderFailure } from "../log-safe.ts";
 import { fail, ok, requireUser, type TokenVerifier } from "../http.ts";
 import { checkAndIncrementIpRateLimit, getClientIp } from "../rate-limit.ts";
+import { answerFirst, type Background } from "../v1/background.ts";
 import {
   authenticateWebhook,
   BillingError,
@@ -31,6 +32,8 @@ export interface BillingDeps {
   mode?: "production" | "staging" | "invalid";
   lookup?: typeof fetchSubscription;
   limit?: (req: Request, userId?: string) => Promise<void>;
+  /** The database schedule gets its answer at once; the sync continues after it. */
+  background?: Background;
 }
 const unavailable = () => new BillingError(503, "billing_unavailable");
 const obj = (x: unknown) => {
@@ -408,84 +411,80 @@ export async function handleBillingReconcile(
   deps: BillingDeps,
   limits = RECONCILE_LIMITS,
 ): Promise<Response> {
-  const started = Date.now();
-  const d = withDeadline(deps, started + limits.workMs);
   try {
     if (req.method !== "POST") {
       throw new BillingError(405, "method_not_allowed");
     }
     const supplied = req.headers.get("x-mr-server-key") ?? "";
-    if (!d.serviceKeys.length) throw unavailable();
+    if (!deps.serviceKeys.length) throw unavailable();
     let authorized = false;
-    for (const secret of d.serviceKeys) {
+    for (const secret of deps.serviceKeys) {
       const matched = await sameSecret(supplied, secret, secret);
       authorized = matched || authorized;
     }
     if (!authorized) throw new BillingError(401, "unauthorized");
-    if (d.mode === "invalid" || !providerConfigured(d.provider)) {
+    if (deps.mode === "invalid" || !providerConfigured(deps.provider)) {
       return ok({ configured: false }, req, 200, headers);
     }
-    // Several bounded batches per run: a burst of renewals must not wait for
-    // the next cron minutes. Each user is attempted once per run.
-    const seen = new Set<string>();
-    let checked = 0, failed = 0;
-    do {
-      const users = await rpc(
-        d.db,
-        d.mode === "staging"
-          ? "billing_due_staging_users"
-          : "billing_due_users",
-        { p_limit: 12 },
-      );
-      if (!Array.isArray(users) || users.some((x) => !isUuid(x))) {
-        throw unavailable();
-      }
-      const fresh = (users as string[]).filter((u) => !seen.has(u));
-      if (fresh.length === 0) break;
-      fresh.forEach((u) => seen.add(u));
-      const targets = d.mode === "staging"
-        ? await stagingUsers(d, fresh)
-        : fresh;
-      const outcomes = await Promise.allSettled(
-        targets.map((u) => reconcile(u, d)),
-      );
-      checked += targets.length;
-      failed += outcomes.filter((x) => x.status === "rejected").length;
-    } while (Date.now() - started < limits.admitMs);
-    // Aggregate counts only, no user IDs, billing payload or keys.
-    const health = obj(
-      await rpc(
-        withDeadline(deps, started + limits.answerMs).db,
-        "billing_health",
-      ),
-    );
-    const metrics: Record<string, number> = {};
-    for (
-      const name of [
-        "pending_events",
-        "older_than_10m",
-        "late_active",
-        "failing_jobs",
-      ]
-    ) {
-      const val = health[name];
-      if (typeof val !== "number" || !Number.isSafeInteger(val) || val < 0) {
-        throw unavailable();
-      }
-      metrics[name] = val;
-    }
-    if (failed || metrics.older_than_10m || metrics.late_active) {
-      console.warn(
-        "[billing-reconcile] " + JSON.stringify({ failed, ...metrics }),
-      );
-    }
-    return ok(
-      { configured: true, checked, failed, ...metrics },
-      req,
-      200,
-      headers,
-    );
+    const work = () => reconcileDue(deps, limits);
+    return answerFirst(req, deps.background, "billing-reconcile", work) ??
+      ok(await work(), req, 200, headers);
   } catch (e) {
     return responseErr(req, e);
   }
+}
+/** Aggregate counts only, no user IDs, billing payload or keys. */
+async function reconcileDue(deps: BillingDeps, limits: typeof RECONCILE_LIMITS) {
+  const started = Date.now();
+  const d = withDeadline(deps, started + limits.workMs);
+  // Several bounded batches per run: a burst of renewals must not wait for
+  // the next cron minutes. Each user is attempted once per run.
+  const seen = new Set<string>();
+  let checked = 0, failed = 0;
+  do {
+    const users = await rpc(
+      d.db,
+      d.mode === "staging" ? "billing_due_staging_users" : "billing_due_users",
+      { p_limit: 12 },
+    );
+    if (!Array.isArray(users) || users.some((x) => !isUuid(x))) {
+      throw unavailable();
+    }
+    const fresh = (users as string[]).filter((u) => !seen.has(u));
+    if (fresh.length === 0) break;
+    fresh.forEach((u) => seen.add(u));
+    const targets = d.mode === "staging" ? await stagingUsers(d, fresh) : fresh;
+    const outcomes = await Promise.allSettled(
+      targets.map((u) => reconcile(u, d)),
+    );
+    checked += targets.length;
+    failed += outcomes.filter((x) => x.status === "rejected").length;
+  } while (Date.now() - started < limits.admitMs);
+  const health = obj(
+    await rpc(
+      withDeadline(deps, started + limits.answerMs).db,
+      "billing_health",
+    ),
+  );
+  const metrics: Record<string, number> = {};
+  for (
+    const name of [
+      "pending_events",
+      "older_than_10m",
+      "late_active",
+      "failing_jobs",
+    ]
+  ) {
+    const val = health[name];
+    if (typeof val !== "number" || !Number.isSafeInteger(val) || val < 0) {
+      throw unavailable();
+    }
+    metrics[name] = val;
+  }
+  if (failed || metrics.older_than_10m || metrics.late_active) {
+    console.warn(
+      "[billing-reconcile] " + JSON.stringify({ failed, ...metrics }),
+    );
+  }
+  return { configured: true, checked, failed, ...metrics };
 }

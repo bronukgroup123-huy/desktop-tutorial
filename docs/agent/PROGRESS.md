@@ -2667,3 +2667,13 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
 - Checked against a local fake of the Supabase API with the real workflow steps: wrong protection is corrected although the
   code did not change; the photo codec works from the new bundle. The real project was not touched: the first deploy after the
   merge is the acceptance (RELEASE_TODO).
+
+## 2027-01-01 — billing sync and photo cleanup no longer hold the request queue
+
+- pg_net takes no new requests until the previous ones finish, and Guardian is checked every minute through the same queue.
+  Both jobs could hold it for up to 50 s. Now they are answered at once and work afterwards, like the wave alerts
+  (`_shared/v1/background.ts`, migration `20270101140000`). Without the header both functions answer as before.
+- Photo cleanup stops itself after a minute of listing or 100 s in total and still writes its report; before, a run cut off by
+  the platform left none. Deletion is still off by default.
+- `background_jobs.sql` fails when any scheduled call, except Guardian itself, holds the queue.
+- Deno 832, SQL 65 files. Not checked: the real project, a configured store.

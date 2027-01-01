@@ -2,6 +2,7 @@
 // Edge Function: v1-photo-cleanup — B3.0b, контрольоване очищення фото.
 //
 // Щоденний cron викликає handler-only server secret у `x-mr-server-key`.
+// Розклад просить роботу у фоні (`x-mr-background`): відповідь 202 одразу, звіт — у `photo_cleanup_runs`.
 // Режим/пороги читаються з `photo_cleanup_config`; HTTP body не може увімкнути
 // видалення. За замовчуванням і після міграції mode = dry_run.
 // ============================================================================
@@ -16,6 +17,8 @@ import {
   type StorageListEntry,
 } from "../_shared/v1/photo-cleanup.ts";
 
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void };
+
 Deno.serve(handle((req) => {
   const serviceKeys = serverServiceKeys();
   const db = serviceClient(serviceKeys[0]);
@@ -23,6 +26,7 @@ Deno.serve(handle((req) => {
 
   return handlePhotoCleanup(req, {
     serviceKeys,
+    background: (work) => EdgeRuntime.waitUntil(work),
     loadConfig: async () => {
       const { data, error } = await db
         .from("photo_cleanup_config")
