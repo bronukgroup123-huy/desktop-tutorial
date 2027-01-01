@@ -79,6 +79,13 @@ Deno.test("PATCH: поки рахували, поруч з'явилася інш
   assertEquals(tries[1].p_shift_seen, { lat: EXACT.lat, lng: EXACT.lng, pick_id: PICK, known: [neighbour] });
 });
 
+Deno.test("PATCH: зсуви поруч змінюються щоразу — 503 «спробуйте ще раз», не безкінечно", async () => {
+  const d = db({ "rpc.update_pick_guarded": { data: { ok: false, code: "shift_changed" }, error: null } });
+  const { res, json } = await run(d, req("PATCH", URL_, { visibility: "public" }));
+  assertEquals([res.status, json.error, /Спробуйте ще раз/.test(json.message)], [503, "try_again", true]);
+  assertEquals(d.calls.filter((c) => c.key === "rpc.update_pick_guarded").length, 5);
+});
+
 Deno.test("PATCH: лише опис — без зсуву й без запиту картки; null прибирає опис", async () => {
   const d = db({ "rpc.update_pick_guarded": { data: { ok: true, pick: { id: PICK, pick_type: "private", verification_status: "pending", description: null } }, error: null } });
   const { res, json } = await run(d, req("PATCH", URL_, { description: null }));

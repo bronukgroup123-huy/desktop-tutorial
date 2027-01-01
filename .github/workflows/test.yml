@@ -321,3 +321,8 @@ jobs:
         run: |
           bash scripts/ci/check-rating-ledger-concurrency.sh \
             "postgresql://postgres:postgres@127.0.0.1:24322/postgres"
+
+      - name: Nearby finds published at the same moment (current and previous function versions)
+        run: |
+          bash scripts/ci/check-pick-shift-concurrency.sh \
+            "postgresql://postgres:postgres@127.0.0.1:24322/postgres"

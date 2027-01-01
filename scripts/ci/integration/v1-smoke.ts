@@ -487,11 +487,35 @@ check("public pick: label stays in the forest", shown && Math.abs(shown.label_la
   await call("race author home region", "PATCH", "v1-me", { token: author, body: { home_region_slug: "lvivska", ...(terms ? { accept_terms_version: terms } : {}) } });
   await seed("PATCH", `users?id=eq.${authorId}`, { rating: 500 });
   const edge = Math.round(LAT * 100) / 100;
+  // Тісне місце поза контуром лісу: тут спільний зсув завжди можливий (винятки для лісу й малого гаю — ADR-019 §19.6).
   const ai = { model_version: "ci", subject: "mushroom", top: [{ species_id: "boletus_edulis", level: "high" }], match: true, twin_alert: false };
   const both = await Promise.all([edge - 0.0002, edge + 0.0002].map((lat) =>
     createPick(author, { lat, visibility: "public", species_id: "boletus_edulis", ai_check: ai }, [201])));
   const known = await compareRpc("pick_neighbour_displays", { p_user_id: authorId, p_lat: edge, p_lng: LNG });
   check("public picks at the same moment share one shift", both.every((p) => p.visibility === "public") && (known.data as unknown as unknown[]).length === 1, known);
+
+  // Те саме для «нова + публікація приватної» й двох публікацій приватних: інші автори, те саме місце.
+  for (const kinds of ["create+update", "update+update"]) {
+    const { id, token } = await register();
+    await call("race author home region", "PATCH", "v1-me", { token, body: { home_region_slug: "lvivska", ...(terms ? { accept_terms_version: terms } : {}) } });
+    await seed("PATCH", `users?id=eq.${id}`, { rating: 500 });
+    const hidden = (lat: number) => createPick(token, { lat, visibility: "private", species_id: "boletus_edulis" }, [201]);
+    const publish = (pick: Record<string, unknown>) =>
+      call("publish a private pick", "PATCH", `v1-picks/${pick.id}`, { token, body: { visibility: "public", ai_check: ai } });
+    const second = await hidden(edge + 0.0002);
+    const first = kinds === "update+update" ? await hidden(edge - 0.0002) : null;
+    await Promise.all([
+      first ? publish(first) : createPick(token, { lat: edge - 0.0002, visibility: "public", species_id: "boletus_edulis", ai_check: ai }, [201]),
+      publish(second),
+    ]);
+    const shifts = await compareRpc("pick_neighbour_displays", { p_user_id: id, p_lat: edge, p_lng: LNG });
+    check(`public picks at the same moment share one shift: ${kinds}`, (shifts.data as unknown as unknown[]).length === 1, shifts);
+
+    // Функція попередньої версії викликає RPC без нового параметра: під час оновлення це має працювати.
+    const old = await compareRpc("update_pick_guarded", { p_user_id: id, p_pick_id: second.id, p_visibility: "private", p_set_description: false,
+      p_description: null, p_display_lat: null, p_display_lng: null, p_ai_check: null });
+    check(`previous function version keeps working: ${kinds}`, old.status === 200 && old.data.ok === true, old);
+  }
 }
 
 // AUD-001. Синтетичний похід без одержувачів чи зовнішніх сповіщень.
