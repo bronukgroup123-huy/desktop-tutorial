@@ -18,9 +18,9 @@ BEGIN
     RAISE EXCEPTION 'FAIL таблиці public без RLS: %', missing;
   END IF;
 
-  IF has_table_privilege('anon', 'public.user_push_tokens', 'SELECT')
-     OR has_table_privilege('authenticated', 'public.user_push_tokens', 'SELECT')
-     OR has_table_privilege('authenticated', 'public.user_push_tokens', 'INSERT') THEN
+  IF has_table_privilege('anon', 'public.user_push_tokens', 'SELECT') IS DISTINCT FROM FALSE
+     OR has_table_privilege('authenticated', 'public.user_push_tokens', 'SELECT') IS DISTINCT FROM FALSE
+     OR has_table_privilege('authenticated', 'public.user_push_tokens', 'INSERT') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'FAIL user_push_tokens доступна клієнту';
   END IF;
   RAISE NOTICE 'OK RLS увімкнено на всіх таблицях public';

@@ -40,6 +40,12 @@ jobs:
       - name: Verify root dependency compatibility
         run: node --test scripts/ci/check-root-dependencies.test.mjs
 
+      # Читає процеси як YAML — потрібен розбирач із package-lock.
+      - name: Workflow token permissions
+        run: |
+          node --test scripts/ci/check-workflow-permissions.test.mjs
+          node scripts/ci/check-workflow-permissions.mjs
+
       - name: Audit production dependencies
         run: npm audit --omit=dev
 
@@ -175,10 +181,8 @@ jobs:
           node --test scripts/ci/check-flutter-openapi-models.test.mjs
           node scripts/ci/check-flutter-openapi-models.mjs
 
-      - name: Workflow token permissions
+      - name: Workflow helper contracts
         run: |
-          node --test scripts/ci/check-workflow-permissions.test.mjs
-          node scripts/ci/check-workflow-permissions.mjs
           node --test scripts/ci/run-wave-alerts.test.mjs
           node --test scripts/ci/deno-lock-packages.test.mjs
           node --test scripts/ci/check-pro-retention-docs.test.mjs
@@ -191,6 +195,7 @@ jobs:
         run: |
           pip install --quiet -r scripts/basemap/requirements.txt
           python3 -m unittest discover -s scripts/basemap -p 'test_*.py' -v
+          python3 -m unittest discover -s scripts/mushroom_gate -p 'test_*.py' -v
 
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:

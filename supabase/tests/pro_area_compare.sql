@@ -31,13 +31,13 @@ BEGIN
    RAISE EXCEPTION 'FAIL duplicate'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'validation_error' THEN RAISE; END IF; END;
  res:=public.reserve_area_compare(a,req,ARRAY[x,y],d);
  lease:=(res->>'lease')::uuid;
- IF lease IS NULL OR public.analysis_used_today(a,1)<>1 OR public.analysis_used_today(a,2)<>1 THEN RAISE EXCEPTION 'FAIL debit'; END IF;
+ IF lease IS NULL OR public.analysis_used_today(a,1) IS DISTINCT FROM 1 OR public.analysis_used_today(a,2) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'FAIL debit'; END IF;
  BEGIN PERFORM public.reserve_area_compare(a,req,ARRAY[x,y],d);
    RAISE EXCEPTION 'FAIL duplicate pending'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'compare_in_progress' THEN RAISE; END IF; END;
  PERFORM public.finish_area_compare(a,req,lease,'{"ranking":[]}'::jsonb);
  PERFORM public.abort_area_compare(a,req,lease);
  res:=public.reserve_area_compare(a,req,ARRAY[y,x],d);
- IF res->'result' <> '{"ranking":[]}'::jsonb OR public.analysis_used_today(a,1)<>1 OR public.analysis_used_today(a,2)<>1 THEN RAISE EXCEPTION 'FAIL idempotence'; END IF;
+ IF res->'result' IS DISTINCT FROM '{"ranking":[]}'::jsonb OR public.analysis_used_today(a,1) IS DISTINCT FROM 1 OR public.analysis_used_today(a,2) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'FAIL idempotence'; END IF;
  IF jsonb_array_length(public.export_user_data(a)->'analysis_comparisons') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'FAIL export'; END IF;
  res:=public.reserve_area_compare(a,req2,ARRAY[x,y],d);
  lease:=(res->>'lease')::uuid;
@@ -46,14 +46,14 @@ BEGIN
    RAISE EXCEPTION 'FAIL revoked commit'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'pro_required' THEN RAISE; END IF; END;
  PERFORM public.abort_area_compare(a,req2,lease);
  PERFORM public.abort_area_compare(a,req2,lease);
- IF public.analysis_used_today(a,1)<>1 OR public.analysis_used_today(a,2)<>1 THEN RAISE EXCEPTION 'FAIL refund'; END IF;
+ IF public.analysis_used_today(a,1) IS DISTINCT FROM 1 OR public.analysis_used_today(a,2) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'FAIL refund'; END IF;
  UPDATE public.entitlements SET state='active' WHERE user_id=a;
  UPDATE public.analysis_usage SET count=10 WHERE user_id=a AND slot=2 AND day=d;
  BEGIN PERFORM public.reserve_area_compare(a,req2,ARRAY[x,y],d);
    RAISE EXCEPTION 'FAIL quota'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'analysis_limit_reached' THEN RAISE; END IF; END;
- IF public.analysis_used_today(a,1)<>1 OR public.analysis_used_today(a,2)<>10 THEN RAISE EXCEPTION 'FAIL atomic debit'; END IF;
- IF has_table_privilege('authenticated','public.analysis_comparisons','SELECT')
- OR has_table_privilege('anon','public.analysis_comparisons','INSERT')
- OR has_function_privilege('authenticated','public.reserve_area_compare(uuid,uuid,uuid[],date)','EXECUTE') THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
+ IF public.analysis_used_today(a,1) IS DISTINCT FROM 1 OR public.analysis_used_today(a,2) IS DISTINCT FROM 10 THEN RAISE EXCEPTION 'FAIL atomic debit'; END IF;
+ IF has_table_privilege('authenticated','public.analysis_comparisons','SELECT') IS DISTINCT FROM FALSE
+ OR has_table_privilege('anon','public.analysis_comparisons','INSERT') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.reserve_area_compare(uuid,uuid,uuid[],date)','EXECUTE') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
 END $$;
 ROLLBACK;

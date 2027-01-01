@@ -61,6 +61,7 @@ class OwnerHike {
     required this.statusLabel,
     this.detailLabel,
     this.sosRevision = 0,
+    this.trackSeq,
     this.sosAt,
     this.sosDispatch,
     required this.askOk,
@@ -76,6 +77,7 @@ class OwnerHike {
         statusLabel: req<String>(j, 'status_label'),
         detailLabel: opt<String>(j, 'detail_label'),
         sosRevision: opt<int>(j, 'sos_revision') ?? 0,
+        trackSeq: opt<int>(j, 'track_seq'),
         sosAt: DateTime.tryParse(opt<String>(j, 'sos_at') ?? '')?.toLocal(),
         sosDispatch: opt<String>(j, 'sos_dispatch'),
         askOk: opt<bool>(j, 'ask_ok') ?? false,
@@ -95,6 +97,9 @@ class OwnerHike {
   final String? detailLabel;
 
   final int sosRevision;
+
+  /// Номер останнього пакета місця, який врахував сервер.
+  final int? trackSeq;
   final DateTime? sosAt;
 
   /// Відповідь сервісу сповіщень не засвідчує отримання людиною.

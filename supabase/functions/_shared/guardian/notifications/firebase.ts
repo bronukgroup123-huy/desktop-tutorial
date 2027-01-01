@@ -76,15 +76,24 @@ export async function sendPush(payload: PushPayload): Promise<SendResult> {
           icon: "/icon-192.png",
           badge: "/badge-72.png",
           requireInteraction: payload.priority === "high",
+          ...(payload.tag ? { tag: payload.tag } : {}),
         },
       },
       android: {
         priority: payload.priority === "high" ? "high" : "normal",
-        ...(payload.channelId ? { notification: { channelId: payload.channelId, sound: "default" } } : {}),
+        ...(payload.channelId || payload.tag
+          ? {
+            notification: {
+              ...(payload.channelId ? { channelId: payload.channelId, sound: "default" } : {}),
+              ...(payload.tag ? { tag: payload.tag } : {}),
+            },
+          }
+          : {}),
       },
       apns: {
         headers: {
           "apns-priority": payload.priority === "high" ? "10" : "5",
+          ...(payload.tag ? { "apns-collapse-id": payload.tag.slice(0, 64) } : {}),
         },
       },
     });

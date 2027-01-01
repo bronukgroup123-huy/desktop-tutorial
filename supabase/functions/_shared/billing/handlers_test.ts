@@ -519,3 +519,84 @@ Deno.test("billing cron drains a burst in one run and attempts each user once", 
   equal((await r.json()).data.checked, 100);
   equal(f.calls.filter((x) => x.name === "lookup").length, 100);
 });
+
+Deno.test("billing: a database failure names the step in the log, not the person or the row", async () => {
+  const logs: unknown[][] = [];
+  const previous = console.error;
+  console.error = (...args: unknown[]) => logs.push(args);
+  try {
+    const f = fixture();
+    const original = f.deps.db.rpc.bind(f.deps.db);
+    f.deps.db.rpc = (name, params) =>
+      name === "get_billing_status"
+        ? Promise.resolve({ data: null, error: { code: "42883", message: "private row detail" } })
+        : original(name, params);
+    equal((await handleBilling(req(), f.deps)).status, 503);
+  } finally {
+    console.error = previous;
+  }
+  equal(logs, [["[billing] get_billing_status failed", { code: "42883" }]]);
+});
+
+Deno.test("billing cron: a slow provider stops new batches; the rest stays due for the next run", async () => {
+  const f = fixture();
+  const original = f.deps.db.rpc.bind(f.deps.db);
+  let at = 0;
+  f.deps.db.rpc = (name, params) => {
+    if (name !== "billing_due_users") return original(name, params);
+    const data = Array.from({ length: 12 }, () => "10000000-0000-4000-8000-" + String(++at).padStart(12, "0"));
+    return Promise.resolve({ data, error: null });
+  };
+  const lookup = f.deps.lookup!;
+  f.deps.lookup = async (...args: Parameters<typeof lookup>) => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return await lookup(...args);
+  };
+  const r = await handleBillingReconcile(
+    new Request("https://example.test/reconcile", {
+      method: "POST",
+      headers: { "x-mr-server-key": "fixture-server" },
+    }),
+    f.deps,
+    { admitMs: 50, workMs: 5_000, answerMs: 6_000 },
+  );
+  equal((await r.json()).data.checked, 12);
+});
+
+Deno.test("billing cron: a slow database and provider cannot outlive the run; unfinished syncs stay due, never expired", async () => {
+  for (const slow of ["claim_billing_sync", "lookup", "finish_billing_sync", "fail_billing_sync"]) {
+    const f = fixture();
+    const original = f.deps.db.rpc.bind(f.deps.db);
+    const lookup = f.deps.lookup!;
+    const open = new Set<ReturnType<typeof setTimeout>>();
+    /** Far longer than the run may take. */
+    const stuck = () => new Promise<void>((resolve) => open.add(setTimeout(resolve, 60_000)));
+    const queue = Array.from({ length: 120 }, (_, i) => "10000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"));
+    let at = 0;
+    f.deps.db.rpc = async (name, params) => {
+      if (name === "billing_due_users") {
+        at += 12;
+        return { data: queue.slice(at - 12, at), error: null };
+      }
+      if (name === slow) await stuck();
+      return await original(name, params);
+    };
+    f.deps.lookup = async (...args: Parameters<typeof lookup>) => {
+      if (slow === "lookup") await stuck();
+      if (slow === "fail_billing_sync") throw new Error("provider down");
+      return await lookup(...args);
+    };
+    const started = Date.now();
+    const r = await handleBillingReconcile(
+      new Request("https://example.test/reconcile", { method: "POST", headers: { "x-mr-server-key": "fixture-server" } }),
+      f.deps,
+      { admitMs: 100, workMs: 200, answerMs: 1_500 },
+    );
+    if (Date.now() - started > 1_400) throw Error("the run outlived its limit: " + slow);
+    const data = (await r.json()).data;
+    // The health answer still arrives, and the jobs are reported as unfinished.
+    equal([r.status, data.checked, data.failed], [200, 12, 12]);
+    if (f.calls.some((c) => c.name === "finish_billing_sync")) throw Error("an unfinished sync was written: " + slow);
+    open.forEach(clearTimeout);
+  }
+});

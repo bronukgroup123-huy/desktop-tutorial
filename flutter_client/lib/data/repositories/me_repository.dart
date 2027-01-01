@@ -1,5 +1,6 @@
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../local/legacy_owner.dart';
 import '../local/local_store.dart';
 import '../local/offline_cache.dart';
 import '../models/me.dart';
@@ -36,7 +37,7 @@ class MeRepository {
     }
   }
 
-  static const cacheKey = 'me_profile';
+  static const cacheKey = profileKey;
 
   OfflineCacheScope captureCacheSession() => _offline.captureSession();
 
@@ -75,10 +76,11 @@ class MeRepository {
     });
   }
 
-  /// Забути збережений профіль (вихід з акаунта).
+  /// Забути збережений профіль: акаунт видалено. «Вийти» його не стирає — за ним власник знайде свої дані.
   Future<void> clearCache() async {
+    final account = captureCacheSession().userId;
     await _offline.clear(); // друзі, навчання, точки, спори
-    await _store?.delete(cacheKey);
+    if (_store != null) await eraseProfile(_store, account);
     await _store?.delete(trophiesCacheKey);
     await _store?.delete(certifiedCacheKey);
   }
@@ -252,7 +254,8 @@ class MeRepository {
     final uid = scope.userId;
     if (_store == null || uid == null || !scope.isCurrent()) return;
     try {
-      await _store.writeIf(key, {'user_id': uid, field: value}, canCommit: scope.isCurrent);
+      final legacy = key == cacheKey ? {legacyOwnerField: await legacyOwnerOf(_store)} : null;
+      await _store.writeIf(key, {'user_id': uid, field: value, ...?legacy}, canCommit: scope.isCurrent);
     } catch (_) {
       // Збій кешу не заважає екрану.
     }

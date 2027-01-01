@@ -23,7 +23,7 @@
 | Геодані | `forest_zones`, `forest_polygons` |
 | Тук-туки | `mushroom_picks`, `calibration_log` |
 | «Знайшли?» (ADR-014, B3.11) | `forecast_views` (прогнози, які людина отримала: пише `save_analysis_result`), `trip_feedback` (відгуки після походу; місце не зберігається); `users.feedback_trust` |
-| Аналіз ділянки | `analysis_areas`, `analysis_usage`, `analysis_forest_edits`, `analysis_history`, `gdd_state`, `weather_cache` |
+| Аналіз ділянки | `analysis_areas`, `analysis_usage`, `analysis_operations` (списання й повернення рівно один раз), `analysis_forest_edits`, `analysis_history`, `gdd_state`, `weather_cache` |
 | Сповіщення | `push_devices`, `wave_alerts`, `wave_alert_progress` (кого сьогодні вже перевірено), `air_alerts_cache` |
 | Друзі | `friendships`, `friend_request_log`, `user_reports` |
 | Наглядач (ADR-022, `v1-guardian`) | `guardian_links`, `hikes`, `hike_guardians`, `hike_points`, `guardian_outbox`, `guardian_telegram`, `telegram_link_codes` |
@@ -448,6 +448,11 @@ service_role клієнт, який обходить RLS).
 
 **RLS:** читання — тільки свої; запис — тільки service_role (`save_analysis_area`).
 
+### `analysis_operations`
+Один запуск аналізу (`20261231160000`), лише `service_role`: `id` (номер від сервера), `user_id`, `slot`, `day`, `area_id`,
+`new_area`, `used` (`NULL` — безкоштовне оновлення), `state` (`reserved` / `done` / `refunded`), `created_at`. Списання,
+нова ділянка й рядок операції — одна транзакція; незавершене довше 15 хвилин повертається перед наступним аналізом.
+
 ### `analysis_usage`
 
 Лічильник аналізів: `user_id`, `area_id` → `analysis_areas(id)` CASCADE, `day` (київська дата),
@@ -575,6 +580,12 @@ RLS: увімкнено; політик немає — доступ лише ser
 | `species` | text | так |  |
 | `wave_start` | date | так |  |
 | `sent_at` | timestamp with time zone | так | `now()` |
+| `state` | text | так | `'accepted'::text` |
+| `lease` | uuid |  |  |
+| `leased_until` | timestamp with time zone |  |  |
+| `attempts` | smallint | так | `1` |
+
+`pending` — надсилає один процес, поки діє бронь (2 хв, до трьох спроб); `accepted` — хоч один телефон прийняв.
 
 Ключі: `FOREIGN KEY (area_id) REFERENCES analysis_areas(id) ON DELETE CASCADE`; `PRIMARY KEY (area_id, species, wave_start)`.
 RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
@@ -679,6 +690,11 @@ RLS: увімкнено; політик немає — доступ лише ser
 | `used_home_nav` | boolean | так | `false` |
 | `walked_m` | integer |  |  |
 | `points_count` | integer |  |  |
+| `track_seq` | bigint |  |  |
+| `clock_offset_s` | integer |  |  |
+
+`track_seq` — номер останнього врахованого пакета місця; `clock_offset_s` — на скільки поспішає годинник телефону.
+Обидва, місце, батарею й час сигналу пише лише `hike_track_apply(…)` (service_role): місце — тільки новіше за часом виміру, решту — тільки новіший пакет.
 
 Ключі: `FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE`; `PRIMARY KEY (id)`.
 RLS: увімкнено; політики: SELECT authenticated.
@@ -1132,6 +1148,6 @@ Sandbox-звірка у staging ніколи не читає production; product
 права не змінюються. Реальна оплата, staging та пристрої потребують приймання власником.
 
 ## Сповіщення про хвилі частинами (2026-12-31)
-- `wave_alert_progress`: PK `user_id` (FK users, каскад), київський `day`, `attempts` (до 3), `leased_until`, `done`. RLS, без прав клієнтів; координат і тексту сповіщень немає.
-- `wave_alert_lease(date,integer)` бере наступних людей в оренду на 10 хвилин, `wave_alert_finish(uuid,date,smallint,boolean)` закриває спробу або повертає людину за хвилину, `wave_alert_remaining(date)` — скільки ще чекає й скільки не вдалося. `wave_alert_sent(uuid,text,date)` перевіряє хвилю до надсилання, `claim_wave_alert` позначає її після прийнятого push. Усі — лише service_role.
+- `wave_alert_progress`: PK `user_id` (FK users, каскад), київський `day`, `attempts` (номер спроби), `deferrals` (скільки з них — очікування на інший процес, до 6; справжніх спроб — до 3), `leased_until`, `done`. RLS, без прав клієнтів; координат і тексту сповіщень немає.
+- `wave_alert_lease(date,integer)` бере наступних людей в оренду на 10 хвилин, `wave_alert_finish(uuid,date,smallint,boolean)` закриває спробу або повертає людину за хвилину, `wave_alert_remaining(date)` — скільки ще чекає (`waiting`), скільки не вдалося (`failed`) і скільки хвиль сьогодні надіслано невідомо чи дійшло (`unconfirmed`); `wave_alert_defer(uuid,date,smallint)` відкладає людину, чию хвилю зараз надсилає інший процес. `wave_alert_begin(uuid,text,date)` бронює хвилю на час надсилання (один процес, до трьох спроб; `outcome`: held / busy / accepted / exhausted), `wave_alert_end(uuid,text,date,uuid,boolean)` позначає прийняту або знімає свою бронь. Усі — лише service_role.
 - `pick_neighbour_displays(uuid,double precision,double precision,uuid)` — зсуви й мітки точок автора в межах 500 м для `v1-picks`; лише service_role, бо зі зсувом видно справжнє місце.

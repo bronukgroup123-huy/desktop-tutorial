@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/recognize/mushroom_gate.dart';
 import 'package:flutter_client/features/recognize/recognize_banner.dart';
+import 'package:flutter_client/features/recognize/recognizer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -103,6 +104,91 @@ void main() {
         });
     expect(gate.fits(saved(gate.encoderSha256), 768), isTrue);
     expect(gate.fits(saved('0' * 64), 768), isFalse);
+    // Той самий хеш в іншого файлу комплекту — не доказ: вектори рахує кодувальник.
+    expect(
+        gate.fits(
+            AiModelManifest.fromJson({
+              'version': 'mixed',
+              'files': {
+                'bioclip2_vision_int8.onnx': {'size': 1, 'sha256': '0' * 64},
+                'species_text.f16': {'size': 1, 'sha256': gate.encoderSha256},
+              },
+            }),
+            768),
+        isFalse);
+  });
+
+  test('Файл зіпсувався на телефоні (розмір той самий) — модель не вмикається, «Завантажити» лагодить', () async {
+    final r = FakeRelease()..install();
+    final c = container();
+    await c.read(aiModelProvider.notifier).start();
+    final model = c.read(aiModelProvider).installed!.file(dir, 'bioclip2_vision_int8.onnx');
+    model.writeAsBytesSync([...r.files['bioclip2_vision_int8.onnx']!]..[17] ^= 0xff);
+    model.setLastModifiedSync(DateTime(2030));
+
+    final c2 = container();
+    await c2.read(aiModelProvider.notifier).refresh();
+    expect(c2.read(aiModelProvider).ready, isFalse);
+    await c2.read(aiModelProvider.notifier).start();
+    expect(c2.read(aiModelProvider).ready, isTrue);
+    expect(model.readAsBytesSync(), r.files['bioclip2_vision_int8.onnx']);
+  });
+
+  test('Зіпсувався вміст, а розмір і час зміни ті самі — перед розпізнаванням модель вимикається', () async {
+    final r = FakeRelease()..install();
+    await container().read(aiModelProvider.notifier).start();
+    final file = dir.listSync().whereType<File>().firstWhere((f) => f.path.endsWith('species_text.f16'));
+    final before = file.lastModifiedSync();
+    file
+      ..writeAsBytesSync([...r.files['species_text.f16']!]..[3] ^= 0xff)
+      ..setLastModifiedSync(before);
+    AiModelController.forgetHashed(); // новий запуск застосунку
+    AiModelIo.fetch = (_) async => null;
+
+    final c = container();
+    final ctrl = c.read(aiModelProvider.notifier);
+    await ctrl.refresh();
+    expect(c.read(aiModelProvider).ready, isTrue, reason: 'швидка перевірка вмісту не читає');
+    expect(await c.read(openRecognizerProvider)().timeout(const Duration(seconds: 5)), isNull);
+    expect([c.read(aiModelProvider).ready, c.read(aiModelProvider).error], [false, contains('пошкоджено')]);
+    // і після ще одного запуску позначка не обманює
+    final c2 = container();
+    await c2.read(aiModelProvider.notifier).refresh();
+    expect(c2.read(aiModelProvider).ready, isFalse);
+  });
+
+  test('Справна модель: хеш — один раз після запуску; одночасні запити чекають на одну перевірку', () async {
+    FakeRelease().install();
+    await container().read(aiModelProvider.notifier).start();
+    AiModelController.forgetHashed();
+    final c = container();
+    final ctrl = c.read(aiModelProvider.notifier);
+    await ctrl.refresh();
+    final m = c.read(aiModelProvider).installed!;
+    final first = ctrl.proven(m);
+    expect(identical(first, ctrl.proven(m)), isTrue);
+    expect(await first, isTrue);
+    expect([await ctrl.proven(m), c.read(aiModelProvider).ready], [true, true]);
+  });
+
+  test('Позначок перевірки немає (попередня версія застосунку) — хеш рахується один раз', () async {
+    final r = FakeRelease()..install();
+    await container().read(aiModelProvider.notifier).start();
+    final marks = File('${dir.path}/verified.json');
+    marks.deleteSync();
+    final model = File('${dir.path}/${dir.listSync().map((f) => f.uri.pathSegments.last).firstWhere((n) => n.endsWith('species_text.f16'))}');
+    final c = container();
+    await c.read(aiModelProvider.notifier).refresh();
+    expect(c.read(aiModelProvider).ready, isTrue);
+    expect(marks.existsSync(), isTrue);
+
+    marks.deleteSync();
+    final at = model.lastModifiedSync();
+    model.writeAsBytesSync([...r.files['species_text.f16']!]..[3] ^= 0xff);
+    model.setLastModifiedSync(at);
+    final bad = container();
+    await bad.read(aiModelProvider.notifier).refresh();
+    expect(bad.read(aiModelProvider).ready, isFalse);
   });
 
   test('Обрив — «Продовжити» докачує з того ж місця (Range), не з нуля', () async {
@@ -193,7 +279,7 @@ void main() {
     expect(m.version, '2026.12.01');
     expect(labelsOf(m), contains('amanita_verna01'));
     expect(next.starts.containsKey('bioclip2_vision_int8.onnx'), isFalse, reason: 'незмінену модель не качаємо вдруге');
-    expect(dir.listSync().length, 4, reason: 'старі файли прибрано');
+    expect(dir.listSync().length, 5, reason: 'старі файли прибрано; маніфест і позначки перевірки — лишаються');
   });
 
   test('Модель від попередньої версії застосунку: справна — без нового завантаження, змішана — не вмикається', () async {

@@ -60,7 +60,7 @@ BEGIN
 
   -- 2. друг, з яким поділилися, бачить значок автора (не свій)
   r := public.share_pick(o, priv, ARRAY[f]);
-  IF r->>'ok' <> 'true' THEN RAISE EXCEPTION 'Test 2 setup failed: %', r; END IF;
+  IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Test 2 setup failed: %', r; END IF;
   SELECT x INTO r FROM jsonb_array_elements(public.get_picks_map(f, rid, NULL, NULL, NULL, NULL, false, 500)) x
     WHERE x->>'id' = priv::text;
   IF r->>'marker_item' IS DISTINCT FROM 'marker_red' THEN RAISE EXCEPTION 'Test 2a failed: %', r; END IF;

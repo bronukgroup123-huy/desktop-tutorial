@@ -28,7 +28,7 @@ BEGIN
   -- 1. A не бачить сесію B
   SELECT count(*) INTO n FROM public.guardian_sessions
   WHERE user_id = 'bbbbbbbb-0000-4000-8000-00000000000b';
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 1 failed: A sees % sessions of B', n; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 1 failed: A sees % sessions of B', n; END IF;
 
   -- 2. A не може створити сесію від імені B
   BEGIN
@@ -58,15 +58,15 @@ BEGIN
   SELECT count(*) INTO n FROM public.guardians g
   JOIN public.guardian_sessions s ON s.id = g.session_id
   WHERE s.user_id = 'bbbbbbbb-0000-4000-8000-00000000000b';
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 5 failed'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 5 failed'; END IF;
 
   SELECT count(*) INTO n FROM public.guardian_track t
   WHERE t.session_id = '5e550000-0000-4000-8000-00000000000b';
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 6 failed'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 6 failed'; END IF;
 
   SELECT count(*) INTO n FROM public.guardian_alerts a
   WHERE a.session_id = '5e550000-0000-4000-8000-00000000000b';
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 7 failed'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 7 failed'; END IF;
 
   RAISE NOTICE '✅ rls_guardian_sessions: all checks passed';
 END $$;

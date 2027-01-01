@@ -24,12 +24,12 @@ BEGIN
     pick := gen_random_uuid();
     res := public.create_pick(pick, u, gen_random_uuid(), 50.4, 30.5, 'picks/x.jpg', 'private', 'boletus_edulis', NULL,
       jsonb_strip_nulls(jsonb_build_object('exif', jsonb_build_object('verified', true), 'subject', subjects[i], 'top', '[]'::jsonb)));
-    IF NOT (res ->> 'created')::boolean THEN RAISE EXCEPTION 'Test 1 failed: %', res; END IF;
+    IF (res ->> 'created')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 1 failed: %', res; END IF;
     IF i = 1 THEN bad := pick; END IF;
     SELECT count(*) INTO points FROM public.rating_events WHERE user_id = u;
     SELECT count(*) INTO finds FROM public.trophy_finds(u);
     -- перша («не гриб») не рахується ніде, кожна наступна — рівно раз
-    IF points <> i - 1 OR finds <> i - 1 OR public.reward_valid_finds(u, now()) <> i - 1 THEN
+    IF points IS DISTINCT FROM i - 1 OR finds IS DISTINCT FROM i - 1 OR public.reward_valid_finds(u, now()) IS DISTINCT FROM i - 1 THEN
       RAISE EXCEPTION 'Test 2 failed: subject=%, points=%, finds=%', subjects[i], points, finds;
     END IF;
     IF i = 1 THEN
@@ -46,15 +46,15 @@ BEGIN
 
   -- людина підтвердила точку — рахується, хоч ШІ й не побачив гриба
   UPDATE public.mushroom_picks SET verification_status = 'verified' WHERE id = bad;
-  IF (SELECT count(*) FROM public.trophy_finds(u)) <> 4 THEN RAISE EXCEPTION 'Test 5 failed'; END IF;
+  IF (SELECT count(*) FROM public.trophy_finds(u)) IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'Test 5 failed'; END IF;
 
   -- без EXIF не рахується нічого
-  IF public.pick_photo_counts('{"subject":"mushroom"}', 'verified') OR public.pick_photo_counts(NULL, 'verified') THEN
+  IF public.pick_photo_counts('{"subject":"mushroom"}', 'verified') IS DISTINCT FROM FALSE OR public.pick_photo_counts(NULL, 'verified') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 6 failed';
   END IF;
-  IF has_function_privilege('authenticated', 'public.pick_photo_counts(jsonb, text)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.trophy_finds(uuid)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.queue_milestone_reward_claims(uuid)', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'public.pick_photo_counts(jsonb, text)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('authenticated', 'public.trophy_finds(uuid)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('authenticated', 'public.queue_milestone_reward_claims(uuid)', 'EXECUTE') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 7 failed: client may run server functions';
   END IF;
 END $$;

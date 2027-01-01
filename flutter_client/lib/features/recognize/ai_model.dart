@@ -29,6 +29,9 @@ class AiModelFile {
   String get storedName => '${sha256.length > 16 ? sha256.substring(0, 16) : sha256}-$name';
 }
 
+/// Кодувальник зображень у комплекті моделі.
+const kEncoderFile = 'bioclip2_vision_int8.onnx';
+
 /// Маніфест моделі (manifest.json у релізі).
 class AiModelManifest {
   const AiModelManifest({
@@ -203,21 +206,112 @@ class AiModelController extends Notifier<AiModelState> {
     return const AiModelState();
   }
 
-  Future<AiModelManifest?> _local() async {
+  Future<AiModelManifest?>? _checking;
+
+  /// Що встановлено й перевірено. Кілька запитів одразу чекають на одну перевірку: хеш моделі рахуємо раз.
+  Future<AiModelManifest?> _local() => _checking ??= _readLocal().whenComplete(() => _checking = null);
+
+  Future<AiModelManifest?> _readLocal() async {
     final dir = await AiModelIo.directory();
     final f = dir == null ? null : File('${dir.path}/manifest.json');
     if (f == null || !await f.exists()) return null;
     try {
       final m = AiModelManifest.fromJson(jsonDecode(await f.readAsString()) as Map<String, dynamic>);
       for (final file in m.files) {
-        final p = File('${dir!.path}/${file.storedName}');
-        if (await p.exists() && await p.length() == file.size) continue;
-        if (!await _adoptLegacy(dir, file)) return null;
+        if (!await _verified(dir!, file) && !await _adoptLegacy(dir, file)) return null;
       }
       return m;
     } catch (_) {
       return null;
     }
+  }
+
+  /// Файл на місці й саме той. Для напису «модель готова» досить позначки про попередню перевірку (розмір і час зміни
+  /// файлу ті самі); перед самим розпізнаванням вміст звіряє [proven].
+  Future<bool> _verified(Directory dir, AiModelFile f, {bool again = false}) async {
+    final path = '${dir.path}/${f.storedName}';
+    final stat = await File(path).stat();
+    if (stat.type != FileSystemEntityType.file || stat.size != f.size) return false;
+    final at = stat.modified.microsecondsSinceEpoch;
+    if (!again && (await _marks(dir))[f.storedName] == at) return true;
+    if (await _sha256Of(path) != f.sha256) return false;
+    _hashed[path] = at;
+    await _mark(dir, f, at);
+    return true;
+  }
+
+  /// Файли, чий sha256 пораховано після запуску застосунку, і час їхньої зміни тоді.
+  static final _hashed = <String, int>{};
+
+  /// «Застосунок запущено знову» (тести).
+  @visibleForTesting
+  static void forgetHashed() => _hashed.clear();
+
+  (AiModelManifest, Future<bool>)? _proving;
+
+  /// Вміст усіх файлів комплекту — саме той, що в маніфесті: sha256 рахується один раз після кожного запуску, до
+  /// першого розпізнавання. Час зміни файлу не доводить, що файл цілий, а від моделі залежить, чи впізнає вона отруйний
+  /// гриб. Ні — модель вимикається, і її можна завантажити знову.
+  Future<bool> proven(AiModelManifest m) {
+    final now = _proving;
+    if (now != null && identical(now.$1, m)) return now.$2;
+    late final Future<bool> job;
+    job = _prove(m).whenComplete(() {
+      if (identical(_proving?.$2, job)) _proving = null;
+    });
+    _proving = (m, job);
+    return job;
+  }
+
+  Future<bool> _prove(AiModelManifest m) async {
+    var good = false;
+    try {
+      final dir = await AiModelIo.directory();
+      if (dir == null) return false;
+      good = true;
+      for (final f in m.files) {
+        final path = '${dir.path}/${f.storedName}';
+        final stat = await File(path).stat();
+        if (stat.size == f.size && _hashed[path] == stat.modified.microsecondsSinceEpoch) continue;
+        if (!await _verified(dir, f, again: true)) {
+          good = false;
+          break;
+        }
+      }
+      // Без позначок наступна перевірка теж порахує хеш, а не повірить часу зміни.
+      if (!good && await _marksFile(dir).exists()) await _marksFile(dir).delete();
+    } catch (_) {
+      good = false;
+    }
+    if (!good && state.installed?.version == m.version) {
+      state = state.copyWith(clearInstalled: true, error: 'Файл моделі на телефоні пошкоджено — завантажте її ще раз.');
+    }
+    return good;
+  }
+
+  /// Порахувати хеш заздалегідь, поки людина наводить камеру.
+  Future<void> warmUp() async {
+    try {
+      final m = state.installed ?? await _local();
+      if (m != null) await proven(m);
+    } catch (_) {}
+  }
+
+  static File _marksFile(Directory dir) => File('${dir.path}/verified.json');
+
+  Future<Map<String, dynamic>> _marks(Directory dir) async {
+    try {
+      return jsonDecode(await _marksFile(dir).readAsString()) as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Не записалося — не біда: наступного запуску перевіримо ще раз.
+  Future<void> _mark(Directory dir, AiModelFile f, int at) async {
+    try {
+      await _marksFile(dir).writeAsString(jsonEncode({...await _marks(dir), f.storedName: at}), flush: true);
+    } catch (_) {}
   }
 
   /// Файл зі старої версії застосунку лежить під звичайним ім'ям і міг лишитися від перерваного
@@ -228,18 +322,19 @@ class AiModelController extends Notifier<AiModelState> {
     try {
       if (await old.exists() && await old.length() == f.size && await _sha256Of(old.path) == f.sha256) {
         await old.rename(stored.path);
+        await _mark(dir, f, (await stored.stat()).modified.microsecondsSinceEpoch);
         return true;
       }
     } on FileSystemException {
       // нижче
     }
     // Перевірка після запуску й «Завантажити» могли збігтися в часі: файл уже перейменовано.
-    return await stored.exists() && await stored.length() == f.size;
+    return _verified(dir, f);
   }
 
   /// Прибрати файли інших версій. Не вийшло — не біда: спробуємо після наступного завантаження.
   Future<void> _clean(Directory dir, AiModelManifest keep) async {
-    final names = {'manifest.json', for (final f in keep.files) f.storedName};
+    final names = {'manifest.json', 'verified.json', for (final f in keep.files) f.storedName};
     try {
       await for (final e in dir.list()) {
         if (e is File && !names.contains(e.uri.pathSegments.last)) await e.delete();
@@ -281,6 +376,7 @@ class AiModelController extends Notifier<AiModelState> {
     } catch (_) {
       state = state.copyWith(error: 'Не вдалося зберегти модель — перевірте, чи є вільне місце на телефоні.');
     }
+    await _checking; // перевірка, що почалась раніше, нових файлів могла не бачити
     state = state.copyWith(downloading: false);
     await refresh();
   }
@@ -302,8 +398,7 @@ class AiModelController extends Notifier<AiModelState> {
       final p = File('${dir.path}/${f.storedName}');
       var good = false;
       if (await p.exists()) {
-        good = await p.length() == f.size && await _sha256Of(p.path) == f.sha256;
-        // Зіпсований файл потрібної довжини: під час запуску дивимось лише на довжину, тож лишати його не можна.
+        good = await _verified(dir, f, again: true);
         if (!good) await p.delete();
       }
       if (good || await _adoptLegacy(dir, f)) {
@@ -344,7 +439,10 @@ class AiModelController extends Notifier<AiModelState> {
         error = 'Файл моделі пошкоджено під час завантаження — спробуйте ще раз.';
         break;
       }
-      await part.rename('${dir.path}/${f.storedName}');
+      final file = await part.rename('${dir.path}/${f.storedName}');
+      final at = (await file.stat()).modified.microsecondsSinceEpoch;
+      _hashed[file.path] = at;
+      await _mark(dir, f, at);
     }
     if (!_cancel && error == null) {
       final next = File('${dir.path}/manifest.json.next');

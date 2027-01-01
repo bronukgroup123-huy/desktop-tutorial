@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -42,6 +43,7 @@ class _RecognizeBannerState extends ConsumerState<RecognizeBanner> with SingleTi
 
   Future<void> _recognize() async {
     final nav = Navigator.of(context);
+    unawaited(ref.read(aiModelProvider.notifier).warmUp()); // великий файл звіряємо, поки людина наводить камеру
     while (mounted) {
       final photos = await nav.push<List<Uint8List>>(MaterialPageRoute(
         fullscreenDialog: true,

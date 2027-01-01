@@ -131,6 +131,9 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
   /// Трек перезаписано з цього індексу, поки запит був у дорозі.
   int? _rewind;
 
+  /// Номер останнього надісланого пакета місця.
+  int _seq = 0;
+
   @override
   GuardianSessionState build() {
     // Інший акаунт — відповіді на запити попереднього більше не стосуються цього стану.
@@ -159,10 +162,14 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
     } catch (_) {}
   }
 
-  Future<void> _save() async {
+  /// `false` — телефон не зберіг стан (немає місця, помилка диска).
+  Future<bool> _save() async {
     try {
       await _store.write(storeKey, state.toJson());
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _schedule() {
@@ -188,7 +195,7 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       'guardian_ids': guardianIds,
       'checklist_done': checklistDone,
     };
-    _epoch++;
+    final epoch = ++_epoch;
     _deciding = true;
     // Спершу — на диск: застосунок можуть закрити, поки запит у дорозі.
     state = GuardianSessionState(
@@ -197,8 +204,16 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       abandoned: [...state.abandoned, ?state.pendingStart?['client_id'] as String?],
       pendingStart: request,
     );
-    await _save();
-    final epoch = _epoch;
+    final saved = await _save();
+    // Поки писали на диск, увійшов інший акаунт: від його імені цього походу починати не можна.
+    if (!identical(store, _store) || epoch != _epoch) throw const ApiException(code: ApiException.sessionChanged);
+    if (!saved) {
+      // Без запису після перезапуску ніхто не закрив би похід на сервері — хибна тривога Наглядачу.
+      _deciding = false;
+      state = state._with(noStart: true);
+      throw const ApiException(
+          code: 'storage_failed', serverMessage: 'Телефон не зберіг дані походу. Звільніть місце й спробуйте ще раз.');
+    }
     try {
       final view = await _connect(request);
       if (!identical(store, _store) || epoch != _epoch) throw const ApiException(code: ApiException.sessionChangedAfterDispatch);
@@ -258,21 +273,15 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       await _save();
       ref.invalidate(guardianProvider);
     }
-    final old = state.abandoned;
-    if (old.isEmpty) return;
-    final open = (await repo.overview()).hike;
-    if (epoch != _epoch) return;
-    if (open != null && old.contains(open.clientId)) {
-      try {
-        await repo.hikeAction('finish', open.id);
-      } on ApiException catch (e) {
-        if (e.code != 'hike_closed' && e.code != 'hike_not_found') rethrow;
-      }
+    // Самого старту може ще не бути на сервері (запит у дорозі), тому скасовуємо за його `client_id`.
+    for (final id in state.abandoned) {
+      await repo.cancelStart(id);
+      if (epoch != _epoch) return;
+      state = state._with(abandoned: [for (final x in state.abandoned) if (x != id) x]);
+      await _save();
       if (epoch != _epoch) return;
       ref.invalidate(guardianProvider);
     }
-    state = state._with(abandoned: const []);
-    await _save();
   }
 
   /// Похід почато на телефоні, відповіді сервера немає: пробуємо щохвилини.
@@ -335,16 +344,22 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       }
       final id = state.hikeId;
       if (id == null) return;
-      final track = ref.read(hikeProvider).track;
-      final from = state.sent.clamp(0, track.length);
-      final batch = track.sublist(from, min(track.length, from + 500));
-      _rewind = null;
       int? battery;
       try {
         battery = await ref.read(hikeDeviceProvider).battery();
       } catch (_) {}
-      final age = batch.isEmpty || from + batch.length < track.length ? null : ref.read(hikeProvider.notifier).newestAge;
-      final view = await ref.read(guardianRepositoryProvider).track(id, batch, battery: battery, newestAge: age);
+      // Поки питали батарею, увійшов інший акаунт або похід закрито — точки вже не його.
+      if (epoch != _epoch || state.hikeId != id) return;
+      // Точки, їхній вік і місце — один знімок, без очікувань усередині: інакше вік нової точки дістався б старій.
+      final track = ref.read(hikeProvider).track;
+      final from = state.sent.clamp(0, track.length);
+      final batch = track.sublist(from, min(track.length, from + 500));
+      _rewind = null;
+      // Час — щоб після перезапуску номер був більший за попередні; якщо годинник перевели назад, номер підкаже сервер.
+      _seq = max(max(_seq, state.view?.trackSeq ?? 0) + 1, clock.now().millisecondsSinceEpoch);
+      final hike = ref.read(hikeProvider.notifier);
+      final age = batch.isEmpty ? null : hike.ageOf(batch.last);
+      final view = await ref.read(guardianRepositoryProvider).track(id, batch, seq: _seq, battery: battery, newestAge: age, here: hike.currentFix);
       if (epoch != _epoch || state.hikeId != id || view.id != id || view.sosRevision < state.sosRevision) return;
       final sent = from + batch.length;
       state = GuardianSessionState(hikeId: id, sent: min(sent, _rewind ?? sent), view: view);

@@ -48,7 +48,7 @@ Deno.serve(handle((req) => {
       );
     },
     send: async (token, msg) => {
-      const r = await sendPush({ token, title: msg.title, body: msg.body, data: msg.data, priority: "normal" });
+      const r = await sendPush({ token, title: msg.title, body: msg.body, data: msg.data, priority: "normal", tag: msg.tag });
       return {
         ok: r.success,
         unregistered: /registration-token-not-registered|not.?registered|invalid-registration/i.test(r.errorMessage ?? ""),

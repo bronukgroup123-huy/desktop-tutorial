@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/data/providers.dart';
 import 'package:flutter_client/data/repositories/trails_repository.dart' show trailsFilesFor;
+import 'package:flutter_client/features/safety/hike/hike_clock.dart';
 import 'package:flutter_client/features/safety/hike/hike_device.dart';
 import 'package:flutter_client/features/safety/hike/hike_geo.dart';
 import 'package:flutter_client/features/safety/hike/hike_nav.dart';
@@ -237,18 +238,48 @@ class HikeController extends Notifier<HikeState> {
   /// Стан попереднього запуску прочитано.
   late Future<void> restored;
 
-  /// Коли телефон отримав останню точку треку (за його годинником); після перезапуску — невідомо.
+  /// Час вимірів: переведення годинника телефону посеред походу його не змінює.
+  late HikeClock _clock;
+
+  /// Коли телефон отримав останню точку треку (за [_clock]); після перезавантаження телефону — невідомо.
   DateTime? _newestAt;
 
+  /// Коли телефон востаннє підтвердив місце — і тоді, коли людина не рухалась і в трек точка не пішла.
+  DateTime? _hereAt;
+
   /// Скільки тому це було. Час самої точки — від супутника чи мережі, з годинником телефону він не збігається.
-  Duration? get newestAge {
-    final at = _newestAt;
-    final age = at == null ? null : now().difference(at);
-    return age == null || age.isNegative ? null : age;
+  Duration? get newestAge => _age(_newestAt);
+
+  /// Скільки тому телефон отримав цю точку треку. Усі вони на одній шкалі, тож відлічуємо від останньої.
+  Duration? ageOf(TrackPoint p) {
+    final age = newestAge;
+    if (age == null || state.track.isEmpty) return null;
+    final before = state.track.last.t.difference(p.t);
+    return before.isNegative ? age : age + before;
+  }
+
+  /// Останній точний вимір місця: [t] — його власний час (той самий вимір завжди має той самий), [age] — скільки тому
+  /// телефон його отримав; після перезапуску — невідомо.
+  ({double lat, double lng, double acc, DateTime t, Duration age})? get currentFix {
+    final p = state.here, age = _age(_hereAt);
+    return p == null || age == null ? null : (lat: p.lat, lng: p.lng, acc: p.acc, t: p.t, age: age);
+  }
+
+  Duration? _age(DateTime? at) {
+    final age = at == null ? null : _clock.now().difference(at);
+    if (age == null || age.isNegative) return null;
+    // Без часу від увімкнення вік міг змінити переведений годинник: краще «невідомо», ніж хибне.
+    return _clock.steady || age < const Duration(minutes: 1) ? age : null;
   }
 
   /// Годинник (тести).
   static DateTime Function() now = clock.now;
+
+  /// Час від увімкнення телефону (тести).
+  static Duration? Function() boot = bootTime;
+
+  /// Номер увімкнення телефону (тести).
+  static String? Function() bootNumber = bootId;
 
   @override
   HikeState build() {
@@ -264,12 +295,16 @@ class HikeController extends Notifier<HikeState> {
       _saveTimer?.cancel();
       final left = _unsaved;
       _unsaved = null;
-      if (left != null) unawaited(_write(store, left));
+      if (left != null) unawaited(_write(store, _stored(left)));
     });
-    _newestAt = null;
+    _newestAt = _hereAt = null;
+    _clock = _newClock();
     restored = Future.microtask(_restore);
     return const HikeState();
   }
+
+  static HikeClock _newClock([Object? saved]) =>
+      HikeClock(wall: () => now(), boot: () => boot(), id: () => bootNumber(), saved: saved);
 
   HikeDevice get _device => ref.read(hikeDeviceProvider);
 
@@ -282,6 +317,13 @@ class HikeController extends Notifier<HikeState> {
       if (e?.data is! Map) return;
       final saved = HikeState.fromJson((e!.data as Map).cast<String, dynamic>());
       if (_touched) return; // уже змінили, поки читали
+      if (saved.active) {
+        // Той самий відлік: час точок, записаних до перезапуску, і нових — на одній шкалі.
+        final clock = (e.data as Map)['clock'];
+        _clock = _newClock(clock);
+        final newest = clock is Map ? clock['newest_at'] : null;
+        if (newest is int && _clock.resumed) _newestAt = DateTime.fromMillisecondsSinceEpoch(newest);
+      }
       state = saved;
       if (saved.active) _listen();
     } catch (_) {}
@@ -295,7 +337,7 @@ class HikeController extends Notifier<HikeState> {
     void write() {
       final latest = _unsaved;
       _unsaved = null;
-      if (latest != null) unawaited(_write(store, latest));
+      if (latest != null) unawaited(_write(store, _stored(latest)));
     }
 
     if (now) {
@@ -305,9 +347,18 @@ class HikeController extends Notifier<HikeState> {
     }
   }
 
-  static Future<void> _write(AccountStore store, HikeState value) async {
+  /// Похід і відлік його часу — одним записом.
+  Map<String, dynamic> _stored(HikeState value) {
+    final clock = value.active ? _clock.toJson() : null;
+    return {
+      ...value.toJson(),
+      if (clock != null) 'clock': {...clock, 'newest_at': _newestAt?.millisecondsSinceEpoch},
+    };
+  }
+
+  static Future<void> _write(AccountStore store, Map<String, dynamic> value) async {
     try {
-      await store.write(storeKey, value.toJson());
+      await store.write(storeKey, value);
     } catch (_) {}
   }
 
@@ -392,30 +443,35 @@ class HikeController extends Notifier<HikeState> {
     _jumps = const [];
     state = state.copyWith(status: HikeStatus.active, startedAt: now(), track: const [], rejected: 0, clearReturn: true, sunsetWarned: false, batteryWarned: false, economy: false);
     _save(now: true);
+    _clock = _newClock();
+    _newestAt = _hereAt = null;
     _listen();
     return true;
   }
 
   void _listen() {
     _sub?.cancel();
+    _clock.now(); // відлік — від початку запису, а не від першого виміру
     _sub = _device.positions(economy: state.economy).listen(_onPosition, onError: (_) {});
   }
 
   /// Поспіль відкинуті «стрибки», які самі складаються в рух (див. [resyncTrack]).
   List<TrackPoint> _jumps = const [];
 
-  void _onPosition(TrackPoint p) {
+  void _onPosition(TrackPoint raw) {
     if (!state.active) return;
+    final p = _clock.settle(raw);
     final last = state.track.isEmpty ? null : state.track.last;
     var reject = checkTrackPoint(last, p);
     // Першій точці порівнювати нема з чим, крім маршруту.
     if (reject == null && last == null && !nearRoute(geoOf(p), _routeGeo)) reject = TrackReject.jump;
     if (reject == null) {
       _jumps = const [];
-      _newestAt = now();
+      _newestAt = _hereAt = _clock.now();
       state = state.copyWith(track: [...state.track, p], here: p);
     } else if (reject == TrackReject.tooClose) {
       _jumps = const [];
+      _hereAt = _clock.now();
       state = state.copyWith(here: p);
     } else {
       state = state.copyWith(rejected: state.rejected + 1);
@@ -436,7 +492,7 @@ class HikeController extends Notifier<HikeState> {
     final keep = resyncTrack(state.track, _jumps, _routeGeo);
     if (keep == null) return;
     final from = state.returnFrom;
-    _newestAt = now();
+    _newestAt = _hereAt = _clock.now();
     state = state.copyWith(
       track: [...state.track.sublist(0, keep), ..._jumps],
       here: p,

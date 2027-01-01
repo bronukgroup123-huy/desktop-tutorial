@@ -52,7 +52,10 @@ function validateResult(payload) {
       throw new Error(`v1-wave-alerts returned an invalid data.${field}`);
     }
   }
-  return data;
+  // Попередня версія сервера цього поля не має.
+  const unconfirmed = data.unconfirmed ?? 0;
+  if (!Number.isSafeInteger(unconfirmed) || unconfirmed < 0) throw new Error("v1-wave-alerts returned an invalid data.unconfirmed");
+  return { ...data, unconfirmed };
 }
 
 async function githubOidcToken(fetchImpl, env, audience) {
@@ -96,7 +99,7 @@ export async function runWaveAlerts({
 
   const functionUrl = `https://${projectId}.supabase.co/functions/v1/v1-wave-alerts`;
   const started = now();
-  const total = { users: 0, areas: 0, sent: 0, skipped: 0, remaining: 0, failed: 0 };
+  const total = { users: 0, areas: 0, sent: 0, skipped: 0, remaining: 0, failed: 0, unconfirmed: 0 };
   let failures = 0;
   for (;;) {
     let data;
@@ -113,6 +116,7 @@ export async function runWaveAlerts({
     for (const field of ["users", "areas", "sent", "skipped"]) total[field] += data[field];
     total.remaining = data.remaining;
     total.failed = data.failed;
+    total.unconfirmed = data.unconfirmed;
     if (data.remaining === 0) break;
     if (now() - started > RUN_LIMIT_MS) break;
     if (data.users === 0) await pause(PAUSE_MS); // решта чекає на повторну спробу
@@ -122,6 +126,7 @@ export async function runWaveAlerts({
   write(`Wave alerts completed: ${compact}`);
   if (env.GITHUB_STEP_SUMMARY) appendSummary(env.GITHUB_STEP_SUMMARY, `### Сповіщення про хвилі: ${compact}\n`);
   if (total.failed > 0) write(`::warning::Wave alerts: ${total.failed} users could not be checked today`);
+  if (total.unconfirmed > 0) write(`::warning::Wave alerts: delivery of ${total.unconfirmed} alerts is unconfirmed`);
   if (total.remaining > 0) throw new Error(`Wave alerts ran out of time, ${total.remaining} users left`);
   return total;
 }

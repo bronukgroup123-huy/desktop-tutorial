@@ -259,6 +259,62 @@ const hhmm = (v: unknown): string | null => (typeof v === "string" && /T\d\d:\d\
 
 const num = (v: unknown, fallback = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 
+const KYIV_PARTS = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+});
+/** На скільки годин Київ попереду UTC у цю мить. */
+function kyivOffsetH(utcMs: number): number {
+  const p = Object.fromEntries(KYIV_PARTS.formatToParts(new Date(utcMs)).map((x) => [x.type, Number(x.value)]));
+  return (Date.UTC(p.year, p.month - 1, p.day, p.hour) - utcMs) / 3600_000;
+}
+
+const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+/** Такий день є в календарі: «2027-02-30» чи «сьогодні» — ні. */
+function isDate(d: unknown): d is string {
+  if (typeof d !== "string" || !/^\d{4}-\d\d-\d\d$/.test(d)) return false;
+  const ms = Date.parse(`${d}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === d;
+}
+
+/** Які години має доба за київським часом: навесні немає 03:00, восени 03:00 двічі, решта — по одній. Лише для [isDate]. */
+function kyivHours(date: string): string {
+  const noon = Date.parse(`${date}T12:00:00Z`);
+  const change = kyivOffsetH(noon) - kyivOffsetH(noon - 86400_000);
+  if (change > 0) return HOURS.filter((h) => h !== "03").join();
+  if (change < 0) return [...HOURS, "03"].sort().join();
+  return HOURS.join();
+}
+
+/**
+ * Записи погодинного ряду за датою, впорядковані за часом: перший і останній тиск доби, години на екрані й середні
+ * беруться з того самого ряду. Година — лише рівно «РРРР-ММ-ДДTГГ:00». Є інший запис або година, якої в добі бути не
+ * може (зайвий повтор), — невідомо, що з цього справжнє, тож погодинних даних цього дня немає.
+ */
+function hoursByDay(time: unknown[]): Map<string, number[]> {
+  const byDay = new Map<string, number[]>();
+  const broken = new Set<string>();
+  const hh = (i: number) => String(time[i]).slice(11, 13);
+  time.forEach((t, i) => {
+    const d = String(t).slice(0, 10);
+    if (!/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):00$/.test(String(t))) broken.add(d);
+    const list = byDay.get(d);
+    if (list) list.push(i);
+    else byDay.set(d, [i]);
+  });
+  for (const [d, idx] of byDay) {
+    // Дві осінні 03:00 лишаються в тому порядку, в якому прийшли.
+    idx.sort((a, b) => hh(a) < hh(b) ? -1 : hh(a) > hh(b) ? 1 : a - b);
+    const free = broken.has(d) || !isDate(d) ? [] : kyivHours(d).split(",");
+    const fits = idx.every((i) => {
+      const at = free.indexOf(hh(i));
+      if (at >= 0) free.splice(at, 1);
+      return at >= 0;
+    });
+    if (!fits) byDay.delete(d);
+  }
+  return byDay;
+}
+
 /** Скільки минулих днів без даних ще можна заповнити сусідніми; більше — погода недоступна. */
 const MAX_GAP_DAYS = 3;
 /** Вологості немає зовсім — звична для лісу, а не «0 %». */
@@ -269,16 +325,17 @@ const HUMIDITY_UNKNOWN = 70;
  * літній/зимовий час їх 23 або 25). [pastDays] — скільки днів ряду минулі.
  */
 export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt: Date): WeatherSeries | null {
-  const allDates = data.daily?.time ?? [];
-  if (allDates.length === 0) return null;
-  const byDay = new Map<string, number[]>();
+  const given: unknown[] = data.daily?.time ?? [];
+  if (given.length === 0) return null;
+  // Дні ряду йдуть поспіль від сьогодні: дату, яка в це не вкладається, клієнтові не віддаємо, а дані такого дня —
+  // невідомо чиї.
+  const todayIdx = Math.min(Math.max(pastDays, 0), given.length - 1);
+  const today = given[todayIdx];
+  if (!isDate(today)) return null;
+  const allDates = given.map((_, k) => new Date(Date.parse(`${today}T00:00:00Z`) + (k - todayIdx) * 86400_000).toISOString().slice(0, 10));
   const hourly = data.hourly;
-  (hourly?.time ?? []).forEach((t, i) => {
-    const d = String(t).slice(0, 10);
-    const list = byDay.get(d);
-    if (list) list.push(i);
-    else byDay.set(d, [i]);
-  });
+  const byDay = hoursByDay(hourly?.time ?? []);
+  const hourOf = (i: number) => String(hourly!.time[i]).slice(11, 13);
   const pick = (arr: number[] | undefined, idx: number[]) =>
     idx.map((i) => arr?.[i]).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
 
@@ -288,14 +345,13 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     const v = arr?.[k];
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   };
-  // Кілька годин — не доба: максимум, мінімум і дощ з них не виводимо. У добі переходу часу — 23 або 25 годин;
-  // повторені записи добу повнішою не роблять.
+  // Неповна доба — не доба: максимум, мінімум і дощ з неї не виводимо, бо бракувати могло саме зливи.
   const wholeDay = (d: string) => {
     const idx = byDay.get(d) ?? [];
-    const distinct = new Set(idx.map((i) => hourly!.time[i])).size;
-    return distinct >= 23 && idx.length <= 25 ? idx : [];
+    return idx.length > 0 && idx.map(hourOf).join() === kyivHours(d) ? idx : [];
   };
   const known = allDates.map((d, k) => {
+    if (given[k] !== d) return null; // невідомо, який це день, — як день без даних
     const idx = wholeDay(d);
     const full = <T>(xs: T[]) => (idx.length > 0 && xs.length === idx.length ? xs : null);
     const t = full(pick(hourly?.temperature_2m, idx));
@@ -305,7 +361,6 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     const rain = daily(data.daily.precipitation_sum, k) ?? (r ? sumLast(r, r.length) : null);
     return max === null || min === null || rain === null ? null : { max, min, rain };
   });
-  const todayIdx = Math.min(Math.max(pastDays, 0), allDates.length - 1);
   const gaps = known.slice(0, todayIdx).filter((x) => x === null).length;
   if (known[todayIdx] === null || gaps > MAX_GAP_DAYS) return null;
   const firstUnknown = known.findIndex((x, k) => k > todayIdx && x === null);
@@ -338,7 +393,7 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     );
     if (idx.length === 0) return;
     hours[d] = {
-      h: idx.map((i) => Number(String(hourly!.time[i]).slice(11, 13))),
+      h: idx.map((i) => Number(hourOf(i))),
       code: idx.map((i) => {
         const c = hourly?.weather_code?.[i];
         return typeof c === "number" && Number.isFinite(c) ? c : null;

@@ -1,9 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers.dart';
+import 'legacy_owner.dart';
 import 'local_store.dart';
+
+export 'legacy_owner.dart' show legacyOwnerKey;
 
 /// Чиї приватні дані зараз показує телефон (UUID акаунта); `null` — нічиї.
 ///
@@ -89,34 +94,71 @@ class AccountStore {
 /// Тека історії розпізнавань цього акаунта поряд зі старою спільною.
 String recognitionsDir(String base, String owner) => '$base.${owner.toLowerCase()}';
 
-/// Раніше приватні дані лежали без власника. Один раз під час запуску віддаємо їх тому, чий профіль збережено
-/// на телефоні (ним користувались останнім), а якщо профілю немає — тому, хто ввійшов зараз. Власника не визначити — видаляємо: показати чужу
-/// медичну картку чи маршрут гірше, ніж утратити свою.
-Future<void> adoptLegacyPrivateData(LocalStore store, Directory recognitions, {required String? sessionUserId}) async {
-  String? owner;
+/// Раніше приватні дані лежали без власника. Під час запуску віддаємо їх тому, чий профіль збережено на телефоні
+/// (ним користувались останнім). Профілю немає — чиї вони, невідомо (зараз міг увійти хтось інший), тож видаляємо:
+/// показати чужу медичну картку чи маршрут гірше, ніж утратити свою.
+///
+/// Рішення записуємо до перенесення. Якщо щось не перенеслось, наступний запуск закінчить із тим самим власником,
+/// хоч би хто ввійшов між запусками. Не записалось і рішення — власника пам'ятає сам профіль ([legacyOwnerOf]).
+Future<void> adoptLegacyPrivateData(LocalStore store, Directory recognitions) async {
+  final Uint8List? saved;
+  final List<String> left;
+  final bool photos;
   try {
-    owner = ((await store.read('me_profile'))?.data as Map?)?['user_id'] as String?;
-  } catch (_) {}
-  owner ??= sessionUserId;
-  for (final key in AccountStore.keys) {
+    saved = await store.readBytes(legacyOwnerKey);
+    left = [for (final key in AccountStore.keys) if (await store.has(key)) key];
+    photos = await recognitions.exists();
+  } catch (_) {
+    return; // сховище не відповідає — нічого не чіпаємо й нікому не віддаємо
+  }
+  if (left.isEmpty && !photos) {
+    if (saved != null) await _quietly(() => store.delete(legacyOwnerKey));
+    return;
+  }
+
+  String? owner;
+  if (saved != null) {
+    owner = utf8.decode(saved, allowMalformed: true);
+  } else {
     try {
-      final old = await store.read(key);
-      if (old == null) continue;
-      if (owner != null && await store.read(AccountStore.keyFor(key, owner)) == null) {
-        await store.write(AccountStore.keyFor(key, owner), old.data, savedAt: old.savedAt);
-      }
-      await store.delete(key);
+      owner = await legacyOwnerOf(store);
     } catch (_) {
-      // не вдалося зараз — спробуємо під час наступного запуску
+      return; // профіль не читається — власника ще може бути видно наступного разу
     }
   }
+  if (!_uuid.hasMatch(owner)) owner = null;
+  // Не записалось (диск переповнено) — усе одно переносимо: перейменування місця не потребує.
+  if (saved == null) await _quietly(() => store.writeBytes(legacyOwnerKey, utf8.encode(owner ?? '')));
+
+  var done = true;
+  for (final key in left) {
+    final mine = owner == null ? null : AccountStore.keyFor(key, owner);
+    done &= await _quietly(() async {
+      if (mine != null && !await store.has(mine)) return store.move(key, mine);
+      await store.delete(key);
+    });
+  }
+  if (photos) {
+    done &= await _quietly(() async {
+      final mine = owner == null ? null : Directory(recognitionsDir(recognitions.path, owner));
+      if (mine != null && !await mine.exists()) {
+        await recognitions.rename(mine.path);
+      } else {
+        await recognitions.delete(recursive: true);
+      }
+    });
+  }
+  if (done) await _quietly(() => store.delete(legacyOwnerKey));
+}
+
+final _uuid = RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$');
+
+/// `false` — не вдалося: спробуємо під час наступного запуску.
+Future<bool> _quietly(Future<void> Function() job) async {
   try {
-    if (!await recognitions.exists()) return;
-    final mine = owner == null ? null : Directory(recognitionsDir(recognitions.path, owner));
-    if (mine != null && !await mine.exists()) {
-      await recognitions.rename(mine.path);
-    } else {
-      await recognitions.delete(recursive: true);
-    }
-  } catch (_) {}
+    await job();
+    return true;
+  } catch (_) {
+    return false;
+  }
 }

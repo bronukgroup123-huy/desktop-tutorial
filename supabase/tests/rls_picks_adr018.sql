@@ -93,7 +93,7 @@ DO $$
 DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n FROM public.mushroom_picks;
-  IF n <> 0 THEN
+  IF n IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 2 failed: neighbour reads % picks directly (exact coordinates leak), expected 0', n;
   END IF;
 
@@ -133,7 +133,7 @@ DO $$
 DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n FROM public.mushroom_picks WHERE geom IS NOT NULL;
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 3 failed: author sees % own picks, expected 2', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 3 failed: author sees % own picks, expected 2', n; END IF;
 
   BEGIN
     INSERT INTO public.mushroom_picks (user_id, geom, mushroom_type, pick_type)
@@ -203,14 +203,14 @@ DECLARE r RECORD; res JSONB; first_id UUID; n INT; i INT;
 BEGIN
   -- Мандрівник (0 балів): public — ні, private — так
   SELECT * INTO r FROM public.can_create_pick('b2b2b2b2-0000-4000-8000-0000000018b2', 'public');
-  IF r.allowed OR r.code <> 'level_required' OR r.message IS NULL THEN
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'level_required' OR r.message IS NULL THEN
     RAISE EXCEPTION 'Test 5a failed: expected level_required, got (%, %)', r.allowed, r.code;
   END IF;
   SELECT * INTO r FROM public.can_create_pick('b2b2b2b2-0000-4000-8000-0000000018b2', 'private');
-  IF NOT r.allowed THEN RAISE EXCEPTION 'Test 5b failed: private pick not allowed (%, %)', r.code, r.message; END IF;
+  IF r.allowed IS NOT TRUE THEN RAISE EXCEPTION 'Test 5b failed: private pick not allowed (%, %)', r.code, r.message; END IF;
 
   SELECT * INTO r FROM public.can_create_pick('b2b2b2b2-0000-4000-8000-0000000018b2', 'friends');
-  IF r.allowed OR r.code <> 'validation_error' THEN
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'validation_error' THEN
     RAISE EXCEPTION 'Test 5c failed: unknown visibility accepted (%, %)', r.allowed, r.code;
   END IF;
 
@@ -219,8 +219,8 @@ BEGIN
     '00000000-0000-4000-8000-000000001801', 'b2b2b2b2-0000-4000-8000-0000000018b2',
     'c1c1c1c1-0000-4000-8000-000000000101', 50.4, 30.5, 'picks/00000000-0000-4000-8000-000000001801.jpg',
     'private', NULL, 'Під сосною', '{"match": false}'::jsonb, false, now(), 50.403, 30.504);
-  IF NOT (res->>'allowed')::boolean OR NOT (res->>'created')::boolean
-     OR res->'pick'->>'verification_status' <> 'pending' THEN
+  IF (res->>'allowed')::boolean IS NOT TRUE OR (res->>'created')::boolean IS NOT TRUE
+     OR res->'pick'->>'verification_status' IS DISTINCT FROM 'pending' THEN
     RAISE EXCEPTION 'Test 5d failed: create_pick returned %', res;
   END IF;
   PERFORM 1 FROM public.mushroom_picks
@@ -233,12 +233,12 @@ BEGIN
   res := public.create_pick(
     '00000000-0000-4000-8000-000000001899', 'b2b2b2b2-0000-4000-8000-0000000018b2',
     'c1c1c1c1-0000-4000-8000-000000000101', 50.4, 30.5, 'picks/other.jpg', 'private');
-  IF (res->>'created')::boolean OR res->'pick'->>'id' <> '00000000-0000-4000-8000-000000001801' THEN
+  IF (res->>'created')::boolean IS DISTINCT FROM false OR res->'pick'->>'id' IS DISTINCT FROM '00000000-0000-4000-8000-000000001801' THEN
     RAISE EXCEPTION 'Test 5f failed: repeated client_id returned %', res;
   END IF;
   SELECT count(*) INTO n FROM public.mushroom_picks
   WHERE user_id = 'b2b2b2b2-0000-4000-8000-0000000018b2' AND client_id = 'c1c1c1c1-0000-4000-8000-000000000101';
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 5g failed: % rows for one client_id', n; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 5g failed: % rows for one client_id', n; END IF;
 
   -- ADR-019 §19.10: до 5 приватних одночасно. Уже є давня (25 год) і щойно створена → ще 3 = 5;
   -- шоста — private_limit_reached, рядок не створюється
@@ -246,35 +246,35 @@ BEGIN
     res := public.create_pick(
       gen_random_uuid(), 'b2b2b2b2-0000-4000-8000-0000000018b2', gen_random_uuid(),
       50.4, 30.5, 'picks/x.jpg', 'private');
-    IF NOT (res->>'created')::boolean THEN RAISE EXCEPTION 'Test 5h failed: pick % not created: %', i, res; END IF;
+    IF (res->>'created')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 5h failed: pick % not created: %', i, res; END IF;
   END LOOP;
   res := public.create_pick(
     gen_random_uuid(), 'b2b2b2b2-0000-4000-8000-0000000018b2', gen_random_uuid(),
     50.4, 30.5, 'picks/x.jpg', 'private');
-  IF (res->>'allowed')::boolean OR res->>'code' <> 'private_limit_reached' THEN
+  IF (res->>'allowed')::boolean IS DISTINCT FROM false OR res->>'code' IS DISTINCT FROM 'private_limit_reached' THEN
     RAISE EXCEPTION 'Test 5i failed: 6th private pick returned %', res;
   END IF;
   SELECT * INTO r FROM public.can_create_pick('b2b2b2b2-0000-4000-8000-0000000018b2', 'private');
-  IF r.allowed OR r.code <> 'private_limit_reached' THEN
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'private_limit_reached' THEN
     RAISE EXCEPTION 'Test 5j failed: expected private_limit_reached, got (%, %)', r.allowed, r.code;
   END IF;
   -- повтор уже створеної точки дозволений і після вичерпання ліміту
   res := public.create_pick(
     gen_random_uuid(), 'b2b2b2b2-0000-4000-8000-0000000018b2',
     'c1c1c1c1-0000-4000-8000-000000000101', 50.4, 30.5, 'picks/x.jpg', 'private');
-  IF NOT (res->>'allowed')::boolean OR (res->>'created')::boolean THEN
+  IF (res->>'allowed')::boolean IS NOT TRUE OR (res->>'created')::boolean IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Test 5k failed: retry after limit returned %', res;
   END IF;
 
   -- Лісовик (201 бал): public дозволено; точка — pending і з display_geom
   SELECT * INTO r FROM public.can_create_pick('a1a1a1a1-0000-4000-8000-0000000018a1', 'public');
-  IF NOT r.allowed THEN RAISE EXCEPTION 'Test 5l failed: Lisovyk cannot publish (%, %)', r.code, r.message; END IF;
+  IF r.allowed IS NOT TRUE THEN RAISE EXCEPTION 'Test 5l failed: Lisovyk cannot publish (%, %)', r.code, r.message; END IF;
 
   res := public.create_pick(
     '00000000-0000-4000-8000-000000001802', 'a1a1a1a1-0000-4000-8000-0000000018a1',
     'c1c1c1c1-0000-4000-8000-000000000201', 50.4, 30.5, 'picks/00000000-0000-4000-8000-000000001802.jpg',
     'public', 'boletus_edulis', NULL, NULL, true, now(), 50.403, 30.504);
-  IF NOT (res->>'created')::boolean THEN RAISE EXCEPTION 'Test 5m failed: public pick not created: %', res; END IF;
+  IF (res->>'created')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 5m failed: public pick not created: %', res; END IF;
   PERFORM 1 FROM public.mushroom_picks
   WHERE id = '00000000-0000-4000-8000-000000001802' AND verification_status = 'pending' AND twin_alert
     AND mushroom_type = 'boletus_edulis' AND species_id = 'boletus_edulis'
@@ -287,15 +287,15 @@ BEGIN
     res := public.create_pick(
       gen_random_uuid(), 'a1a1a1a1-0000-4000-8000-0000000018a1', gen_random_uuid(),
       50.4, 30.5, 'picks/x.jpg', 'public', 'boletus_edulis', NULL, NULL, false, now(), 50.403, 30.504);
-    IF NOT (res->>'created')::boolean THEN RAISE EXCEPTION 'Test 5o failed: public pick % not created: %', i, res; END IF;
+    IF (res->>'created')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'Test 5o failed: public pick % not created: %', i, res; END IF;
   END LOOP;
   SELECT * INTO r FROM public.can_create_pick('a1a1a1a1-0000-4000-8000-0000000018a1', 'public');
-  IF r.allowed OR r.code <> 'weekly_limit_reached' THEN
+  IF r.allowed IS DISTINCT FROM FALSE OR r.code IS DISTINCT FROM 'weekly_limit_reached' THEN
     RAISE EXCEPTION 'Test 5p failed: expected public weekly_limit_reached, got (%, %)', r.allowed, r.code;
   END IF;
   -- окремі лічильники: приватні для нього ще доступні (ADR-011)
   SELECT * INTO r FROM public.can_create_pick('a1a1a1a1-0000-4000-8000-0000000018a1', 'private');
-  IF NOT r.allowed THEN RAISE EXCEPTION 'Test 5q failed: private counter shared with public'; END IF;
+  IF r.allowed IS NOT TRUE THEN RAISE EXCEPTION 'Test 5q failed: private counter shared with public'; END IF;
 
   RAISE NOTICE '✅ rls_picks_adr018: all checks passed';
 END $$;

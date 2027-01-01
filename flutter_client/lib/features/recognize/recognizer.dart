@@ -256,7 +256,7 @@ class AiRecognizer {
       manifest: manifest,
       labels: labels,
       text: text,
-      embedder: embedderFactory(manifest.file(dir, 'bioclip2_vision_int8.onnx')),
+      embedder: embedderFactory(manifest.file(dir, kEncoderFile)),
     );
   }
 
@@ -302,13 +302,22 @@ class AiRecognizer {
     }
     final scores = [for (final v in vectors) g.score(v)];
     if (scores.every((s) => s < g.notBelow)) return (PhotoSubject.notMushroom, const Recognition(notMushroom: true, candidates: []));
-    // Кадр, на якому гриба точно немає (рука, листя), не розбавляє впевненість інших кадрів. Отруйний вид,
-    // який видно лише разом із ним, теж лишається: зайве попередження краще за пропущене.
+    // Кадр, на якому гриба точно немає (рука, листя), не розбавляє впевненість інших кадрів.
     final kept = [for (final (i, v) in vectors.indexed) if (!(scores[i] < g.notBelow)) v];
     var r = kept.length == vectors.length ? all : rankSpecies(kept, text, labels, logitScale: manifest.logitScale);
-    final danger = all.candidates.where((c) => c.label.poisonous).firstOrNull;
-    if (danger != null && r.candidates.isNotEmpty && r.dangerous == null) {
-      r = Recognition(notMushroom: false, candidates: [...r.candidates, danger]);
+    // Отруйний вид, який видно лише на одному з кадрів (середнє його приховало) або лише разом із відкинутим,
+    // теж лишається: зайве попередження краще за пропущене.
+    if (r.candidates.isNotEmpty && r.dangerous == null) {
+      Candidate? danger;
+      for (final one in [
+        all,
+        if (kept.length > 1)
+          for (final v in kept) rankSpecies([v], text, labels, logitScale: manifest.logitScale),
+      ]) {
+        final c = one.candidates.where((c) => c.label.poisonous).firstOrNull;
+        if (c != null && (danger == null || c.likelihood.index < danger.likelihood.index)) danger = c;
+      }
+      if (danger != null) r = Recognition(notMushroom: false, candidates: [...r.candidates, danger]);
     }
     // Пошкоджений вектор (NaN) — теж не впевненість: порівняння з ним хибне.
     if (!scores.any((s) => s >= g.sureFrom) || r.candidates.isEmpty) return (PhotoSubject.unclear, none);
@@ -337,7 +346,19 @@ final recognizerProvider = FutureProvider<AiRecognizer?>((ref) async {
     gone = true;
     r?.dispose();
   });
+  if (!await ref.read(aiModelProvider.notifier).proven(installed) || gone) return null;
   r = await AiRecognizer.open(dir, installed);
   if (gone) r.dispose(); // поки відкривали, модель змінилася
   return r;
 });
+
+/// Дочекатися розпізнавача. Поки модель відкривається, її можуть вимкнути чи оновити; без слухача провайдер тоді не
+/// перерахувався б, і «Розпізнаю…» висіло б без кінця.
+final openRecognizerProvider = Provider<Future<AiRecognizer?> Function()>((ref) => () async {
+      final alive = ref.listen(recognizerProvider, (_, _) {});
+      try {
+        return await ref.read(recognizerProvider.future);
+      } finally {
+        alive.close();
+      }
+    });

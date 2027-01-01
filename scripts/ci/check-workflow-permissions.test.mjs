@@ -10,6 +10,8 @@ import {
   pinsAsMajors,
   validateActionPins,
   validateContainerPins,
+  validateContainerStructure,
+  parsePlainYaml,
   validatePythonPins,
   validateRemoteImports,
   validateAutonomyCredentialIsolation,
@@ -263,6 +265,36 @@ test("missing top-level permissions fail closed", () => {
 test("unreviewed workflow write permission is rejected", () => {
   const source = "name: New\npermissions:\n  contents: write\njobs: {}\n";
   assert.throws(() => validateWorkflowPermissions("new.yml", source), /unreviewed top-level write/);
+});
+
+test("permissions are read from the parsed document at workflow and job level", () => {
+  const jobs = (body) => `permissions:\n  contents: read\njobs:\n  a:\n    runs-on: ubuntu-latest\n${body}`;
+  assert.doesNotThrow(() => validateWorkflowPermissions("new.yml", jobs("    permissions:\n      contents: read\n      issues: none\n")));
+  assert.doesNotThrow(() => validateWorkflowPermissions("new.yml", "permissions:\n    contents: read # a comment, another indent\njobs:\n  a:\n    runs-on: x\n"));
+  for (const bad of [
+    "permissions: write-all\njobs: {}\n",
+    "permissions: read-all\njobs: {}\n",
+    "permissions: {}\njobs: {}\n",
+    "permissions:\njobs: {}\n",
+    "permissions:\n  contents: write # a comment\njobs: {}\n",
+    "permissions:\n    contents: write\njobs: {}\n",
+    "permissions:\n  contents: 'write'\njobs: {}\n",
+    "permissions:\n  contents: read\n  actions: admin\njobs: {}\n",
+    "permissions:\n  contents: read\n  actions:\n    write\njobs: {}\n",
+    "permissions:\n  contents:\n    - read\njobs: {}\n",
+    "permissions:\n  contents: read\n",
+    jobs("    permissions:\n      contents: write\n"),
+    jobs("    permissions:\n        contents: 'write' # a comment\n"),
+    jobs("    permissions: write-all\n"),
+    jobs("    permissions:\n      contents: ${{ inputs.level }}\n"),
+  ]) assert.throws(() => validateWorkflowPermissions("new.yml", bad), /new\.yml/, bad);
+  // Право, переглянуте для одного завдання, не поширюється на інше завдання чи інше право.
+  const forests = workflow("forests.yml");
+  assert.doesNotThrow(() => validateWorkflowPermissions("forests.yml", forests));
+  for (const [from, to] of [["      contents: read\n", "      contents: write\n"], ["      contents: write\n", "      contents: write\n      packages: write\n"]]) {
+    assert.ok(forests.includes(from));
+    assert.throws(() => validateWorkflowPermissions("forests.yml", forests.replace(from, to)), /unreviewed write permission of job/);
+  }
 });
 
 test("production deploy cannot gain repository write access", () => {
@@ -702,7 +734,7 @@ test("every action uses its reviewed immutable pin with the version next to it",
   for (const line of ["      - uses: example/unreviewed@v1", "        uses: 'example/unreviewed@v1'", '      - "uses": example/unreviewed@v1', "      - uses: docker://alpine:3"]) {
     assert.throws(() => validateActionPins("x.yml", `${source}\n${line}\n`), /unreviewed action/, line);
   }
-  assert.doesNotThrow(() => validateActionPins("x.yml", "      - uses: ./.github/actions/supabase-public-config\n      # uses: comment\n"));
+  assert.doesNotThrow(() => validateActionPins("x.yml", "steps:\n  - uses: ./.github/actions/supabase-public-config\n  # uses: comment\n"));
   // YAML приймає й інші записи того самого ключа — перевірка їх не пропускає мовчки.
   for (const line of ["      - { uses: example/unreviewed@v1 }", '      - {name: a, "uses": example/unreviewed@v1}', "      - ? uses", "      - !!str uses: example/unreviewed@v1", "      - &a uses: example/unreviewed@v1", '      - "\\x75ses": example/unreviewed@v1', "    steps: [{uses: example/unreviewed@v1}]"]) {
     assert.throws(() => validateActionPins("x.yml", `${source}\n${line}\n`), /plain "uses:" line/, line);
@@ -727,6 +759,64 @@ test("container images in workflows are pinned by content digest", () => {
     // хеш стоїть, але не в образу
     `docker run --rm alpine:3 echo x:1${digest}`, `docker run -e A=x:1${digest} alpine:3`, `docker run --unknown x:1${digest} alpine:3`, "docker container run alpine:3", "docker  run alpine:3", `docker run a${digest.slice(0, -1)}`]) {
     assert.throws(() => validateContainerPins("x.yml", `${line}\n`), /pinned by sha256 digest/, line);
+  }
+});
+
+test("workflow container rules read the parsed document", () => {
+  const digest = `@sha256:${"a".repeat(64)}`;
+  const step = (run) => `jobs:\n  a:\n    steps:\n      - run: |\n          ${run}\n`;
+  for (const ok of [
+    `jobs:\n  a:\n    container: node:22${digest}\n    services:\n      db:\n        image: postgres:15.8${digest}\n`,
+    `jobs:\n  a:\n    container:\n      image: node:22${digest}\n`,
+    "defaults:\n  run:\n    shell: bash\n",
+    step(`docker run --rm ghcr.io/a/b:v1${digest} detect`),
+    step("docker version"),
+    step("# docker run alpine:3\n          ls docker/files"),
+  ]) assert.doesNotThrow(() => validateContainerStructure("x.yml", ok), ok);
+  for (const bad of [
+    "jobs:\n  a:\n    container: node:22\n",
+    "jobs:\n  a:\n    container:\n      image: >-\n        node:22\n",
+    "jobs:\n  a:\n    container: ${{ matrix.image }}\n",
+    step("docker run alpine:3"),
+    step("docker --context default run alpine:3"),
+    step(`docker --log-level error pull a:1${digest}`),
+    step("docker build ."),
+    step("docker compose up"),
+    step("podman run alpine:3"),
+    step("do'ck'er run alpine:3"),
+    step("doc\\ker pull alpine:3"),
+    step('sudo -E "docker" run alpine:3'),
+    step("timeout 5 /usr/bin/docker run alpine:3"),
+    step(`X="$(docker run alpine:3)"`),
+    step("bash -c 'true; docker run alpine:3'"),
+    step("bash -euo pipefail -c 'docker run alpine:3'"),
+    step("bash -ce 'docker run alpine:3'"),
+    step("bash -c -o pipefail 'docker run alpine:3'"),
+    step("timeout 60 bash -c 'docker run alpine:3'"),
+    step("sudo -u runner sh -c 'docker pull alpine:3'"),
+    step("find . -exec sh -c 'docker run alpine:3' \\;"),
+    step("env -S 'docker run alpine:3'"),
+    step("timeout 5 env -S 'docker run alpine:3'"),
+    step("nice 'docker run alpine:3'"),
+    step(`docker run -e "A b:1${digest}" alpine:3`),
+    'jobs:\n  a:\n    steps:\n      - run: "docker run alpine:3"\n',
+  ]) assert.throws(() => validateContainerStructure("x.yml", bad), /pinned by sha256 digest/, bad);
+  // Команду, назви якої не видно з тексту, переглянути неможливо — лише переписати прямо.
+  for (const unclear of [
+    "$TOOL run alpine:3", '"${TOOL}" run alpine:3', "X=1 $TOOL run alpine:3", "if $TOOL run alpine:3; then true; fi", "timeout 5 $TOOL run alpine:3",
+    "/usr/bin/dock?r run alpine:3", 'eval "$SCRIPT"', "alias d=docker", "echo x | bash", "bash <(echo x)", "source <(echo x)", 'bash -c "$SCRIPT"', 'bash -ec "$SCRIPT"', 'timeout 5 bash -c "$SCRIPT"', "bash -c", "env -i ls", "env -u A ls", "/usr/bin/env -S 'ls -l'", "env --split-string='docker run alpine:3'", "sudo env -S ls", "`echo docker` run alpine:3", "${{ inputs.command }}",
+  ]) assert.throws(() => validateContainerStructure("x.yml", step(unclear)), /write the command plainly/, unclear);
+  for (const plain of [
+    '"$RUNNER_TEMP/venv/bin/pip" --version', 'if [[ "$A" == b && "$C" =~ $D ]]; then echo "$E"; fi', "case \"$A\" in\n            b|c) echo 1 ;;\n            *) echo 2 ;;\n          esac",
+    'ITEMS=("$A" b)\n          for x in "${ITEMS[@]}"; do echo "$x"; done', "echo $((A + 1)) | jq -r '.[] | select(.a)'", "bash scripts/ci/check.sh", "env A=1 B=2 ls", "timeout 60 bash scripts/ci/check.sh", "bash -eu -c 'ls -l'", `timeout 9 bash -ec 'docker run --rm a/b:1${digest} x'`, "set -euo pipefail", '# $TOOL\n          test "$A" = "$B" || exit 1',
+  ]) assert.doesNotThrow(() => validateContainerStructure("x.yml", step(plain)), plain);
+  assert.throws(() => validateContainerStructure("x.yml", "jobs:\n  a:\n    steps:\n      - run: echo\n        shell: docker run alpine:3 {0}\n"), /shell must be a standard one/);
+});
+
+test("workflows use only the plain YAML that the line rules can read", () => {
+  assert.doesNotThrow(() => parsePlainYaml("x.yml", "on:\n  push:\n    branches: [main]\nenv: {}\n"));
+  for (const bad of ["a: {b: c}\n", '"a": b\n', "? a\n: b\n", "a: &x b\n", "a: &x b\nc: *x\n", "a: !x b\n", "a: !!str b\n", "a: !!map\n  b: c\n", "a: 1\na: 2\n", "a: [b\n", "- a\n", "base: &b\n  x: 1\nc:\n  <<: *b\n", '? "multi\n  line"\n: b\n']) {
+    assert.throws(() => parsePlainYaml("x.yml", bad), /x\.yml: /, bad);
   }
 });
 

@@ -51,7 +51,7 @@ async function call(body: Record<string, unknown>, opts: { results?: Results; pr
     "users.select": { data: { home_region_id: 10 }, error: null },
     "rpc.point_in_region": { data: true, error: null },
     "analysis_areas.select": { data: [area()], error: null },
-    "rpc.consume_analysis": { data: 1, error: null },
+    "rpc.analysis_begin": { data: [{ used: 1, day: "2026-11-11" }], error: null },
     ...opts.results,
   });
   const res = await handle((r) =>
@@ -75,15 +75,35 @@ async function call(body: Record<string, unknown>, opts: { results?: Results; pr
 Deno.test("v1-forecast: точка поза своєю областю → 403", async () => {
   const r = await call({}, { results: { "rpc.point_in_region": { data: false, error: null } } });
   assertEquals([r.status, r.json.error, r.engine], [403, "outside_home_region", 0]);
-  assertEquals(r.has("rpc.consume_analysis"), false);
+  assertEquals(r.has("rpc.analysis_begin"), false);
 });
 
 Deno.test("v1-forecast: у своїй ділянці — прогноз і один аналіз із добового ліміту", async () => {
   const r = await call({});
   assertEquals([r.status, r.engine], [200, 1]);
   assertEquals(r.json.data.top1.level, "high");
-  const c = r.d.calls.find((x) => x.key === "rpc.consume_analysis")!;
-  assertEquals(c.args[0], { p_user_id: USER, p_slot: 1, p_limit: 5 });
+  const c = r.d.calls.find((x) => x.key === "rpc.analysis_begin")!;
+  const p_op = (c.args[0] as { p_op: string }).p_op;
+  assertEquals(c.args[0], { p_op, p_user_id: USER, p_area_id: "a1", p_slot: 1, p_limit: 5 });
+  // готово, але в ділянці нічого не зберігаємо
+  assertEquals(r.d.calls.find((x) => x.key === "rpc.analysis_finish")!.args[0], { p_op, p_user_id: USER, p_result: null });
+  assertEquals(r.has("rpc.analysis_cancel"), false);
+});
+
+Deno.test("v1-forecast: прогноз віддаємо лише з позначкою «готово» в базі", async () => {
+  const down = { data: null, error: { message: "timeout" } };
+  // записати не вдалося — прогнозу немає, і списання скасовано
+  const lost = await call({}, { results: { "rpc.analysis_finish": down, "rpc.analysis_cancel": { data: "refunded", error: null } } });
+  assertEquals([lost.status, lost.json.data, lost.has("rpc.analysis_cancel")], [500, undefined, true]);
+  // загубилась лише відповідь: повтор це з'ясовує, а коли й він мовчить — стан операції
+  let n = 0;
+  const again = await call({}, { results: { "rpc.analysis_finish": () => { if (n++ === 0) throw new TypeError("connection reset"); return { data: null, error: null }; } } });
+  assertEquals([again.status, n, again.has("rpc.analysis_cancel")], [200, 2, false]);
+  const done = await call({}, { results: { "rpc.analysis_finish": down, "rpc.analysis_cancel": { data: "done", error: null } } });
+  assertEquals([done.status, done.json.data.top1.level], [200, "high"]);
+  // стану не дізнатися — не стверджуємо, що все добре
+  const unknown = await call({}, { results: { "rpc.analysis_finish": down, "rpc.analysis_cancel": down } });
+  assertEquals(unknown.status, 500);
 });
 
 Deno.test("v1-forecast: дні 4–7 — лише Pro, далі й у минулому — нікому", async () => {
@@ -103,13 +123,13 @@ Deno.test("v1-forecast: неіснуюча дата → 400, а не 500", async
 });
 
 Deno.test("v1-forecast: добовий ліміт вичерпано → 429; збій прогнозу ліміту не забирає", async () => {
-  const over = await call({}, { results: { "rpc.consume_analysis": { data: null, error: null } } });
+  const over = await call({}, { results: { "rpc.analysis_begin": { data: [], error: null } } });
   assertEquals([over.status, over.json.error, over.engine], [429, "analysis_limit_reached", 0]);
   const failed = await call({}, { fail: true });
   assertEquals(failed.status, 500);
-  assertEquals(failed.has("rpc.refund_analysis"), true);
+  assertEquals(failed.has("rpc.analysis_cancel"), true);
   const dry = await call({}, { noWeather: true });
-  assertEquals([dry.status, dry.json.error, dry.has("rpc.refund_analysis")], [503, "weather_unavailable", true]);
+  assertEquals([dry.status, dry.json.error, dry.has("rpc.analysis_cancel")], [503, "weather_unavailable", true]);
 });
 
 Deno.test("v1-forecast: лише точка у своїй ділянці; ділянка Pro без Pro закрита", async () => {

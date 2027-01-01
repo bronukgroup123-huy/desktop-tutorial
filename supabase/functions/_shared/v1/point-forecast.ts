@@ -53,5 +53,6 @@ export async function handlePointForecast(req: Request, deps: PointForecastDeps)
     warnings: result.warnings,
   };
   if (result.noDataReason) data.noDataReason = result.noDataReason;
+  await access.finish();
   return ok(data, req);
 }

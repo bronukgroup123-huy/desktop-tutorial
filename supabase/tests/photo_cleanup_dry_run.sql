@@ -8,18 +8,18 @@ DO $$
 DECLARE
   command_text TEXT;
 BEGIN
-  IF NOT (SELECT relrowsecurity AND relforcerowsecurity
-          FROM pg_class WHERE oid = 'public.photo_cleanup_runs'::regclass) THEN
+  IF (SELECT relrowsecurity AND relforcerowsecurity
+          FROM pg_class WHERE oid = 'public.photo_cleanup_runs'::regclass) IS NOT TRUE THEN
     RAISE EXCEPTION 'FAIL photo_cleanup_runs без ENABLE/FORCE RLS';
   END IF;
 
-  IF has_table_privilege('anon', 'public.photo_cleanup_runs', 'SELECT')
-     OR has_table_privilege('authenticated', 'public.photo_cleanup_runs', 'SELECT')
-     OR has_table_privilege('authenticated', 'public.photo_cleanup_runs', 'INSERT') THEN
+  IF has_table_privilege('anon', 'public.photo_cleanup_runs', 'SELECT') IS DISTINCT FROM FALSE
+     OR has_table_privilege('authenticated', 'public.photo_cleanup_runs', 'SELECT') IS DISTINCT FROM FALSE
+     OR has_table_privilege('authenticated', 'public.photo_cleanup_runs', 'INSERT') IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'FAIL журнал dry-run доступний клієнту';
   END IF;
 
-  IF NOT has_table_privilege('service_role', 'public.photo_cleanup_runs', 'SELECT, INSERT') THEN
+  IF has_table_privilege('service_role', 'public.photo_cleanup_runs', 'SELECT, INSERT') IS NOT TRUE THEN
     RAISE EXCEPTION 'FAIL service_role не може записати dry-run';
   END IF;
 
@@ -43,7 +43,7 @@ INSERT INTO public.photo_cleanup_runs (
 ) VALUES ('dry_run', now() - interval '72 hours', 10, 4, 1, 3, 12345, 0, false);
 DO $$
 BEGIN
-  IF (SELECT candidate_objects FROM public.photo_cleanup_runs ORDER BY id DESC LIMIT 1) <> 3 THEN
+  IF (SELECT candidate_objects FROM public.photo_cleanup_runs ORDER BY id DESC LIMIT 1) IS DISTINCT FROM 3 THEN
     RAISE EXCEPTION 'FAIL service_role не читає свій агрегований результат';
   END IF;
   RAISE NOTICE 'OK service_role записує лише агрегати';

@@ -337,6 +337,8 @@ class CreatedPick {
     this.confirmationCounted = false,
     this.noticeLabel,
     this.savedCapturedAt,
+    this.photoMatches,
+    this.photoCompared = false,
   });
 
   factory CreatedPick.fromJson(Map<String, dynamic> json) {
@@ -350,14 +352,24 @@ class CreatedPick {
       confirmationCounted: c is Map<String, dynamic> && c['counted'] == true,
       noticeLabel: opt<String>(json, 'notice_label'),
       savedCapturedAt: DateTime.tryParse(opt<String>(json, 'captured_at') ?? ''),
+      photoMatches: opt<bool>(json, 'photo_matches'),
+      photoCompared: json.containsKey('photo_matches'),
     );
   }
 
   /// Точку створено раніше (відповідь тоді не дійшла): час зйомки фото, яке в неї на сервері.
   final DateTime? savedCapturedAt;
 
-  /// На сервері інший знімок, ніж надіслано зараз (час там — до мілісекунд).
+  /// Сервер порівняв самі файли; `null` — не зміг.
+  final bool? photoMatches;
+
+  /// Сервер уміє порівнювати файли. Тоді «не зміг» — це «не знаю», а не «те саме фото».
+  final bool photoCompared;
+
+  /// На сервері інший знімок, ніж надіслано зараз, або цього не можна виключити: зайва чернетка краща за втрачене фото.
+  /// Сервер файлів не порівнює (попередня версія) — за часом зйомки (там — до мілісекунд).
   bool hasOtherPhoto(DateTime sent) {
+    if (photoCompared) return photoMatches != true;
     final saved = savedCapturedAt;
     return saved != null && saved.difference(sent).abs() >= const Duration(seconds: 1);
   }

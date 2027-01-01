@@ -137,7 +137,103 @@ Deno.test("buildSeries: кілька годин — не доба: день пр
     return buildSeries(r, 30, new Date())!.dates.length;
   };
   assertEquals([lastDay(1), lastDay(12), lastDay(24, true)], [36, 36, 36]);
-  assertEquals([lastDay(23), lastDay(24)], [37, 37]);
+  // звичайна доба — рівно 24 години: у бракуючу могла бути злива
+  assertEquals([lastDay(23), lastDay(24)], [36, 37]);
+});
+
+Deno.test("buildSeries: доба переходу часу — саме її години, а не «приблизно доба»", () => {
+  const all = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+  // Останній день ряду — [date], без добових підсумків; у кожній годині 1 мм дощу.
+  const rain = (date: string, hours: string[]) => {
+    const r = openMeteo();
+    const shift = Date.parse(`${date}T00:00:00Z`) - Date.parse(`${r.daily.time[36]}T00:00:00Z`);
+    const move = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + shift).toISOString().slice(0, 10);
+    r.daily.time = r.daily.time.map(move);
+    const from = 36 * 24;
+    r.hourly.time = [...r.hourly.time.slice(0, from).map((t) => move(t.slice(0, 10)) + t.slice(10)), ...hours.map((h) => `${date}T${h}:00`)];
+    for (const k of ["temperature_2m", "relative_humidity_2m", "precipitation", "pressure_msl", "soil_moisture_0_to_7cm"] as const) {
+      r.hourly[k] = [...r.hourly[k].slice(0, from), ...hours.map(() => 1)];
+    }
+    for (const k of ["temperature_2m_max", "temperature_2m_min", "precipitation_sum"] as const) (r.daily[k] as Array<number | null>)[36] = null;
+    return buildSeries(r, 30, new Date())!.precip[36];
+  };
+  const spring = all.filter((h) => h !== "03"), autumn = [...all.slice(0, 4), "03", ...all.slice(4)];
+  assertEquals([rain("2026-03-29", spring), rain("2026-10-25", autumn), rain("2026-08-20", all)], [23, 25, 24]);
+  // бракує години, зайва година або не та сама
+  assertEquals([rain("2026-10-25", all), rain("2026-10-25", autumn.slice(1)), rain("2026-03-29", all)], [undefined, undefined, undefined]);
+  assertEquals([rain("2026-08-20", spring), rain("2026-08-20", autumn), rain("2026-08-20", [...all.slice(1), "05"])], [undefined, undefined, undefined]);
+});
+
+Deno.test("buildSeries: порядок годин у відповіді не важить; чужі позначки часу й повтори — день без погодинних даних", () => {
+  const day = 31, from = day * 24;
+  const keys = ["time", "temperature_2m", "relative_humidity_2m", "precipitation", "pressure_msl", "soil_moisture_0_to_7cm"] as const;
+  const base = openMeteo();
+  for (let h = 0; h < 24; h++) base.hourly.temperature_2m[from + h] = h;
+  const clean = buildSeries(base, 30, new Date())!;
+  const at = (s: NonNullable<ReturnType<typeof buildSeries>>) => [s.tmean[day], s.humidity[day], s.pressureStart[day], s.pressureEnd[day], s.hours![s.dates[day]]];
+
+  // Години навспак: тиск доби — від першої до останньої, а не від останньої до першої.
+  const shuffled = structuredClone(base);
+  for (const k of keys) (shuffled.hourly[k] as unknown[]).splice(from, 24, ...(base.hourly[k] as unknown[]).slice(from, from + 24).reverse());
+  assertEquals(at(buildSeries(shuffled, 30, new Date())!), at(clean));
+  assertEquals(weatherAsOf(buildSeries(shuffled, 30, new Date())!, clean.dates[day]).pressureTrend, weatherAsOf(clean, clean.dates[day]).pressureTrend);
+
+  // Півгодинні, неповні, з поясом, неможлива година, повтор замість пропущеної — невідомо, що справжнє.
+  const d = base.hourly.time[from].slice(0, 10);
+  for (const bad of [`${d}T05:30`, `${d}T05`, `${d}T05:00Z`, `${d}T24:00`, `${d} 05:00`, `${d}T04:00`]) {
+    const r = structuredClone(base);
+    r.hourly.time[from + 5] = bad;
+    r.hourly.temperature_2m[from + 5] = 90;
+    const s = buildSeries(r, 30, new Date())!;
+    assertEquals([s.tmean[day], s.hours![d], s.pressureStart[day]], [16, undefined, 1013], bad); // середнє — з добових
+    assertEquals(s.hours![s.dates[day + 1]].h.length, 24, "решта днів не зачеплена");
+  }
+  // Просто бракує години — решта показується, але середнє — з добових.
+  const gap = structuredClone(base);
+  for (const k of keys) (gap.hourly[k] as unknown[]).splice(from + 5, 1);
+  const g = buildSeries(gap, 30, new Date())!;
+  assertEquals([g.tmean[day], g.hours![d].h.length], [16, 23]);
+});
+
+Deno.test("buildSeries: день, якого немає в календарі, не ламає решти", () => {
+  const clean = buildSeries(openMeteo(), 30, new Date())!;
+  const swap = (k: number, date: unknown) => {
+    const r = openMeteo();
+    const was = r.daily.time[k];
+    (r.daily.time as unknown[])[k] = date;
+    r.hourly.time = r.hourly.time.map((t) => t.startsWith(was) ? `${date}${t.slice(10)}` : t);
+    return buildSeries(r, 30, new Date());
+  };
+  for (const bad of ["сьогодні", "2026-13-45", "2027-02-30", "2027-2-3", "", null]) {
+    // минулий день — як день без даних: решта та сама
+    const past = swap(10, bad)!;
+    assertEquals([past.tmean[11], past.hours![past.dates[31]]], [clean.tmean[11], clean.hours![clean.dates[31]]], String(bad));
+    // хибної дати клієнт не отримує: дні поспіль, відлік — цілі числа
+    assertEquals(past.dates, clean.dates, String(bad));
+    const recent = weatherAsOf(swap(28, bad)!, clean.dates[30], "open-meteo")!.recent!;
+    assertEquals(recent.map((d) => [d.date, d.daysAhead]), clean.dates.slice(17, 31).map((d, k) => [d, k - 13]), String(bad));
+    // день прогнозу — ряд закінчується перед ним; сьогодні — погоди немає
+    assertEquals([swap(33, bad)!.dates, swap(30, bad)], [clean.dates.slice(0, 33), null], String(bad));
+  }
+  // справжні незвичні дні лишаються: високосний і дні переходу часу
+  for (const good of ["2028-02-29", "2026-03-29", "2026-10-25"]) {
+    const r = openMeteo(), was = [...r.daily.time], at = (k: number) => new Date(Date.parse(`${good}T00:00:00Z`) + (k - 33) * 86_400_000).toISOString().slice(0, 10);
+    r.daily.time = was.map((_, k) => at(k));
+    r.hourly.time = r.hourly.time.map((t) => at(was.indexOf(t.slice(0, 10))) + t.slice(10));
+    assertEquals(buildSeries(r, 30, new Date())!.dates, r.daily.time, good);
+  }
+});
+
+Deno.test("buildSeries: справжня дата не на своєму місці — дні однаково йдуть поспіль, її дані не беремо", () => {
+  const clean = buildSeries(openMeteo(), 30, new Date())!;
+  const r = openMeteo();
+  r.daily.time[12] = r.daily.time[11]; // повтор попереднього дня
+  r.daily.precipitation_sum[12] = 90;
+  const s = buildSeries(r, 30, new Date())!;
+  assertEquals([s.dates, s.precip], [clean.dates, clean.precip]);
+  const future = openMeteo();
+  future.daily.time[34] = "2028-02-29";
+  assertEquals(buildSeries(future, 30, new Date())!.dates, clean.dates.slice(0, 34));
 });
 
 Deno.test("buildSeries: середня температура — не з однієї нічної години", () => {

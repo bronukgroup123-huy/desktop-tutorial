@@ -37,6 +37,7 @@ export function mockDb(results: Results = {}) {
       builder.delete = chain("delete");
       builder.eq = (col: string, val: unknown) => { call.filters.push([col, val]); return builder; };
       builder.neq = (col: string, val: unknown) => { call.filters.push([`${col}!=`, val]); return builder; };
+      builder.or = (expr: string) => { call.filters.push(["or", expr]); return builder; };
       builder.gt = (col: string, val: unknown) => { call.filters.push([`${col}>`, val]); return builder; };
       builder.in = (col: string, vals: unknown[]) => { call.filters.push([col, vals]); return builder; };
       // Сортування й обмеження не впливають на мок — лише запам'ятовуються.

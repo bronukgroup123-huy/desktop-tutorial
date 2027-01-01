@@ -25,19 +25,19 @@ DECLARE
 BEGIN
   -- 1. ще без сертифіката: стан — не забрано; забрати — not_certified, спор немає
   res := public.certificate_reward(acc, false);
-  IF NOT (res ->> 'ok')::boolean OR (res ->> 'certified')::boolean OR (res ->> 'claimed')::boolean
-     OR (res ->> 'amount')::int <> 50 THEN
+  IF (res ->> 'ok')::boolean IS NOT TRUE OR (res ->> 'certified')::boolean IS DISTINCT FROM false OR (res ->> 'claimed')::boolean IS DISTINCT FROM false
+     OR (res ->> 'amount')::int IS DISTINCT FROM 50 THEN
     RAISE EXCEPTION 'Test 1 failed: %', res;
   END IF;
   res := public.certificate_reward(acc, true);
-  IF (res ->> 'ok')::boolean OR res ->> 'code' <> 'not_certified' OR pg_temp.spores(acc) <> 0 THEN
+  IF (res ->> 'ok')::boolean IS DISTINCT FROM false OR res ->> 'code' IS DISTINCT FROM 'not_certified' OR pg_temp.spores(acc) IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 1b failed: %', res;
   END IF;
 
   -- 2. сертифікат є: +50 одразу, у журналі certificate/knowledge
   UPDATE public.users SET knowledge_certified_at = now() WHERE id = acc;
   res := public.certificate_reward(acc, true);
-  IF NOT (res ->> 'awarded')::boolean OR NOT (res ->> 'claimed')::boolean OR (res ->> 'balance')::int <> 50 THEN
+  IF (res ->> 'awarded')::boolean IS NOT TRUE OR (res ->> 'claimed')::boolean IS NOT TRUE OR (res ->> 'balance')::int IS DISTINCT FROM 50 THEN
     RAISE EXCEPTION 'Test 2 failed: %', res;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.spores_ledger WHERE user_id = acc AND reason = 'certificate' AND ref = 'knowledge' AND delta = 50) THEN
@@ -46,18 +46,18 @@ BEGIN
 
   -- 3. повтор і cron — нічого більше
   res := public.certificate_reward(acc, true);
-  IF (res ->> 'awarded')::boolean OR NOT (res ->> 'claimed')::boolean OR pg_temp.spores(acc) <> 50 THEN
+  IF (res ->> 'awarded')::boolean IS DISTINCT FROM false OR (res ->> 'claimed')::boolean IS NOT TRUE OR pg_temp.spores(acc) IS DISTINCT FROM 50 THEN
     RAISE EXCEPTION 'Test 3 failed: %', res;
   END IF;
   PERFORM public.process_reward_claims();
-  IF pg_temp.spores(acc) <> 50 OR (SELECT count(*) FROM public.reward_claims WHERE user_id = acc AND kind = 'certificate') <> 1 THEN
+  IF pg_temp.spores(acc) <> 50 OR (SELECT count(*) FROM public.reward_claims WHERE user_id = acc AND kind = 'certificate') IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'Test 3b failed: %', pg_temp.spores(acc);
   END IF;
 
   -- 4. гість (навіть із позначкою сертифіката) — відмова
   UPDATE public.users SET knowledge_certified_at = now() WHERE id = guest;
   res := public.certificate_reward(guest, true);
-  IF (res ->> 'ok')::boolean OR res ->> 'code' <> 'registration_required' OR pg_temp.spores(guest) <> 0 THEN
+  IF (res ->> 'ok')::boolean IS DISTINCT FROM false OR res ->> 'code' IS DISTINCT FROM 'registration_required' OR pg_temp.spores(guest) IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 4 failed: %', res;
   END IF;
 
@@ -65,15 +65,15 @@ BEGIN
   UPDATE public.reward_rules SET enabled = false WHERE kind = 'certificate';
   UPDATE public.users SET knowledge_certified_at = now() WHERE id = off;
   res := public.certificate_reward(off, true);
-  IF (res ->> 'ok')::boolean OR res ->> 'code' <> 'reward_disabled' OR pg_temp.spores(off) <> 0 THEN
+  IF (res ->> 'ok')::boolean IS DISTINCT FROM false OR res ->> 'code' IS DISTINCT FROM 'reward_disabled' OR pg_temp.spores(off) IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 5 failed: %', res;
   END IF;
   IF (public.certificate_reward(off, false) ->> 'available')::boolean THEN RAISE EXCEPTION 'Test 5b failed'; END IF;
 
   -- 6. клієнт викликати не може
-  IF has_function_privilege('authenticated', 'public.certificate_reward(uuid, boolean)', 'EXECUTE')
-     OR has_function_privilege('anon', 'public.certificate_reward(uuid, boolean)', 'EXECUTE')
-     OR NOT has_function_privilege('service_role', 'public.certificate_reward(uuid, boolean)', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'public.certificate_reward(uuid, boolean)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('anon', 'public.certificate_reward(uuid, boolean)', 'EXECUTE') IS DISTINCT FROM FALSE
+     OR has_function_privilege('service_role', 'public.certificate_reward(uuid, boolean)', 'EXECUTE') IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 6 failed: wrong grants';
   END IF;
 

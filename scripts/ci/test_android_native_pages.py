@@ -4,6 +4,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+import warnings
 import zipfile
 
 spec = importlib.util.spec_from_file_location("pages", Path(__file__).with_name("check-android-native-pages.py"))
@@ -21,11 +22,14 @@ def elf(abi, alignment=0x4000, offset=0, vaddr=0):
     return header + b"VERS_1.23.2\x00"
 
 
-def elf32(machine=40):
-    header = bytearray(64)
+def elf32(machine=40, kind=3, phoff=52, count=1, segment=1, alignment=0x1000, offset=0, vaddr=0, filesz=8, memsz=8, version=b"VERS_1.23.2\x00"):
+    header = bytearray(84)
     header[:6] = b"\x7fELF\x01\x01"
-    struct.pack_into("<H", header, 18, machine)
-    return bytes(header)
+    struct.pack_into("<HH", header, 16, kind, machine)
+    struct.pack_into("<I", header, 28, phoff)
+    struct.pack_into("<HH", header, 42, 32, count)
+    struct.pack_into("<IIIIIIII", header, 52, segment, offset, vaddr, 0, filesz, memsz, 5, alignment)
+    return bytes(header) + version
 
 
 class NativePageTests(unittest.TestCase):
@@ -40,7 +44,7 @@ class NativePageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pages.check_elf(b"\x7fELF", "arm64-v8a")
 
-    def archive(self, bundle, broken=False, missing=False, compressed=False, misaligned=False, abis=None, phones=False, drop=None, arm32=None):
+    def archive(self, bundle, broken=False, missing=False, compressed=False, misaligned=False, abis=None, phones=False, drop=None, arm32=None, twice=None):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "artifact.zip"
             with zipfile.ZipFile(path, "w") as z:
@@ -64,6 +68,10 @@ class NativePageTests(unittest.TestCase):
                             z.writestr(info, elf(abi, 0x1000 if broken and lib == "libonnxruntime.so" else 0x4000))
                         else:
                             z.writestr(info, arm32 if arm32 is not None else elf32())
+                if twice:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore")
+                        z.writestr(twice, elf32())
             return pages.check_archive(path, bundle, phones)
 
     def test_apk(self):
@@ -85,6 +93,11 @@ class NativePageTests(unittest.TestCase):
         # The folder name is not proof: another architecture or a stub must not pass as 32-bit ARM.
         for wrong in (elf("arm64-v8a"), elf32(3), b"", b"stub"):
             self.assertFalse(self.archive(False, abis=arm, phones=True, arm32=wrong))
+        # A right header alone is not a library that a phone can load.
+        for wrong in (elf32()[:60], elf32(kind=2), elf32(count=0), elf32(phoff=4000), elf32(segment=2), elf32(alignment=3),
+                      elf32(vaddr=16), elf32(filesz=4000, memsz=4000), elf32(filesz=9), elf32(version=b"VERS_1.22.0\x00")):
+            self.assertFalse(self.archive(False, abis=arm, phones=True, arm32=wrong))
+        self.assertFalse(self.archive(False, abis=arm, phones=True, twice="lib/armeabi-v7a/libapp.so"))
         # Without the flag (store bundle, generated universal APK) x86_64 is still required.
         self.assertFalse(self.archive(False, abis=arm))
 

@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_client/data/local/account_store.dart';
 import 'package:flutter_client/core/app_clock.dart';
+import 'package:flutter_client/core/device_permissions.dart';
 import 'package:flutter_client/data/models/guardian.dart';
 import 'package:flutter_client/data/models/me.dart';
 import 'package:flutter_client/data/providers.dart';
@@ -28,6 +29,13 @@ import 'safety_hike_test.dart' show FakeHikeDevice, walk;
 import 'safety_test.dart' show FakeDevice, frames;
 import 'support/memory_store.dart';
 import 'support/account.dart';
+
+/// Телефон віддає токен, коли скаже тест.
+class _SlowTokenDevice extends DevicePermissions {
+  final token = Completer<String?>();
+  @override
+  Future<String?> pushToken() => token.future;
+}
 
 const petro = '22222222-2222-4222-8222-222222222222';
 const olena = '11111111-1111-4111-8111-111111111111';
@@ -638,9 +646,10 @@ void main() {
         'actions': [{'id': 'test_alert', 'label': 'Перевірити сповіщення', 'style': 'secondary'}],
       },
     });
-    final asked = <Object?>[];
+    final asked = <Object?>[], tokens = <Object?>[];
     final (api, _) = makeClient((r) {
       asked.add((r.data as Map)['action']);
+      tokens.add((r.data as Map)['token']);
       return const FakeResponse(200, {'data': {'push': true, 'telegram': false, 'done_label': 'Пробну тривогу надіслано на телефон'}});
     });
     await tester.pumpWidget(ProviderScope(
@@ -669,6 +678,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('guardian-test_alert')));
     await frames(tester);
     expect(asked, ['test_alert']);
+    expect(tokens, [''], reason: 'сповіщень на телефоні немає — перевіряємо не інші пристрої, а саме його');
 
     await tester.ensureVisible(find.text('старт'));
     await tester.tap(find.text('старт'));
@@ -678,6 +688,41 @@ void main() {
     expect(row(olena).value, isTrue, reason: 'першим пропонуємо того, до кого тривога дійде');
     expect(row(petro).value, isFalse);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('«Перевірити сповіщення» в картці: увійшов інший акаунт — від його імені нічого не надсилаємо', (tester) async {
+    final data = GuardianOverview.fromJson({
+      'guardians': <Object>[],
+      'limits': {'max_guardians_per_hike': 1},
+      'my_alerts': {'ready': false, 'label': 'Тривоги до вас не дійдуть', 'actions': [{'id': 'test_alert', 'label': 'Перевірити сповіщення', 'style': 'secondary'}]},
+    });
+    final asked = <Object?>[];
+    final (api, _) = makeClient((r) {
+      asked.add(r.data);
+      return const FakeResponse(200, {'data': {'done_label': 'Пробну тривогу надіслано'}});
+    });
+    final device = _SlowTokenDevice();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        meProvider.overrideWith(() => FakeMe(Me.fromJson(registered()))),
+        accountOwnerProvider.overrideWith(TestOwner.new),
+        localStoreProvider.overrideWithValue(MemoryStore()),
+        devicePermissionsProvider.overrideWithValue(device),
+        guardianRepositoryProvider.overrideWithValue(GuardianRepository(api)),
+        guardianProvider.overrideWith((ref) async => data),
+        watchedHikesProvider.overrideWith((ref) => Stream.value(const [])),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: GuardianCard()))),
+    ));
+    await frames(tester);
+    await tester.tap(find.byKey(const ValueKey('guardian-test_alert')));
+    await tester.pump();
+    final c = ProviderScope.containerOf(tester.element(find.byType(GuardianCard)));
+    (c.read(accountOwnerProvider.notifier) as TestOwner).become('bbbbbbbb-0000-4000-8000-000000000002');
+    device.token.complete('tok-1');
+    await frames(tester);
+    expect(asked, isEmpty);
+    expect(find.textContaining('надіслано'), findsNothing);
   });
 
   testWidgets('Гість: Наглядач — після входу', (tester) async {

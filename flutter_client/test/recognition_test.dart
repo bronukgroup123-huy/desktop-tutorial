@@ -149,6 +149,34 @@ void main() {
       expect(mixed.candidates.first.likelihood, alone.candidates.first.likelihood);
     });
 
+    test('кадри з різними грибами: отруйний на одному з них — попередження, хоч середнє його й приховало', () async {
+      // Видів багато, поганка на середньому векторі не потрапляє в перші три.
+      final many = [labels[1], for (var i = 0; i < 4; i++) RecognitionLabel(id: 'edible$i', latin: '', name: 'Їстівний $i', edibility: 'edible')];
+      List<double> axis(Map<int, double> v) => [for (var d = 0; d < 6; d++) v[d] ?? 0];
+      final prints = Float32List.fromList([
+        ...axis({0: 1}),
+        for (var i = 0; i < 4; i++) ...axis({1: 0.95, 2 + i: 0.3}),
+      ]);
+      final six = MushroomGate(model: 'BioCLIP 2', weights: Float32List(6), bias: 2, notBelow: -0.5, sureFrom: 0.5);
+      Future<Recognition> recognize(List<List<double>> frames) => AiRecognizer(
+            gate: six,
+            manifest: const AiModelManifest(version: 't', files: [], imageSize: 16, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5], species: 5),
+            labels: many,
+            text: prints,
+            embedder: FakeEmbedder.frames(frames),
+          ).recognize([for (final _ in frames) photo()]);
+      final poison = axis({0: 1}), edible = axis({1: 1});
+      final alone = await recognize([poison]);
+      expect(alone.dangerous?.id, 'amanita_phalloides');
+      expect(rankSpecies([for (final v in [poison, edible, edible]) Float32List.fromList(v)], prints, many).dangerous, isNull, reason: 'умова тесту');
+      for (final frames in [[poison, edible, edible], [edible, poison, edible], [edible, edible, poison]]) {
+        final r = await recognize(frames);
+        expect(r.dangerous?.id, 'amanita_phalloides', reason: '$frames');
+        expect(r.candidates.first.label.id, startsWith('edible'), reason: 'порядок решти не змінюється');
+      }
+      expect((await recognize([edible, edible])).dangerous, isNull, reason: 'без підстав не лякаємо');
+    });
+
     test('«Розпізнати» — той самий критерій, що й для знахідки', () async {
       Future<Recognition> recognize(List<List<double>> frames) =>
           AiRecognizer(
@@ -181,7 +209,7 @@ void main() {
       TestWidgetsFlutterBinding.ensureInitialized();
       final g = await MushroomGate.load();
       AiModelManifest m(String model, {String? sha}) => AiModelManifest(
-          version: 't', model: model, files: [AiModelFile(name: 'e.onnx', size: 1, sha256: sha ?? g.encoderSha256)], imageSize: 224, mean: const [], std: const [], species: 1);
+          version: 't', model: model, files: [AiModelFile(name: kEncoderFile, size: 1, sha256: sha ?? g.encoderSha256)], imageSize: 224, mean: const [], std: const [], species: 1);
       expect(g.fits(m('BioCLIP 2 (imageomics/bioclip-2), MIT'), 768), isTrue);
       expect(g.fits(m('BioCLIP 2'), 512), isFalse);
       expect(g.fits(m('BioCLIP 2', sha: '0' * 64), 768), isFalse, reason: 'та сама назва, але інший файл');

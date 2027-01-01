@@ -23,43 +23,62 @@ DECLARE
   u1 CONSTANT UUID := 'd8000000-0000-4000-8000-000000000001';
   n INTEGER; r RECORD; area UUID;
 BEGIN
-  IF public.wave_alert_remaining(d) <> '{"waiting":3,"failed":0}' THEN RAISE EXCEPTION 'Test 1 failed: %', public.wave_alert_remaining(d); END IF;
+  IF public.wave_alert_remaining(d) IS DISTINCT FROM '{"waiting":3,"failed":0,"unconfirmed":0}' THEN RAISE EXCEPTION 'Test 1 failed: %', public.wave_alert_remaining(d); END IF;
   SELECT count(*) INTO n FROM public.wave_alert_lease(d, 2);
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 2 failed: % leased', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 2 failed: % leased', n; END IF;
   SELECT count(*) INTO n FROM public.wave_alert_lease(d, 10);
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 3 failed: leased twice (%)', n; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 3 failed: leased twice (%)', n; END IF;
   SELECT count(*) INTO n FROM public.wave_alert_lease(d, 10);
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 4 failed: leased again (%)', n; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 4 failed: leased again (%)', n; END IF;
 
   -- двоє готові, перша людина — невдача
   PERFORM public.wave_alert_finish(p.user_id, d, 1::smallint, p.user_id <> u1) FROM public.wave_alert_progress p;
-  IF public.wave_alert_remaining(d) <> '{"waiting":1,"failed":0}' THEN RAISE EXCEPTION 'Test 5 failed: %', public.wave_alert_remaining(d); END IF;
+  IF public.wave_alert_remaining(d) IS DISTINCT FROM '{"waiting":1,"failed":0,"unconfirmed":0}' THEN RAISE EXCEPTION 'Test 5 failed: %', public.wave_alert_remaining(d); END IF;
   FOR i IN 2..3 LOOP
     SELECT count(*) INTO n FROM public.wave_alert_lease(d, 10);
-    IF n <> 0 THEN RAISE EXCEPTION 'Test 6 failed: retried without a pause'; END IF;
+    IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 6 failed: retried without a pause'; END IF;
     UPDATE public.wave_alert_progress SET leased_until = now() - interval '1 second';
     SELECT * INTO r FROM public.wave_alert_lease(d, 10);
-    IF r.user_id IS DISTINCT FROM u1 OR r.attempt <> i OR cardinality(r.tokens) <> 2 THEN RAISE EXCEPTION 'Test 7 failed: %', r; END IF;
+    IF r.user_id IS DISTINCT FROM u1 OR r.attempt IS DISTINCT FROM i OR cardinality(r.tokens) IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 7 failed: %', r; END IF;
     PERFORM public.wave_alert_finish(u1, d, (i - 1)::smallint, true); -- запізніла відповідь попередньої спроби
     IF (SELECT done FROM public.wave_alert_progress WHERE user_id = u1) THEN RAISE EXCEPTION 'Test 8 failed: stale finish'; END IF;
     -- остання спроба ще триває: це не «невдача»
-    IF i = 3 AND public.wave_alert_remaining(d) IS DISTINCT FROM '{"waiting":1,"failed":0}' THEN RAISE EXCEPTION 'Test 8a failed: %', public.wave_alert_remaining(d); END IF;
+    IF i = 3 AND public.wave_alert_remaining(d) IS DISTINCT FROM '{"waiting":1,"failed":0,"unconfirmed":0}' THEN RAISE EXCEPTION 'Test 8a failed: %', public.wave_alert_remaining(d); END IF;
     PERFORM public.wave_alert_finish(u1, d, i::smallint, false);
-    IF i = 3 AND public.wave_alert_remaining(d) IS DISTINCT FROM '{"waiting":0,"failed":1}' THEN RAISE EXCEPTION 'Test 8b failed: %', public.wave_alert_remaining(d); END IF;
+    IF i = 3 AND public.wave_alert_remaining(d) IS DISTINCT FROM '{"waiting":0,"failed":1,"unconfirmed":0}' THEN RAISE EXCEPTION 'Test 8b failed: %', public.wave_alert_remaining(d); END IF;
   END LOOP;
   UPDATE public.wave_alert_progress SET leased_until = now() - interval '1 second';
   SELECT count(*) INTO n FROM public.wave_alert_lease(d, 10);
-  IF n <> 0 OR public.wave_alert_remaining(d) <> '{"waiting":0,"failed":1}' THEN RAISE EXCEPTION 'Test 9 failed: % %', n, public.wave_alert_remaining(d); END IF;
+  IF n IS DISTINCT FROM 0 OR public.wave_alert_remaining(d) IS DISTINCT FROM '{"waiting":0,"failed":1,"unconfirmed":0}' THEN RAISE EXCEPTION 'Test 9 failed: % %', n, public.wave_alert_remaining(d); END IF;
 
   SELECT count(*), max(attempt) AS a INTO r FROM public.wave_alert_lease(d + 1, 10);
-  IF r.count <> 3 OR r.a <> 1 THEN RAISE EXCEPTION 'Test 10 failed: next day %', r; END IF;
+  IF r.count IS DISTINCT FROM 3 OR r.a IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 10 failed: next day %', r; END IF;
   SELECT count(*) INTO n FROM public.wave_alert_lease(d, 10);
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 11 failed: went back a day'; END IF;
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 11 failed: went back a day'; END IF;
+
+  -- Хвилю зараз надсилає інший процес: чекаємо, і спроби це не коштує, — але не без кінця. Запізніла відповідь
+  -- попередньої спроби й тут нічого не змінює.
+  FOR i IN 2..9 LOOP
+    PERFORM public.wave_alert_defer(u1, d + 1, (i - 1)::smallint);
+    SELECT count(*) INTO n FROM public.wave_alert_lease(d + 1, 10) l WHERE l.user_id = u1;
+    IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 22 failed: did not wait'; END IF;
+    UPDATE public.wave_alert_progress SET leased_until = now() - interval '1 second' WHERE user_id = u1;
+    SELECT l.attempt INTO n FROM public.wave_alert_lease(d + 1, 10) l WHERE l.user_id = u1;
+    IF n IS DISTINCT FROM i THEN RAISE EXCEPTION 'Test 22b failed: % %', i, n; END IF;
+    PERFORM public.wave_alert_finish(u1, d + 1, (i - 1)::smallint, true);
+    PERFORM public.wave_alert_defer(u1, d + 1, (i - 1)::smallint);
+    IF (SELECT (p.done, p.deferrals::int) FROM public.wave_alert_progress p WHERE p.user_id = u1) IS DISTINCT FROM (false, least(i - 1, 6)) THEN RAISE EXCEPTION 'Test 22c failed: %', i; END IF;
+  END LOOP;
+  PERFORM public.wave_alert_defer(u1, d + 1, 9::smallint);
+  UPDATE public.wave_alert_progress SET leased_until = now() - interval '1 second' WHERE user_id = u1;
+  IF EXISTS (SELECT 1 FROM public.wave_alert_lease(d + 1, 10) l WHERE l.user_id = u1) OR (public.wave_alert_remaining(d + 1)->>'failed')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 22d failed: waits forever'; END IF;
+  SELECT l.attempt INTO n FROM public.wave_alert_lease(d + 2, 10) l WHERE l.user_id = u1;
+  IF n IS DISTINCT FROM 1 OR (SELECT deferrals FROM public.wave_alert_progress WHERE user_id = u1) IS DISTINCT FROM 0::smallint THEN RAISE EXCEPTION 'Test 22e failed: next day'; END IF;
 
   SELECT id INTO area FROM public.analysis_areas WHERE user_id = u1;
-  IF public.wave_alert_sent(area, 'boletus_edulis', d) THEN RAISE EXCEPTION 'Test 12 failed'; END IF;
+  IF public.wave_alert_sent(area, 'boletus_edulis', d) IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 12 failed'; END IF;
   PERFORM public.claim_wave_alert(area, 'boletus_edulis', d);
-  IF NOT public.wave_alert_sent(area, 'boletus_edulis', d) THEN RAISE EXCEPTION 'Test 13 failed'; END IF;
+  IF public.wave_alert_sent(area, 'boletus_edulis', d) IS NOT TRUE THEN RAISE EXCEPTION 'Test 13 failed'; END IF;
 
   -- безпосередньо перед надсиланням: той самий власник і чинна згода
   IF public.wave_alert_device_ok(u1, 'wave-token-aaaaaaaaaaaaaa-1') IS NOT TRUE
@@ -86,9 +105,9 @@ BEGIN
     FOREACH fn IN ARRAY ARRAY['wave_alert_lease(date,integer)', 'wave_alert_finish(uuid,date,smallint,boolean)',
                               'wave_alert_remaining(date)', 'wave_alert_sent(uuid,text,date)',
                               'wave_alert_device_ok(uuid,text)', 'drop_push_device_of(uuid,text)', 'drop_empty_analysis_area(uuid,uuid)'] LOOP
-      IF has_function_privilege(who, 'public.' || fn, 'EXECUTE') THEN RAISE EXCEPTION 'Test 14 failed: % can call %', who, fn; END IF;
+      IF has_function_privilege(who, 'public.' || fn, 'EXECUTE') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 14 failed: % can call %', who, fn; END IF;
     END LOOP;
-    IF has_table_privilege(who, 'public.wave_alert_progress', 'SELECT,INSERT,UPDATE,DELETE') THEN RAISE EXCEPTION 'Test 15 failed: %', who; END IF;
+    IF has_table_privilege(who, 'public.wave_alert_progress', 'SELECT,INSERT,UPDATE,DELETE') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 15 failed: %', who; END IF;
   END LOOP;
   RAISE NOTICE 'OK розсилка про хвилі частинами';
 END $$;

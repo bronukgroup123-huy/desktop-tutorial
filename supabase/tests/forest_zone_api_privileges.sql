@@ -17,14 +17,14 @@ BEGIN
         RAISE EXCEPTION 'client role has unguarded forest geometry read privilege';
       END IF;
     END LOOP;
-    IF has_function_privilege(role_name, legacy_rpc, 'EXECUTE') THEN
+    IF has_function_privilege(role_name, legacy_rpc, 'EXECUTE') IS DISTINCT FROM FALSE THEN
       RAISE EXCEPTION 'client role has unguarded forest geometry RPC privilege';
     END IF;
   END LOOP;
-  IF NOT has_table_privilege('service_role', 'public.forest_zones', 'SELECT')
-     OR NOT has_function_privilege('service_role', legacy_rpc, 'EXECUTE')
-     OR NOT has_function_privilege('service_role',
-       'public.get_forest_zones_geojson_region_guarded(uuid,integer,double precision,double precision,double precision,double precision,integer,double precision)', 'EXECUTE') THEN
+  IF has_table_privilege('service_role', 'public.forest_zones', 'SELECT') IS NOT TRUE
+     OR has_function_privilege('service_role', legacy_rpc, 'EXECUTE') IS NOT TRUE
+     OR has_function_privilege('service_role',
+       'public.get_forest_zones_geojson_region_guarded(uuid,integer,double precision,double precision,double precision,double precision,integer,double precision)', 'EXECUTE') IS NOT TRUE THEN
     RAISE EXCEPTION 'forest geometry service role lost access';
   END IF;
 END $$;

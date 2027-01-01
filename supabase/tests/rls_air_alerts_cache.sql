@@ -12,18 +12,18 @@ SET LOCAL ROLE service_role;
 DO $$
 BEGIN
   UPDATE public.air_alerts_cache SET fetched_at = NULL, refreshing_until = NULL, backoff_until = NULL WHERE id = 1;
-  IF NOT public.air_alerts_claim_refresh(45, 15) THEN
+  IF public.air_alerts_claim_refresh(45, 15) IS NOT TRUE THEN
     RAISE EXCEPTION 'Test 1 failed: stale cache must be claimable';
   END IF;
-  IF public.air_alerts_claim_refresh(45, 15) THEN
+  IF public.air_alerts_claim_refresh(45, 15) IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 2 failed: second copy must not claim while the lease is held';
   END IF;
   UPDATE public.air_alerts_cache SET fetched_at = now(), refreshing_until = NULL WHERE id = 1;
-  IF public.air_alerts_claim_refresh(45, 15) THEN
+  IF public.air_alerts_claim_refresh(45, 15) IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 3 failed: fresh cache must not be claimed';
   END IF;
   UPDATE public.air_alerts_cache SET fetched_at = now() - interval '1 minute', backoff_until = now() + interval '2 minutes' WHERE id = 1;
-  IF public.air_alerts_claim_refresh(45, 15) THEN
+  IF public.air_alerts_claim_refresh(45, 15) IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION 'Test 4 failed: no refresh during a 429 pause';
   END IF;
 END $$;

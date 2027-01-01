@@ -51,7 +51,7 @@ DO $$
 DECLARE
   stmt TEXT;
 BEGIN
-  IF (SELECT count(*) FROM public.users) <> 1 THEN
+  IF (SELECT count(*) FROM public.users) IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'owner must read exactly own row';
   END IF;
 

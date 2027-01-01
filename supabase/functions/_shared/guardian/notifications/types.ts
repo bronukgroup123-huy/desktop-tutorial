@@ -37,6 +37,8 @@ export interface PushPayload {
   priority: "high" | "normal";
   /** Канал сповіщень Android; немає — типовий. */
   channelId?: string;
+  /** Сповіщення з тією самою позначкою замінює попереднє, а не стає поруч. */
+  tag?: string;
 }
 
 export interface SmsPayload {

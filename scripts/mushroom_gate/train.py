@@ -61,6 +61,14 @@ def cache_key(model_dir, catalog):
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
 
+def photos_digest(jobs):
+    """Вміст фото, з яких рахуватимуться вектори: файл у --work могли замінити під тією самою назвою."""
+    digest = hashlib.sha256()
+    for group, name, path, _ in jobs:
+        digest.update(json.dumps([group, name, hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None]).encode())
+    return digest.hexdigest()
+
+
 def embed(job):
     group, name, path, url = job
     try:
@@ -79,6 +87,14 @@ def embed(job):
     except Exception as error:  # фото прибрали з набору або файл пошкоджено
         print("пропущено", name, error)
         return group, name, None
+
+
+def cached(cache, jobs):
+    """Чи збережені вектори — саме цих фото."""
+    if not cache.exists():
+        return False
+    data = np.load(cache)
+    return "photos" in data and str(data["photos"]) == photos_digest(jobs)
 
 
 def fit(x, y, l2=L2):
@@ -111,17 +127,18 @@ def main():
     # отримає власний файл векторів, а не старі.
     cache = args.work / f"embeddings-{cache_key(args.model, args.catalog)}.npz"
 
-    if not cache.exists():
-        jobs = []
-        for group, ids in json.loads((HERE / "images.json").read_text()).items():
-            split = {"val": "validation", "test": "test"}.get(group.split("_")[0], "train")
-            jobs += [(group, i, args.work / f"{i}.jpg", f"{BUCKET}/{split}/{i}.jpg") for i in ids]
-        if args.catalog:
-            jobs += [("catalog", p.stem, p, "") for p in sorted(args.catalog.rglob("*.webp"))]
+    jobs = []
+    for group, ids in json.loads((HERE / "images.json").read_text()).items():
+        split = {"val": "validation", "test": "test"}.get(group.split("_")[0], "train")
+        jobs += [(group, i, args.work / f"{i}.jpg", f"{BUCKET}/{split}/{i}.jpg") for i in ids]
+    if args.catalog:
+        jobs += [("catalog", p.stem, p, "") for p in sorted(args.catalog.rglob("*.webp"))]
+
+    if not cached(cache, jobs):
         with Pool(initializer=init, initargs=(args.model,)) as pool:
             rows = [r for r in pool.imap_unordered(embed, jobs, chunksize=4) if r[2] is not None]
         rows.sort(key=lambda r: (r[0], r[1]))
-        np.savez(cache, group=[r[0] for r in rows], name=[r[1] for r in rows], vector=np.array([r[2] for r in rows], np.float32))
+        np.savez(cache, photos=photos_digest(jobs), group=[r[0] for r in rows], name=[r[1] for r in rows], vector=np.array([r[2] for r in rows], np.float32))
 
     data = np.load(cache)
     group, x = data["group"], data["vector"].astype(np.float64)

@@ -21,8 +21,8 @@ BEGIN
  UPDATE public.billing_settings SET sales_enabled=false;
  DELETE FROM public.billing_sandbox_testers WHERE user_id=a;
  IF (public.get_billing_status(a)->>'sandbox_allowed')::boolean IS DISTINCT FROM false OR cardinality(public.billing_staging_users(ARRAY[a,b,g]))<>0 THEN RAISE EXCEPTION 'revoke'; END IF;
- IF has_function_privilege('authenticated','public.billing_staging_users(uuid[])','EXECUTE') OR has_function_privilege('anon','public.billing_staging_users(uuid[])','EXECUTE')
- OR has_function_privilege('authenticated','public.billing_due_staging_users(integer)','EXECUTE')
- OR has_table_privilege('authenticated','public.billing_settings','UPDATE') THEN RAISE EXCEPTION 'privilege'; END IF;
+ IF has_function_privilege('authenticated','public.billing_staging_users(uuid[])','EXECUTE') IS DISTINCT FROM FALSE OR has_function_privilege('anon','public.billing_staging_users(uuid[])','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.billing_due_staging_users(integer)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_table_privilege('authenticated','public.billing_settings','UPDATE') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'privilege'; END IF;
 END $$;
 ROLLBACK;

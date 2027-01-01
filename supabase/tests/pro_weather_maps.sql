@@ -21,7 +21,7 @@ BEGIN
  SELECT id INTO y FROM public.create_analysis_area_guarded(a,3,49.84,24.03,10,e);
  SELECT id INTO z FROM public.create_analysis_area_guarded(b,1,50.45,30.52,5,h);
  result:=public.get_analysis_forest_grid(a,x);
- IF jsonb_array_length(result->'forest')<>9 OR jsonb_array_length(result->'bbox') IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'FAIL 3x3'; END IF;
+ IF jsonb_array_length(result->'forest') IS DISTINCT FROM 9 OR jsonb_array_length(result->'bbox') IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'FAIL 3x3'; END IF;
  result:=public.get_analysis_forest_grid(a,y);
  IF jsonb_array_length(result->'forest') IS DISTINCT FROM 25 THEN RAISE EXCEPTION 'FAIL 5x5'; END IF;
  BEGIN PERFORM public.get_analysis_forest_grid(b,z); RAISE EXCEPTION 'FAIL free';
@@ -33,9 +33,9 @@ BEGIN
  UPDATE public.entitlements SET state='refunded' WHERE user_id=a;
  BEGIN PERFORM public.get_analysis_forest_grid(a,x); RAISE EXCEPTION 'FAIL refunded';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'pro_required' THEN RAISE; END IF; END;
- IF has_function_privilege('anon','public.get_analysis_forest_grid(uuid,uuid)','EXECUTE')
- OR has_function_privilege('authenticated','public.get_analysis_forest_grid(uuid,uuid)','EXECUTE')
- OR has_function_privilege('authenticated','public.assert_weather_map_access(uuid,uuid)','EXECUTE')
- OR has_table_privilege('authenticated','public.weather_cache','SELECT') THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
+ IF has_function_privilege('anon','public.get_analysis_forest_grid(uuid,uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.get_analysis_forest_grid(uuid,uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_function_privilege('authenticated','public.assert_weather_map_access(uuid,uuid)','EXECUTE') IS DISTINCT FROM FALSE
+ OR has_table_privilege('authenticated','public.weather_cache','SELECT') IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'FAIL privileges'; END IF;
 END $$;
 ROLLBACK;

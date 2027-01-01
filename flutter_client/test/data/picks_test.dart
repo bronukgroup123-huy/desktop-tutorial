@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:dio/dio.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_client/core/uuid.dart';
@@ -233,6 +234,7 @@ void main() {
       expect(adapter.requests[1].data, {
         'client_id': clientId,
         'path': 'u/c.jpg',
+        'photo_sha256': sha256.convert(const [0xff, 0xd8, 0xff, 0xd9]).toString(),
         'lat': 50.4501,
         'lng': 30.5234,
         'captured_at': '2026-11-10T09:30:00.000Z',
@@ -345,6 +347,8 @@ void main() {
         await pending;
         final body = f.apiAdapter.requests.last.data as Map;
         expect(body['retain_local_photo'], supported ? true : null);
+        final bytes = [for (final c in await photo().openRead().toList()) ...c];
+        expect(body['photo_sha256'], sha256.convert(bytes).toString(), reason: 'відбиток саме надісланого файлу');
       }
     });
 

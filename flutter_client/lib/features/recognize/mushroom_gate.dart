@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
 
-import 'package:flutter_client/features/recognize/ai_model.dart' show AiModelManifest;
+import 'package:flutter_client/features/recognize/ai_model.dart' show AiModelManifest, kEncoderFile;
 
 /// «Чи є на фото гриб» — лінійний критерій на векторі тієї ж моделі, що й розпізнавання (ADR-018 §18.4).
 ///
@@ -38,7 +38,7 @@ class MushroomGate {
 
   /// Лише той самий файл кодувальника: назва моделі не доказ — перенавчена чи інакше стиснута дає інші вектори.
   bool fits(AiModelManifest manifest, int dim) =>
-      dim == weights.length && manifest.files.any((f) => f.sha256 == encoderSha256);
+      dim == weights.length && manifest.files.any((f) => f.name == kEncoderFile && f.sha256 == encoderSha256);
 
   double score(Float32List vector) {
     var dot = 0.0, norm = 0.0;

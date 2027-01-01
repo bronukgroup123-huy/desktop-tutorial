@@ -42,7 +42,7 @@ DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n
   FROM public.mushroom_picks WHERE user_id = 'a1a1a1a1-0000-4000-8000-0000000000a1';
-  IF n <> 0 THEN
+  IF n IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 1 failed: neighbour reads % foreign picks directly, expected 0', n;
   END IF;
 
@@ -62,7 +62,7 @@ DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n
   FROM public.mushroom_picks WHERE user_id = 'a1a1a1a1-0000-4000-8000-0000000000a1';
-  IF n <> 0 THEN
+  IF n IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'Test 2 failed: stranger reads % foreign picks directly, expected 0', n;
   END IF;
 END $$;
@@ -76,10 +76,10 @@ DO $$
 DECLARE n INT;
 BEGIN
   SELECT count(*) INTO n FROM public.mushroom_picks WHERE user_id = 'a1a1a1a1-0000-4000-8000-0000000000a1';
-  IF n <> 2 THEN RAISE EXCEPTION 'Test 3 failed: author sees % own picks, expected 2', n; END IF;
+  IF n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 3 failed: author sees % own picks, expected 2', n; END IF;
 
   SELECT count(*) INTO n FROM public.user_consents;
-  IF n <> 1 THEN RAISE EXCEPTION 'Test 3b failed: author sees % consents, expected 1', n; END IF;
+  IF n IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 3b failed: author sees % consents, expected 1', n; END IF;
 
   BEGIN
     INSERT INTO public.user_consents (user_id, doc, version)
@@ -96,7 +96,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
-  IF NOT public.is_registered() THEN RAISE EXCEPTION 'Test 3e failed: registered user not recognised'; END IF;
+  IF public.is_registered() IS NOT TRUE THEN RAISE EXCEPTION 'Test 3e failed: registered user not recognised'; END IF;
 END $$;
 
 -- ─── 4. Гість: точки — лише через API (там public заборонено); сесії Наглядача — ні ─
@@ -106,7 +106,7 @@ SELECT set_config('request.jwt.claims',
 
 DO $$
 BEGIN
-  IF public.is_registered() THEN RAISE EXCEPTION 'Test 4 failed: guest treated as registered'; END IF;
+  IF public.is_registered() IS DISTINCT FROM FALSE THEN RAISE EXCEPTION 'Test 4 failed: guest treated as registered'; END IF;
 
   BEGIN
     INSERT INTO public.mushroom_picks (user_id, geom, mushroom_type, pick_type, species_id, display_geom)
@@ -166,7 +166,7 @@ BEGIN
   -- імпорт без region_id: тригер має заповнити його сам
   INSERT INTO public.forest_zones (polygon, forest_type) VALUES (inner_poly, 'pine');
   SELECT count(*) INTO filled FROM public.forest_zones WHERE polygon = inner_poly AND region_id = rid;
-  IF filled <> 1 THEN RAISE EXCEPTION 'Test 5d failed: trigger did not set region_id'; END IF;
+  IF filled IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 5d failed: trigger did not set region_id'; END IF;
   -- навіть якщо region_id порожній, RPC знаходить ліс за кордоном області
   ALTER TABLE public.forest_zones DISABLE TRIGGER forest_zones_set_region;
   UPDATE public.forest_zones SET region_id = NULL WHERE polygon = inner_poly;
@@ -181,12 +181,12 @@ DECLARE g JSONB; slug TEXT;
 BEGIN
   SELECT r.slug INTO slug FROM public.regions r WHERE r.slug IS NOT NULL ORDER BY r.id LIMIT 1;
   g := public.get_region_geometry(slug, 0.01);
-  IF g IS NULL OR jsonb_array_length(g->'bbox') <> 4 OR g->'geometry' IS NULL THEN
+  IF g IS NULL OR jsonb_array_length(g->'bbox') IS DISTINCT FROM 4 OR g->'geometry' IS NULL THEN
     RAISE EXCEPTION 'Test 6 failed: get_region_geometry(%) returned %', slug, left(g::text, 200);
   END IF;
 
   g := public.get_forest_zones_geojson_region((SELECT min(id) FROM public.regions), NULL, NULL, NULL, NULL, 10, 0.001);
-  IF g->>'type' <> 'FeatureCollection' THEN
+  IF g->>'type' IS DISTINCT FROM 'FeatureCollection' THEN
     RAISE EXCEPTION 'Test 6b failed: forest zones RPC returned %', left(g::text, 200);
   END IF;
 
