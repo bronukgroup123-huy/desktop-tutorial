@@ -32,13 +32,16 @@ class _Server {
   bool offline = false;
   int? refuse;
 
+  /// Номер пакета, який сервер уже врахував.
+  int? seen;
+
   FakeResponse call(RequestOptions r) {
     if (offline) return const FakeResponse.offline();
     final reply = _do(r);
     return loseReply ? const FakeResponse.offline() : reply;
   }
 
-  Map<String, dynamic> get _hike => {...ownerHike(), 'client_id': open};
+  Map<String, dynamic> get _hike => {...ownerHike(), 'client_id': open, 'track_seq': seen};
 
   FakeResponse _do(RequestOptions r) {
     if (r.method == 'GET') {
@@ -259,6 +262,51 @@ void main() {
     await session().sync();
     expect(server.tracks.last['points'], isEmpty);
     expect(server.tracks.last['here'], {'lat': 50.45001, 'lng': 30.52, 'acc': 6.0, 'age_s': 30});
+  });
+
+  test('точки, вік і місце — один знімок: нова точка, доки читали батарею, нічого не псує', () async {
+    addTearDown(() => HikeController.now = _realNow);
+    var now = DateTime(2026, 11, 20, 10);
+    HikeController.now = () => now;
+    final hike = c.read(hikeProvider.notifier)..addPoint(50.45, 30.52);
+    await hike.start(beforeStart: () async {
+      await begin();
+      return true;
+    });
+    await session().sync();
+    hike.debugPosition((lat: 50.45, lng: 30.52, t: now, acc: 8));
+    now = now.add(const Duration(minutes: 5));
+    final device = (c.read(hikeDeviceProvider) as FakeHikeDevice)..batteryGate = Completer<void>();
+    final syncing = session().sync();
+    await Future<void>.delayed(Duration.zero);
+    hike.debugPosition((lat: 50.46, lng: 30.52, t: now, acc: 8));
+    device.batteryGate!.complete();
+    await syncing;
+    final sent = server.tracks.last;
+    expect([for (final p in sent['points'] as List) (p as Map)['lat']], [50.45, 50.46]);
+    expect([sent['newest_age_s'], (sent['here'] as Map)['lat'], (sent['here'] as Map)['age_s']], [0, 50.46, 0]);
+  });
+
+  test('номер пакета щоразу більший — і після перезапуску, і коли годинник телефону перевели назад', () async {
+    c.read(hikeProvider.notifier).addPoint(50.45, 30.52);
+    await c.read(hikeProvider.notifier).start(beforeStart: () async {
+      await begin();
+      return true;
+    });
+    await session().sync();
+    await session().sync();
+    c = open();
+    c.read(guardianSessionProvider);
+    await session().restored;
+    await session().sync();
+    // сервер уже бачив значно більший номер: наступний — після нього
+    server.seen = 9000000000000;
+    await session().sync();
+    await session().sync();
+    final seqs = [for (final t in server.tracks) t['seq'] as int];
+    expect(seqs, [...seqs]..sort());
+    expect(seqs.toSet(), hasLength(seqs.length));
+    expect(seqs.last, 9000000000001);
   });
 
   test('трек: з останньою точкою йде її вік, після перезапуску — ні', () async {

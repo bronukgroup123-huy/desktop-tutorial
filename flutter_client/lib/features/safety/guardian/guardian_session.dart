@@ -131,6 +131,9 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
   /// Трек перезаписано з цього індексу, поки запит був у дорозі.
   int? _rewind;
 
+  /// Номер останнього надісланого пакета місця.
+  int _seq = 0;
+
   @override
   GuardianSessionState build() {
     // Інший акаунт — відповіді на запити попереднього більше не стосуються цього стану.
@@ -341,19 +344,22 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       }
       final id = state.hikeId;
       if (id == null) return;
-      final track = ref.read(hikeProvider).track;
-      final from = state.sent.clamp(0, track.length);
-      final batch = track.sublist(from, min(track.length, from + 500));
-      _rewind = null;
       int? battery;
       try {
         battery = await ref.read(hikeDeviceProvider).battery();
       } catch (_) {}
       // Поки питали батарею, увійшов інший акаунт або похід закрито — точки вже не його.
       if (epoch != _epoch || state.hikeId != id) return;
+      // Точки, їхній вік і місце — один знімок, без очікувань усередині: інакше вік нової точки дістався б старій.
+      final track = ref.read(hikeProvider).track;
+      final from = state.sent.clamp(0, track.length);
+      final batch = track.sublist(from, min(track.length, from + 500));
+      _rewind = null;
+      // Час — щоб після перезапуску номер був більший за попередні; якщо годинник перевели назад, номер підкаже сервер.
+      _seq = max(max(_seq, state.view?.trackSeq ?? 0) + 1, clock.now().millisecondsSinceEpoch);
       final hike = ref.read(hikeProvider.notifier);
       final age = batch.isEmpty || from + batch.length < track.length ? null : hike.newestAge;
-      final view = await ref.read(guardianRepositoryProvider).track(id, batch, battery: battery, newestAge: age, here: hike.currentFix);
+      final view = await ref.read(guardianRepositoryProvider).track(id, batch, seq: _seq, battery: battery, newestAge: age, here: hike.currentFix);
       if (epoch != _epoch || state.hikeId != id || view.id != id || view.sosRevision < state.sosRevision) return;
       final sent = from + batch.length;
       state = GuardianSessionState(hikeId: id, sent: min(sent, _rewind ?? sent), view: view);

@@ -20,7 +20,7 @@ typedef PickPhotoChecker = Future<PickPhotoCheck?> Function(Future<Uint8List> Fu
 
 final pickPhotoCheckerProvider = Provider<PickPhotoChecker>((ref) => (photo, speciesId) async {
       try {
-        final recognizer = await ref.read(recognizerProvider.future);
+        final recognizer = await ref.read(openRecognizerProvider)();
         if (recognizer == null) return null;
         final (subject, r) = await recognizer.checkFind(await photo());
         final v = recognizer.manifest.version;

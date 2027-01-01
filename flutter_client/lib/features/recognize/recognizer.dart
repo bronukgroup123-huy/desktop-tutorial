@@ -346,7 +346,19 @@ final recognizerProvider = FutureProvider<AiRecognizer?>((ref) async {
     gone = true;
     r?.dispose();
   });
+  if (!await ref.read(aiModelProvider.notifier).proven(installed) || gone) return null;
   r = await AiRecognizer.open(dir, installed);
   if (gone) r.dispose(); // поки відкривали, модель змінилася
   return r;
 });
+
+/// Дочекатися розпізнавача. Поки модель відкривається, її можуть вимкнути чи оновити; без слухача провайдер тоді не
+/// перерахувався б, і «Розпізнаю…» висіло б без кінця.
+final openRecognizerProvider = Provider<Future<AiRecognizer?> Function()>((ref) => () async {
+      final alive = ref.listen(recognizerProvider, (_, _) {});
+      try {
+        return await ref.read(recognizerProvider.future);
+      } finally {
+        alive.close();
+      }
+    });

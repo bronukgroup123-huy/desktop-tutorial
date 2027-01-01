@@ -230,6 +230,49 @@ void main() {
       expect(await Directory(recognitionsDir(photos.path, b)).exists(), isFalse);
     });
 
+    /// Запуски: під час першого щось не вдається, потім на телефоні вже профіль B.
+    Future<void> brokenThenOther(_Flaky broken) async {
+      await files.write('me_profile', {'user_id': a, 'me': <String, dynamic>{}});
+      await files.write(AccountStore.checklist, {'x': 1});
+      await adoptLegacyPrivateData(broken, photos);
+      await files.write('me_profile', {'user_id': b, 'me': <String, dynamic>{}});
+      await adoptLegacyPrivateData(files, photos);
+      expect(await cardOf(b), isNull, reason: 'чужа картка');
+      expect(await AccountStore(files, b).read(AccountStore.checklist), isNull);
+      expect([for (final k in AccountStore.keys) if (await files.has(k)) k], isEmpty);
+      expect(await files.readBytes(legacyOwnerKey), isNull, reason: 'рішення прибрано, коли все перенесено');
+    }
+
+    test('перенесення зірвалось, а далі ввійшов інший — дістається першому', () async {
+      await brokenThenOther(_Flaky(files.dir, failMove: {AccountStore.rescueCard}));
+      expect(await cardOf(a), {'name': 'Олена'});
+    });
+
+    test('переносити не вдалося зовсім: ні запису, ні файлів — решта дістається першому', () async {
+      await brokenThenOther(_Flaky(files.dir, failMove: {...AccountStore.keys}));
+      expect(await cardOf(a), {'name': 'Олена'});
+      expect((await AccountStore(files, a).read(AccountStore.checklist))?.data, {'x': 1});
+    });
+
+    test('диск переповнено, рішення не записалось — дані однаково переходять до власника', () async {
+      await brokenThenOther(_Flaky(files.dir, full: true));
+      expect(await cardOf(a), {'name': 'Олена'});
+    });
+
+    test('чиї — невідомо, а видалити не вдалося: наступному, хто ввійшов, не дістаються', () async {
+      await adoptLegacyPrivateData(_Flaky(files.dir, failDelete: true), photos);
+      await files.write('me_profile', {'user_id': b, 'me': <String, dynamic>{}});
+      await adoptLegacyPrivateData(files, photos);
+      expect([await cardOf(b), await files.has(AccountStore.rescueCard)], [null, false]);
+    });
+
+    test('пошкоджене рішення — власник невідомий, а не той, хто ввійшов зараз', () async {
+      await files.writeBytes(legacyOwnerKey, [0xff, 0x00, 0x41]);
+      await files.write('me_profile', {'user_id': b, 'me': <String, dynamic>{}});
+      await adoptLegacyPrivateData(files, photos);
+      expect([await cardOf(b), await files.has(AccountStore.rescueCard)], [null, false]);
+    });
+
     test('розпізнавання завершилось після видалення акаунта — історія не повертається', () async {
       final before = RecognitionHistory.directory;
       RecognitionHistory.directory = () async => photos;
@@ -276,4 +319,24 @@ void main() {
       expect(await photos.exists(), isTrue);
     });
   });
+}
+
+/// Телефон, на якому частина дій із файлами не вдається.
+class _Flaky extends LocalStore {
+  _Flaky(super.dir, {this.failMove = const {}, this.failDelete = false, this.full = false});
+
+  final Set<String> failMove;
+  final bool failDelete;
+  final bool full;
+
+  @override
+  Future<void> move(String from, String to) =>
+      failMove.contains(from) ? throw const FileSystemException('io') : super.move(from, to);
+
+  @override
+  Future<void> delete(String key) => failDelete ? throw const FileSystemException('io') : super.delete(key);
+
+  @override
+  Future<void> writeBytes(String key, List<int> bytes) =>
+      full ? throw const FileSystemException('disk full') : super.writeBytes(key, bytes);
 }

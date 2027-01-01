@@ -51,11 +51,13 @@ class GuardianRepository {
   /// Точки треку й батарея; відповідь — актуальний стан походу (чи питати «Все добре?»).
   /// [newestAge] — скільки тому телефон отримав останню точку: сервер не покладається на годинник телефону.
   /// [here] — де телефон зараз і скільки тому це виміряно: людина, що стоїть на місці, нових точок не дає.
+  /// [seq] — номер пакета, щоразу більший: той самий або старіший пакет, що дійшов згодом, місця не змінить.
   Future<OwnerHike> track(String hikeId, List<({double lat, double lng, DateTime t, double acc})> points,
-      {int? battery, Duration? newestAge, ({double lat, double lng, double acc, Duration age})? here}) async {
+      {required int seq, int? battery, Duration? newestAge, ({double lat, double lng, double acc, Duration age})? here}) async {
     final data = await _post({
       'action': 'track',
       'hike_id': hikeId,
+      'seq': seq,
       'points': [for (final p in points) {'lat': p.lat, 'lng': p.lng, 't': p.t.toUtc().toIso8601String(), 'acc': p.acc}],
       'battery': ?battery,
       'newest_age_s': ?newestAge?.inSeconds,

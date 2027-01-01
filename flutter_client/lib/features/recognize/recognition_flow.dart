@@ -45,7 +45,7 @@ class _RecognitionFlowScreenState extends ConsumerState<RecognitionFlowScreen> {
     final history = ref.read(recognitionStoreProvider); // акаунт, який зробив знімок
     final minimum = Future<void>.delayed(RecognitionFlowScreen.minThinking);
     try {
-      final recognizer = await ref.read(recognizerProvider.future);
+      final recognizer = await ref.read(openRecognizerProvider)();
       if (recognizer == null) throw StateError('no model');
       final r = await recognizer.recognize(widget.photos);
       await minimum;

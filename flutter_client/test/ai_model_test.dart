@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_client/features/recognize/ai_model.dart';
 import 'package:flutter_client/features/recognize/mushroom_gate.dart';
 import 'package:flutter_client/features/recognize/recognize_banner.dart';
+import 'package:flutter_client/features/recognize/recognizer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -131,6 +132,43 @@ void main() {
     await c2.read(aiModelProvider.notifier).start();
     expect(c2.read(aiModelProvider).ready, isTrue);
     expect(model.readAsBytesSync(), r.files['bioclip2_vision_int8.onnx']);
+  });
+
+  test('Зіпсувався вміст, а розмір і час зміни ті самі — перед розпізнаванням модель вимикається', () async {
+    final r = FakeRelease()..install();
+    await container().read(aiModelProvider.notifier).start();
+    final file = dir.listSync().whereType<File>().firstWhere((f) => f.path.endsWith('species_text.f16'));
+    final before = file.lastModifiedSync();
+    file
+      ..writeAsBytesSync([...r.files['species_text.f16']!]..[3] ^= 0xff)
+      ..setLastModifiedSync(before);
+    AiModelController.forgetHashed(); // новий запуск застосунку
+    AiModelIo.fetch = (_) async => null;
+
+    final c = container();
+    final ctrl = c.read(aiModelProvider.notifier);
+    await ctrl.refresh();
+    expect(c.read(aiModelProvider).ready, isTrue, reason: 'швидка перевірка вмісту не читає');
+    expect(await c.read(openRecognizerProvider)().timeout(const Duration(seconds: 5)), isNull);
+    expect([c.read(aiModelProvider).ready, c.read(aiModelProvider).error], [false, contains('пошкоджено')]);
+    // і після ще одного запуску позначка не обманює
+    final c2 = container();
+    await c2.read(aiModelProvider.notifier).refresh();
+    expect(c2.read(aiModelProvider).ready, isFalse);
+  });
+
+  test('Справна модель: хеш — один раз після запуску; одночасні запити чекають на одну перевірку', () async {
+    FakeRelease().install();
+    await container().read(aiModelProvider.notifier).start();
+    AiModelController.forgetHashed();
+    final c = container();
+    final ctrl = c.read(aiModelProvider.notifier);
+    await ctrl.refresh();
+    final m = c.read(aiModelProvider).installed!;
+    final first = ctrl.proven(m);
+    expect(identical(first, ctrl.proven(m)), isTrue);
+    expect(await first, isTrue);
+    expect([await ctrl.proven(m), c.read(aiModelProvider).ready], [true, true]);
   });
 
   test('Позначок перевірки немає (попередня версія застосунку) — хеш рахується один раз', () async {

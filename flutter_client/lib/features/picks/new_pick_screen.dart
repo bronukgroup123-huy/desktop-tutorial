@@ -154,6 +154,8 @@ class _NewPickScreenState extends ConsumerState<NewPickScreen> {
   void initState() {
     super.initState();
     _checkPhoto(widget.photo);
+    // Фото перевірить модель на телефоні; її файл звіряємо зараз, а не коли людина вже натиснула «Зберегти».
+    Future(() => mounted ? ref.read(aiModelProvider.notifier).warmUp() : null);
     if (widget.draft == null) _keepDraft();
   }
 

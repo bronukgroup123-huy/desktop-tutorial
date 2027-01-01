@@ -226,16 +226,75 @@ class AiModelController extends Notifier<AiModelState> {
     }
   }
 
-  /// Файл на місці й саме той. sha256 великої моделі — кілька секунд, тому рахуємо один раз і запам'ятовуємо
-  /// час зміни файлу; змінився хоч він, хоч розмір — рахуємо знову.
+  /// Файл на місці й саме той. Для напису «модель готова» досить позначки про попередню перевірку (розмір і час зміни
+  /// файлу ті самі); перед самим розпізнаванням вміст звіряє [proven].
   Future<bool> _verified(Directory dir, AiModelFile f, {bool again = false}) async {
-    final stat = await File('${dir.path}/${f.storedName}').stat();
+    final path = '${dir.path}/${f.storedName}';
+    final stat = await File(path).stat();
     if (stat.type != FileSystemEntityType.file || stat.size != f.size) return false;
     final at = stat.modified.microsecondsSinceEpoch;
     if (!again && (await _marks(dir))[f.storedName] == at) return true;
-    if (await _sha256Of('${dir.path}/${f.storedName}') != f.sha256) return false;
+    if (await _sha256Of(path) != f.sha256) return false;
+    _hashed[path] = at;
     await _mark(dir, f, at);
     return true;
+  }
+
+  /// Файли, чий sha256 пораховано після запуску застосунку, і час їхньої зміни тоді.
+  static final _hashed = <String, int>{};
+
+  /// «Застосунок запущено знову» (тести).
+  @visibleForTesting
+  static void forgetHashed() => _hashed.clear();
+
+  (AiModelManifest, Future<bool>)? _proving;
+
+  /// Вміст усіх файлів комплекту — саме той, що в маніфесті: sha256 рахується один раз після кожного запуску, до
+  /// першого розпізнавання. Час зміни файлу не доводить, що файл цілий, а від моделі залежить, чи впізнає вона отруйний
+  /// гриб. Ні — модель вимикається, і її можна завантажити знову.
+  Future<bool> proven(AiModelManifest m) {
+    final now = _proving;
+    if (now != null && identical(now.$1, m)) return now.$2;
+    late final Future<bool> job;
+    job = _prove(m).whenComplete(() {
+      if (identical(_proving?.$2, job)) _proving = null;
+    });
+    _proving = (m, job);
+    return job;
+  }
+
+  Future<bool> _prove(AiModelManifest m) async {
+    var good = false;
+    try {
+      final dir = await AiModelIo.directory();
+      if (dir == null) return false;
+      good = true;
+      for (final f in m.files) {
+        final path = '${dir.path}/${f.storedName}';
+        final stat = await File(path).stat();
+        if (stat.size == f.size && _hashed[path] == stat.modified.microsecondsSinceEpoch) continue;
+        if (!await _verified(dir, f, again: true)) {
+          good = false;
+          break;
+        }
+      }
+      // Без позначок наступна перевірка теж порахує хеш, а не повірить часу зміни.
+      if (!good && await _marksFile(dir).exists()) await _marksFile(dir).delete();
+    } catch (_) {
+      good = false;
+    }
+    if (!good && state.installed?.version == m.version) {
+      state = state.copyWith(clearInstalled: true, error: 'Файл моделі на телефоні пошкоджено — завантажте її ще раз.');
+    }
+    return good;
+  }
+
+  /// Порахувати хеш заздалегідь, поки людина наводить камеру.
+  Future<void> warmUp() async {
+    try {
+      final m = state.installed ?? await _local();
+      if (m != null) await proven(m);
+    } catch (_) {}
   }
 
   static File _marksFile(Directory dir) => File('${dir.path}/verified.json');
@@ -381,7 +440,9 @@ class AiModelController extends Notifier<AiModelState> {
         break;
       }
       final file = await part.rename('${dir.path}/${f.storedName}');
-      await _mark(dir, f, (await file.stat()).modified.microsecondsSinceEpoch);
+      final at = (await file.stat()).modified.microsecondsSinceEpoch;
+      _hashed[file.path] = at;
+      await _mark(dir, f, at);
     }
     if (!_cancel && error == null) {
       final next = File('${dir.path}/manifest.json.next');

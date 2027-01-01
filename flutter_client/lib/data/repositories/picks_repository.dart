@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:dio/dio.dart';
 
 import '../api/api_client.dart';
@@ -118,6 +119,9 @@ class PicksRepository {
       throw const ApiException(code: ApiException.invalidPhoto);
     }
     final requireSession = captureSessionGuard();
+    // Саме той файл, що піде на сервер: за ним сервер відрізнить повтор від іншого знімка.
+    final sha = (await sha256.bind(photo.openRead()).first).toString();
+    requireSession();
     final target = await _api.post('/v1-picks/upload-url', body: {
       'client_id': pick.clientId,
       'content_type': photo.contentType,
@@ -144,6 +148,7 @@ class PicksRepository {
     final created = await _api.post('/v1-picks', body: {
       'client_id': pick.clientId,
       'path': path,
+      'photo_sha256': sha,
       'lat': pick.point.latitude,
       'lng': pick.point.longitude,
       'captured_at': pick.capturedAt.toUtc().toIso8601String(),

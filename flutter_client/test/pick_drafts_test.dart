@@ -68,6 +68,9 @@ void main() {
           'captured_at': ?saved?.toIso8601String(), 'photo_matches': ?matches,
         }).hasOtherPhoto(at);
     expect([other(saved: at, matches: false), other(saved: at.add(const Duration(minutes: 1)), matches: true)], [true, false]);
+    // сервер порівнює, але цього разу не зміг — не вдаємо, що фото те саме
+    expect(CreatedPick.fromJson({'id': 'x', 'visibility': 'private', 'status_label': '', 'marker_color': '#9e9e9e',
+        'captured_at': at.toIso8601String(), 'photo_matches': null}).hasOtherPhoto(at), isTrue);
     expect([other(saved: at), other(saved: at.add(const Duration(minutes: 1))), other()], [false, true, false]);
   });
 

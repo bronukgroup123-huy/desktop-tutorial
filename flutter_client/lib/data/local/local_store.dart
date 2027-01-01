@@ -98,6 +98,11 @@ class LocalStore {
     }
   }
 
+  Future<bool> has(String key) => _file(key).exists();
+
+  /// Перейменовує запис — одна дія файлової системи: або старий ключ, або новий, і місця на диску не треба.
+  Future<void> move(String from, String to) async => _file(from).rename(_file(to).path);
+
   Future<void> delete(String key) async {
     for (final f in [_file(key), _file(key, 'bin')]) {
       if (await f.exists()) await f.delete();
