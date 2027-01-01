@@ -506,11 +506,11 @@ function valuesOf(doc, key) {
 /** Кожна дія GitHub — лише перевірений коміт; оновлення версії змінює SHA тут і в процесах разом. */
 const REVIEWED_ACTIONS = new Map([
   ["actions/checkout", ["3d3c42e5aac5ba805825da76410c181273ba90b1", "v7"]],
-  ["actions/cache", ["caa296126883cff596d87d8935842f9db880ef25", "v5"]],
-  ["actions/cache/restore", ["caa296126883cff596d87d8935842f9db880ef25", "v5"]],
+  ["actions/cache", ["55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6"]],
+  ["actions/cache/restore", ["55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6"]],
   ["actions/setup-java", ["d1374f8ac74474200d16ef8ecee22c7ae7a51880", "v6"]],
   ["actions/setup-node", ["249970729cb0ef3589644e2896645e5dc5ba9c38", "v6"]],
-  ["actions/setup-python", ["ece7cb06caefa5fff74198d8649806c4678c61a1", "v6"]],
+  ["actions/setup-python", ["6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", "v7"]],
   ["actions/upload-artifact", ["cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7"]],
   ["actions/download-artifact", ["9000827ccba6bdab643e8b6fd33ac0654aef8333", "v8"]],
   ["denoland/setup-deno", ["22d081ff2d3a40755e97629de92e3bcbfa7cf2ed", "v2"]],
@@ -865,8 +865,8 @@ export function validateCheckoutActionMajor(name, source) {
 export function validateCacheActionMajors(name, source) {
   const errors = [];
   const requiredMajors = new Map([
-    ["actions/cache", "v5"],
-    ["actions/cache/restore", "v5"],
+    ["actions/cache", "v6"],
+    ["actions/cache/restore", "v6"],
   ]);
 
   for (const [action, requiredMajor] of requiredMajors) {
@@ -889,8 +889,8 @@ export function validateSetupPythonActionMajor(name, source) {
   for (const match of source.matchAll(pattern)) {
     expect(
       errors,
-      match[1] === "v6",
-      `${name}: actions/setup-python must use v6, found ${match[1]}`,
+      match[1] === "v7",
+      `${name}: actions/setup-python must use v7, found ${match[1]}`,
     );
   }
   if (errors.length) throw new Error(errors.join("\n"));

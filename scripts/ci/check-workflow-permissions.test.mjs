@@ -515,8 +515,8 @@ test("legacy checkout majors are rejected", () => {
 
 test("workflow cache actions stay on the validated Node 24 major", () => {
   const source = [
-    "      - uses: actions/cache@v5",
-    "      - uses: actions/cache/restore@v5",
+    "      - uses: actions/cache@v6",
+    "      - uses: actions/cache/restore@v6",
   ].join("\n");
   assert.doesNotThrow(() => validateCacheActionMajors("valid.yml", source));
 });
@@ -524,26 +524,32 @@ test("workflow cache actions stay on the validated Node 24 major", () => {
 test("legacy cache majors are rejected", () => {
   assert.throws(
     () => validateCacheActionMajors("legacy.yml", "      - uses: actions/cache@v4"),
-    /actions\/cache must use v5, found v4/,
+    /actions\/cache must use v6, found v4/,
   );
 });
 
 test("legacy restore-only cache majors are rejected", () => {
   assert.throws(
     () => validateCacheActionMajors("legacy.yml", "      - uses: actions/cache\/restore@v4"),
-    /actions\/cache\/restore must use v5, found v4/,
+    /actions\/cache\/restore must use v6, found v4/,
   );
 });
 
 test("workflow setup-python actions stay on the validated Node 24 major", () => {
-  assert.doesNotThrow(() => validateSetupPythonActionMajor("valid.yml", "      - uses: actions/setup-python@v6"));
+  assert.doesNotThrow(() => validateSetupPythonActionMajor("valid.yml", "      - uses: actions/setup-python@v7"));
 });
 
 test("legacy setup-python majors are rejected", () => {
   assert.throws(
     () => validateSetupPythonActionMajor("legacy.yml", "      - uses: actions/setup-python@v5"),
-    /actions\/setup-python must use v6, found v5/,
+    /actions\/setup-python must use v7, found v5/,
   );
+});
+
+test("previous cache and setup-python majors are rejected after upgrade", () => {
+  assert.throws(() => validateCacheActionMajors("previous.yml", "      - uses: actions/cache@v5"), /must use v6, found v5/);
+  assert.throws(() => validateCacheActionMajors("previous.yml", "      - uses: actions/cache/restore@v5"), /must use v6, found v5/);
+  assert.throws(() => validateSetupPythonActionMajor("previous.yml", "      - uses: actions/setup-python@v6"), /must use v7, found v6/);
 });
 
 test("active workflow setup-node actions stay on the validated Node 24 major", () => {
