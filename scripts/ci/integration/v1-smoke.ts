@@ -377,10 +377,10 @@ for (let i = 0; i < 30; i++) {
 }
 check("wave alerts: background work finished", JSON.stringify(waveChecked) === JSON.stringify([{ day: waveDay, done: true }]), waveChecked);
 
+// Завдання розкладу — з тим самим тілом і заголовками, що в міграції 20270101140000.
+const scheduled = { method: "POST", headers: { apikey: ANON, "Content-Type": "application/json", "x-mr-server-key": SERVICE, "x-mr-background": "1" }, body: "{}" };
 // Прибирання фото за розкладом: відповідь одразу, звіт (лише перегляд, без видалення) — після неї.
-const cleanupTick = await fetch(`${API}/functions/v1/v1-photo-cleanup`, {
-  method: "POST", headers: { apikey: ANON, "x-mr-server-key": SERVICE, "x-mr-background": "1" },
-});
+const cleanupTick = await fetch(`${API}/functions/v1/v1-photo-cleanup`, scheduled);
 check("photo cleanup: background start", cleanupTick.status === 202, [cleanupTick.status, await json(cleanupTick)]);
 let cleanupRuns: unknown = null;
 for (let i = 0; i < 30; i++) {
@@ -391,9 +391,7 @@ for (let i = 0; i < 30; i++) {
 }
 check("photo cleanup: background report", JSON.stringify(cleanupRuns) === JSON.stringify([{ mode: "dry_run", deleted_objects: 0, truncated: false }]), cleanupRuns);
 // Звірка оплат без налаштованого магазину: одразу відповідає, що працювати нема з чим.
-const syncTick = await fetch(`${API}/functions/v1/v1-billing-reconcile`, {
-  method: "POST", headers: { apikey: ANON, "x-mr-server-key": SERVICE, "x-mr-background": "1" },
-});
+const syncTick = await fetch(`${API}/functions/v1/v1-billing-reconcile`, scheduled);
 const syncAnswer = await json(syncTick);
 check("billing sync: not configured", syncTick.status === 200 && (syncAnswer.data as { configured?: boolean } | undefined)?.configured === false, [syncTick.status, syncAnswer]);
 
