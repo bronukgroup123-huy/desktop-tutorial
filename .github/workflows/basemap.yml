@@ -89,7 +89,7 @@ jobs:
       - name: Cache key
         id: week
         run: echo "key=geofabrik-ukraine-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         id: cache
         with:
           path: osm/ukraine-latest.osm.pbf
@@ -157,13 +157,13 @@ jobs:
         id: week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       # Файл України — лише з кешу, який заповнило завдання «Ukraine extract».
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: osm/ukraine-latest.osm.pbf
           key: ${{ needs.extract.outputs.key }}
           fail-on-cache-miss: true
       # Natural Earth і полігони води Planetiler качає сам (--download); зберігаємо між запусками.
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: data/sources
           key: planetiler-sources-${{ env.PT_JAR_VERSION }}-${{ steps.week.outputs.week }}
@@ -212,7 +212,7 @@ jobs:
 
       # Рішення PO 2026-12-07: за межею області в карті нічого не лишається (лише фон застосунку).
       # Тайли всередині — без змін, поза областю — викидаються, на межі — обрізаються по межі.
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
       - name: Clip to the region border → PMTiles
