@@ -297,6 +297,146 @@ void main() {
     });
   }
 
+  group('застосунок закрили посеред походу', () {
+    final t0 = DateTime(2026, 11, 20, 10);
+    late Duration passed, moved, booted;
+    late String boot;
+
+    HikeController hike() => c.read(hikeProvider.notifier);
+    List<DateTime> times() => [for (final p in c.read(hikeProvider).track) p.t];
+    Object? sentTimes() => [for (final p in server.tracks.last['points'] as List) DateTime.parse((p as Map)['t'] as String).toLocal()];
+    void fix(double lat) => hike().debugPosition((lat: lat, lng: 30.52, t: t0.add(passed + moved), acc: 8));
+
+    /// Дві точки: перша вже на сервері, друга — ні; потім застосунок закрито.
+    Future<void> leave() async {
+      passed = moved = booted = Duration.zero;
+      boot = 'b1';
+      _fakeClock(() => t0.add(passed + moved), () => passed - booted, () => boot);
+      hike().addPoint(50.45, 30.52);
+      await hike().start(beforeStart: () async {
+        await begin();
+        return true;
+      });
+      fix(50.45);
+      await session().sync();
+      await session().sync();
+      passed = const Duration(minutes: 5);
+      fix(50.451);
+      c.dispose();
+      await pumpEventQueue();
+    }
+
+    Future<void> reopen() async {
+      c = open();
+      c.read(guardianSessionProvider);
+      await session().restored;
+      await hike().restored;
+      expect(c.read(hikeProvider).active, isTrue);
+    }
+
+    for (final shift in const [Duration.zero, Duration(minutes: -10), Duration(hours: -1), Duration(hours: 1)]) {
+      test('годинник перевели ($shift) — вік відомий, а час точок незмінний', () async {
+        await leave();
+        passed = const Duration(minutes: 15);
+        moved = shift;
+        await reopen();
+        await session().sync();
+        final old = [t0, t0.add(const Duration(minutes: 5))];
+        expect(times(), old);
+        expect([sentTimes(), server.tracks.last['newest_age_s']], [[old.last], 600]);
+        expect(server.tracks.last.containsKey('here'), isFalse, reason: 'нового виміру ще немає');
+        passed = const Duration(minutes: 20);
+        fix(50.452);
+        await session().sync();
+        expect(times(), [...old, t0.add(passed)]);
+        expect([sentTimes(), server.tracks.last['newest_age_s']], [[t0.add(passed)], 0]);
+        // і ще один перезапуск — та сама шкала
+        c.dispose();
+        await pumpEventQueue();
+        passed = const Duration(minutes: 30);
+        await reopen();
+        fix(50.453);
+        expect(times(), [...old, t0.add(const Duration(minutes: 20)), t0.add(passed)]);
+      });
+    }
+
+    test('телефон перезавантажили: вік невідомий, доки немає нового виміру; час точок незмінний', () async {
+      await leave();
+      booted = const Duration(minutes: 14);
+      boot = 'b2';
+      passed = const Duration(minutes: 15);
+      await reopen();
+      await session().sync();
+      expect(sentTimes(), [t0.add(const Duration(minutes: 5))]);
+      expect(server.tracks.last.containsKey('newest_age_s'), isFalse);
+      fix(50.452);
+      expect(times().last, t0.add(passed));
+      expect(hike().newestAge, Duration.zero);
+    });
+
+    test('перезавантажили й перевели годинник назад: новий вимір не стає давнішим за старі', () async {
+      await leave();
+      booted = const Duration(minutes: 14);
+      boot = 'b2';
+      passed = const Duration(minutes: 15);
+      moved = const Duration(hours: -1);
+      await reopen();
+      passed = const Duration(minutes: 16);
+      fix(50.452);
+      final t = times();
+      expect(t.take(2), [t0, t0.add(const Duration(minutes: 5))]);
+      expect([t, t.last.isAfter(t[1]), t.last.isAfter(t0.add(passed))], [[...t]..sort(), true, false]);
+      expect(hike().newestAge, Duration.zero);
+    });
+
+    test('похід, збережений попередньою версією (без відліку), відновлюється', () async {
+      await leave();
+      final key = store.data.keys.firstWhere((k) => k.startsWith('hike.'));
+      for (final broken in [null, 'x', {'at': 'x'}]) {
+        store.data[key] = {...store.data[key] as Map<String, dynamic>, 'clock': broken};
+        passed = const Duration(minutes: 15);
+        await reopen();
+        expect([times(), hike().newestAge], [[t0, t0.add(const Duration(minutes: 5))], null]);
+        c.dispose();
+        await pumpEventQueue();
+      }
+      c = open();
+    });
+  });
+
+  test('час від увімкнення недоступний — давній вік не вигадуємо', () async {
+    final t0 = DateTime(2026, 11, 20, 10);
+    var now = t0;
+    _fakeClock(() => now, () => null);
+    final hike = c.read(hikeProvider.notifier)..addPoint(50.45, 30.52);
+    await hike.start();
+    hike.debugPosition((lat: 50.45, lng: 30.52, t: now, acc: 8));
+    now = now.add(const Duration(seconds: 20));
+    expect([hike.newestAge, hike.currentFix?.age], [const Duration(seconds: 20), const Duration(seconds: 20)]);
+    now = now.add(const Duration(minutes: 5));
+    expect([hike.newestAge, hike.currentFix], [null, null]);
+  });
+
+  test('понад 500 точок без зв\'язку: вік — кожного пакета свій', () async {
+    final t0 = DateTime(2026, 11, 20, 10);
+    var passed = Duration.zero;
+    _fakeClock(() => t0.add(passed), () => passed);
+    final hike = c.read(hikeProvider.notifier)..addPoint(50.45, 30.52);
+    await hike.start(beforeStart: () async {
+      await begin();
+      return true;
+    });
+    await session().sync();
+    for (var i = 0; i < 510; i++) {
+      passed = Duration(seconds: 60 * i);
+      hike.debugPosition((lat: 50.45 + i * 0.0002, lng: 30.52, t: t0.add(passed), acc: 8));
+    }
+    await session().sync();
+    expect([(server.tracks.last['points'] as List).length, server.tracks.last['newest_age_s']], [500, 600]);
+    await session().sync();
+    expect([(server.tracks.last['points'] as List).length, server.tracks.last['newest_age_s']], [10, 0]);
+  });
+
   test('час виміру від супутника переведення годинника не змінює', () async {
     final t0 = DateTime(2026, 11, 20, 10);
     var passed = Duration.zero, moved = Duration.zero;
@@ -318,6 +458,8 @@ void main() {
     final d = bootTime()! - a!;
     expect(d, greaterThanOrEqualTo(const Duration(milliseconds: 19)));
     expect(d, lessThan(const Duration(seconds: 10)));
+    expect(bootId(), isNotNull);
+    expect(bootId(), bootId());
   });
 
   test('точки, вік і місце — один знімок: нова точка, доки читали батарею, нічого не псує', () async {
@@ -388,11 +530,13 @@ void main() {
 final _realNow = HikeController.now;
 
 /// Годинник телефону й час від його увімкнення, який переведення годинника не змінює.
-void _fakeClock(DateTime Function() wall, Duration Function() boot) {
+void _fakeClock(DateTime Function() wall, Duration? Function() boot, [String? Function() number = bootId]) {
   addTearDown(() {
     HikeController.now = _realNow;
     HikeController.boot = bootTime;
+    HikeController.bootNumber = bootId;
   });
   HikeController.now = wall;
   HikeController.boot = boot;
+  HikeController.bootNumber = number;
 }

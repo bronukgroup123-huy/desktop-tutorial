@@ -358,7 +358,7 @@ class GuardianSessionController extends Notifier<GuardianSessionState> {
       // Час — щоб після перезапуску номер був більший за попередні; якщо годинник перевели назад, номер підкаже сервер.
       _seq = max(max(_seq, state.view?.trackSeq ?? 0) + 1, clock.now().millisecondsSinceEpoch);
       final hike = ref.read(hikeProvider.notifier);
-      final age = batch.isEmpty || from + batch.length < track.length ? null : hike.newestAge;
+      final age = batch.isEmpty ? null : hike.ageOf(batch.last);
       final view = await ref.read(guardianRepositoryProvider).track(id, batch, seq: _seq, battery: battery, newestAge: age, here: hike.currentFix);
       if (epoch != _epoch || state.hikeId != id || view.id != id || view.sosRevision < state.sosRevision) return;
       final sent = from + batch.length;

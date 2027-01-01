@@ -2112,7 +2112,7 @@ paths:
                       t: { type: string, format: date-time }
                       acc: { type: number }
                 seq: { type: integer, minimum: 1, description: 'track: номер пакета; без нього `here` не враховується' }
-                newest_age_s: { type: integer, minimum: 0, maximum: 604800, description: 'track: вік останньої в масиві точки, с — за часом від увімкнення телефону, а не за годинником' }
+                newest_age_s: { type: integer, minimum: 0, maximum: 604800, description: 'track: вік останньої в масиві точки, с — за часом від увімкнення телефону, а не за годинником; немає — невідомо (телефон перезавантажили)' }
                 here:
                   type: object
                   description: 'track: останній точний вимір місця; t — його власний час (як у points), age_s — скільки секунд тому телефон його отримав'

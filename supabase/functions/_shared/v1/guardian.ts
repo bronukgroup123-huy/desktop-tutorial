@@ -952,21 +952,49 @@ function newestPoint(raw: unknown): { ms: number; lat: unknown; lng: unknown } |
   return best;
 }
 
+/** Остання точка пакета: нова версія шле їх у порядку запису, і саме її вік каже `newest_age_s`. */
+function lastPoint(raw: unknown): { ms: number; lat: unknown; lng: unknown } | null {
+  const p = Array.isArray(raw) ? raw[raw.length - 1] : null, ms = new Date(p?.t).getTime();
+  return p && Number.isFinite(ms) ? { ms, lat: p.lat, lng: p.lng } : null;
+}
+
 /**
- * Точки йдуть у порядку запису. Час пішов назад — між ними перевели годинник телефону (і застосунок перезапустили,
- * інакше він виправив би час сам): давніші точки зсуваємо так, щоб вони закінчились перед новішими. Вік і зсув
- * пакета стосуються останньої точки.
+ * Час пішов назад — між точками перевели годинник телефону (і застосунок не міг виправити час сам). [offsetS] — зсув
+ * останньої точки. Давніші мають той зсув, з яким похід ішов досі ([knownS]), — їхній час лишається первісним; якщо він
+ * не підходить — закінчуються перед новішими. Повертає точки за шкалою останньої.
  */
-function straighten(raw: unknown): unknown {
+function alignPoints(raw: unknown, offsetS: number, knownS: number | null): unknown {
   if (!Array.isArray(raw)) return raw;
   const out = raw.slice();
-  let back = 0;
+  let off = offsetS * 1000;
   for (let i = raw.length - 2; i >= 0; i--) {
     const ms = new Date(raw[i]?.t).getTime(), next = new Date(raw[i + 1]?.t).getTime();
-    if (ms - next > CLOCK_TOLERANCE_MS) back += ms - next + 1000;
-    if (back > 0 && Number.isFinite(ms)) out[i] = { ...raw[i], t: new Date(ms - back).toISOString() };
+    if (ms - next > CLOCK_TOLERANCE_MS) {
+      const before = next - off;
+      off = knownS !== null && ms - knownS * 1000 < before ? knownS * 1000 : ms - before + 1000;
+    }
+    if (off !== offsetS * 1000 && Number.isFinite(ms)) out[i] = { ...raw[i], t: new Date(ms - off + offsetS * 1000).toISOString() };
   }
   return out;
+}
+
+/** Перша точка після останнього переведення годинника всередині пакета; не переводили — `-1`. */
+function clockStep(raw: unknown): number {
+  if (!Array.isArray(raw)) return -1;
+  for (let i = raw.length - 1; i > 0; i--) {
+    if (new Date(raw[i - 1]?.t).getTime() - new Date(raw[i]?.t).getTime() > CLOCK_TOLERANCE_MS) return i;
+  }
+  return -1;
+}
+
+/**
+ * Час точок — із майбутнього, а скільки їм насправді, телефон не знає (перезавантажили). Не видаємо їх за щойно
+ * отримані: перша точка — не раніше за попереднє відоме місце, решта — через ті самі проміжки.
+ */
+function unprovenOffset(raw: unknown, newestMs: number, afterMs: number, now: Date): number {
+  const first = Array.isArray(raw) ? new Date(raw[0]?.t).getTime() : NaN;
+  const least = Math.ceil((newestMs - now.getTime()) / 1000);
+  return Number.isFinite(first) ? Math.max(least, Math.ceil((first - afterMs) / 1000)) : least;
 }
 
 /**
@@ -1035,17 +1063,28 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   const seq = Number.isSafeInteger(b.seq) && (b.seq as number) > 0 ? b.seq as number : null;
   const known = h.clock_offset_s ?? null;
   const settled = seq !== null && h.track_seq != null && seq <= h.track_seq && known !== null;
-  const sent = seq === null ? b.points : straighten(b.points);
-  const newest = newestPoint(sent);
+  const newest = seq === null ? newestPoint(b.points) : lastPoint(b.points);
   let offset = known;
   let repeated = false;
   if (newest && !settled) {
-    offset = clockOffset(newest.ms, now, seq === null ? null : num(b.newest_age_s, 0, 7 * 86400), known, seq === null);
+    const ageS = seq === null ? null : num(b.newest_age_s, 0, 7 * 86400);
+    offset = clockOffset(newest.ms, now, ageS, known, seq === null);
+    if (seq !== null && ageS === null && offset !== known && newest.ms - now.getTime() > CLOCK_TOLERANCE_MS) {
+      offset = unprovenOffset(b.points, newest.ms, Math.max(started.getTime(), h.last_at ? new Date(h.last_at).getTime() : 0), now);
+    }
     // Годинник нібито змінився, а саме цю точку вже записано: це повтор пакета, і про годинник він нічого не каже.
     if (known !== null && offset !== known && await pointKnown(deps.db, h.id, newest, known)) {
       offset = known;
       repeated = seq === null; // стара версія: у пакеті немає нічого нового
     }
+  }
+  let sent = b.points;
+  if (seq !== null) {
+    // Точку після переведення вже записано — отже, записано й давніші, з їхнім часом: удруге не переписуємо.
+    const step = known !== null && offset === known ? clockStep(b.points) : -1;
+    const after = step < 0 ? null : lastPoint((b.points as unknown[]).slice(0, step + 1));
+    if (after && await pointKnown(deps.db, h.id, after, known!)) sent = (b.points as unknown[]).slice(step);
+    sent = alignPoints(sent, offset ?? 0, known);
   }
   const points = validatePoints(repeated ? [] : sent ?? [], started, offset ?? 0);
   const battery = b.battery === undefined || b.battery === null ? null : num(b.battery, 0, 100);
