@@ -10,7 +10,8 @@
 // Для кожного користувача з пристроєм (сповіщення ввімкнено) і доступом (Pro або «Слідопит»):
 // аналіз кожної ділянки на сьогодні (збережений або безкоштовне щоденне оновлення), і якщо в
 // найкращого виду або альтернативи хвиля почалась (1–2-й день, рівень від середнього) —
-// одне сповіщення на хвилю: «Броники: зимовий опеньок — хвиля почалась. Найкращий день: пт».
+// одне сповіщення на хвилю: «Зимовий опеньок: хвиля почалась. Найкращий день: пт». Назви ділянки в ньому немає:
+// його видно на заблокованому екрані.
 // ============================================================================
 
 import { logProviderFailure } from "../log-safe.ts";
@@ -29,8 +30,8 @@ export interface WaveAlertDeps extends AnalysisDeps {
   serviceKeys: readonly string[];
   /** Перевірка короткоживучого GitHub Actions OIDC token для планового workflow. */
   verifyScheduleToken?: (token: string) => Promise<boolean>;
-  /** Надіслати push; `unregistered` — токен більше не дійсний, `disabled` — push вимкнено на сервері. */
-  send: (token: string, msg: { title: string; body: string; data: Record<string, string> }) => Promise<
+  /** Надіслати push (`tag` — повтор замінює попереднє на екрані); `unregistered` — токен більше не дійсний, `disabled` — push вимкнено на сервері. */
+  send: (token: string, msg: { title: string; body: string; data: Record<string, string>; tag: string }) => Promise<
     { ok: boolean; unregistered?: boolean; disabled?: boolean }
   >;
   /** Годинник тривалості виклику (тести). */
@@ -49,7 +50,7 @@ function shiftDays(date: string, n: number): string {
 }
 
 /** Хвиля почалась (1–2-й день, рівень від середнього) у найкращого виду або альтернативи. */
-export function waveStartAlert(data: Record<string, unknown>, areaTitle: string, today: string): WaveAlert | null {
+export function waveStartAlert(data: Record<string, unknown>, today: string): WaveAlert | null {
   const days = (data.days as Array<Record<string, unknown>> | undefined) ?? [];
   const day = days.find((d) => d.date === today) ?? days[0];
   if (!day) return null;
@@ -65,7 +66,7 @@ export function waveStartAlert(data: Record<string, unknown>, areaTitle: string,
     return {
       species: s.mushroom_type,
       waveStart: shiftDays(today, -(w.day - 1)),
-      title: `${areaTitle}: ${String(s.name_ua).toLowerCase()} — хвиля почалась`,
+      title: `${String(s.name_ua)}: хвиля почалась`,
       body: [`${w.day}-й день хвилі з ${w.days}.`, best ? `${best}.` : null, "Подивіться прогноз ділянки."]
         .filter(Boolean).join(" "),
     };
@@ -84,6 +85,20 @@ interface Counts {
   skipped: number;
 }
 
+/** Записує підсумок; збій — ще раз. Не записано — бронь спливе, і сповіщення з тією самою позначкою надішлють знову. */
+async function endWave(deps: WaveAlertDeps, args: Record<string, unknown>): Promise<boolean> {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const { error } = await deps.db.rpc("wave_alert_end", args);
+      if (!error) return true;
+      logProviderFailure("warn", "[v1-wave-alerts] result not saved:", error);
+    } catch (err) {
+      logProviderFailure("warn", "[v1-wave-alerts] result not saved:", err);
+    }
+  }
+  return false;
+}
+
 /** Ділянки однієї людини. `false` — щось не вдалося: ту саму людину перевірять ще раз. */
 async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: string, n: Counts): Promise<boolean> {
   let good = true;
@@ -95,13 +110,21 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
         n.skipped++;
         continue;
       }
-      const alert = waveStartAlert(res.data, (row.label && row.label.trim()) || `Ділянка ${row.slot}`, today);
+      const alert = waveStartAlert(res.data, today);
       if (!alert) continue;
       const wave = { p_area_id: row.id, p_species: alert.species, p_wave_start: alert.waveStart };
-      // Спершу бронюємо хвилю: інший процес чи збій запису після надсилання вже не дадуть дубля.
-      const claim = await deps.db.rpc("claim_wave_alert", wave);
+      // Спершу бронюємо хвилю на дві хвилини: інший процес її не надішле, а якщо цей упаде — надішле наступний.
+      const claim = await deps.db.rpc("wave_alert_begin", wave);
       if (claim.error) throw claim.error;
-      if (claim.data !== true) continue;
+      const held = (Array.isArray(claim.data) ? claim.data[0] : claim.data) as
+        | { lease: string | null; attempt: number; busy: boolean }
+        | null
+        | undefined;
+      if (!held?.lease) {
+        if (held?.busy) good = false; // чи надішле той процес, ще невідомо — перевіримо пізніше
+        continue;
+      }
+      if (held.attempt > 1) console.warn("[v1-wave-alerts] previous send outcome unknown, retrying", { attempt: held.attempt });
       let delivered = false, retry = false;
       for (const token of t.tokens) {
         // Прогноз рахується секунди: за цей час сповіщення могли вимкнути або на телефоні ввійшов інший акаунт.
@@ -112,6 +135,7 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
           title: alert.title,
           body: alert.body,
           data: { type: "wave_start", area_id: row.id, species: alert.species },
+          tag: `wave:${row.id}:${alert.species}:${alert.waveStart}`,
         }).catch(() => ({ ok: false, unregistered: false, disabled: false }));
         if (r.ok) {
           delivered = true;
@@ -120,11 +144,7 @@ async function alertUser(deps: WaveAlertDeps, t: Leased, now: Date, today: strin
         else if (!r.disabled) retry = true;
       }
       // Хоч один телефон сповіщено — повтор продублював би сповіщення на ньому. Нікого — бронь знімаємо.
-      if (!delivered) {
-        const free = await deps.db.rpc("release_wave_alert", wave);
-        if (free.error) logProviderFailure("warn", "[v1-wave-alerts] release failed:", free.error);
-        if (retry) good = false;
-      }
+      if (!await endWave(deps, { ...wave, p_lease: held.lease, p_accepted: delivered }) || (!delivered && retry)) good = false;
     } catch (err) {
       logProviderFailure("warn", "[v1-wave-alerts] area failed:", err);
       n.skipped++;

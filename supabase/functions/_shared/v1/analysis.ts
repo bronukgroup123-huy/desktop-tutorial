@@ -934,11 +934,9 @@ async function runAnalysis(
   const areas = await loadAreas(deps.db, user.id);
 
   let area: AreaRef;
-  let charge: Charge | null = null;
+  let op: Operation;
   let used: number;
   let override: ForestOverride | null = null;
-  let free = false;
-  let isNew = false;
 
   if (input.target.kind === "area") {
     // Повторний аналіз збереженої ділянки — центр і розмір незмінні.
@@ -985,10 +983,10 @@ async function runAnalysis(
         throw new HttpError(409, "already_fresh", "Прогноз ділянки вже оновлено сьогодні.");
       }
       used = await usedToday(deps.db, user.id, row.slot);
-      free = true;
+      op = await beginAnalysis(deps, user.id, row, null, now);
     } else {
-      charge = await consume(deps, user.id, row.slot, limit, now);
-      used = charge.used;
+      op = await beginAnalysis(deps, user.id, row, limit, now);
+      used = op.used!;
     }
     area = { id: row.id, slot: row.slot, lat: point.lat, lng: point.lng, sizeKm: row.size_km, terrain: row.terrain ?? null };
     override = parseStoredOverride(row.forest_override);
@@ -1002,8 +1000,7 @@ async function runAnalysis(
       throw new HttpError(409, "area_limit_reached", createHint(areas.length, pro).create_hint_label);
     }
     // Ділянка й списання за її слот — одна транзакція: слот обирає база, тож паралельний запит нічого не плутає.
-    const created = await deps.db.rpc("create_analysis_area_charged", {
-      p_user_id: user.id,
+    const created = await startOperation(deps, user.id, "analysis_begin_new", {
       p_max_slots: maxAreas(pro),
       p_lat: t.lat,
       p_lng: t.lng,
@@ -1014,36 +1011,33 @@ async function runAnalysis(
     if (created.error) {
       if ((created.error as {message?: string}).message === "analysis_limit_reached") throw analysisLimitReached(limit, now);
       if ((created.error as {message?: string}).message === "outside_home_region") throw new HttpError(403,"outside_home_region","Ділянка поза доступними областями");
-      dbFail("create_analysis_area_charged", created.error);
+      dbFail("analysis_begin_new", created.error);
     }
-    const row = (Array.isArray(created.data) ? created.data[0] : created.data) as
-      | { id: string; slot: number; used: number; day: string }
-      | null
-      | undefined;
+    const row = created.row;
     if (!row?.id) {
       // Паралельний запит зайняв останній слот.
       throw new HttpError(409, "area_limit_reached", createHint(maxAreas(pro), pro).create_hint_label);
     }
     area = { id: row.id, slot: Number(row.slot), lat: t.lat, lng: t.lng, sizeKm: t.sizeKm };
-    isNew = true;
-    charge = { slot: area.slot, day: row.day, used: row.used };
-    used = row.used;
+    used = Number(row.used);
+    op = { id: created.op, slot: area.slot, used };
   }
 
+  let data: Record<string, unknown> | null = null;
   try {
     const rating = await loadRating(deps.db, user.id);
-    const data = await analyzeArea(deps, area, regionId, { date: input.date, now, pro, rating, userId: user.id }, input.forestRaw, override, usageBlock(used, limit));
-    // Останній результат — разом із ділянкою (вкладка «Прогноз», інші пристрої).
-    const saved = await deps.db.rpc("save_analysis_result_guarded", { p_user_id: user.id, p_area_id: area.id, p_result: data });
+    data = await analyzeArea(deps, area, regionId, { date: input.date, now, pro, rating, userId: user.id }, input.forestRaw, override, usageBlock(used, limit));
+    // Останній результат — разом із ділянкою (вкладка «Прогноз», інші пристрої) і разом із позначкою «готово».
+    const saved = await deps.db.rpc("analysis_finish", { p_op: op.id, p_user_id: user.id, p_result: data });
     if (saved.error) {
         if ((saved.error as {message?: string}).message === "pro_required") throw new HttpError(403,"pro_required","Ділянка більше не доступна для аналізу");
-        dbFail("save_analysis_result_guarded",saved.error);
+        dbFail("analysis_finish",saved.error);
       }
     return ok(data, req);
   } catch (err) {
-    // Розрахунок не вдався — списаний аналіз повертаємо.
-    // Нової ділянки без результату не лишаємо: інакше повторна спроба впреться в ліміт ділянок.
-    if (charge) await refund(deps, user.id, charge, isNew ? area.id : undefined);
+    // Розрахунок не вдався — списаний аналіз повертаємо, нової ділянки без результату не лишаємо: інакше повторна
+    // спроба впреться в ліміт ділянок. Якщо ж результат збережено, а загубилась лише відповідь, — він і є відповіддю.
+    if (await cancelOperation(deps, user.id, op.id) === "done" && data) return ok(data, req);
     if (err instanceof HttpError) throw err;
     logProviderFailure("error", "[v1-analysis] analysis failed:", err);
     throw new HttpError(500, "internal_error", "Не вдалося виконати аналіз. Спробуйте ще раз.");
@@ -1579,14 +1573,14 @@ export function areaContains(center: { lat: number; lng: number }, sizeKm: numbe
 
 /**
  * Доступ до прогнозу для точки (v1-forecast) — ті самі правила, що й в аналізу ділянки: своя область, дні
- * Free / Pro, точка лише всередині своєї ділянки, добовий ліміт її слоту. Прогноз не вдався — `refund`.
+ * Free / Pro, точка лише всередині своєї ділянки, добовий ліміт її слоту. Прогноз не вдався — `refund`, вдався — `finish`.
  */
 export async function takePointForecast(
   deps: Pick<AnalysisDeps, "db" | "hasAnalysisPro">,
   user: AuthUser,
   point: { lat: number; lng: number; date: string },
   now: Date,
-): Promise<{ regionId: number; refund: () => Promise<void> }> {
+): Promise<{ regionId: number; refund: () => Promise<void>; finish: () => Promise<void> }> {
   const d = deps as AnalysisDeps;
   const today = kyivToday(now);
   if (point.date < today) throw validationError("Дата прогнозу не може бути в минулому");
@@ -1603,49 +1597,77 @@ export async function takePointForecast(
   }
   const area = mine.find((a) => pro || (a.size_km !== PRO_SIZE_KM && a.slot <= FREE_MAX_AREAS));
   if (!area) throw new HttpError(403, "pro_required", "Ця ділянка доступна в Pro. Безкоштовно — одна ділянка 5×5 км.");
-  const charge = await consume(d, user.id, area.slot, pro ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT, now);
-  return { regionId, refund: () => refund(d, user.id, charge) };
+  const op = await beginAnalysis(d, user.id, area, pro ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT, now);
+  return {
+    regionId,
+    refund: async () => void await cancelOperation(d, user.id, op.id),
+    finish: async () => {
+      try {
+        const r = await d.db.rpc("analysis_finish", { p_op: op.id, p_user_id: user.id, p_result: null });
+        if (r.error) logProviderFailure("warn", "[v1-forecast] finish failed:", r.error);
+      } catch (err) {
+        logProviderFailure("warn", "[v1-forecast] finish failed:", err); // прогноз уже пораховано — віддаємо його
+      }
+    },
+  };
 }
 
-/** Списаний аналіз: слот і день (за Києвом) у базі та скільки вже використано. */
-interface Charge {
+/**
+ * Один аналіз — одна операція в базі: списано, збережено або повернуто рівно один раз. Її номер обирає сервер, тож
+ * повтор після втраченої відповіді нічого не списує й не повертає вдруге. Обірване разом із процесом база повертає сама.
+ */
+interface Operation {
+  id: string;
   slot: number;
-  day: string;
-  used: number;
+  /** Скільки вже використано; `null` — безкоштовне оновлення. */
+  used: number | null;
 }
 
-async function refund(deps: AnalysisDeps, userId: string, charge: Charge, newArea?: string): Promise<void> {
-  // Повертаємо тому слоту й тому дню, за які списано, — навіть якщо розрахунок перейшов через північ.
-  // Без повтору: якщо загубилась лише відповідь, другий виклик повернув би аналіз двічі.
-  const back = { p_user_id: userId, p_slot: charge.slot, p_day: charge.day };
-  try {
-    const r = newArea === undefined
-      ? await deps.db.rpc("refund_analysis_on", back)
-      : await deps.db.rpc("undo_new_analysis_area", { ...back, p_area_id: newArea, p_used: charge.used });
-    if (r.error) logProviderFailure("error", "[v1-analysis] refund failed:", r.error);
-  } catch (refundErr) {
-    logProviderFailure("error", "[v1-analysis] refund failed:", refundErr);
-  }
-}
+type OperationRow = { id?: string; slot?: number; used?: number | null; day?: string } | null | undefined;
 
-/** Прибирає щойно створену ділянку без прогнозу. Є збережений прогноз (паралельний запит, втрачена відповідь) — лишається. */
-/** Списує один аналіз слоту; `429 analysis_limit_reached`, якщо добовий ліміт вичерпано. */
-async function consume(
+/** Починає операцію; `null` — база нічого не почала (ліміт або немає слоту). Невідомо, чи почала, — скасовуємо. */
+async function startOperation(
   deps: AnalysisDeps,
   userId: string,
-  slot: number,
-  limit: number,
+  fn: "analysis_begin" | "analysis_begin_new",
+  args: Record<string, unknown>,
+): Promise<{ op: string; row: OperationRow; error: unknown }> {
+  const op = crypto.randomUUID();
+  let r: { data: unknown; error: unknown };
+  try {
+    r = await deps.db.rpc(fn, { p_op: op, p_user_id: userId, ...args });
+  } catch (err) {
+    r = { data: null, error: err };
+  }
+  // P0001 — відмова самої бази (ліміт, область): нічого не записано. Решта — невідомо.
+  if (r.error && (r.error as { code?: string }).code !== "P0001") await cancelOperation(deps, userId, op);
+  return { op, row: (Array.isArray(r.data) ? r.data[0] : r.data) as OperationRow, error: r.error };
+}
+
+/** `done` — результат уже збережено, хоч відповідь і загубилась. */
+async function cancelOperation(deps: AnalysisDeps, userId: string, op: string): Promise<"done" | "refunded" | "unknown"> {
+  try {
+    const r = await deps.db.rpc("analysis_cancel", { p_op: op, p_user_id: userId });
+    if (!r.error) return r.data === "done" ? "done" : "refunded";
+    logProviderFailure("error", "[v1-analysis] cancel failed:", r.error);
+  } catch (err) {
+    logProviderFailure("error", "[v1-analysis] cancel failed:", err);
+  }
+  return "unknown";
+}
+
+/** Аналіз наявної ділянки; [limit] `null` — безкоштовно. `429 analysis_limit_reached`, якщо добовий ліміт вичерпано. */
+async function beginAnalysis(
+  deps: AnalysisDeps,
+  userId: string,
+  area: { id: string; slot: number },
+  limit: number | null,
   now: Date,
-): Promise<Charge> {
-  const { data, error } = await deps.db.rpc("charge_analysis", {
-    p_user_id: userId,
-    p_slot: slot,
-    p_limit: limit,
-  });
-  if (error) dbFail("charge_analysis", error);
-  const row = (Array.isArray(data) ? data[0] : data) as { used?: unknown; day?: unknown } | null | undefined;
-  if (typeof row?.used !== "number" || typeof row.day !== "string") throw analysisLimitReached(limit, now);
-  return { slot, day: row.day, used: row.used };
+): Promise<Operation> {
+  const { op, row, error } = await startOperation(deps, userId, "analysis_begin", { p_area_id: area.id, p_slot: area.slot, p_limit: limit });
+  if (error) dbFail("analysis_begin", error);
+  if (!row || (limit !== null && typeof row.used !== "number")) throw analysisLimitReached(limit ?? 0, now);
+  return { id: op, slot: area.slot, used: limit === null ? null : row.used as number };
 }
 
 const analysisLimitReached = (limit: number, now: Date) =>

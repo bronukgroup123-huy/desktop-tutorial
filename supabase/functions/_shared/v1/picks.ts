@@ -263,6 +263,8 @@ export interface CreatePickInput {
   locationMocked?: boolean | null;
   /** Additive capability during the old-APK compatibility window. */
   retainLocalPhoto: boolean;
+  /** Відбиток знімка, який надсилає саме цей запит; старий застосунок не каже. */
+  photoSha256: string | null;
   /** Контур лісу навколо публічної точки (ADR-019 §19.1); перевіряє `parseForestContour`. */
   forestContour: unknown;
 }
@@ -373,9 +375,14 @@ export function validateCreateBody(body: unknown, now: Date): CreatePickInput {
   if (obj.retain_local_photo !== undefined && typeof obj.retain_local_photo !== "boolean") {
     throw validationError("retain_local_photo — true або false");
   }
+  const sha = obj.photo_sha256 ?? null;
+  if (sha !== null && (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha))) {
+    throw validationError("photo_sha256 — SHA-256 файлу, 64 шістнадцяткові цифри");
+  }
 
   return {
     retainLocalPhoto: obj.retain_local_photo === true,
+    photoSha256: sha as string | null,
     forestContour: obj.forest_contour,
     replyTo,
     locationMocked: typeof obj.location_mocked === "boolean" ? obj.location_mocked : null,
@@ -430,10 +437,14 @@ async function photoSha256(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Чи щойно надісланий файл — той самий, з якого створено точку. Невідомо (стара точка, файлу немає) — `null`. */
-async function samePhoto(deps: PicksDeps, path: string, row: PickRow): Promise<boolean | null> {
+/**
+ * Чи знімок цього запиту — той самий, з якого створено точку. [sha256] — його відбиток, якщо вже відомий: файл за
+ * посиланням спільний для всіх спроб, тож паралельна спроба могла його замінити або прибрати. Невідомо — `null`.
+ */
+async function samePhoto(deps: PicksDeps, path: string, row: PickRow, sha256: string | null): Promise<boolean | null> {
   const saved = row.ai_check?.photo_sha256;
   if (typeof saved !== "string") return null;
+  if (sha256 !== null) return sha256 === saved;
   try {
     const { data, error } = await deps.storage.download(path);
     if (error || !data || data.size > MAX_PHOTO_BYTES) return null;
@@ -454,6 +465,7 @@ async function existingPick(
   deps: PicksDeps,
   input: CreatePickInput,
   row: PickRow,
+  sha256: string | null = input.photoSha256,
 ): Promise<Response> {
   const sameReply = input.replyTo && row.pick_type === "public" && row.ai_check?.reply_target === input.replyTo;
   const confirmation = !sameReply
@@ -461,12 +473,13 @@ async function existingPick(
     : row.reply_to
     ? await savedConfirmation(deps.db, row.id)
     : await confirmByReply(deps.db, user.id, input.replyTo!, row.id);
-  const photoMatches = await samePhoto(deps, input.path, row);
+  const photoMatches = await samePhoto(deps, input.path, row, sha256);
   return ok(
     {
       ...pickResponse(row),
       ...(row.captured_at ? { captured_at: row.captured_at } : {}),
-      ...(photoMatches === null ? {} : { photo_matches: photoMatches }),
+      // null — порівняти не вдалося: застосунок не повинен вважати це «те саме фото».
+      photo_matches: photoMatches,
       ...(confirmation ? { confirmation } : {}),
     },
     req,
@@ -638,6 +651,10 @@ async function createPick(
       "Фото ще не завантажено. Спершу завантажте його за посиланням з upload-url.",
     );
   }
+  // За цим посиланням уже лежить інший знімок (паралельна спроба): точку з чужим фото не створюємо.
+  if (input.photoSha256 !== null && input.photoSha256 !== photo.sha256) {
+    throw new HttpError(422, "photo_not_uploaded", "Фото змінилося під час надсилання. Надішліть його ще раз.");
+  }
 
   const id = (deps.newId ?? (() => crypto.randomUUID()))();
 
@@ -731,7 +748,9 @@ async function createPick(
   if (result.created !== true) { // цю точку щойно створив паралельний повтор запиту
     await removeQuietly(deps.storage, finalPath);
     const row = await findExistingPick(deps.db, user.id, input.clientId);
-    return row ? await existingPick(req, user, deps, input, row) : ok(pickResponse(result.pick), req, 200);
+    return row
+      ? await existingPick(req, user, deps, input, row, input.photoSha256 ?? photo.sha256)
+      : ok({ ...pickResponse(result.pick), photo_matches: null }, req, 200);
   }
 
   await removeQuietly(deps.storage, input.path); // чернетка більше не потрібна

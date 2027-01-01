@@ -164,6 +164,37 @@ Deno.test("buildSeries: доба переходу часу — саме її г�
   assertEquals([rain("2026-08-20", spring), rain("2026-08-20", autumn), rain("2026-08-20", [...all.slice(1), "05"])], [undefined, undefined, undefined]);
 });
 
+Deno.test("buildSeries: порядок годин у відповіді не важить; чужі позначки часу й повтори — день без погодинних даних", () => {
+  const day = 31, from = day * 24;
+  const keys = ["time", "temperature_2m", "relative_humidity_2m", "precipitation", "pressure_msl", "soil_moisture_0_to_7cm"] as const;
+  const base = openMeteo();
+  for (let h = 0; h < 24; h++) base.hourly.temperature_2m[from + h] = h;
+  const clean = buildSeries(base, 30, new Date())!;
+  const at = (s: NonNullable<ReturnType<typeof buildSeries>>) => [s.tmean[day], s.humidity[day], s.pressureStart[day], s.pressureEnd[day], s.hours![s.dates[day]]];
+
+  // Години навспак: тиск доби — від першої до останньої, а не від останньої до першої.
+  const shuffled = structuredClone(base);
+  for (const k of keys) (shuffled.hourly[k] as unknown[]).splice(from, 24, ...(base.hourly[k] as unknown[]).slice(from, from + 24).reverse());
+  assertEquals(at(buildSeries(shuffled, 30, new Date())!), at(clean));
+  assertEquals(weatherAsOf(buildSeries(shuffled, 30, new Date())!, clean.dates[day]).pressureTrend, weatherAsOf(clean, clean.dates[day]).pressureTrend);
+
+  // Півгодинні, неповні, з поясом, неможлива година, повтор замість пропущеної — невідомо, що справжнє.
+  const d = base.hourly.time[from].slice(0, 10);
+  for (const bad of [`${d}T05:30`, `${d}T05`, `${d}T05:00Z`, `${d}T24:00`, `${d} 05:00`, `${d}T04:00`]) {
+    const r = structuredClone(base);
+    r.hourly.time[from + 5] = bad;
+    r.hourly.temperature_2m[from + 5] = 90;
+    const s = buildSeries(r, 30, new Date())!;
+    assertEquals([s.tmean[day], s.hours![d], s.pressureStart[day]], [16, undefined, 1013], bad); // середнє — з добових
+    assertEquals(s.hours![s.dates[day + 1]].h.length, 24, "решта днів не зачеплена");
+  }
+  // Просто бракує години — решта показується, але середнє — з добових.
+  const gap = structuredClone(base);
+  for (const k of keys) (gap.hourly[k] as unknown[]).splice(from + 5, 1);
+  const g = buildSeries(gap, 30, new Date())!;
+  assertEquals([g.tmean[day], g.hours![d].h.length], [16, 23]);
+});
+
 Deno.test("buildSeries: середня температура — не з однієї нічної години", () => {
   const r = openMeteo();
   const from = 30 * 24;

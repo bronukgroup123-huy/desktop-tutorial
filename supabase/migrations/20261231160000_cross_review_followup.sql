@@ -1,11 +1,13 @@
 -- ============================================================================
--- Друга звірка: Наглядач, черга тривог, списання аналізів, сповіщення про хвилі
+-- Друга й третя звірки: Наглядач, черга тривог, списання аналізів, сповіщення про хвилі
 --   * cancel_hike_start + hike_start_cancels — «передумав» діє й тоді, коли сам старт дійде пізніше;
---   * guardian_outbox_take / _result — запізніла відповідь старої спроби не заважає новій;
+--   * hikes.track_seq / clock_offset_s — повтор того самого пакета місця не робить його свіжим;
+--   * guardian_outbox_take / _result — запізніла відповідь старої спроби не заважає новій; guardian_outbox_done
+--     попередньої версії сервера більше не змінює скасоване й не звільняє чужу оренду;
 --   * відкриті походи отримують рядки черги, яких не було до появи тригера;
---   * charge_analysis / create_analysis_area_charged / refund_analysis_on — списання за той слот і той день;
---   * release_wave_alert — хвилю бронюють до надсилання, а не після.
--- Лише додає: попередня версія сервера працює далі зі своїми функціями. Лише service_role.
+--   * analysis_operations — кожен аналіз — окрема операція: списано, збережено або повернуто рівно один раз;
+--   * wave_alert_begin / wave_alert_end — хвилю бронюють на час; процес упав — бронь спливає, сповіщення не губиться.
+-- Попередня версія сервера працює далі зі своїми функціями. Нове — лише service_role.
 -- ============================================================================
 
 -- ─── Скасований старт ──────────────────────────────────────────────────────
@@ -84,6 +86,11 @@ BEGIN
 END;
 $$;
 
+-- ─── Місце в поході: номер пакета й годинник телефону ───────────────────────
+-- track_seq — номер останнього врахованого пакета (нова версія застосунку); той самий або старіший — повтор.
+-- clock_offset_s — на скільки годинник телефону поспішає: той самий вимір завжди отримує той самий час.
+ALTER TABLE public.hikes ADD COLUMN track_seq BIGINT, ADD COLUMN clock_offset_s INT;
+
 -- ─── Черга тривог: номер спроби ────────────────────────────────────────────
 CREATE FUNCTION public.guardian_outbox_take(p_now TIMESTAMPTZ, p_hike UUID DEFAULT NULL, p_limit INT DEFAULT 100)
 RETURNS TABLE (id BIGINT, hike_id UUID, recipient_id UUID, kind TEXT, channel TEXT, owner_id UUID, expected_return TIMESTAMPTZ, attempt INT)
@@ -126,6 +133,22 @@ AS $$
   WHERE o.id = p_id AND o.status = 'pending' AND (p_ok OR o.attempts = p_attempt);
 $$;
 
+-- Попередня версія сервера номера спроби не знає. Скасоване для неї лишається скасованим, а її невдача чужу оренду
+-- не звільняє: рядок знову стане вільним, коли оренда мине.
+CREATE OR REPLACE FUNCTION public.guardian_outbox_done(p_id BIGINT, p_ok BOOLEAN, p_now TIMESTAMPTZ)
+RETURNS VOID
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  UPDATE public.guardian_outbox o
+  SET status = CASE WHEN p_ok THEN 'sent' ELSE o.status END,
+      sent_at = CASE WHEN p_ok THEN p_now END,
+      leased_until = CASE WHEN p_ok THEN NULL ELSE o.leased_until END,
+      next_attempt_at = p_now + CASE WHEN o.attempts < 10 THEN interval '30 seconds' ELSE interval '290 seconds' END
+  WHERE o.id = p_id AND o.status = 'pending';
+$$;
+
 -- Походи, що вже були у «Все добре?» / тривозі / SOS, коли з'являлися тригери: рядків для них ніхто не створив.
 -- Повторний запуск нічого не додає; закриті походи не чіпаємо.
 INSERT INTO public.guardian_outbox (hike_id, recipient_id, kind, channel, sos_revision)
@@ -147,21 +170,126 @@ WHERE h.status IN ('check', 'alert')
                     AND o.kind = CASE h.status WHEN 'check' THEN 'check' ELSE 'alert_owner' END)
 ON CONFLICT DO NOTHING;
 
--- ─── Списання аналізів: точний слот і день ─────────────────────────────────
-CREATE FUNCTION public.charge_analysis(p_user_id UUID, p_slot INT, p_limit INT)
-RETURNS TABLE (used INT, day DATE)
+-- ─── Аналіз — окрема операція ──────────────────────────────────────────────
+-- reserved — рахується; done — результат збережено; refunded — повернуто (або скасовано ще до початку).
+-- Стан змінюється рівно один раз, тому ні повтор, ні втрачена відповідь не повернуть аналіз двічі.
+CREATE TABLE public.analysis_operations (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+  -- NULL — операцію скасовано раніше, ніж вона почалася.
+  slot SMALLINT,
+  day DATE,
+  -- Без зовнішнього ключа: ділянку могли видалити, поки тривав розрахунок.
+  area_id UUID,
+  new_area BOOLEAN NOT NULL DEFAULT false,
+  -- NULL — безкоштовне щоденне оновлення: списання немає, але ділянка зайнята.
+  used INT,
+  state TEXT NOT NULL DEFAULT 'reserved' CHECK (state IN ('reserved', 'done', 'refunded')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX analysis_operations_user_idx ON public.analysis_operations (user_id, created_at);
+CREATE INDEX analysis_operations_area_idx ON public.analysis_operations (area_id) WHERE state = 'reserved';
+ALTER TABLE public.analysis_operations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.analysis_operations FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON public.analysis_operations FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.analysis_operations TO service_role;
+
+-- Операції однієї людини йдуть по черзі; блокування тримається до кінця транзакції.
+CREATE FUNCTION public.analysis_lock(p_user_id UUID)
+RETURNS VOID
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT c.used, (now() AT TIME ZONE 'Europe/Kyiv')::date
-  FROM (SELECT public.consume_analysis(p_user_id, p_slot, p_limit) AS used) c
-  WHERE c.used IS NOT NULL;
+  SELECT pg_advisory_xact_lock(hashtextextended('analysis:' || p_user_id::text, 0));
 $$;
 
--- Ділянка й списання — одна транзакція: ліміт слоту вичерпано — ділянки теж немає.
-CREATE FUNCTION public.create_analysis_area_charged(
-  p_user_id UUID, p_max_slots INT, p_lat DOUBLE PRECISION, p_lng DOUBLE PRECISION, p_size_km INT, p_region_id INT, p_limit INT
+-- → done — результат уже збережено, нічого не повертаємо; refunded — повернуто зараз або раніше.
+CREATE FUNCTION public.analysis_cancel(p_op UUID, p_user_id UUID)
+RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE op public.analysis_operations;
+BEGIN
+  PERFORM public.analysis_lock(p_user_id);
+  SELECT * INTO op FROM public.analysis_operations o WHERE o.id = p_op AND o.user_id = p_user_id;
+  IF NOT FOUND THEN
+    -- Запит на списання ще може дійти — після цього він нічого не спише.
+    INSERT INTO public.analysis_operations (id, user_id, state) VALUES (p_op, p_user_id, 'refunded') ON CONFLICT DO NOTHING;
+    RETURN 'refunded';
+  END IF;
+  IF op.state <> 'reserved' THEN RETURN op.state; END IF;
+  UPDATE public.analysis_operations o SET state = 'refunded' WHERE o.id = op.id;
+  IF op.used IS NOT NULL THEN
+    UPDATE public.analysis_usage u SET count = u.count - 1
+    WHERE u.user_id = op.user_id AND u.slot = op.slot AND u.day = op.day AND u.count > 0;
+  END IF;
+  -- Ділянка, створена для аналізу, який не вдався: прибираємо, коли її більше ніхто не рахує і прогнозу немає.
+  DELETE FROM public.analysis_areas a
+  WHERE a.id = op.area_id AND a.user_id = op.user_id AND a.last_result IS NULL
+    AND NOT EXISTS (SELECT 1 FROM public.analysis_operations o WHERE o.area_id = op.area_id AND o.state = 'reserved')
+    AND EXISTS (SELECT 1 FROM public.analysis_operations o WHERE o.area_id = op.area_id AND o.new_area AND o.state = 'refunded');
+  RETURN 'refunded';
+END;
+$$;
+
+-- Розрахунок, що обірвався разом із процесом (функція живе кілька хвилин), повертаємо перед наступним; старе прибираємо.
+CREATE FUNCTION public.analysis_sweep(p_user_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE v_op UUID;
+BEGIN
+  PERFORM public.analysis_lock(p_user_id);
+  FOR v_op IN
+    SELECT o.id FROM public.analysis_operations o
+    WHERE o.user_id = p_user_id AND o.state = 'reserved' AND o.created_at < now() - interval '15 minutes'
+  LOOP
+    PERFORM public.analysis_cancel(v_op, p_user_id);
+  END LOOP;
+  DELETE FROM public.analysis_operations o
+  WHERE o.user_id = p_user_id AND o.state <> 'reserved' AND o.created_at < now() - interval '3 days';
+END;
+$$;
+
+-- Почати аналіз наявної ділянки; p_limit NULL — безкоштовне оновлення. Порожньо — ліміт вичерпано.
+-- Повтор із тим самим p_op повертає вже зроблене списання.
+CREATE FUNCTION public.analysis_begin(p_op UUID, p_user_id UUID, p_area_id UUID, p_slot INT, p_limit INT)
+RETURNS TABLE (used INT, day DATE)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  op public.analysis_operations;
+  v_used INT;
+  v_day DATE := (now() AT TIME ZONE 'Europe/Kyiv')::date;
+BEGIN
+  PERFORM public.analysis_lock(p_user_id);
+  SELECT * INTO op FROM public.analysis_operations o WHERE o.id = p_op;
+  IF FOUND THEN
+    IF op.user_id <> p_user_id OR op.state <> 'reserved' THEN RAISE EXCEPTION 'operation_closed'; END IF;
+    RETURN QUERY SELECT op.used, op.day;
+    RETURN;
+  END IF;
+  PERFORM public.analysis_sweep(p_user_id);
+  IF p_limit IS NOT NULL THEN
+    v_used := public.consume_analysis(p_user_id, p_slot, p_limit);
+    IF v_used IS NULL THEN RETURN; END IF;
+  END IF;
+  INSERT INTO public.analysis_operations (id, user_id, slot, day, area_id, used)
+  VALUES (p_op, p_user_id, p_slot, v_day, p_area_id, v_used);
+  RETURN QUERY SELECT v_used, v_day;
+END;
+$$;
+
+-- Нова ділянка, списання за її слот і операція — одна транзакція. Порожньо — вільного слоту немає.
+CREATE FUNCTION public.analysis_begin_new(
+  p_op UUID, p_user_id UUID, p_max_slots INT, p_lat DOUBLE PRECISION, p_lng DOUBLE PRECISION, p_size_km INT, p_region_id INT, p_limit INT
 )
 RETURNS TABLE (id UUID, slot SMALLINT, used INT, day DATE)
 LANGUAGE plpgsql
@@ -169,57 +297,101 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
+  op public.analysis_operations;
   v_id UUID;
   v_slot SMALLINT;
   v_used INT;
-  v_day DATE;
+  v_day DATE := (now() AT TIME ZONE 'Europe/Kyiv')::date;
 BEGIN
+  PERFORM public.analysis_lock(p_user_id);
+  SELECT * INTO op FROM public.analysis_operations o WHERE o.id = p_op;
+  IF FOUND THEN
+    IF op.user_id <> p_user_id OR op.state <> 'reserved' THEN RAISE EXCEPTION 'operation_closed'; END IF;
+    RETURN QUERY SELECT op.area_id, op.slot, op.used, op.day;
+    RETURN;
+  END IF;
+  PERFORM public.analysis_sweep(p_user_id);
   SELECT a.id, a.slot INTO v_id, v_slot
   FROM public.create_analysis_area_guarded(p_user_id, p_max_slots, p_lat, p_lng, p_size_km, p_region_id) a;
   IF v_id IS NULL THEN RETURN; END IF;
-  SELECT c.used, c.day INTO v_used, v_day FROM public.charge_analysis(p_user_id, v_slot, p_limit) c;
+  v_used := public.consume_analysis(p_user_id, v_slot, p_limit);
   IF v_used IS NULL THEN RAISE EXCEPTION 'analysis_limit_reached'; END IF;
+  INSERT INTO public.analysis_operations (id, user_id, slot, day, area_id, new_area, used)
+  VALUES (p_op, p_user_id, v_slot, v_day, v_id, true, v_used);
   RETURN QUERY SELECT v_id, v_slot, v_used, v_day;
 END;
 $$;
 
-CREATE FUNCTION public.refund_analysis_on(p_user_id UUID, p_slot INT, p_day DATE)
+-- Результат і «готово» — разом. p_result NULL — прогноз точки: у ділянці нічого не зберігаємо.
+CREATE FUNCTION public.analysis_finish(p_op UUID, p_user_id UUID, p_result JSONB)
 RETURNS VOID
-LANGUAGE sql
+LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  UPDATE public.analysis_usage u SET count = u.count - 1
-  WHERE u.user_id = p_user_id AND u.slot = p_slot AND u.day = p_day AND u.count > 0;
+DECLARE op public.analysis_operations;
+BEGIN
+  PERFORM public.analysis_lock(p_user_id);
+  SELECT * INTO op FROM public.analysis_operations o WHERE o.id = p_op AND o.user_id = p_user_id;
+  IF op.state = 'done' THEN RETURN; END IF;
+  IF op.state IS DISTINCT FROM 'reserved' THEN RAISE EXCEPTION 'operation_closed'; END IF;
+  IF p_result IS NOT NULL THEN
+    PERFORM public.save_analysis_result_guarded(p_user_id, op.area_id, p_result);
+  END IF;
+  UPDATE public.analysis_operations o SET state = 'done' WHERE o.id = op.id;
+END;
 $$;
 
--- Перший розрахунок нової ділянки не вдався: повернути аналіз і прибрати порожню ділянку — однією дією.
--- Хтось уже списав аналіз на цю саму ділянку після створення — вона не порожня, лишаємо.
-CREATE FUNCTION public.undo_new_analysis_area(p_user_id UUID, p_area_id UUID, p_slot INT, p_day DATE, p_used INT)
+-- ─── Сповіщення про хвилю: бронь із терміном ───────────────────────────────
+-- Рядки попередньої версії сервера означають «надіслано» — це й є типове значення.
+ALTER TABLE public.wave_alerts
+  ADD COLUMN state TEXT NOT NULL DEFAULT 'accepted' CHECK (state IN ('pending', 'accepted')),
+  ADD COLUMN lease UUID,
+  ADD COLUMN leased_until TIMESTAMPTZ,
+  ADD COLUMN attempts SMALLINT NOT NULL DEFAULT 1;
+
+-- → номер броні; без нього — надсилати не треба: busy — просто зараз надсилає інший процес, інакше вже надіслано
+-- або три спроби обірвались. Бронь, що спливла, — процес упав, і чи встиг він надіслати — невідомо. Пробуємо ще раз:
+-- телефон замінює сповіщення з тією самою позначкою, тож дубль на екрані не з'явиться, а загублене — дійде.
+CREATE FUNCTION public.wave_alert_begin(p_area_id UUID, p_species TEXT, p_wave_start DATE)
+RETURNS TABLE (lease UUID, attempt SMALLINT, busy BOOLEAN)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  RETURN QUERY
+  INSERT INTO public.wave_alerts AS w (area_id, species, wave_start, state, lease, leased_until)
+  VALUES (p_area_id, p_species, p_wave_start, 'pending', gen_random_uuid(), now() + interval '2 minutes')
+  ON CONFLICT ON CONSTRAINT wave_alerts_pkey DO UPDATE
+    SET lease = EXCLUDED.lease, leased_until = EXCLUDED.leased_until, attempts = w.attempts + 1
+    WHERE w.state = 'pending' AND w.leased_until <= now() AND w.attempts < 3
+  RETURNING w.lease, w.attempts, false;
+  IF FOUND THEN RETURN; END IF;
+  RETURN QUERY SELECT NULL::uuid, w.attempts, w.state = 'pending' AND w.leased_until > now()
+  FROM public.wave_alerts w WHERE w.area_id = p_area_id AND w.species = p_species AND w.wave_start = p_wave_start;
+END;
+$$;
+
+-- p_accepted: true — хоч один телефон прийняв; false — ніхто, бронь знімаємо. Чужу бронь не чіпаємо.
+CREATE FUNCTION public.wave_alert_end(p_area_id UUID, p_species TEXT, p_wave_start DATE, p_lease UUID, p_accepted BOOLEAN)
 RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-DECLARE v_left INT;
 BEGIN
-  UPDATE public.analysis_usage u SET count = u.count - 1
-  WHERE u.user_id = p_user_id AND u.slot = p_slot AND u.day = p_day AND u.count > 0
-  RETURNING u.count INTO v_left;
-  IF v_left IS NOT NULL AND v_left >= p_used THEN RETURN false; END IF;
-  DELETE FROM public.analysis_areas a WHERE a.id = p_area_id AND a.user_id = p_user_id AND a.last_result IS NULL;
+  IF p_accepted THEN
+    -- Прийнято — правда, навіть якщо бронь уже забрав інший: повторювати нема чого.
+    UPDATE public.wave_alerts w SET state = 'accepted', sent_at = now(), leased_until = NULL
+    WHERE w.area_id = p_area_id AND w.species = p_species AND w.wave_start = p_wave_start;
+  ELSE
+    DELETE FROM public.wave_alerts w
+    WHERE w.area_id = p_area_id AND w.species = p_species AND w.wave_start = p_wave_start
+      AND w.state = 'pending' AND w.lease = p_lease;
+  END IF;
   RETURN FOUND;
 END;
-$$;
-
--- ─── Сповіщення про хвилю ──────────────────────────────────────────────────
-CREATE FUNCTION public.release_wave_alert(p_area_id UUID, p_species TEXT, p_wave_start DATE)
-RETURNS VOID
-LANGUAGE sql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-  DELETE FROM public.wave_alerts w WHERE w.area_id = p_area_id AND w.species = p_species AND w.wave_start = p_wave_start;
 $$;
 
 DO $$
@@ -230,11 +402,14 @@ BEGIN
     'public.hike_start(UUID, TEXT, JSONB, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, UUID[])',
     'public.guardian_outbox_take(TIMESTAMPTZ, UUID, INT)',
     'public.guardian_outbox_result(BIGINT, INT, BOOLEAN, TIMESTAMPTZ)',
-    'public.charge_analysis(UUID, INT, INT)',
-    'public.create_analysis_area_charged(UUID, INT, DOUBLE PRECISION, DOUBLE PRECISION, INT, INT, INT)',
-    'public.refund_analysis_on(UUID, INT, DATE)',
-    'public.undo_new_analysis_area(UUID, UUID, INT, DATE, INT)',
-    'public.release_wave_alert(UUID, TEXT, DATE)'
+    'public.analysis_lock(UUID)',
+    'public.analysis_cancel(UUID, UUID)',
+    'public.analysis_sweep(UUID)',
+    'public.analysis_begin(UUID, UUID, UUID, INT, INT)',
+    'public.analysis_begin_new(UUID, UUID, INT, DOUBLE PRECISION, DOUBLE PRECISION, INT, INT, INT)',
+    'public.analysis_finish(UUID, UUID, JSONB)',
+    'public.wave_alert_begin(UUID, TEXT, DATE)',
+    'public.wave_alert_end(UUID, TEXT, DATE, UUID, BOOLEAN)'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', fn);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', fn);

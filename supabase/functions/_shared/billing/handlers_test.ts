@@ -558,7 +558,45 @@ Deno.test("billing cron: a slow provider stops new batches; the rest stays due f
       headers: { "x-mr-server-key": "fixture-server" },
     }),
     f.deps,
-    50,
+    { admitMs: 50, workMs: 5_000, answerMs: 6_000 },
   );
   equal((await r.json()).data.checked, 12);
+});
+
+Deno.test("billing cron: a slow database and provider cannot outlive the run; unfinished syncs stay due, never expired", async () => {
+  for (const slow of ["claim_billing_sync", "lookup", "finish_billing_sync", "fail_billing_sync"]) {
+    const f = fixture();
+    const original = f.deps.db.rpc.bind(f.deps.db);
+    const lookup = f.deps.lookup!;
+    const open = new Set<ReturnType<typeof setTimeout>>();
+    /** Far longer than the run may take. */
+    const stuck = () => new Promise<void>((resolve) => open.add(setTimeout(resolve, 60_000)));
+    const queue = Array.from({ length: 120 }, (_, i) => "10000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"));
+    let at = 0;
+    f.deps.db.rpc = async (name, params) => {
+      if (name === "billing_due_users") {
+        at += 12;
+        return { data: queue.slice(at - 12, at), error: null };
+      }
+      if (name === slow) await stuck();
+      return await original(name, params);
+    };
+    f.deps.lookup = async (...args: Parameters<typeof lookup>) => {
+      if (slow === "lookup") await stuck();
+      if (slow === "fail_billing_sync") throw new Error("provider down");
+      return await lookup(...args);
+    };
+    const started = Date.now();
+    const r = await handleBillingReconcile(
+      new Request("https://example.test/reconcile", { method: "POST", headers: { "x-mr-server-key": "fixture-server" } }),
+      f.deps,
+      { admitMs: 100, workMs: 200, answerMs: 1_500 },
+    );
+    if (Date.now() - started > 1_400) throw Error("the run outlived its limit: " + slow);
+    const data = (await r.json()).data;
+    // The health answer still arrives, and the jobs are reported as unfinished.
+    equal([r.status, data.checked, data.failed], [200, 12, 12]);
+    if (f.calls.some((c) => c.name === "finish_billing_sync")) throw Error("an unfinished sync was written: " + slow);
+    open.forEach(clearTimeout);
+  }
 });

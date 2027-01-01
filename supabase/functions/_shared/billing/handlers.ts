@@ -48,6 +48,33 @@ async function rpc(db: Db, name: string, params?: Record<string, unknown>) {
     throw unavailable();
   }
 }
+/**
+ * No step may outlive the caller that waits for it: after `until` (or `STEP_MS` for a single step) it is reported as
+ * failed. An unfinished sync stays in the durable queue and its lease expires, so it is retried, never written as expired.
+ */
+function withDeadline(d: BillingDeps, until: number): BillingDeps {
+  const bounded = async <T>(work: () => PromiseLike<T>): Promise<T> => {
+    const left = Math.min(until - Date.now(), STEP_MS);
+    if (left <= 0) throw unavailable();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        work(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new DOMException("deadline", "TimeoutError")), left);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const load = d.lookup ?? fetchSubscription;
+  return {
+    ...d,
+    db: { rpc: (name, params) => bounded(() => d.db.rpc(name, params)) },
+    lookup: (...args) => bounded(() => load(...args)),
+  };
+}
 // Explicit project-bound staging marker; never set by production deploy.yml.
 export function billingMode(
   get: (k: string) => string | undefined,
@@ -329,8 +356,10 @@ export async function handleBilling(
 }
 export async function handleRevenueCat(
   req: Request,
-  d: BillingDeps,
+  deps: BillingDeps,
 ): Promise<Response> {
+  // The provider gives up waiting after a minute; the durable queue finishes what was left.
+  const d = withDeadline(deps, Date.now() + RECONCILE_LIMITS.answerMs);
   try {
     const e = await authenticateWebhook(req, d.webhookAuth, d.webhookSigning);
     if (d.mode === "invalid" || !providerConfigured(d.provider)) {
@@ -368,15 +397,19 @@ export async function handleRevenueCat(
   }
 }
 /**
- * The cron request itself times out after 50 seconds. A batch started at the last moment may still take two
- * provider lookups (8 seconds each at most, production and sandbox) plus the database steps around them.
+ * The cron request itself times out after 50 seconds. No new batch starts after `admitMs`; whatever still runs at
+ * `workMs` is left for the next run, and the rest of the time is for the health figures and the answer.
  */
-const RECONCILE_BUDGET_MS = 25_000;
+const RECONCILE_LIMITS = { admitMs: 25_000, workMs: 42_000, answerMs: 47_000 };
+/** One database or provider step; the provider client has its own, shorter limit. */
+const STEP_MS = 10_000;
 export async function handleBillingReconcile(
   req: Request,
-  d: BillingDeps,
-  budgetMs = RECONCILE_BUDGET_MS,
+  deps: BillingDeps,
+  limits = RECONCILE_LIMITS,
 ): Promise<Response> {
+  const started = Date.now();
+  const d = withDeadline(deps, started + limits.workMs);
   try {
     if (req.method !== "POST") {
       throw new BillingError(405, "method_not_allowed");
@@ -394,7 +427,6 @@ export async function handleBillingReconcile(
     }
     // Several bounded batches per run: a burst of renewals must not wait for
     // the next cron minutes. Each user is attempted once per run.
-    const started = Date.now();
     const seen = new Set<string>();
     let checked = 0, failed = 0;
     do {
@@ -419,9 +451,14 @@ export async function handleBillingReconcile(
       );
       checked += targets.length;
       failed += outcomes.filter((x) => x.status === "rejected").length;
-    } while (Date.now() - started < budgetMs);
+    } while (Date.now() - started < limits.admitMs);
     // Aggregate counts only, no user IDs, billing payload or keys.
-    const health = obj(await rpc(d.db, "billing_health"));
+    const health = obj(
+      await rpc(
+        withDeadline(deps, started + limits.answerMs).db,
+        "billing_health",
+      ),
+    );
     const metrics: Record<string, number> = {};
     for (
       const name of [

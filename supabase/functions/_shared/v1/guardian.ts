@@ -183,8 +183,13 @@ async function inTime(task: Promise<boolean>): Promise<boolean> {
   }
 }
 
+/** Остання перевірка перед самим надсиланням; `false` — надсилати вже не треба. */
+type Ready = () => Promise<boolean>;
+
 /** [only] — надіслати лише на цей телефон і лише якщо він належить цій людині. */
-async function pushTo(deps: GuardianDeps, userId: string, msg: PushMessage, urgent: boolean, only: string | null = null): Promise<boolean> {
+async function pushTo(
+  deps: GuardianDeps, userId: string, msg: PushMessage, urgent: boolean, only: string | null = null, ready?: Ready,
+): Promise<boolean> {
   const send = deps.send;
   if (!send) return false;
   try {
@@ -192,6 +197,7 @@ async function pushTo(deps: GuardianDeps, userId: string, msg: PushMessage, urge
     if (error) return false;
     const all = (data ?? []) as string[];
     const targets = only === null ? all.slice(0, 5) : all.filter((t) => t === only);
+    if (targets.length === 0 || (ready && !await ready())) return false;
     const results = await Promise.allSettled(targets.map(async (token) => {
       const r = await send(token, msg, urgent);
       if (r.unregistered) await deps.db.from("push_devices").delete().eq("token", token);
@@ -204,14 +210,15 @@ async function pushTo(deps: GuardianDeps, userId: string, msg: PushMessage, urge
   }
 }
 
-async function telegramTo(deps: GuardianDeps, userIds: string[], text: string): Promise<boolean> {
+async function telegramTo(deps: GuardianDeps, userIds: string[], text: string, ready?: Ready): Promise<boolean> {
   const telegram = deps.telegram;
   if (!telegram || userIds.length === 0) return false;
   try {
     const { data, error } = await deps.db.from("guardian_telegram").select("user_id, chat_id").in("user_id", userIds);
     if (error) return false;
-    const results = await Promise.allSettled(((data ?? []) as Array<{ chat_id: number }>)
-      .map(async (r) => await telegram(Number(r.chat_id), text)));
+    const chats = (data ?? []) as Array<{ chat_id: number }>;
+    if (chats.length === 0 || (ready && !await ready())) return false;
+    const results = await Promise.allSettled(chats.map(async (r) => await telegram(Number(r.chat_id), text)));
     return results.some((r) => r.status === "fulfilled" && r.value);
   } catch {
     console.error("[v1-guardian] Telegram unavailable");
@@ -344,17 +351,20 @@ interface OutboxHealth {
   result_failures: number;
 }
 
-/** Чи рядок досі чекає на надсилання. Дізнатися не вдалося — надсилаємо: дубль кращий за втрачену тривогу. */
-async function stillWaiting(deps: GuardianDeps, rows: OutboxRow[]): Promise<(id: number) => boolean> {
+/**
+ * Чи рядок досі чекає саме на цю спробу. Дізнатися не вдалося — надсилаємо: дубль кращий за втрачену тривогу.
+ * Читаємо безпосередньо перед надсиланням: доки шукали телефон людини, SOS могли скасувати, похід — закрити
+ * (тоді рядка немає зовсім), а сам рядок — забрати наступна спроба.
+ */
+async function stillMine(deps: GuardianDeps, r: OutboxRow): Promise<boolean> {
   try {
-    const { data, error } = await deps.db.from("guardian_outbox").select("id, status").in("id", rows.map((r) => r.id));
-    if (error || !Array.isArray(data)) return () => true;
-    // Скасовано, вже прийнято попередньою спробою або похід закрито (тоді рядка немає зовсім) — не надсилаємо.
-    const waiting = new Set((data as Array<{ id: number; status: string }>)
-      .filter((r) => r.status !== "cancelled" && r.status !== "sent").map((r) => r.id));
-    return (id) => waiting.has(id);
+    const { data, error } = await deps.db.from("guardian_outbox").select("id, status, attempts").in("id", [r.id]);
+    if (error || !Array.isArray(data)) return true;
+    const row = (data as Array<{ id: number; status: string; attempts?: number }>).find((x) => x.id === r.id);
+    return row !== undefined && row.status !== "cancelled" && row.status !== "sent" &&
+      (row.attempts === undefined || row.attempts === r.attempt);
   } catch {
-    return () => true;
+    return true;
   }
 }
 
@@ -374,25 +384,28 @@ async function dispatchOutbox(deps: GuardianDeps, now: Date, hikeId: string | nu
   health.claimed = rows.length;
   if (rows.length === 0) return health;
   // Без ніка тривога теж потрібна: збій читання профілю не зупиняє надсилання.
-  const [owners, current] = await Promise.all([
-    loadUsers(deps.db, rows.map((r) => r.owner_id)).catch(() => new Map<string, UserRow>()),
-    stillWaiting(deps, rows),
-  ]);
+  const owners = await loadUsers(deps.db, rows.map((r) => r.owner_id)).catch(() => new Map<string, UserRow>());
   await Promise.all(rows.map(async (r) => {
-    // SOS щойно скасовано або людина вже не Наглядач — рядок скасовано, надсилати нічого.
-    if (!current(r.id)) return;
     let sent = false;
+    // SOS щойно скасовано, людина вже не Наглядач або рядок забрала інша спроба — ні надсилати, ні записувати нічого.
+    let dropped = false;
+    const ready = async () => {
+      if (await stillMine(deps, r)) return true;
+      dropped = true;
+      return false;
+    };
     try {
       const base = r.kind === "sos" || r.kind === "alert"
         ? guardianMessage(r.kind, at(owners.get(r.owner_id)), r.expected_return)
         : OWNER_PROMPTS[r.kind];
       const msg: PushMessage = { title: base.title, body: base.body, data: { ...base.data, hike_id: r.hike_id } };
       sent = await inTime(
-        r.channel === "push" ? pushTo(deps, r.recipient_id, msg, true) : telegramTo(deps, [r.recipient_id], `${msg.title}\n${msg.body}`),
+        r.channel === "push" ? pushTo(deps, r.recipient_id, msg, true, null, ready) : telegramTo(deps, [r.recipient_id], `${msg.title}\n${msg.body}`, ready),
       );
     } catch {
       // Необроблена помилка одного рядка не може зірвати надсилання решти.
     }
+    if (dropped) return;
     if (sent) health.accepted += 1;
     else health.not_accepted += 1;
     try {
@@ -439,10 +452,12 @@ export interface HikeRow {
   sos_at: string | null;
   sos_revision: number;
   closed_at: string | null;
+  track_seq?: number | null;
+  clock_offset_s?: number | null;
 }
 
 const HIKE_COLS =
-  "id, owner_id, client_id, status, route, started_at, expected_return, last_lat, last_lng, last_accuracy, last_at, last_signal_at, battery, gps_issue_at, check_sent_at, alert_sent_at, sos_at, sos_revision, closed_at";
+  "id, owner_id, client_id, status, route, started_at, expected_return, last_lat, last_lng, last_accuracy, last_at, last_signal_at, battery, gps_issue_at, check_sent_at, alert_sent_at, sos_at, sos_revision, closed_at, track_seq, clock_offset_s";
 
 async function loadHike(db: GuardianDb, id: string): Promise<HikeRow | null> {
   const { data, error } = await db.from("hikes").select(HIKE_COLS).eq("id", id).maybeSingle();
@@ -511,6 +526,8 @@ function ownerView(h: HikeRow, guardians: Map<string, UserRow>, guardianIds: str
     // Телефон упізнає свій похід, якщо відповідь на старт загубилась.
     client_id: h.client_id ?? null,
     sos_revision: h.sos_revision,
+    // Після перезапуску застосунок продовжує нумерацію пакетів місця звідси.
+    track_seq: h.track_seq ?? null,
     sos_at: h.sos_at,
     ...(dispatch ? { sos_dispatch: dispatch } : {}),
     // Наглядач міг відмовитись уже під час походу — тоді тривогу надіслати нікому.
@@ -924,27 +941,45 @@ interface InPoint {
   low_accuracy: boolean;
 }
 
+/** Час найновішої точки пакета за годинником телефону; точок немає або час нечитабельний — `null`. */
+function newestPoint(raw: unknown): { ms: number; lat: unknown; lng: unknown } | null {
+  if (!Array.isArray(raw)) return null;
+  let best: { ms: number; lat: unknown; lng: unknown } | null = null;
+  for (const p of raw.slice(0, MAX_TRACK_BATCH)) {
+    const ms = typeof p?.t === "string" ? new Date(p.t).getTime() : NaN;
+    if (Number.isFinite(ms) && (!best || ms > best.ms)) best = { ms, lat: p.lat, lng: p.lng };
+  }
+  return best;
+}
+
 /**
- * [newestAgeS] — скільки секунд тому телефон отримав останню точку пакета (за своїм годинником, тож
- * зсув годинника не важить). Без цього поля (старі версії) виправляємо лише час із майбутнього.
+ * На скільки секунд годинник телефону поспішає. Значення зберігається з походом, тож той самий вимір, надісланий
+ * удруге, отримує той самий час, а не «щойно». [ageS] — скільки тому телефон отримав найновішу точку (нова версія
+ * застосунку); без нього точний час невідомий, і ми виправляємо лише очевидне.
  */
-export function validatePoints(raw: unknown, startedAt: Date, now: Date, newestAgeS: number | null = null): InPoint[] {
+export function clockOffset(newestMs: number, now: Date, ageS: number | null, stored: number | null, legacy = false): number {
+  const limit = CLOCK_TOLERANCE_MS / 1000;
+  const seen = Math.round((newestMs - now.getTime()) / 1000) + (ageS ?? 0);
+  if (stored !== null && Math.abs(seen - stored) <= limit) return stored;
+  if (ageS !== null) return Math.abs(seen) <= limit ? 0 : seen;
+  // Точка не може бути з майбутнього: зсуваємо весь пакет, а не губимо місце людини.
+  if (seen > (stored ?? 0) + limit) return seen;
+  // Стара версія: годинник могли щойно виправити. Інакше це пакет, що запізнився, — його час уже відомий.
+  if (legacy && Math.abs(seen) <= limit) return 0;
+  return stored ?? 0;
+}
+
+/** [offsetS] — на скільки годинник телефону поспішає ([clockOffset]). */
+export function validatePoints(raw: unknown, startedAt: Date, offsetS = 0): InPoint[] {
   if (!Array.isArray(raw)) throw bad("points — масив точок");
   if (raw.length > MAX_TRACK_BATCH) throw bad(`До ${MAX_TRACK_BATCH} точок за раз`);
   const times = raw.map((p) => typeof p?.t === "string" ? new Date(p.t).getTime() : NaN);
-  // Точка не може бути з майбутнього: годинник телефону поспішає. Зсуваємо весь пакет, а не
-  // губимо місце людини — інакше Наглядач бачив би «сигнал щойно» без координат.
-  const newest = Math.max(...times.filter(Number.isFinite), -Infinity);
-  // Повтор того самого пакета пізніше має дати той самий час, а не «щойно», — для цього й вік точки.
-  const seen = newestAgeS === null ? now.getTime() : now.getTime() - newestAgeS * 1000;
-  const off = Math.round((newest - seen) / 1000) * 1000;
-  const ahead = off > CLOCK_TOLERANCE_MS || (newestAgeS !== null && off < -CLOCK_TOLERANCE_MS) ? off : 0;
   const out: InPoint[] = [];
   for (const [i, p] of raw.entries()) {
     const o = (p ?? {}) as Record<string, unknown>;
     const lat = num(o.lat, -90, 90), lng = num(o.lng, -180, 180);
     if (lat === null || lng === null || !Number.isFinite(times[i])) throw bad("Точка треку: lat, lng, t");
-    const t = new Date(times[i] - ahead);
+    const t = new Date(times[i] - offsetS * 1000);
     // Точки до старту відкидаємо мовчки.
     if (t.getTime() < startedAt.getTime() - 5 * 60000) continue;
     const acc = num(o.acc, 0, 100000);
@@ -966,9 +1001,28 @@ function herePoint(raw: unknown, startedAt: Date, now: Date): InPoint | undefine
   return { lat, lng, accuracy: acc, recorded_at: t.toISOString(), low_accuracy: false };
 }
 
+/** Чи таку точку цього походу вже записано. Дізнатися не вдалося — вважаємо новою: місце важливіше. */
+async function pointKnown(db: GuardianDb, hikeId: string, p: { lat: unknown; lng: unknown }): Promise<boolean> {
+  const { data, error } = await db.from("hike_points").select("recorded_at")
+    .eq("hike_id", hikeId).eq("lat", p.lat as number).eq("lng", p.lng as number).limit(1);
+  return !error && Array.isArray(data) && data.length > 0;
+}
+
 async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>, now: Date) {
   const h = await myOpenHike(deps.db, me.id, b.hike_id);
-  const points = validatePoints(b.points ?? [], new Date(h.started_at), now, num(b.newest_age_s, 0, 7 * 86400));
+  // Номер пакета (нова версія застосунку): уже врахований або старіший — повтор чи запізнілий, місця він не змінює.
+  const seq = Number.isSafeInteger(b.seq) && (b.seq as number) > 0 ? b.seq as number : null;
+  const late = seq !== null && h.track_seq != null && seq <= h.track_seq;
+  const known = h.clock_offset_s ?? null;
+  const newest = newestPoint(b.points);
+  let offset = known;
+  let repeated = false;
+  if (newest && !(late && known !== null)) {
+    offset = clockOffset(newest.ms, now, seq === null ? null : num(b.newest_age_s, 0, 7 * 86400), known, seq === null);
+    // Стара версія номера не надсилає. Годинник нібито змінився, а саме цю точку вже записано — це повтор пакета.
+    if (seq === null && known !== null && offset !== known) repeated = await pointKnown(deps.db, h.id, newest);
+  }
+  const points = validatePoints(repeated ? [] : b.points ?? [], new Date(h.started_at), offset ?? 0);
   const battery = b.battery === undefined || b.battery === null ? null : num(b.battery, 0, 100);
   if (points.length > 0) {
     const { error } = await deps.db.from("hike_points")
@@ -978,18 +1032,27 @@ async function track(deps: GuardianDeps, me: UserRow, b: Record<string, unknown>
   const patch: Record<string, unknown> = { last_signal_at: now.toISOString() };
   if (battery !== null) patch.battery = Math.round(battery);
   const good = points.filter((p) => !p.low_accuracy);
-  const here = herePoint(b.here, new Date(h.started_at), now);
-  const place = [good[good.length - 1], here].reduce<InPoint | undefined>((a, p) => p && (!a || p.recorded_at > a.recorded_at) ? p : a, undefined);
-  // Стара версія застосунку віку виміру не каже: з годинником, що поспішає, той самий пакет удруге виглядав би
-  // свіжим. Нова каже — тоді людина, що стоїть на місці, має свіже місце.
-  const sameplace = place !== undefined && place.lat === h.last_lat && place.lng === h.last_lng && place.accuracy === h.last_accuracy;
-  const undated = place !== here && num(b.newest_age_s, 0, 7 * 86400) === null;
+  // «Я тут» без номера пакета не відрізнити від повтору.
+  const here = seq === null ? undefined : herePoint(b.here, new Date(h.started_at), now);
+  const place = late
+    ? undefined
+    : [good[good.length - 1], here].reduce<InPoint | undefined>((a, p) => p && (!a || p.recorded_at > a.recorded_at) ? p : a, undefined);
+  const next: Record<string, unknown> = {};
+  if (place && (!h.last_at || new Date(place.recorded_at) > new Date(h.last_at))) {
+    Object.assign(next, { last_lat: place.lat, last_lng: place.lng, last_accuracy: place.accuracy, last_at: place.recorded_at });
+  }
+  if (!late && !repeated && newest && offset !== known) next.clock_offset_s = offset;
+  if (seq !== null && !late) next.track_seq = seq;
   let moved: Record<string, unknown> = {};
-  if (place && !(sameplace && undated) && (!h.last_at || new Date(place.recorded_at) > new Date(h.last_at))) {
-    const next = { last_lat: place.lat, last_lng: place.lng, last_accuracy: place.accuracy, last_at: place.recorded_at };
-    // Запізнілий паралельний запит не повертає старіше місце.
-    const { data, error } = await deps.db.from("hikes").update(next).eq("id", h.id).neq("status", "closed")
-      .or(`last_at.is.null,last_at.lt.${place.recorded_at}`).select("id").maybeSingle();
+  if (Object.keys(next).length > 0) {
+    // Умова — в самій базі: запізнілий паралельний запит не повертає старішого місця.
+    const q = deps.db.from("hikes").update(next).eq("id", h.id).neq("status", "closed");
+    const guarded = seq !== null
+      ? q.or(`track_seq.is.null,track_seq.lt.${seq}`)
+      : place && "last_at" in next
+      ? q.or(`last_at.is.null,last_at.lt.${place.recorded_at}`)
+      : q;
+    const { data, error } = await guarded.select("id").maybeSingle();
     if (error) dbFail("hikes update", error);
     if (data) moved = next;
   }

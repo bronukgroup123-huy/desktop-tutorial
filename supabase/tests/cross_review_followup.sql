@@ -1,9 +1,10 @@
 -- ============================================================================
--- Друга звірка (міграція 20261231160000)
+-- Друга й третя звірки (міграція 20261231160000)
 --   * скасований старт не створює походу, навіть якщо запит дійшов пізніше; наявний похід закривається;
 --   * запізніла невдача старої спроби не звільняє рядок нової, «прийнято» зараховується, скасоване — ні;
---   * ділянка й списання — разом або ніяк; повернення — тому дню; використану ділянку не прибираємо;
---   * бронь хвилі знімається; усе — лише service_role.
+--   * попередня версія сервера: скасоване лишається скасованим, її невдача чужу оренду не звільняє;
+--   * аналіз — операція: списання й повернення рівно один раз, саме за той день; зайняту ділянку не прибираємо;
+--   * бронь хвилі: чужу не зняти, після збою процесу — ще раз, до трьох спроб; усе — лише service_role.
 -- Самодостатній тест: усе в транзакції, наприкінці ROLLBACK.
 -- ============================================================================
 BEGIN;
@@ -25,7 +26,8 @@ DECLARE
   route CONSTANT JSONB := '[{"lat":50.4,"lng":28.6,"label":"Старт"}]';
   today CONSTANT DATE := (now() AT TIME ZONE 'Europe/Kyiv')::date;
   h UUID; back UUID; q BIGINT; n INT; a1 INT; a2 INT; i INT;
-  gone BOOLEAN; r RECORD; area RECORD; region INT; lat FLOAT8; lng FLOAT8;
+  r RECORD; area RECORD; region INT; lat FLOAT8; lng FLOAT8; l1 UUID; l2 UUID;
+  op1 CONSTANT UUID := gen_random_uuid(); op2 CONSTANT UUID := gen_random_uuid(); op3 CONSTANT UUID := gen_random_uuid(); op4 CONSTANT UUID := gen_random_uuid();
 BEGIN
   -- 1. Скасували до того, як старт дійшов.
   IF public.cancel_hike_start(me, 'late', t0) IS NOT NULL THEN RAISE EXCEPTION 'Test 1 failed'; END IF;
@@ -60,48 +62,95 @@ BEGIN
   PERFORM public.guardian_outbox_result(q, 2, true, t0 + interval '2 minutes');
   IF (SELECT status FROM public.guardian_outbox WHERE id = q) IS DISTINCT FROM 'cancelled' THEN RAISE EXCEPTION 'Test 4 failed'; END IF;
 
-  -- 5. Ділянка й списання — одна дія.
+  -- 4б. Те саме з викликом попередньої версії сервера; її невдача чинну оренду не звільняє.
+  PERFORM public.guardian_outbox_done(q, true, t0 + interval '2 minutes');
+  IF (SELECT status FROM public.guardian_outbox WHERE id = q) IS DISTINCT FROM 'cancelled' THEN RAISE EXCEPTION 'Test 4b failed'; END IF;
+  UPDATE public.hikes SET status = 'sos', sos_revision = sos_revision + 1 WHERE id = h;
+  SELECT t.id INTO q FROM public.guardian_outbox_take(t0 + interval '3 minutes', h) t WHERE t.channel = 'push';
+  PERFORM public.guardian_outbox_done(q, false, t0 + interval '3 minutes 5 seconds');
+  IF EXISTS (SELECT 1 FROM public.guardian_outbox_take(t0 + interval '3 minutes 10 seconds', h) t WHERE t.id = q) THEN RAISE EXCEPTION 'Test 4c failed: old failure freed the lease'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.guardian_outbox_take(t0 + interval '4 minutes', h) t WHERE t.id = q) THEN RAISE EXCEPTION 'Test 4d failed: alarm lost'; END IF;
+  PERFORM public.guardian_outbox_done(q, true, t0 + interval '4 minutes');
+  IF (SELECT status FROM public.guardian_outbox WHERE id = q) IS DISTINCT FROM 'sent' THEN RAISE EXCEPTION 'Test 4e failed'; END IF;
+
+  -- 5. Нова ділянка, списання й операція — одна дія; повтор того самого запиту нічого не додає.
   SELECT g.id, extensions.ST_Y(g.p), extensions.ST_X(g.p) INTO region, lat, lng
   FROM (SELECT x.id, extensions.ST_PointOnSurface(x.polygon::extensions.geometry) p FROM public.regions x ORDER BY x.id LIMIT 1) g;
-  SELECT * INTO area FROM public.create_analysis_area_charged(me, 1, lat, lng, 5, region, 5);
+  SELECT * INTO area FROM public.analysis_begin_new(op1, me, 1, lat, lng, 5, region, 5);
   IF (area.slot::int, area.used, area.day) IS DISTINCT FROM (1, 1, today) THEN RAISE EXCEPTION 'Test 5 failed: %', area; END IF;
-  SELECT count(*) INTO n FROM public.create_analysis_area_charged(me, 1, lat, lng, 5, region, 5);
-  IF n <> 0 OR public.analysis_used_today(me, 1) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 5b failed: charged without an area'; END IF;
-  -- 6. Поки перший розрахунок тривав, на ділянку списали ще раз — не прибираємо.
-  SELECT * INTO r FROM public.charge_analysis(me, 1, 5);
-  IF (r.used, r.day) IS DISTINCT FROM (2, today) THEN RAISE EXCEPTION 'Test 6 failed: %', r; END IF;
-  gone := public.undo_new_analysis_area(me, area.id, 1, area.day, area.used);
-  IF gone IS DISTINCT FROM false OR public.analysis_used_today(me, 1) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 6b failed'; END IF;
-  -- 7. Ніхто не скористався — ділянки й списання немає.
-  gone := public.undo_new_analysis_area(me, area.id, 1, area.day, area.used);
-  IF gone IS DISTINCT FROM true OR public.analysis_used_today(me, 1) IS DISTINCT FROM 0
-     OR EXISTS (SELECT 1 FROM public.analysis_areas WHERE user_id = me) THEN RAISE EXCEPTION 'Test 7 failed'; END IF;
-  -- 8. Ліміт вичерпано — ділянки теж немає.
-  FOR i IN 1..5 LOOP PERFORM public.charge_analysis(me, 1, 5); END LOOP;
-  SELECT count(*) INTO n FROM public.charge_analysis(me, 1, 5);
-  IF n <> 0 THEN RAISE EXCEPTION 'Test 8 failed: over the limit'; END IF;
+  SELECT * INTO r FROM public.analysis_begin_new(op1, me, 1, lat, lng, 5, region, 5);
+  IF r IS DISTINCT FROM area OR public.analysis_used_today(me, 1) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 5b failed: repeat charged again'; END IF;
+  SELECT count(*) INTO n FROM public.analysis_begin_new(op2, me, 1, lat, lng, 5, region, 5);
+  IF n IS DISTINCT FROM 0 OR public.analysis_used_today(me, 1) IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 5c failed: charged without an area'; END IF;
+  -- 6. Перший розрахунок почався вчора, другий (безкоштовний) триває: повернення — вчорашнє, ділянка лишається.
+  UPDATE public.analysis_operations SET day = today - 1 WHERE id = op1;
+  UPDATE public.analysis_usage SET day = today - 1 WHERE user_id = me;
+  SELECT * INTO r FROM public.analysis_begin(op2, me, area.id, 1, NULL);
+  IF r.used IS NOT NULL OR public.analysis_used_today(me, 1) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 6 failed: free refresh charged'; END IF;
+  SELECT * INTO r FROM public.analysis_begin(op3, me, area.id, 1, 5);
+  IF (r.used, r.day) IS DISTINCT FROM (1, today) THEN RAISE EXCEPTION 'Test 6b failed: %', r; END IF;
+  IF public.analysis_cancel(op1, me) IS DISTINCT FROM 'refunded' OR public.analysis_cancel(op1, me) IS DISTINCT FROM 'refunded' THEN RAISE EXCEPTION 'Test 6c failed'; END IF;
+  IF (SELECT array_agg(u.count ORDER BY u.day) FROM public.analysis_usage u WHERE u.user_id = me) IS DISTINCT FROM ARRAY[0, 1]
+     OR NOT EXISTS (SELECT 1 FROM public.analysis_areas WHERE id = area.id) THEN RAISE EXCEPTION 'Test 6d failed'; END IF;
+  -- 7. Остання невдача прибирає порожню ділянку; списання повернуто раз, навіть коли скасували двічі.
+  PERFORM public.analysis_cancel(op3, me);
+  IF NOT EXISTS (SELECT 1 FROM public.analysis_areas WHERE id = area.id) THEN RAISE EXCEPTION 'Test 7 failed: area in use removed'; END IF;
+  PERFORM public.analysis_cancel(op2, me);
+  PERFORM public.analysis_cancel(op3, me);
+  IF EXISTS (SELECT 1 FROM public.analysis_areas WHERE user_id = me) OR public.analysis_used_today(me, 1) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 7b failed'; END IF;
+  -- 8. Скасовано раніше, ніж дійшло списання, — нічого не списується й ділянки немає.
+  PERFORM public.analysis_cancel(op4, me);
   BEGIN
-    PERFORM public.create_analysis_area_charged(me, 1, lat, lng, 5, region, 5);
-    RAISE EXCEPTION 'Test 8b failed';
+    PERFORM public.analysis_begin_new(op4, me, 1, lat, lng, 5, region, 5);
+    RAISE EXCEPTION 'Test 8 failed';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM IS DISTINCT FROM 'operation_closed' THEN RAISE; END IF;
+  END;
+  IF EXISTS (SELECT 1 FROM public.analysis_areas WHERE user_id = me) OR public.analysis_used_today(me, 1) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 8b failed'; END IF;
+  -- 9. Ліміт вичерпано — ділянки теж немає; обірваний розрахунок повертається перед наступним.
+  FOR i IN 1..5 LOOP PERFORM public.analysis_begin(gen_random_uuid(), me, NULL, 1, 5); END LOOP;
+  SELECT count(*) INTO n FROM public.analysis_begin(gen_random_uuid(), me, NULL, 1, 5);
+  IF n IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Test 9 failed: over the limit'; END IF;
+  BEGIN
+    PERFORM public.analysis_begin_new(gen_random_uuid(), me, 1, lat, lng, 5, region, 5);
+    RAISE EXCEPTION 'Test 9b failed';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM IS DISTINCT FROM 'analysis_limit_reached' THEN RAISE; END IF;
   END;
-  IF EXISTS (SELECT 1 FROM public.analysis_areas WHERE user_id = me) THEN RAISE EXCEPTION 'Test 8c failed: area without a charge'; END IF;
-  -- 9. Повернення — саме тому дню.
-  INSERT INTO public.analysis_usage (user_id, slot, day, count) VALUES (me, 1, today - 1, 3);
-  PERFORM public.refund_analysis_on(me, 1, today - 1);
-  IF (SELECT array_agg(u.count ORDER BY u.day) FROM public.analysis_usage u WHERE u.user_id = me) IS DISTINCT FROM ARRAY[2, 5] THEN RAISE EXCEPTION 'Test 9 failed'; END IF;
+  IF EXISTS (SELECT 1 FROM public.analysis_areas WHERE user_id = me) THEN RAISE EXCEPTION 'Test 9c failed: area without a charge'; END IF;
+  UPDATE public.analysis_operations SET created_at = now() - interval '16 minutes' WHERE user_id = me AND state = 'reserved';
+  a1 := (SELECT used FROM public.analysis_begin_new(gen_random_uuid(), me, 1, lat, lng, 5, region, 5));
+  IF a1 IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'Test 9d failed: %', a1; END IF;
+  -- 10. Збережено — повертати нічого, навіть якщо відповідь про збереження загубилась; чужу операцію не чіпаємо.
+  SELECT o.id, o.area_id INTO r FROM public.analysis_operations o WHERE o.user_id = me AND o.state = 'reserved';
+  IF public.analysis_cancel(r.id, petro) IS DISTINCT FROM 'refunded' OR (SELECT state FROM public.analysis_operations WHERE id = r.id) IS DISTINCT FROM 'reserved' THEN RAISE EXCEPTION 'Test 10 failed: foreign operation'; END IF;
+  PERFORM public.analysis_finish(r.id, me, '{"ok":1}'::jsonb);
+  PERFORM public.analysis_finish(r.id, me, '{"ok":2}'::jsonb);
+  IF public.analysis_cancel(r.id, me) IS DISTINCT FROM 'done' OR public.analysis_used_today(me, 1) IS DISTINCT FROM 1
+     OR (SELECT last_result FROM public.analysis_areas WHERE id = r.area_id) IS DISTINCT FROM '{"ok":1}'::jsonb THEN RAISE EXCEPTION 'Test 10b failed'; END IF;
 
-  -- 10. Бронь хвилі: одна; знята — можна знову.
-  PERFORM public.refund_analysis_on(me, 1, today);
-  SELECT * INTO area FROM public.create_analysis_area_charged(me, 1, lat, lng, 5, region, 5);
-  IF public.claim_wave_alert(area.id, 'x', today) IS DISTINCT FROM true OR public.claim_wave_alert(area.id, 'x', today) IS DISTINCT FROM false THEN RAISE EXCEPTION 'Test 10 failed'; END IF;
-  PERFORM public.release_wave_alert(area.id, 'x', today);
-  IF public.claim_wave_alert(area.id, 'x', today) IS DISTINCT FROM true THEN RAISE EXCEPTION 'Test 10b failed'; END IF;
+  -- 10в. Бронь хвилі: одна; невдача знімає лише свою; процес упав — до трьох спроб; прийнято — більше ніколи.
+  l1 := (SELECT lease FROM public.wave_alert_begin(r.area_id, 'x', today));
+  IF l1 IS NULL OR (SELECT (b.lease IS NULL, b.busy) FROM public.wave_alert_begin(r.area_id, 'x', today) b) IS DISTINCT FROM (true, true) THEN RAISE EXCEPTION 'Test 10c failed'; END IF;
+  PERFORM public.wave_alert_end(r.area_id, 'x', today, l1, false);
+  l1 := (SELECT lease FROM public.wave_alert_begin(r.area_id, 'x', today));
+  UPDATE public.wave_alerts SET leased_until = now() - interval '1 second' WHERE area_id = r.area_id;
+  SELECT b.lease, b.attempt INTO l2, n FROM public.wave_alert_begin(r.area_id, 'x', today) b;
+  IF l1 IS NULL OR l2 IS NULL OR l2 = l1 OR n IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Test 10d failed'; END IF;
+  IF public.wave_alert_end(r.area_id, 'x', today, l1, false) IS DISTINCT FROM false THEN RAISE EXCEPTION 'Test 10e failed: late failure removed a live lease'; END IF;
+  FOR i IN 1..3 LOOP
+    UPDATE public.wave_alerts SET leased_until = now() - interval '1 second' WHERE area_id = r.area_id;
+    PERFORM public.wave_alert_begin(r.area_id, 'x', today);
+  END LOOP;
+  IF (SELECT attempts FROM public.wave_alerts WHERE area_id = r.area_id) IS DISTINCT FROM 3::smallint THEN RAISE EXCEPTION 'Test 10f failed'; END IF;
+  PERFORM public.wave_alert_end(r.area_id, 'x', today, l1, true);
+  UPDATE public.wave_alerts SET attempts = 1 WHERE area_id = r.area_id;
+  IF (SELECT (b.lease IS NULL, b.busy) FROM public.wave_alert_begin(r.area_id, 'x', today) b) IS DISTINCT FROM (true, false) OR public.claim_wave_alert(r.area_id, 'x', today) IS DISTINCT FROM false
+     OR public.wave_alert_sent(r.area_id, 'x', today) IS DISTINCT FROM true THEN RAISE EXCEPTION 'Test 10g failed: accepted wave sent again'; END IF;
 
   -- 11. Видалення акаунта прибирає й позначки скасувань.
   PERFORM public.delete_user_account(me);
-  IF EXISTS (SELECT 1 FROM public.hike_start_cancels WHERE owner_id = me) THEN RAISE EXCEPTION 'Test 11 failed'; END IF;
+  IF EXISTS (SELECT 1 FROM public.hike_start_cancels WHERE owner_id = me) OR EXISTS (SELECT 1 FROM public.analysis_operations WHERE user_id = me) THEN RAISE EXCEPTION 'Test 11 failed'; END IF;
 END $$;
 RESET ROLE;
 
@@ -110,13 +159,15 @@ DO $$
 DECLARE fn TEXT; role_name TEXT;
 BEGIN
   FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated'] LOOP
-    IF has_table_privilege(role_name, 'public.hike_start_cancels', 'SELECT, INSERT, UPDATE, DELETE') THEN RAISE EXCEPTION 'Test 12 failed: table, %', role_name; END IF;
+    IF has_table_privilege(role_name, 'public.hike_start_cancels', 'SELECT, INSERT, UPDATE, DELETE')
+       OR has_table_privilege(role_name, 'public.analysis_operations', 'SELECT, INSERT, UPDATE, DELETE') THEN RAISE EXCEPTION 'Test 12 failed: table, %', role_name; END IF;
     FOREACH fn IN ARRAY ARRAY[
       'public.cancel_hike_start(UUID, TEXT, TIMESTAMPTZ)', 'public.guardian_outbox_take(TIMESTAMPTZ, UUID, INT)',
-      'public.guardian_outbox_result(BIGINT, INT, BOOLEAN, TIMESTAMPTZ)', 'public.charge_analysis(UUID, INT, INT)',
-      'public.create_analysis_area_charged(UUID, INT, DOUBLE PRECISION, DOUBLE PRECISION, INT, INT, INT)',
-      'public.refund_analysis_on(UUID, INT, DATE)', 'public.undo_new_analysis_area(UUID, UUID, INT, DATE, INT)',
-      'public.release_wave_alert(UUID, TEXT, DATE)'
+      'public.guardian_outbox_result(BIGINT, INT, BOOLEAN, TIMESTAMPTZ)', 'public.analysis_lock(UUID)',
+      'public.analysis_cancel(UUID, UUID)', 'public.analysis_sweep(UUID)', 'public.analysis_begin(UUID, UUID, UUID, INT, INT)',
+      'public.analysis_begin_new(UUID, UUID, INT, DOUBLE PRECISION, DOUBLE PRECISION, INT, INT, INT)',
+      'public.analysis_finish(UUID, UUID, JSONB)', 'public.wave_alert_begin(UUID, TEXT, DATE)',
+      'public.wave_alert_end(UUID, TEXT, DATE, UUID, BOOLEAN)', 'public.guardian_outbox_done(BIGINT, BOOLEAN, TIMESTAMPTZ)'
     ] LOOP
       IF has_function_privilege(role_name, fn, 'EXECUTE') THEN RAISE EXCEPTION 'Test 12b failed: %, %', fn, role_name; END IF;
     END LOOP;

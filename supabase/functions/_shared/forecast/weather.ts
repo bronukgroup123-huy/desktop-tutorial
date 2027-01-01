@@ -278,6 +278,36 @@ function kyivHours(date: string): string {
   return HOURS.join();
 }
 
+/**
+ * Записи погодинного ряду за датою, впорядковані за часом: перший і останній тиск доби, години на екрані й середні
+ * беруться з того самого ряду. Година — лише рівно «РРРР-ММ-ДДTГГ:00». Є інший запис або година, якої в добі бути не
+ * може (зайвий повтор), — невідомо, що з цього справжнє, тож погодинних даних цього дня немає.
+ */
+function hoursByDay(time: unknown[]): Map<string, number[]> {
+  const byDay = new Map<string, number[]>();
+  const broken = new Set<string>();
+  const hh = (i: number) => String(time[i]).slice(11, 13);
+  time.forEach((t, i) => {
+    const d = String(t).slice(0, 10);
+    if (!/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):00$/.test(String(t))) broken.add(d);
+    const list = byDay.get(d);
+    if (list) list.push(i);
+    else byDay.set(d, [i]);
+  });
+  for (const [d, idx] of byDay) {
+    // Дві осінні 03:00 лишаються в тому порядку, в якому прийшли.
+    idx.sort((a, b) => hh(a) < hh(b) ? -1 : hh(a) > hh(b) ? 1 : a - b);
+    const free = broken.has(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`)) ? [] : kyivHours(d).split(",");
+    const fits = idx.every((i) => {
+      const at = free.indexOf(hh(i));
+      if (at >= 0) free.splice(at, 1);
+      return at >= 0;
+    });
+    if (!fits) byDay.delete(d);
+  }
+  return byDay;
+}
+
 /** Скільки минулих днів без даних ще можна заповнити сусідніми; більше — погода недоступна. */
 const MAX_GAP_DAYS = 3;
 /** Вологості немає зовсім — звична для лісу, а не «0 %». */
@@ -290,14 +320,9 @@ const HUMIDITY_UNKNOWN = 70;
 export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt: Date): WeatherSeries | null {
   const allDates = data.daily?.time ?? [];
   if (allDates.length === 0) return null;
-  const byDay = new Map<string, number[]>();
   const hourly = data.hourly;
-  (hourly?.time ?? []).forEach((t, i) => {
-    const d = String(t).slice(0, 10);
-    const list = byDay.get(d);
-    if (list) list.push(i);
-    else byDay.set(d, [i]);
-  });
+  const byDay = hoursByDay(hourly?.time ?? []);
+  const hourOf = (i: number) => String(hourly!.time[i]).slice(11, 13);
   const pick = (arr: number[] | undefined, idx: number[]) =>
     idx.map((i) => arr?.[i]).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
 
@@ -308,11 +333,9 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   };
   // Неповна доба — не доба: максимум, мінімум і дощ з неї не виводимо, бо бракувати могло саме зливи.
-  // Зайвий запис так само псує суму.
   const wholeDay = (d: string) => {
     const idx = byDay.get(d) ?? [];
-    const got = idx.map((i) => String(hourly!.time[i]).slice(11, 13)).sort().join();
-    return got === kyivHours(d) ? idx : [];
+    return idx.map(hourOf).join() === kyivHours(d) ? idx : [];
   };
   const known = allDates.map((d, k) => {
     const idx = wholeDay(d);
@@ -357,7 +380,7 @@ export function buildSeries(data: OpenMeteoResponse, pastDays: number, fetchedAt
     );
     if (idx.length === 0) return;
     hours[d] = {
-      h: idx.map((i) => Number(String(hourly!.time[i]).slice(11, 13))),
+      h: idx.map((i) => Number(hourOf(i))),
       code: idx.map((i) => {
         const c = hourly?.weather_code?.[i];
         return typeof c === "number" && Number.isFinite(c) ? c : null;
