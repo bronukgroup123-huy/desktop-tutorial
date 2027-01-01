@@ -2665,8 +2665,8 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   `verify_jwt` is now written for all 20 functions; the last deploy step compares the server with the auth matrix.
 - Functions are bundled in Docker; the deploy stops first if Docker is missing.
 - Checked against a local fake of the Supabase API with the real workflow steps: wrong protection is corrected although the
-  code did not change; the photo codec works from the new bundle. The real project was not touched: the first deploy after the
-  merge is the acceptance (RELEASE_TODO).
+  code did not change; the photo codec works from the new bundle. First real deploy after the merge
+  (`36eaef38`) succeeded: 137 migrations read, 20 functions live with the protection from the matrix.
 
 ## 2027-01-01 — billing sync and photo cleanup no longer hold the request queue
 
