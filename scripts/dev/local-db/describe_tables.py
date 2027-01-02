@@ -24,7 +24,7 @@ groups = [
  ('Запрошення', ['referral_codes','referrals']),
  ('Тести знань (ADR-023)', ['quiz_modules','quiz_questions','quiz_attempts','quiz_results','quiz_reports']),
  ('Спори й магазин (ADR-021 §21.6, REWARD_CHAINS.md)', ['reward_rules','reward_claims','download_events','milestone_events','spores_ledger','shop_items','user_items','user_equipped']),
- ('Очищення фото (B3.0b)', ['photo_cleanup_config','photo_cleanup_runs']),
+ ('Очищення фото (B3.0b)', ['photo_cleanup_config','photo_cleanup_runs','photo_cleanup_state']),
 ]
 known = {t for _, g in groups for t in g}
 groups = [(title, [t for t in g if t in tables]) for title, g in groups]

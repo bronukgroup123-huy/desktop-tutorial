@@ -2677,3 +2677,20 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   the platform left none. Deletion is still off by default.
 - `background_jobs.sql` fails when any scheduled call, except Guardian itself, holds the queue.
 - Deno 832, SQL 65 files. Not checked: the real project, a configured store.
+
+## 2027-01-01 — photo cleanup reaches every file
+
+- The cleanup walked the storage folder by folder from the first one and stopped at a limit, so with thousands of users the
+  last folders were never looked at. The database now lists only files without a live find (migration `20270102100000`), and
+  after the cross-review every run continues from the place where the previous one stopped; after the last file the pass
+  starts over. The saved place is the storage id of a file, never a path or a user id.
+- The report row exists from the start of a run and is updated with every page, so an interrupted run looks unfinished.
+  `stopped_by` says why a run ended. A second run at the same time does nothing.
+- One time budget for the whole run: every step is limited to 10 s, no new work after 80 s, the rest is for the report. A file
+  whose state could not be checked is neither deleted nor skipped.
+- Found on the real local storage: a hundred file paths did not fit into the request address (414), so with about a hundred
+  waiting files every run failed. Fixed: 50 per request.
+- Unchanged: age limits, state of the find and its owner, the last live-reference check before every deletion, at most 500
+  deletions per run, `dry_run` by default.
+- Local: 200,000 files listed in 2 s; 355 synthetic files in the real local storage — 352 abandoned ones removed in three
+  limited runs, a live photo, a fresh draft and a photo of a recently deleted find kept. Not checked on the hosted server.

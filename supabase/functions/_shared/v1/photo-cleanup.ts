@@ -5,21 +5,31 @@
 // точки/власника → повторна перевірка живого посилання → Storage remove.
 // Режим і пороги завжди читаються із серверної конфігурації; тіло HTTP-запиту
 // не може увімкнути видалення. Звіти й логи містять лише агрегати.
+//
+// Працюємо сторінками: оглянули → видалили → зберегли місце й підсумок. Наступний запуск продовжує з цього місця, тож
+// усі файли буде оглянуто, хоч би скільки їх було; після останнього огляд починається знову.
 // ============================================================================
 
 import { HttpError, ok, readJson } from "../http.ts";
 import { answerFirst, type Background } from "./background.ts";
+import { logProviderFailure } from "../log-safe.ts";
 
 const SERVER_KEY_HEADER = "x-mr-server-key";
-const DEFAULT_PAGE_SIZE = 100;
-const DEFAULT_MAX_SCANNED_OBJECTS = 5_000;
-const MAX_ROOT_ENTRIES = 5_000;
-const QUERY_BATCH_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 500;
+// Видаляємо меншими сторінками: якщо сервер обірве запуск, у звіті бракуватиме щонайбільше стількох видалень.
+const DELETE_PAGE_SIZE = 100;
+// Сервер обмежує і процесорний час функції, тож за один запуск — не більше стількох файлів.
+const DEFAULT_MAX_SCANNED_OBJECTS = 20_000;
+// Шляхи йдуть в адресі запиту: сотня шляхів не вміщується у 8 КБ, і сервер відмовляє (414).
+const QUERY_BATCH_SIZE = 50;
 const MAX_DELETIONS_HARD_LIMIT = 500;
-// Сервер обриває функцію приблизно після 150 с разом із фоновою роботою, і тоді звіту не буде. Тож після цих меж
-// зупиняємось самі: звіт із `truncated`, решта — наступного запуску.
-const SCAN_FOR_MS = 60_000;
-const DELETE_FOR_MS = 100_000;
+/** Один крок (запит до бази чи сховища) довше не чекаємо. */
+export const CLEANUP_STEP_MS = 10_000;
+/**
+ * Сервер обриває функцію приблизно після 150 с разом із фоновою роботою. Від початку запуску: після `admitMs` не
+ * починаємо нової сторінки чи видалення, після `workMs` не чекаємо на жоден крок, решта до `reportMs` — на звіт.
+ */
+const LIMITS = { stepMs: CLEANUP_STEP_MS, admitMs: 80_000, workMs: 110_000, reportMs: 140_000 };
 
 const UUID =
   "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -37,12 +47,13 @@ export interface PhotoCleanupConfig {
   max_deletions_per_run: number;
 }
 
+/** Файл сховища без живої знахідки (`photo_cleanup_objects`); `id` — номер у сховищі, `name` — повний шлях. */
 export interface StorageListEntry {
-  id?: string | null;
+  id: string;
   name: string;
+  size?: unknown;
   created_at?: string | null;
   updated_at?: string | null;
-  metadata?: { size?: unknown } | null;
 }
 
 export interface PickPhotoRow {
@@ -51,15 +62,12 @@ export interface PickPhotoRow {
   deleted_at: string | null;
 }
 
-interface ListOptions {
-  limit: number;
-  offset: number;
-  sortBy: { column: "name"; order: "asc" };
-}
+/** Чому запуск закінчився; `end` — дійшов до останнього файла. */
+export type CleanupStop = "end" | "objects" | "deletions" | "time" | "error";
 
-export interface PhotoCleanupSummary {
-  mode: PhotoCleanupMode;
-  cutoff_at: string;
+/** Підсумок від початку запуску. */
+export interface PhotoCleanupCounts {
+  /** Файли без живої знахідки: файли живих знахідок відсіює база. */
   scanned_objects: number;
   eligible_objects: number;
   referenced_objects: number;
@@ -74,16 +82,36 @@ export interface PhotoCleanupSummary {
   deleted_orphans: number;
   deleted_bytes: number;
   skipped_live_reference: number;
+  /** Не підтверджено: відмова, або відповіді не дочекались. */
   failed_deletions: number;
-  truncated: boolean;
 }
+
+export type PhotoCleanupSummary = PhotoCleanupCounts & {
+  mode: PhotoCleanupMode;
+  cutoff_at: string;
+  resumed: boolean;
+  truncated: boolean;
+  stopped_by: CleanupStop;
+};
 
 export interface PhotoCleanupDeps {
   serviceKeys: readonly string[];
   loadConfig(): PromiseLike<{ data: PhotoCleanupConfig | null; error: unknown }>;
+  /** Рядок звіту й місце, з якого продовжити; `data: null` без помилки — інший запуск ще працює. */
+  begin(
+    mode: PhotoCleanupMode,
+    cutoffAt: string,
+  ): PromiseLike<{ data: { run_id: number; after_object: string | null } | null; error: unknown }>;
+  /** Зберегти підсумок і місце; `false` — запуск уже не наш. */
+  save(
+    run: number,
+    after: string | null,
+    counts: PhotoCleanupCounts,
+    stoppedBy: CleanupStop | null,
+  ): PromiseLike<{ data: boolean | null; error: unknown }>;
   list(
-    prefix: string,
-    options: ListOptions,
+    after: string | null,
+    limit: number,
   ): PromiseLike<{ data: StorageListEntry[] | null; error: unknown }>;
   findByPhotoPaths(
     paths: string[],
@@ -98,16 +126,17 @@ export interface PhotoCleanupDeps {
     path: string,
   ): PromiseLike<{ data: boolean | null; error: unknown }>;
   remove(paths: string[]): PromiseLike<{ error: unknown }>;
-  record(summary: PhotoCleanupSummary): PromiseLike<{ error: unknown }>;
   now?: () => Date;
   /** Годинник тривалості запуску (тести). */
   clock?: () => number;
   background?: Background;
   pageSize?: number;
   maxScannedObjects?: number;
+  limits?: Partial<typeof LIMITS>;
 }
 
 interface ScannedObject {
+  id: string;
   path: string;
   bytes: number;
   timestampMs: number;
@@ -136,8 +165,8 @@ function configInt(value: unknown, name: string, max: number): number {
   return Number(value);
 }
 
-async function loadConfig(deps: PhotoCleanupDeps): Promise<PhotoCleanupConfig> {
-  const { data, error } = await deps.loadConfig();
+async function loadConfig(deps: PhotoCleanupDeps, step: Step): Promise<PhotoCleanupConfig> {
+  const { data, error } = await step(() => deps.loadConfig());
   if (error || !data || (data.mode !== "dry_run" && data.mode !== "delete")) {
     throw new HttpError(500, "invalid_cleanup_config", "Не вдалося прочитати конфігурацію очищення");
   }
@@ -154,7 +183,7 @@ async function loadConfig(deps: PhotoCleanupDeps): Promise<PhotoCleanupConfig> {
 }
 
 function objectBytes(entry: StorageListEntry): number {
-  const size = entry.metadata?.size;
+  const size = entry.size;
   return typeof size === "number" && Number.isSafeInteger(size) && size >= 0 ? size : 0;
 }
 
@@ -166,103 +195,51 @@ function objectTimestamp(entry: StorageListEntry): number | null {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
-async function listPage(
-  deps: PhotoCleanupDeps,
-  prefix: string,
-  limit: number,
-  offset: number,
-): Promise<StorageListEntry[]> {
-  const { data, error } = await deps.list(prefix, {
-    limit,
-    offset,
-    sortBy: { column: "name", order: "asc" },
-  });
-  if (error || !data) {
-    throw new HttpError(500, "storage_error", "Не вдалося перевірити сховище фото");
-  }
-  return data;
-}
+type Step = <T>(work: () => PromiseLike<T>, until?: number) => Promise<T>;
 
-async function loadKnownFolders(
-  deps: PhotoCleanupDeps,
-  pageSize: number,
-): Promise<{ userFolders: string[]; hasPicksFolder: boolean; truncated: boolean }> {
-  const users = new Set<string>();
-  let hasPicksFolder = false;
-  for (let offset = 0; offset < MAX_ROOT_ENTRIES; offset += pageSize) {
-    const page = await listPage(deps, "", pageSize, offset);
-    for (const entry of page) {
-      if (entry.id != null) continue;
-      if (USER_FOLDER_RE.test(entry.name)) users.add(entry.name.toLowerCase());
-      else if (entry.name === "picks") hasPicksFolder = true;
-    }
-    if (page.length < pageSize) {
-      return { userFolders: [...users].sort(), hasPicksFolder, truncated: false };
-    }
-  }
-  return { userFolders: [...users].sort(), hasPicksFolder, truncated: true };
-}
-
-async function scanObjects(
-  deps: PhotoCleanupDeps,
-  pageSize: number,
-  maxScanned: number,
-  outOfTime: () => boolean,
-): Promise<{ objects: ScannedObject[]; scanned: number; truncated: boolean }> {
-  const root = await loadKnownFolders(deps, pageSize);
-  const objects: ScannedObject[] = [];
-  let scanned = 0;
-  let truncated = root.truncated;
-
-  const scanFolder = async (prefix: string, type: "draft" | "pick") => {
-    for (let offset = 0;; offset += pageSize) {
-      if (outOfTime()) {
-        truncated = true;
-        return false;
-      }
-      const page = await listPage(deps, prefix, pageSize, offset);
-      for (const entry of page) {
-        if (entry.id == null) continue;
-        if (scanned >= maxScanned) {
-          truncated = true;
-          return false;
-        }
-        scanned++;
-        const match = (type === "draft" ? DRAFT_FILE_RE : PICK_FILE_RE).exec(entry.name);
-        const timestampMs = objectTimestamp(entry);
-        if (!match || timestampMs === null) continue;
-        objects.push({
-          path: `${prefix}/${entry.name}`,
-          bytes: objectBytes(entry),
-          timestampMs,
-          type,
-          ...(type === "draft" ? { ownerId: prefix } : { pickId: match[1].toLowerCase() }),
-        });
-      }
-      if (page.length < pageSize) return true;
-      if (scanned >= maxScanned) {
-        truncated = true;
-        return false;
-      }
+/** Крок не триває довше за `stepMs` і не виходить за `until` (мс від початку запуску). */
+function bounded(elapsed: () => number, limits: typeof LIMITS): Step {
+  return async (work, until = limits.workMs) => {
+    const left = Math.min(until - elapsed(), limits.stepMs);
+    if (left <= 0) throw new DOMException("deadline", "TimeoutError");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        work(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new DOMException("deadline", "TimeoutError")), left);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
     }
   };
+}
 
-  for (const folder of root.userFolders) {
-    if (!(await scanFolder(folder, "draft"))) break;
+/** Лише `<користувач>/<чернетка>.<ext>` і `picks/<знахідка>.<ext>`; решту не чіпаємо. */
+function parseObject(entry: StorageListEntry): ScannedObject | null {
+  const [folder, file, ...rest] = entry.name.split("/");
+  const timestampMs = objectTimestamp(entry);
+  if (!file || rest.length > 0 || timestampMs === null) return null;
+  const common = { id: entry.id, path: entry.name, bytes: objectBytes(entry), timestampMs };
+  if (folder === "picks") {
+    const match = PICK_FILE_RE.exec(file);
+    return match && { ...common, type: "pick", pickId: match[1].toLowerCase() };
   }
-  if (!truncated && root.hasPicksFolder) await scanFolder("picks", "pick");
-  return { objects, scanned, truncated };
+  if (!USER_FOLDER_RE.test(folder) || !DRAFT_FILE_RE.test(file)) return null;
+  return { ...common, type: "draft", ownerId: folder.toLowerCase() };
 }
 
 async function batched<T>(
   values: string[],
+  step: Step,
   query: (batch: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>,
   errorCode: string,
 ): Promise<T[]> {
   const unique = [...new Set(values)];
   const result: T[] = [];
   for (let offset = 0; offset < unique.length; offset += QUERY_BATCH_SIZE) {
-    const { data, error } = await query(unique.slice(offset, offset + QUERY_BATCH_SIZE));
+    const { data, error } = await step(() => query(unique.slice(offset, offset + QUERY_BATCH_SIZE)));
     if (error || !data) {
       throw new HttpError(500, "db_error", errorCode);
     }
@@ -284,19 +261,22 @@ function groupRows(rows: PickPhotoRow[], key: (row: PickPhotoRow) => string | nu
 
 async function classifyCandidates(
   deps: PhotoCleanupDeps,
+  step: Step,
   objects: ScannedObject[],
   draftCutoffMs: number,
   deletedPickCutoffMs: number,
 ): Promise<{ candidates: Candidate[]; eligible: number; referenced: number }> {
   const [pathRows, idRows, existingUsers] = await Promise.all([
-    batched(objects.map((object) => object.path), (batch) => deps.findByPhotoPaths(batch), "Не вдалося перевірити посилання на фото"),
+    batched(objects.map((object) => object.path), step, (batch) => deps.findByPhotoPaths(batch), "Не вдалося перевірити посилання на фото"),
     batched(
       objects.flatMap((object) => object.pickId ? [object.pickId] : []),
+      step,
       (batch) => deps.findByPickIds(batch),
       "Не вдалося перевірити точки",
     ),
     batched(
       objects.flatMap((object) => object.ownerId ? [object.ownerId] : []),
+      step,
       (batch) => deps.findExistingUsers(batch),
       "Не вдалося перевірити власників",
     ),
@@ -353,16 +333,7 @@ async function classifyCandidates(
       candidates.push({ ...object, kind: "orphan" });
     }
   }
-  candidates.sort((a, b) => a.path.localeCompare(b.path));
   return { candidates, eligible, referenced };
-}
-
-function countKinds(candidates: Candidate[]) {
-  return {
-    candidate_drafts: candidates.filter((c) => c.kind === "draft").length,
-    candidate_pick_photos: candidates.filter((c) => c.kind === "pick_photo").length,
-    candidate_orphans: candidates.filter((c) => c.kind === "orphan").length,
-  };
 }
 
 export async function handlePhotoCleanup(
@@ -382,86 +353,148 @@ export async function handlePhotoCleanup(
     ok(await cleanUp(deps), req);
 }
 
-async function cleanUp(deps: PhotoCleanupDeps): Promise<PhotoCleanupSummary> {
+const noCounts = (): PhotoCleanupCounts => ({
+  scanned_objects: 0,
+  eligible_objects: 0,
+  referenced_objects: 0,
+  candidate_objects: 0,
+  candidate_bytes: 0,
+  candidate_drafts: 0,
+  candidate_pick_photos: 0,
+  candidate_orphans: 0,
+  deleted_objects: 0,
+  deleted_drafts: 0,
+  deleted_pick_photos: 0,
+  deleted_orphans: 0,
+  deleted_bytes: 0,
+  skipped_live_reference: 0,
+  failed_deletions: 0,
+});
+
+/** Видалити один файл; усе непевне — «не підтверджено», і файл перевірить наступний огляд. */
+async function removeOne(deps: PhotoCleanupDeps, step: Step, candidate: Candidate, counts: PhotoCleanupCounts) {
+  try {
+    // Критичний останній крок: перевірка виконується безпосередньо перед remove.
+    const live = await step(() => deps.hasLiveReference(candidate.path));
+    if (live.error || live.data === null) {
+      counts.failed_deletions++;
+      return;
+    }
+    if (live.data) {
+      counts.skipped_live_reference++;
+      return;
+    }
+    const removed = await step(() => deps.remove([candidate.path]));
+    if (removed.error) {
+      counts.failed_deletions++;
+      return;
+    }
+  } catch (_) {
+    counts.failed_deletions++;
+    return;
+  }
+  counts.deleted_objects++;
+  counts[`deleted_${candidate.kind}s`]++;
+  counts.deleted_bytes += candidate.bytes;
+}
+
+async function cleanUp(deps: PhotoCleanupDeps): Promise<PhotoCleanupSummary | { busy: true }> {
   const clock = deps.clock ?? Date.now;
   const started = clock();
-  const config = await loadConfig(deps);
+  const elapsed = () => clock() - started;
+  const limits = { ...LIMITS, ...deps.limits };
+  const step = bounded(elapsed, limits);
+
+  const config = await loadConfig(deps, step);
   const now = deps.now ? deps.now() : new Date();
   const draftCutoff = new Date(now.getTime() - config.draft_grace_hours * 3_600_000);
   const deletedPickCutoffMs = now.getTime() - config.deleted_pick_grace_days * 86_400_000;
-  const pageSize = positiveInt(deps.pageSize, DEFAULT_PAGE_SIZE, 1_000);
+  const pageSize = positiveInt(deps.pageSize, config.mode === "delete" ? DELETE_PAGE_SIZE : DEFAULT_PAGE_SIZE, 1_000);
   const maxScanned = positiveInt(deps.maxScannedObjects, DEFAULT_MAX_SCANNED_OBJECTS, 50_000);
-  const scan = await scanObjects(deps, pageSize, maxScanned, () => clock() - started >= SCAN_FOR_MS);
-  const classified = await classifyCandidates(
-    deps,
-    scan.objects,
-    draftCutoff.getTime(),
-    deletedPickCutoffMs,
-  );
-  const kindCounts = countKinds(classified.candidates);
 
-  let deletedDrafts = 0;
-  let deletedPickPhotos = 0;
-  let deletedOrphans = 0;
-  let deletedBytes = 0;
-  let skippedLiveReference = 0;
-  let failedDeletions = 0;
-  let truncated = scan.truncated;
+  const begun = await step(() => deps.begin(config.mode, draftCutoff.toISOString()));
+  if (begun.error) throw new HttpError(500, "db_error", "Не вдалося почати очищення");
+  if (!begun.data) {
+    console.info("[v1-photo-cleanup] another run is still working");
+    return { busy: true };
+  }
+  const run = begun.data.run_id;
+  const resumed = begun.data.after_object !== null;
+  let after = begun.data.after_object;
+  const counts = noCounts();
 
-  if (config.mode === "delete") {
-    for (let index = 0; index < classified.candidates.length; index++) {
-      const deleted = deletedDrafts + deletedPickPhotos + deletedOrphans;
-      if (deleted >= config.max_deletions_per_run || clock() - started >= DELETE_FOR_MS) {
-        truncated = true;
-        break;
-      }
-      const candidate = classified.candidates[index];
-      // Критичний останній крок: перевірка виконується безпосередньо перед remove.
-      const live = await deps.hasLiveReference(candidate.path);
-      if (live.error || live.data === null) {
-        failedDeletions++;
-        continue;
-      }
-      if (live.data) {
-        skippedLiveReference++;
-        continue;
-      }
-      const removed = await deps.remove([candidate.path]);
-      if (removed.error) {
-        failedDeletions++;
-        continue;
-      }
-      if (candidate.kind === "draft") deletedDrafts++;
-      else if (candidate.kind === "pick_photo") deletedPickPhotos++;
-      else deletedOrphans++;
-      deletedBytes += candidate.bytes;
+  /** Одна сторінка; повертає причину зупинки або `null` — йти далі. */
+  const page = async (): Promise<CleanupStop | null> => {
+    if (elapsed() >= limits.admitMs) return "time";
+    const room = maxScanned - counts.scanned_objects;
+    if (room <= 0) return "objects";
+    const { data, error } = await step(() => deps.list(after, Math.min(pageSize, room)));
+    if (error || !data) throw new HttpError(500, "storage_error", "Не вдалося перевірити сховище фото");
+    // До порожньої сторінки, а не до неповної: сервер може віддати менше рядків, ніж просили.
+    if (data.length === 0) return "end";
+    const objects = data.map(parseObject).filter((object) => object !== null);
+    const found = await classifyCandidates(deps, step, objects, draftCutoff.getTime(), deletedPickCutoffMs);
+    counts.scanned_objects += data.length;
+    counts.eligible_objects += found.eligible;
+    counts.referenced_objects += found.referenced;
+    counts.candidate_objects += found.candidates.length;
+    for (const candidate of found.candidates) {
+      counts[`candidate_${candidate.kind}s`]++;
+      counts.candidate_bytes += candidate.bytes;
     }
+    if (config.mode === "delete") {
+      for (const candidate of found.candidates) {
+        if (counts.deleted_objects >= config.max_deletions_per_run) return "deletions";
+        if (elapsed() >= limits.admitMs) return "time";
+        await removeOne(deps, step, candidate, counts);
+        after = candidate.id;
+      }
+    }
+    after = data[data.length - 1].id;
+    const saved = await step(() => deps.save(run, after, counts, null));
+    if (saved.error || !saved.data) throw new HttpError(500, "db_error", "Не вдалося зберегти місце зупинки");
+    return null;
+  };
+
+  let stoppedBy: CleanupStop | null = null;
+  let failure: unknown;
+  try {
+    while (!stoppedBy) stoppedBy = await page();
+  } catch (err) {
+    // Сторінку, яку не вдалося перевірити, не видаляємо й не пропускаємо: наступний запуск почне з неї.
+    stoppedBy = elapsed() >= limits.workMs ? "time" : "error";
+    if (stoppedBy === "error") failure = err;
   }
 
-  const deletedObjects = deletedDrafts + deletedPickPhotos + deletedOrphans;
+  await finish(step, limits, () => deps.save(run, after, counts, stoppedBy));
   const summary: PhotoCleanupSummary = {
     mode: config.mode,
     cutoff_at: draftCutoff.toISOString(),
-    scanned_objects: scan.scanned,
-    eligible_objects: classified.eligible,
-    referenced_objects: classified.referenced,
-    candidate_objects: classified.candidates.length,
-    candidate_bytes: classified.candidates.reduce((sum, candidate) => sum + candidate.bytes, 0),
-    ...kindCounts,
-    deleted_objects: deletedObjects,
-    deleted_drafts: deletedDrafts,
-    deleted_pick_photos: deletedPickPhotos,
-    deleted_orphans: deletedOrphans,
-    deleted_bytes: deletedBytes,
-    skipped_live_reference: skippedLiveReference,
-    failed_deletions: failedDeletions,
-    truncated,
+    resumed,
+    ...counts,
+    truncated: stoppedBy !== "end",
+    stopped_by: stoppedBy,
   };
-
-  const recorded = await deps.record(summary);
-  if (recorded.error) {
-    throw new HttpError(500, "db_error", "Не вдалося записати результат очищення");
-  }
   console.info("[v1-photo-cleanup] aggregate summary", summary);
+  if (failure) throw failure;
   return summary;
+}
+
+/** Закінчити звіт: до трьох спроб у залишеному на це часі. Без успіху рядок лишається незавершеним. */
+async function finish(
+  step: Step,
+  limits: typeof LIMITS,
+  save: () => ReturnType<PhotoCleanupDeps["save"]>,
+) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const { data, error } = await step(save, limits.reportMs);
+      if (data && !error) return;
+      if (!error) break; // запуск уже не наш
+      logProviderFailure("warn", "[v1-photo-cleanup] report not saved:", error);
+    } catch (err) {
+      logProviderFailure("warn", "[v1-photo-cleanup] report not saved:", err);
+    }
+  }
+  throw new HttpError(500, "db_error", "Не вдалося записати результат очищення");
 }

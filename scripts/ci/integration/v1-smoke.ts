@@ -384,12 +384,12 @@ const cleanupTick = await fetch(`${API}/functions/v1/v1-photo-cleanup`, schedule
 check("photo cleanup: background start", cleanupTick.status === 202, [cleanupTick.status, await json(cleanupTick)]);
 let cleanupRuns: unknown = null;
 for (let i = 0; i < 30; i++) {
-  const res = await fetch(`${API}/rest/v1/photo_cleanup_runs?select=mode,deleted_objects,truncated`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
+  const res = await fetch(`${API}/rest/v1/photo_cleanup_runs?select=mode,deleted_objects,truncated,resumed,stopped_by&stopped_by=not.is.null`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
   cleanupRuns = await res.json();
   if (Array.isArray(cleanupRuns) && cleanupRuns.length > 0) break;
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
-check("photo cleanup: background report", JSON.stringify(cleanupRuns) === JSON.stringify([{ mode: "dry_run", deleted_objects: 0, truncated: false }]), cleanupRuns);
+check("photo cleanup: background report", JSON.stringify(cleanupRuns) === JSON.stringify([{ mode: "dry_run", deleted_objects: 0, truncated: false, resumed: false, stopped_by: "end" }]), cleanupRuns);
 // Звірка оплат без налаштованого магазину: одразу відповідає, що працювати нема з чим.
 const syncTick = await fetch(`${API}/functions/v1/v1-billing-reconcile`, scheduled);
 const syncAnswer = await json(syncTick);

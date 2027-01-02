@@ -32,7 +32,7 @@
 | Запрошення (B9.5) | `referral_codes`, `referrals` |
 | Тести знань (ADR-023, B3.10) | `quiz_modules`, `quiz_questions`, `quiz_attempts`, `quiz_results`, `quiz_reports` |
 | Спори й магазин (ADR-021 §21.6, [REWARD_CHAINS.md](./REWARD_CHAINS.md)) | `reward_rules`, `reward_claims`, `spores_ledger`, `download_events`, `milestone_events`, `shop_items`, `user_items`, `user_equipped`; баланс — `users.spores` |
-| Очищення фото (B3.0b) | `photo_cleanup_config`, `photo_cleanup_runs` (лише агрегати, без шляхів файлів) |
+| Очищення фото (B3.0b) | `photo_cleanup_config`, `photo_cleanup_runs` (лише агрегати, без шляхів файлів), `photo_cleanup_state` (місце зупинки) |
 | Наглядач v0 — **застарілі** | `guardian_sessions`, `guardians`, `guardian_track`, `guardian_alerts`, `guardian_notifications`, `guardian_rescue_requests`, `guardian_push_tokens`, `user_push_tokens`, `guardian_tick_log` |
 
 Наглядача v0 (функції `guardian-*`, cron-завдання й тригер сповіщень) прибрано 2026-11-22 (SEC-005, міграція
@@ -1103,8 +1103,24 @@ RLS: увімкнено; політик немає — доступ лише ser
 | `deleted_bytes` | bigint | так | `0` |
 | `skipped_live_reference` | integer | так | `0` |
 | `failed_deletions` | integer | так | `0` |
+| `resumed` | boolean |  |  |
+| `stopped_by` | text |  |  |
 
 Ключі: `PRIMARY KEY (id)`.
+RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
+
+#### `photo_cleanup_state`
+
+| Колонка | Тип | Обов'язкова | За замовчуванням |
+|---|---|---|---|
+| `singleton` | boolean | так | `true` |
+| `run_id` | bigint |  |  |
+| `leased_until` | timestamp with time zone |  |  |
+| `after_object` | uuid |  |  |
+| `pass_started_at` | timestamp with time zone |  |  |
+| `pass_finished_at` | timestamp with time zone |  |  |
+
+Ключі: `PRIMARY KEY (singleton)`.
 RLS: увімкнено; політик немає — доступ лише service_role / SECURITY DEFINER-функцій.
 
 
@@ -1152,5 +1168,6 @@ Sandbox-звірка у staging ніколи не читає production; product
 - `wave_alert_lease(date,integer)` бере наступних людей в оренду на 10 хвилин, `wave_alert_finish(uuid,date,smallint,boolean)` закриває спробу або повертає людину за хвилину, `wave_alert_remaining(date)` — скільки ще чекає (`waiting`), скільки не вдалося (`failed`) і скільки хвиль сьогодні надіслано невідомо чи дійшло (`unconfirmed`); `wave_alert_defer(uuid,date,smallint)` відкладає людину, чию хвилю зараз надсилає інший процес. `wave_alert_begin(uuid,text,date)` бронює хвилю на час надсилання (один процес, до трьох спроб; `outcome`: held / busy / accepted / exhausted), `wave_alert_end(uuid,text,date,uuid,boolean)` позначає прийняту або знімає свою бронь. Усі — лише service_role.
 - `wave_alert_tick(timestamptz)` — щохвилини `* 4-7 * * *` UTC (cron `wave-alerts`): у межах 07:15–10:00 за Києвом, поки `waiting` > 0, просить `v1-wave-alerts` перевірити людей у фоні. Викликає лише pg_cron, прав не має ніхто, навіть service_role.
 - Завдання `billing-reconcile` (`*/2 * * * *`) і `photo-cleanup` (`17 3 * * *`) так само просять роботу у фоні (`x-mr-background: 1`): довга відповідь тримала б чергу `pg_net`, через яку щохвилини працює Наглядач. Нове завдання без цього заголовка зупиняє тест `background_jobs.sql`.
+- Прибирання фото (лише service_role, для `v1-photo-cleanup`): `photo_cleanup_begin(text,timestamptz)` заводить рядок звіту й повертає місце, з якого продовжити (порожньо — інший запуск ще працює; обірваний звільняє місце за 3 хвилини); `photo_cleanup_objects(uuid,integer)` — сторінка файлів `mushroom-photos` без живої знахідки за номером у сховищі; `photo_cleanup_save(bigint,uuid,jsonb,text)` разом зберігає підсумок і місце. Індекс `mushroom_picks_photo_url_idx` шукає знахідку за файлом.
 - `pick_neighbour_displays(uuid,double precision,double precision,uuid)` — зсуви й мітки точок автора в межах 500 м для `v1-picks`; лише service_role, бо зі зсувом видно справжнє місце.
 - `create_pick_guarded(…, p_shift_seen jsonb)`, `update_pick_guarded(…, p_shift_seen jsonb)` — публікація разом із тим, на що спирався розрахунок показаного місця (`lat`, `lng`, `pick_id`, `known`). `pick_shift_seen_current(uuid,jsonb)` звіряє це під блокуванням автора; змінилося — `shift_changed`, нічого не записано, і `v1-picks` рахує знову (до 5 разів, далі 503 `try_again`). Без `p_shift_seen` (функція попередньої версії під час оновлення) — без звірки.

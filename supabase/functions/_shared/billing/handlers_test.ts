@@ -626,6 +626,13 @@ Deno.test("billing cron: the schedule is answered before the sync; a stranger st
   await work[0];
   equal(f.calls.some((c) => c.name === "finish_billing_sync"), true);
 
+  // No store configured: a plain answer at once, nothing runs in the background.
+  const off = fixture();
+  off.deps.background = (w) => void work.push(w);
+  off.deps.provider = {} as typeof off.deps.provider;
+  const noop = await handleBillingReconcile(request(), off.deps);
+  equal([noop.status, (await noop.json()).data, work.length, off.calls.length], [200, { configured: false }, 1, 0]);
+
   const broken = fixture();
   broken.deps.background = (w) => void work.push(w);
   broken.deps.db.rpc = () => Promise.resolve({ data: null, error: { code: "42883", message: "private row detail" } });
