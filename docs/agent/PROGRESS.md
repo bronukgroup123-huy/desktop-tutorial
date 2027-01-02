@@ -2694,3 +2694,10 @@ three actual engine archives passed locally, rerunning full Android CI. No APK w
   deletions per run, `dry_run` by default.
 - Local: 200,000 files listed in 2 s; 355 synthetic files in the real local storage — 352 abandoned ones removed in three
   limited runs, a live photo, a fresh draft and a photo of a recently deleted find kept. Not checked on the hosted server.
+
+## 2027-01-02 — the first morning of the wave schedule
+
+- #411 deployed (`0d581c60`): migration `20270102100000` applied, 20 functions live.
+- The backup «Wave alerts» run at 12:15 UTC succeeded but found one user the morning database schedule had not checked; the
+  same user had been waiting the day before. Cause not known yet: the agent cannot read the server. The owner gets a
+  read-only query, `scripts/dev/cron-check.sql`; the Guardian's minute check uses the same path.
